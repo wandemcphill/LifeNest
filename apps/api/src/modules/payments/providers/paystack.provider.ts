@@ -137,8 +137,9 @@ export class PaystackProvider {
     readonly merchantNote?: string;
   }) {
     const secretKey = this.secretKey();
+    const transaction = this.requiredText(input.transaction, 'Paystack refund transaction');
     const requestBody = {
-      transaction: this.requiredText(input.transaction, 'Paystack refund transaction'),
+      transaction,
       ...(typeof input.amount === 'number'
         ? { amount: this.toSubunitAmount(input.amount) }
         : {}),
@@ -154,7 +155,13 @@ export class PaystackProvider {
       },
       body: JSON.stringify(requestBody),
     });
-    return this.parseResponse(response);
+    const body = await this.parseResponse(response);
+    return this.withRefundMapping(body, {
+      transaction,
+      amount: input.amount,
+      currency: input.currency,
+      endpoint: '/refund',
+    });
   }
 
   createWebhookSignature(payload: PaystackWebhookSignatureInput['payload'], secret: string): string {
@@ -225,6 +232,11 @@ export class PaystackProvider {
     return Math.round(amount * 100);
   }
 
+  private fromSubunitAmount(amount: unknown): number | undefined {
+    const parsed = typeof amount === 'number' ? amount : Number(amount);
+    return Number.isFinite(parsed) ? Math.round(parsed) / 100 : undefined;
+  }
+
   private requiredText(value: unknown, label: string): string {
     const text = typeof value === 'string' ? value.trim() : '';
     if (!text) {
@@ -265,9 +277,61 @@ export class PaystackProvider {
       : undefined;
   }
 
+  private numberValue(value: unknown, key: string): number | undefined {
+    if (!this.isRecord(value)) {
+      return undefined;
+    }
+    const parsed = typeof value[key] === 'number' ? value[key] : Number(value[key]);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+
   private booleanValue(value: unknown, key: string): boolean | undefined {
     return this.isRecord(value) && typeof value[key] === 'boolean'
       ? (value[key] as boolean)
       : undefined;
+  }
+
+  private withRefundMapping(
+    body: Record<string, unknown>,
+    request: {
+      readonly transaction: string;
+      readonly amount?: number;
+      readonly currency?: string;
+      readonly endpoint: string;
+    },
+  ): Readonly<Record<string, unknown>> {
+    const data = this.recordValue(body, 'data') || {};
+    const transaction = this.recordValue(data, 'transaction');
+    const providerReference =
+      this.stringValue(data, 'reference') ||
+      this.stringValue(data, 'refund_code') ||
+      this.stringValue(data, 'id');
+    const transactionReference =
+      this.stringValue(transaction, 'reference') ||
+      this.stringValue(data, 'transaction_reference') ||
+      request.transaction;
+    const rawAmount = this.numberValue(data, 'amount');
+    const mappedAmount = rawAmount === undefined ? request.amount : this.fromSubunitAmount(rawAmount);
+
+    return Object.freeze({
+      ...body,
+      provider: 'paystack',
+      refundStatus:
+        this.stringValue(data, 'status') ||
+        (this.booleanValue(body, 'status') ? 'submitted' : 'failed'),
+      providerReference,
+      transactionReference,
+      amount: mappedAmount,
+      currency:
+        this.stringValue(data, 'currency') ||
+        (request.currency ? request.currency.trim().toUpperCase() : undefined),
+      request: Object.freeze({
+        endpoint: request.endpoint,
+        transaction: request.transaction,
+        amount: request.amount,
+        currency: request.currency ? request.currency.trim().toUpperCase() : undefined,
+      }),
+      rawResponse: Object.freeze({ ...body }),
+    });
   }
 }

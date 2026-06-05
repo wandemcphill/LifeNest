@@ -143,11 +143,16 @@ export class KorapayProvider {
     readonly reason?: string;
     readonly reference?: string;
   }) {
+    const transaction = this.requiredText(input.transaction, 'Korapay refund transaction');
+    const reference = this.requiredText(
+      input.reference || this.generateRefundReference(transaction),
+      'Korapay refund reference',
+    );
     const requestBody = {
-      payment_reference: this.requiredText(input.transaction, 'Korapay refund transaction'),
+      payment_reference: transaction,
       ...(typeof input.amount === 'number' ? { amount: this.toMajorAmount(input.amount) } : {}),
       ...(input.currency ? { currency: input.currency.trim().toUpperCase() } : {}),
-      ...(input.reference ? { reference: input.reference } : {}),
+      reference,
       ...(input.reason ? { reason: input.reason } : {}),
     };
     const response = await this.fetchImpl()(`${this.baseUrl()}/api/v1/refunds/initiate`, {
@@ -158,7 +163,14 @@ export class KorapayProvider {
       },
       body: JSON.stringify(requestBody),
     });
-    return this.parseResponse(response);
+    const body = await this.parseResponse(response);
+    return this.withRefundMapping(body, {
+      transaction,
+      amount: input.amount,
+      currency: input.currency,
+      reference,
+      endpoint: '/api/v1/refunds/initiate',
+    });
   }
 
   createWebhookSignature(payload: KorapayWebhookSignatureInput['payload'], secret: string): string {
@@ -177,6 +189,15 @@ export class KorapayProvider {
 
   private serializeDataPayload(payload: KorapayWebhookSignatureInput['payload']): Buffer | string {
     if (Buffer.isBuffer(payload) || typeof payload === 'string') {
+      const raw = Buffer.isBuffer(payload) ? payload.toString('utf8') : payload;
+      try {
+        const parsed = JSON.parse(raw);
+        if (this.isRecord(parsed) && this.isRecord(parsed.data)) {
+          return JSON.stringify(parsed.data);
+        }
+      } catch {
+        // Korapay signs the data payload when the full JSON webhook body is available.
+      }
       return payload;
     }
 
@@ -242,6 +263,23 @@ export class KorapayProvider {
     return Math.round(amount * 100) / 100;
   }
 
+  private generateRefundReference(transaction: string): string {
+    const suffix = createHmac('sha256', transaction)
+      .update(`${Date.now()}:${Math.random()}`)
+      .digest('hex')
+      .slice(0, 12)
+      .toUpperCase();
+    return `LN-RFND-${suffix}`;
+  }
+
+  private numberValue(value: unknown, key: string): number | undefined {
+    if (!this.isRecord(value)) {
+      return undefined;
+    }
+    const parsed = typeof value[key] === 'number' ? value[key] : Number(value[key]);
+    return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : undefined;
+  }
+
   private requiredText(value: unknown, label: string): string {
     const text = typeof value === 'string' ? value.trim() : '';
     if (!text) {
@@ -299,5 +337,51 @@ export class KorapayProvider {
     return this.isRecord(value) && typeof value[key] === 'boolean'
       ? (value[key] as boolean)
       : undefined;
+  }
+
+  private withRefundMapping(
+    body: Record<string, unknown>,
+    request: {
+      readonly transaction: string;
+      readonly amount?: number;
+      readonly currency?: string;
+      readonly reference?: string;
+      readonly endpoint: string;
+    },
+  ): Readonly<Record<string, unknown>> {
+    const data = this.recordValue(body, 'data') || {};
+    const providerReference =
+      this.stringValue(data, 'reference') ||
+      this.stringValue(data, 'refund_reference') ||
+      this.stringValue(data, 'refundReference') ||
+      request.reference;
+    const transactionReference =
+      this.stringValue(data, 'payment_reference') ||
+      this.stringValue(data, 'paymentReference') ||
+      this.stringValue(data, 'transaction_reference') ||
+      request.transaction;
+
+    return Object.freeze({
+      ...body,
+      provider: 'korapay',
+      refundStatus:
+        this.stringValue(data, 'status') ||
+        this.stringValue(data, 'refund_status') ||
+        (this.booleanValue(body, 'status') ? 'submitted' : 'failed'),
+      providerReference,
+      transactionReference,
+      amount: this.numberValue(data, 'amount') ?? request.amount,
+      currency:
+        this.stringValue(data, 'currency') ||
+        (request.currency ? request.currency.trim().toUpperCase() : undefined),
+      request: Object.freeze({
+        endpoint: request.endpoint,
+        paymentReference: request.transaction,
+        reference: request.reference,
+        amount: request.amount,
+        currency: request.currency ? request.currency.trim().toUpperCase() : undefined,
+      }),
+      rawResponse: Object.freeze({ ...body }),
+    });
   }
 }

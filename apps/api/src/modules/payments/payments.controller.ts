@@ -103,7 +103,7 @@ export class PaymentsController {
     const result = await this.payments.processWebhook({
       provider,
       requestId: request?.requestId,
-      eventId: body.eventId || body.id || body.reference || body.data?.id || body.data?.reference,
+      eventId: body.eventId || body.event_id || body.id || body.data?.eventId || body.data?.event_id || body.data?.id,
       event,
       reference: this.webhookReference(body, event),
       status: this.webhookStatus(body),
@@ -168,11 +168,20 @@ export class PaymentsController {
     ) {
       return (
         body?.payment_reference ||
+        body?.paymentReference ||
         body?.transaction_reference ||
+        body?.transactionReference ||
+        body?.charge_reference ||
+        body?.chargeReference ||
         body?.data?.payment_reference ||
+        body?.data?.paymentReference ||
         body?.data?.transaction_reference ||
+        body?.data?.transactionReference ||
+        body?.data?.charge_reference ||
+        body?.data?.chargeReference ||
         body?.data?.payment?.reference ||
         body?.data?.transaction?.reference ||
+        body?.data?.charge?.reference ||
         body?.reference ||
         body?.data?.reference
       );
@@ -181,10 +190,20 @@ export class PaymentsController {
     return (
       body?.reference ||
       body?.transaction_reference ||
+      body?.transactionReference ||
       body?.payment_reference ||
+      body?.paymentReference ||
+      body?.charge_reference ||
+      body?.chargeReference ||
       body?.data?.reference ||
       body?.data?.transaction_reference ||
+      body?.data?.transactionReference ||
       body?.data?.payment_reference ||
+      body?.data?.paymentReference ||
+      body?.data?.charge_reference ||
+      body?.data?.chargeReference ||
+      body?.data?.payment?.reference ||
+      body?.data?.charge?.reference ||
       body?.data?.transaction?.reference
     );
   }

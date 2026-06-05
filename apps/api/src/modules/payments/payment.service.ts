@@ -160,6 +160,13 @@ export interface PaymentWebhookResult {
   readonly reversal?: PaymentReversalAccountingResult;
 }
 
+interface PaymentStatusApplicationResult {
+  readonly transaction: PaymentTransaction;
+  readonly changed: boolean;
+  readonly fromStatus: PaymentStatus;
+  readonly toStatus: PaymentStatus;
+}
+
 export type ProtectedPaymentSettlementHandler = (
   transaction: PaymentTransaction,
 ) => Promise<WalletSettlementResult | undefined>;
@@ -724,14 +731,18 @@ export class PaymentService implements OnModuleInit {
     }
 
     try {
-      const transaction = reference
+      const statusApplication = reference
         ? await this.applyWebhookStatus(reference, incomingStatus)
         : undefined;
+      const transaction = statusApplication?.transaction;
       if (reference && !transaction) {
         throw new Error(`Payment transaction ${reference} not found for webhook ${receipt.key}`);
       }
-      const settlement = transaction ? await this.settlePaidTransaction(transaction) : undefined;
-      const reversal = transaction
+      const shouldRunAccounting = Boolean(statusApplication?.changed || inboxClaim.duplicate);
+      const settlement = transaction && shouldRunAccounting
+        ? await this.settlePaidTransaction(transaction)
+        : undefined;
+      const reversal = transaction && shouldRunAccounting
         ? await this.reverseSettledTransaction(transaction, incomingStatus)
         : undefined;
       const appliedReceipt = await this.markWebhookApplied(receipt, transaction);
@@ -822,7 +833,9 @@ export class PaymentService implements OnModuleInit {
     readonly secret?: string;
   }): WebhookSignatureVerification {
     const provider = this.assertAllowedProvider(input.provider);
-    const signatureHeader = this.signatureHeaderFor(provider);
+    const signatureHeaders = this.signatureHeadersFor(provider);
+    const matchedSignatureHeader = this.firstMatchingHeaderName(input.headers, signatureHeaders);
+    const signatureHeader = matchedSignatureHeader || signatureHeaders[0];
     const signature = input.signature || this.headerValue(input.headers, signatureHeader);
     const secret = input.secret || this.webhookSecretFor(provider);
     const required = Boolean(secret);
@@ -893,8 +906,8 @@ export class PaymentService implements OnModuleInit {
       const lastReceivedAt = new Date().toISOString();
       const stored = Object.freeze({
         ...existing,
-        firstSeen: true,
-        duplicate: false,
+        firstSeen: false,
+        duplicate: true,
         receivedCount,
         duplicateCount,
         lastReceivedAt,
@@ -1564,7 +1577,10 @@ export class PaymentService implements OnModuleInit {
     return input;
   }
 
-  private async applyWebhookStatus(reference: string, status: PaymentStatus): Promise<PaymentTransaction | undefined> {
+  private async applyWebhookStatus(
+    reference: string,
+    status: PaymentStatus,
+  ): Promise<PaymentStatusApplicationResult | undefined> {
     const normalizedReference = this.normalizeReference(reference);
     const persisted = await this.findPersistedPaymentTransaction(normalizedReference);
     let current = persisted
@@ -1596,12 +1612,22 @@ export class PaymentService implements OnModuleInit {
         },
       });
       this.transactions.set(current.reference, current);
-      return this.cloneTransaction(current);
+      return {
+        transaction: this.cloneTransaction(current),
+        changed: false,
+        fromStatus: current.status,
+        toStatus: current.status,
+      };
     }
 
     if (current.status === status) {
       this.transactions.set(current.reference, current);
-      return this.cloneTransaction(current);
+      return {
+        transaction: this.cloneTransaction(current),
+        changed: false,
+        fromStatus: current.status,
+        toStatus: current.status,
+      };
     }
 
     const updated = Object.freeze({
@@ -1650,7 +1676,12 @@ export class PaymentService implements OnModuleInit {
           toStatus: durable.status,
         }, `payment:${durable.reference}:status:${durable.status}`);
       }
-      return this.cloneTransaction(durable);
+      return {
+        transaction: this.cloneTransaction(durable),
+        changed: result.count === 1,
+        fromStatus: current.status,
+        toStatus: durable.status,
+      };
     }
 
     this.transactions.set(current.reference, updated);
@@ -1661,7 +1692,12 @@ export class PaymentService implements OnModuleInit {
       toStatus: updated.status,
     }, `payment:${updated.reference}:status:${updated.status}`);
 
-    return this.cloneTransaction(updated);
+    return {
+      transaction: this.cloneTransaction(updated),
+      changed: true,
+      fromStatus: current.status,
+      toStatus: updated.status,
+    };
   }
 
   private async findPersistedPaymentTransaction(reference: string): Promise<any | undefined> {
@@ -1695,8 +1731,8 @@ export class PaymentService implements OnModuleInit {
       return false;
     }
 
-    if ((nextStatus === 'refunded' || nextStatus === 'reversed') && currentStatus !== 'paid') {
-      return false;
+    if (nextStatus === 'refunded' || nextStatus === 'reversed') {
+      return true;
     }
 
     return this.paymentStatusRank(nextStatus) >= this.paymentStatusRank(currentStatus);
@@ -2513,11 +2549,11 @@ export class PaymentService implements OnModuleInit {
       eventId ||
       this.firstString(
         payload.eventId,
+        payload.event_id,
         payload.id,
-        payload.reference,
         this.recordValue(payload.data, 'eventId'),
+        this.recordValue(payload.data, 'event_id'),
         this.recordValue(payload.data, 'id'),
-        this.recordValue(payload.data, 'reference'),
       ) ||
       [reference, event, this.extractWebhookStatus(payload)].filter(Boolean).join(':');
 
@@ -2545,11 +2581,20 @@ export class PaymentService implements OnModuleInit {
     ) {
       return this.firstString(
         payload.payment_reference,
+        payload.paymentReference,
         payload.transaction_reference,
+        payload.transactionReference,
+        payload.charge_reference,
+        payload.chargeReference,
         this.recordValue(payload.data, 'payment_reference'),
+        this.recordValue(payload.data, 'paymentReference'),
         this.recordValue(payload.data, 'transaction_reference'),
+        this.recordValue(payload.data, 'transactionReference'),
+        this.recordValue(payload.data, 'charge_reference'),
+        this.recordValue(payload.data, 'chargeReference'),
         this.recordValue(this.recordValue(payload.data, 'payment'), 'reference'),
         this.recordValue(this.recordValue(payload.data, 'transaction'), 'reference'),
+        this.recordValue(this.recordValue(payload.data, 'charge'), 'reference'),
         payload.reference,
         this.recordValue(payload.data, 'reference'),
       );
@@ -2558,11 +2603,21 @@ export class PaymentService implements OnModuleInit {
     return this.firstString(
       payload.reference,
       payload.transaction_reference,
+      payload.transactionReference,
       payload.payment_reference,
+      payload.paymentReference,
+      payload.charge_reference,
+      payload.chargeReference,
       this.recordValue(payload.data, 'reference'),
       this.recordValue(payload.data, 'transaction_reference'),
+      this.recordValue(payload.data, 'transactionReference'),
       this.recordValue(payload.data, 'payment_reference'),
+      this.recordValue(payload.data, 'paymentReference'),
+      this.recordValue(payload.data, 'charge_reference'),
+      this.recordValue(payload.data, 'chargeReference'),
       this.recordValue(this.recordValue(payload.data, 'transaction'), 'reference'),
+      this.recordValue(this.recordValue(payload.data, 'payment'), 'reference'),
+      this.recordValue(this.recordValue(payload.data, 'charge'), 'reference'),
     );
   }
 
@@ -2604,8 +2659,23 @@ export class PaymentService implements OnModuleInit {
     return headerName ? headers[headerName] : undefined;
   }
 
-  private signatureHeaderFor(provider: PaymentProviderName): string {
-    return provider === 'paystack' ? 'x-paystack-signature' : 'x-korapay-signature';
+  private firstMatchingHeaderName(
+    headers: Record<string, string | string[] | undefined> | undefined,
+    names: readonly string[],
+  ): string | undefined {
+    if (!headers) {
+      return undefined;
+    }
+
+    return names.find((name) =>
+      Object.keys(headers).some((candidate) => candidate.toLowerCase() === name.toLowerCase()),
+    );
+  }
+
+  private signatureHeadersFor(provider: PaymentProviderName): readonly string[] {
+    return provider === 'paystack'
+      ? ['x-paystack-signature']
+      : ['x-korapay-signature', 'x-kora-signature', 'x-korapay-hash', 'x-kora-hash'];
   }
 
   private webhookSecretFor(provider: PaymentProviderName): string | undefined {
