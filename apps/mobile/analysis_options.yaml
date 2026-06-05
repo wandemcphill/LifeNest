@@ -1,0 +1,18 @@
+# Static analysis configuration for the LifeNest mobile app.
+#
+# Without an explicit `exclude`, `flutter analyze` walks the large generated
+# trees that sit beside `lib/` (`build/` ~49 MB, `.dart_tool/` ~35 MB), which
+# inflated analysis to ~19 minutes. Excluding generated output keeps analyze
+# fast (seconds) and scoped to real source.
+#
+# Note: no external lint ruleset is included here on purpose — this change is a
+# scope/perf fix only and must not introduce new lint findings across the
+# existing (untested) source. Add `flutter_lints` deliberately in a later pass.
+
+analyzer:
+  exclude:
+    - build/**
+    - .dart_tool/**
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    - "**/*.mocks.dart"

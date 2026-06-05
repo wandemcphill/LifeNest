@@ -347,7 +347,30 @@ class _LifeNestSkeletonBoxState extends State<LifeNestSkeletonBox>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
-    )..repeat();
+    );
+    // The repeating shimmer is started in didChangeDependencies, where
+    // MediaQuery is available, so it can be suppressed when animations are
+    // disabled (accessibility / reduced-motion, and widget tests). A
+    // perpetually-repeating controller never lets pumpAndSettle() settle.
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncShimmer();
+  }
+
+  void _syncShimmer() {
+    final disableAnimations =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (disableAnimations) {
+      if (_controller.isAnimating) {
+        _controller.stop();
+      }
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override
