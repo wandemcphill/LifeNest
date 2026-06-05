@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lifenest-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lifenest-worker
+  template:
+    metadata:
+      labels:
+        app: lifenest-worker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: lifenest-worker:phase1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3001
+              name: health
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: lifenest-api-secrets
+                  key: database-url
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: lifenest-api-secrets
+                  key: redis-url
+            - name: OPENSEARCH_NODE
+              valueFrom:
+                configMapKeyRef:
+                  name: lifenest-api-config
+                  key: opensearch-node
+            - name: BULLMQ_PREFIX
+              value: lifenest
+            - name: LIFENEST_QUEUE_RUNTIME_ROLE
+              value: worker,scheduler
+            - name: WORKER_HEALTH_PORT
+              value: "3001"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL

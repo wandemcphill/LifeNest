@@ -1,0 +1,188 @@
+previews:
+  generation: manual
+
+projects:
+  - name: lifenest
+    environments:
+      - name: staging
+        networking:
+          isolation: enabled
+        permissions:
+          protection: enabled
+
+        envVarGroups:
+          - name: lifenest-staging-shared
+            envVars:
+              - key: NODE_ENV
+                value: staging
+              - key: BULLMQ_PREFIX
+                value: lifenest-render-staging
+              - key: CORS_ORIGINS
+                value: https://lifenest-staging-api.onrender.com
+              - key: ALLOWED_ORIGINS
+                value: https://lifenest-staging-api.onrender.com
+              - key: AUTH_RATE_LIMIT_BACKEND
+                value: redis
+              - key: AUTH_ARGON2_MEMORY_COST
+                value: "19456"
+              - key: AUTH_ARGON2_TIME_COST
+                value: "2"
+              - key: AUTH_ARGON2_PARALLELISM
+                value: "1"
+              - key: AUTH_BCRYPT_FALLBACK_COST
+                value: "12"
+              - key: AUTH_RECOVERY_WINDOW_MS
+                value: "600000"
+              - key: PIN_FRESHNESS_MS
+                value: "300000"
+              - key: LIFENEST_RATE_LIMIT_PREFIX
+                value: lifenest:render:staging:rate
+              - key: PAYSTACK_SECRET_KEY
+                sync: false
+              - key: PAYSTACK_PUBLIC_KEY
+                sync: false
+              - key: PAYSTACK_WEBHOOK_SECRET
+                sync: false
+              - key: KORAPAY_SECRET_KEY
+                sync: false
+              - key: KORAPAY_PUBLIC_KEY
+                sync: false
+              - key: KORAPAY_WEBHOOK_SECRET
+                sync: false
+              - key: LIVEKIT_API_KEY
+                sync: false
+              - key: LIVEKIT_API_SECRET
+                sync: false
+              - key: LIVEKIT_WS_URL
+                sync: false
+              - key: JWT_SECRET
+                generateValue: true
+              - key: JWT_EXPIRES_IN
+                value: 15m
+              - key: REFRESH_TOKEN_EXPIRES_IN_DAYS
+                value: "30"
+              - key: ENCRYPTION_KEY_ID
+                value: render-staging-v1
+              - key: ENCRYPTION_KEY
+                generateValue: true
+              - key: OBJECT_STORAGE_PROVIDER
+                value: cloudflare_r2
+              - key: OBJECT_STORAGE_PRIVATE_PREFIX
+                value: media/private
+              - key: OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS
+                value: "900"
+              - key: OBJECT_STORAGE_MAX_SIGNED_URL_TTL_SECONDS
+                value: "3600"
+              - key: MEDIA_MAX_UPLOAD_BYTES
+                value: "2147483648"
+              - key: MEDIA_MAX_DURATION_SECONDS
+                value: "7200"
+              - key: MEDIA_ALLOWED_MIME_TYPES
+                value: video/mp4,video/quicktime,image/jpeg,image/png,application/pdf
+
+        services:
+          - type: keyvalue
+            name: lifenest-staging-redis
+            region: ohio
+            plan: starter
+            maxmemoryPolicy: noeviction
+            ipAllowList: []
+
+          - type: web
+            runtime: node
+            name: lifenest-staging-api
+            region: ohio
+            plan: starter
+            numInstances: 2
+            autoDeployTrigger: checksPass
+            buildCommand: npm run render:build:api
+            preDeployCommand: npm run render:predeploy:prisma
+            startCommand: npm run render:start:api
+            healthCheckPath: /api/ready
+            maxShutdownDelaySeconds: 120
+            envVars:
+              - fromGroup: lifenest-staging-shared
+              - key: DATABASE_URL
+                fromDatabase:
+                  name: lifenest-staging-postgres
+                  property: connectionString
+              - key: REDIS_URL
+                fromService:
+                  name: lifenest-staging-redis
+                  type: keyvalue
+                  property: connectionString
+              - key: LIFENEST_QUEUE_RUNTIME_ROLE
+                value: api
+              - key: LIFENEST_INSTANCE_ID
+                value: lifenest-staging-api
+
+          - type: pserv
+            runtime: node
+            name: lifenest-staging-worker
+            region: ohio
+            plan: starter
+            numInstances: 2
+            autoDeployTrigger: checksPass
+            buildCommand: npm run render:build:api
+            preDeployCommand: npm run render:predeploy:prisma
+            startCommand: npm run render:start:worker
+            maxShutdownDelaySeconds: 300
+            envVars:
+              - fromGroup: lifenest-staging-shared
+              - key: DATABASE_URL
+                fromDatabase:
+                  name: lifenest-staging-postgres
+                  property: connectionString
+              - key: REDIS_URL
+                fromService:
+                  name: lifenest-staging-redis
+                  type: keyvalue
+                  property: connectionString
+              - key: LIFENEST_QUEUE_RUNTIME_ROLE
+                value: worker
+              - key: LIFENEST_INSTANCE_ID
+                value: lifenest-staging-worker
+              - key: PORT
+                value: "10000"
+              - key: WORKER_HEALTH_PORT
+                value: "10000"
+
+          - type: pserv
+            runtime: node
+            name: lifenest-staging-scheduler
+            region: ohio
+            plan: starter
+            numInstances: 1
+            autoDeployTrigger: checksPass
+            buildCommand: npm run render:build:api
+            preDeployCommand: npm run render:predeploy:prisma
+            startCommand: npm run render:start:worker
+            maxShutdownDelaySeconds: 300
+            envVars:
+              - fromGroup: lifenest-staging-shared
+              - key: DATABASE_URL
+                fromDatabase:
+                  name: lifenest-staging-postgres
+                  property: connectionString
+              - key: REDIS_URL
+                fromService:
+                  name: lifenest-staging-redis
+                  type: keyvalue
+                  property: connectionString
+              - key: LIFENEST_QUEUE_RUNTIME_ROLE
+                value: worker,scheduler
+              - key: LIFENEST_INSTANCE_ID
+                value: lifenest-staging-scheduler
+              - key: PORT
+                value: "10000"
+              - key: WORKER_HEALTH_PORT
+                value: "10000"
+
+        databases:
+          - name: lifenest-staging-postgres
+            region: ohio
+            plan: basic-256mb
+            databaseName: lifenest_staging
+            user: lifenest_app
+            ipAllowList: []
+            postgresMajorVersion: "16"

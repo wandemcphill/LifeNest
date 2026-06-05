@@ -1,0 +1,11 @@
+{
+  "name": "LifeNest",
+  "short_name": "LifeNest",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F6F4F0",
+  "theme_color": "#C96A8E",
+  "description": "LifeNest mobile preview shell",
+  "orientation": "portrait-primary",
+  "prefer_related_applications": false
+}

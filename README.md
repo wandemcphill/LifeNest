@@ -1,0 +1,185 @@
+
+# LifeNest Ultimate Unified Monorepo
+
+LifeNest is a next-generation wellness infrastructure ecosystem.
+
+This repository merges ALL generated platform systems into one evolving architecture.
+
+--------------------------------------------------
+DISTRICTS
+--------------------------------------------------
+
+- Vively
+  Women's wellness, pregnancy, menopause, fertility,
+  antenatal systems, first-time mothers.
+
+- ThriveMen
+  Men's wellness, fatherhood, mental health,
+  fitness, emotional support.
+
+- NextGen
+  Adolescents, puberty education, youth wellness,
+  guided health communities.
+
+- MedSphere
+  Professionals, telemedicine, consultations,
+  hospitals, pharmacies, laboratories.
+
+- HerbalNest
+  Traditional medicine, herbal wellness,
+  verified natural remedies.
+
+- FitCircle
+  Live exercise systems, trainers,
+  wellness coaching, livestream fitness.
+
+--------------------------------------------------
+PLATFORM SYSTEMS
+--------------------------------------------------
+
+- livestream rooms
+- support groups
+- anonymous participation
+- replay libraries
+- creator subscriptions
+- room rentals
+- storefront systems
+- hospital listings
+- pharmacy systems
+- laboratory systems
+- AI moderation
+- AI recommendations
+- realtime chat
+- websocket architecture
+- Tips and Tipping systems
+- creator economy
+- consultations
+- medical discovery
+- healthcare directories
+- exercise ecosystems
+- herbal medicine systems
+- moderation systems
+- admin systems
+- verification systems
+- analytics systems
+- replay infrastructure
+
+--------------------------------------------------
+BACKEND STACK
+--------------------------------------------------
+
+- NestJS
+- PostgreSQL
+- Prisma
+- Redis
+- BullMQ
+- Socket.IO
+- LiveKit
+- Paystack
+- Korapay
+- Cloudflare R2
+
+--------------------------------------------------
+PRISMA DEV READINESS
+--------------------------------------------------
+
+From the repository root:
+
+- `npm run check:prisma:dev`
+- `npm run check:prisma:dev:strict` for acceptance gates that should fail on
+  missing generated client, migration, or seed artifacts
+
+This is a non-destructive local check for Phase 1 Prisma readiness. It verifies
+the Prisma schema source, generated Prisma Client shape, migration artifact
+presence, seed wiring, and package state. It runs `prisma validate` when the
+local Prisma CLI and `DATABASE_URL` are available, and prints actionable `SKIP`
+output when local prerequisites are missing. It does not run migrations.
+
+Helpful local commands:
+
+- `npm run prisma:generate`
+- `npm run prisma:migrate:create-only`
+
+See `docs/PRISMA_DEV_READINESS.md` for the non-destructive workflow and review
+gates.
+
+--------------------------------------------------
+MOBILE STACK
+--------------------------------------------------
+
+- Flutter
+- NavigationRail architecture
+- District-oriented UX
+- Emotional wellness design language
+
+--------------------------------------------------
+MOBILE UI CHECKS
+--------------------------------------------------
+
+From `apps/mobile`:
+
+- `flutter pub get`
+- `flutter analyze`
+- `flutter test`
+
+From the repository root:
+
+- `npm run check:mobile-ui`
+- `npm run check:mobile-web` after the Flutter web preview is running
+
+The repository wrappers treat the Windows `flutter --version` probe as
+advisory when it times out, then run the real `flutter analyze --no-pub` and
+test commands when the mobile package configuration is already present.
+
+Default local preview:
+
+- `http://127.0.0.1:8094/`
+
+--------------------------------------------------
+ADMIN STACK
+--------------------------------------------------
+
+- Next.js
+- Moderation systems
+- Verification dashboards
+- Financial dashboards
+- Platform analytics
+
+--------------------------------------------------
+INFRASTRUCTURE
+--------------------------------------------------
+
+- Kubernetes
+- Terraform
+- Redis scaling
+- CDN replay delivery
+- queue workers
+- transcoding workers
+
+--------------------------------------------------
+NEXT MAJOR ENGINEERING PHASES
+--------------------------------------------------
+
+1. Full Prisma consolidation
+2. Unified dependency cleanup
+3. Full LiveKit integration
+4. Full payment integration
+5. Complete websocket scaling
+6. Replay transcoding pipeline
+7. AI symptom routing
+8. AI moderation training
+9. Storefront commerce engine
+10. Production deployment pipelines
+11. CI/CD pipelines
+12. E2E testing
+13. Mobile navigation completion
+14. Authentication hardening
+15. RBAC permission matrix
+16. HIPAA-inspired privacy layers
+17. Nigerian healthcare verification workflows
+
+--------------------------------------------------
+VISION
+--------------------------------------------------
+
+To become Africa's most trusted digital wellness ecosystem.

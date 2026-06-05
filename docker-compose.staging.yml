@@ -1,0 +1,229 @@
+name: lifenest-staging-disposable
+
+x-api-env: &api-env
+  NODE_ENV: staging
+  DATABASE_URL: postgresql://${POSTGRES_USER:-lifenest}:${POSTGRES_PASSWORD:-lifenest}@postgres:5432/${POSTGRES_DB:-lifenest}?schema=public
+  REDIS_URL: redis://redis:6379
+  BULLMQ_PREFIX: ${BULLMQ_PREFIX:-lifenest-staging}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8088,http://127.0.0.1:8088}
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+  ENCRYPTION_KEY_ID: ${ENCRYPTION_KEY_ID:-staging-v1}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
+  PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:?PAYSTACK_SECRET_KEY is required}
+  PAYSTACK_PUBLIC_KEY: ${PAYSTACK_PUBLIC_KEY:-}
+  PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:?PAYSTACK_WEBHOOK_SECRET is required}
+  KORAPAY_SECRET_KEY: ${KORAPAY_SECRET_KEY:?KORAPAY_SECRET_KEY is required}
+  KORAPAY_PUBLIC_KEY: ${KORAPAY_PUBLIC_KEY:-}
+  KORAPAY_WEBHOOK_SECRET: ${KORAPAY_WEBHOOK_SECRET:?KORAPAY_WEBHOOK_SECRET is required}
+  LIFENEST_RUNTIME_ENV_VALIDATION: ${LIFENEST_RUNTIME_ENV_VALIDATION:-strict}
+  LIFENEST_PRISMA_READINESS_CHECK: ${LIFENEST_PRISMA_READINESS_CHECK:-true}
+  LIFENEST_LOG_FORMAT: ${LIFENEST_LOG_FORMAT:-json}
+
+x-api-build: &api-build
+  context: .
+  dockerfile: infrastructure/docker/api.Dockerfile
+
+x-app-depends: &app-depends
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  migrate:
+    condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lifenest}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lifenest}
+      POSTGRES_DB: ${POSTGRES_DB:-lifenest}
+    ports:
+      - "${STAGING_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - lifenest-staging-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - lifenest-staging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1", "--loglevel", "warning"]
+    ports:
+      - "${STAGING_REDIS_PORT:-6379}:6379"
+    volumes:
+      - lifenest-staging-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - lifenest-staging
+
+  migrate:
+    build:
+      <<: *api-build
+      target: api
+    image: lifenest-api:staging
+    restart: "no"
+    environment:
+      <<: *api-env
+      LIFENEST_QUEUE_RUNTIME_ROLE: api
+      LIFENEST_INSTANCE_ID: migrate
+    command: ["node", "dist/runtime/prisma-runtime-check.js", "--deploy", "--service", "migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - lifenest-staging
+
+  api-a:
+    build:
+      <<: *api-build
+      target: api
+    image: lifenest-api:staging
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      PORT: 3000
+      LIFENEST_QUEUE_RUNTIME_ROLE: api
+      LIFENEST_INSTANCE_ID: api-a
+    command: ["sh", "-lc", "node dist/runtime/prisma-runtime-check.js --service api && node dist/main.js"]
+    depends_on: *app-depends
+    ports:
+      - "${STAGING_API_A_PORT:-3101}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/ready >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - lifenest-staging
+
+  api-b:
+    build:
+      <<: *api-build
+      target: api
+    image: lifenest-api:staging
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      PORT: 3000
+      LIFENEST_QUEUE_RUNTIME_ROLE: api
+      LIFENEST_INSTANCE_ID: api-b
+    command: ["sh", "-lc", "node dist/runtime/prisma-runtime-check.js --service api && node dist/main.js"]
+    depends_on: *app-depends
+    ports:
+      - "${STAGING_API_B_PORT:-3102}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/ready >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - lifenest-staging
+
+  worker-a:
+    build:
+      <<: *api-build
+      target: worker
+    image: lifenest-worker:staging
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      LIFENEST_QUEUE_RUNTIME_ROLE: worker
+      LIFENEST_INSTANCE_ID: worker-a
+      WORKER_HEALTH_PORT: 3001
+    command: ["sh", "-lc", "node dist/runtime/prisma-runtime-check.js --service worker && node dist/modules/redis/worker-entrypoint.js"]
+    depends_on: *app-depends
+    ports:
+      - "${STAGING_WORKER_A_PORT:-3201}:3001"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/readyz >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - lifenest-staging
+
+  worker-b:
+    build:
+      <<: *api-build
+      target: worker
+    image: lifenest-worker:staging
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      LIFENEST_QUEUE_RUNTIME_ROLE: worker
+      LIFENEST_INSTANCE_ID: worker-b
+      WORKER_HEALTH_PORT: 3001
+    command: ["sh", "-lc", "node dist/runtime/prisma-runtime-check.js --service worker && node dist/modules/redis/worker-entrypoint.js"]
+    depends_on: *app-depends
+    ports:
+      - "${STAGING_WORKER_B_PORT:-3202}:3001"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/readyz >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - lifenest-staging
+
+  scheduler:
+    build:
+      <<: *api-build
+      target: worker
+    image: lifenest-worker:staging
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      LIFENEST_QUEUE_RUNTIME_ROLE: worker,scheduler
+      LIFENEST_INSTANCE_ID: scheduler
+      WORKER_HEALTH_PORT: 3001
+    command: ["sh", "-lc", "node dist/runtime/prisma-runtime-check.js --service scheduler && node dist/modules/redis/worker-entrypoint.js"]
+    depends_on: *app-depends
+    ports:
+      - "${STAGING_SCHEDULER_PORT:-3203}:3001"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/readyz >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - lifenest-staging
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      api-a:
+        condition: service_healthy
+      api-b:
+        condition: service_healthy
+    ports:
+      - "${STAGING_NGINX_PORT:-8088}:80"
+    volumes:
+      - ./infrastructure/nginx/lifenest.staging.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - lifenest-staging
+
+volumes:
+  lifenest-staging-postgres-data:
+  lifenest-staging-redis-data:
+
+networks:
+  lifenest-staging:
+    driver: bridge
+    internal: true

@@ -1,0 +1,130 @@
+import 'package:flutter/material.dart';
+
+import 'data/wallet_repository.dart';
+import 'widgets/balance_card.dart';
+
+class WalletScreen extends StatelessWidget {
+  const WalletScreen({super.key, this.supportIntents = _defaultSupportIntents});
+
+  final List<WalletSupportIntent> supportIntents;
+
+  static const _defaultSupportIntents = <WalletSupportIntent>[
+    WalletSupportIntent.appreciation(
+      recipientId: 'creator_nestpulse_default',
+      amount: 1000,
+      label: 'Quick appreciation',
+      message: 'Thanks for a helpful NestPulse moment.',
+    ),
+    WalletSupportIntent.appreciation(
+      recipientId: 'creator_nestpulse_default',
+      amount: 2500,
+      label: 'Creator appreciation',
+      message: 'Keep making practical health content.',
+    ),
+    WalletSupportIntent.appreciation(
+      recipientId: 'creator_nestpulse_default',
+      amount: 5000,
+      label: 'Sustained appreciation',
+      message: 'Thank you for practical health education.',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Wallet')),
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const BalanceCard(amount: 'NGN 240,000'),
+            const SizedBox(height: 24),
+            _NestPulseSupportPanel(intents: supportIntents),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NestPulseSupportPanel extends StatelessWidget {
+  const _NestPulseSupportPanel({required this.intents});
+
+  final List<WalletSupportIntent> intents;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('NestPulse support', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            'Send one-time appreciation from wallet funds.',
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final intent in intents)
+                _SupportIntentChip(
+                  key: ValueKey(
+                    'wallet-support-${intent.purpose}-${intent.amount}',
+                  ),
+                  intent: intent,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SupportIntentChip extends StatelessWidget {
+  const _SupportIntentChip({super.key, required this.intent});
+
+  final WalletSupportIntent intent;
+
+  @override
+  Widget build(BuildContext context) {
+    const color = Color(0xFFEAF7EF);
+
+    return Semantics(
+      button: true,
+      label:
+          '${intent.label}, ${intent.currency} ${intent.amount}, appreciation',
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 132),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.volunteer_activism_outlined, size: 20),
+            const SizedBox(height: 8),
+            Text(intent.label, style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 4),
+            Text('${intent.currency} ${intent.amount}'),
+          ],
+        ),
+      ),
+    );
+  }
+}

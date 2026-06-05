@@ -1,0 +1,14 @@
+name: lifenest_design_system
+description: Shared LifeNest visual tokens, districts, themes, and components.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ">=3.11.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

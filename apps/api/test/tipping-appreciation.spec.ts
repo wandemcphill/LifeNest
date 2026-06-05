@@ -1,0 +1,523 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TippingController } from '../src/modules/tipping/tipping.controller';
+import { TippingService } from '../src/modules/tipping/tipping.service';
+import {
+  rankNestReelCandidates,
+  type NestReelRankCandidate,
+} from '../src/modules/nestreel/nestreel-healthcare-ranker';
+
+const SENDER_ID = 'sender-user';
+const CREATOR_ID = 'creator-user';
+const REEL_ID = 'reel-safe';
+
+test('durable appreciation succeeds and persists receipt, wallet ledger, earnings, audit, and idempotency', async () => {
+  const db = new FakePrisma();
+  const service = new TippingService(db as any);
+
+  const result = await service.sendAppreciation(validCommand('10000000-0000-4000-8000-000000000001'));
+
+  assert.equal(result.status, 'accepted');
+  assert.equal(result.accepted, true);
+  assert.equal(result.paymentStatus, 'charged');
+  assert.equal(result.deduped, false);
+  assert.equal(result.amount, 10);
+  assert.equal(result.platformFee, 4);
+  assert.equal(result.creatorAmount, 6);
+  assert.equal(result.rankingIsolation.affectsRanking, false);
+  assert.equal(db.tips.length, 1);
+  assert.equal(db.creatorEarningsEntries.length, 1);
+  assert.equal(db.appreciationIdempotencyRecords.length, 1);
+  assert.equal(db.auditLogs.length, 1);
+  assert.equal(db.ledgerEntries.length, 2);
+  assert.equal(db.walletByUser(SENDER_ID, 'customer').availableBalance, 90);
+  assert.equal(db.walletByUser('platform:fees', 'platform').availableBalance, 4);
+  assert.equal(db.creatorEarningsEntries[0].status, 'pending');
+  assert.equal(db.creatorEarningsEntries[0].creatorAmount, 6);
+  assert.equal(result.creatorReceipt.senderLabel, 'a LifeNest member');
+  assert.equal('senderId' in result.creatorReceipt, false);
+});
+
+test('same idempotency key and same request returns original appreciation result', async () => {
+  const db = new FakePrisma();
+  const service = new TippingService(db as any);
+  const command = validCommand('10000000-0000-4000-8000-000000000002');
+
+  const first = await service.sendAppreciation(command);
+  const second = await service.sendAppreciation(command);
+
+  assert.equal(first.reference, second.reference);
+  assert.equal(second.status, 'accepted');
+  assert.equal(second.paymentStatus, 'charged');
+  assert.equal(second.deduped, true);
+  assert.equal(db.tips.length, 1);
+  assert.equal(db.ledgerEntries.length, 2);
+  assert.equal(db.walletByUser(SENDER_ID, 'customer').availableBalance, 90);
+});
+
+test('same idempotency key with a different request fails closed', async () => {
+  const db = new FakePrisma();
+  const service = new TippingService(db as any);
+  const idempotencyKey = '10000000-0000-4000-8000-000000000003';
+
+  await service.sendAppreciation(validCommand(idempotencyKey));
+
+  await assertAppreciationFailure(
+    () =>
+      service.sendAppreciation({
+        ...validCommand(idempotencyKey),
+        amount: 15,
+      }),
+    409,
+    'idempotency_conflict',
+    /Idempotency-Key was already used/,
+  );
+  assert.equal(db.tips.length, 1);
+  assert.equal(db.walletByUser(SENDER_ID, 'customer').availableBalance, 90);
+});
+
+test('insufficient wallet balance rejects without durable financial writes', async () => {
+  const db = new FakePrisma();
+  db.walletByUser(SENDER_ID, 'customer').availableBalance = 2;
+  const service = new TippingService(db as any);
+
+  await assertAppreciationFailure(
+    () => service.sendAppreciation(validCommand('10000000-0000-4000-8000-000000000004')),
+    402,
+    'insufficient_funds',
+    /Insufficient wallet balance/,
+  );
+  assert.equal(db.tips.length, 0);
+  assert.equal(db.ledgerEntries.length, 0);
+  assert.equal(db.creatorEarningsEntries.length, 0);
+});
+
+test('unsafe or high-misinformation content rejects before wallet mutation', async () => {
+  const db = new FakePrisma();
+  db.nestReels[0].misinformationRisk = 0.36;
+  const service = new TippingService(db as any);
+
+  await assertAppreciationFailure(
+    () => service.sendAppreciation(validCommand('10000000-0000-4000-8000-000000000005')),
+    422,
+    'safety_blocked',
+    /Appreciation isn't available for this content/,
+  );
+  assert.equal(db.walletByUser(SENDER_ID, 'customer').availableBalance, 100);
+  assert.equal(db.tips.length, 0);
+});
+
+test('invalid store, storefront, merchant, or user recipients are rejected', async () => {
+  const db = new FakePrisma();
+  const service = new TippingService(db as any);
+
+  await assertAppreciationFailure(
+    () =>
+      service.sendAppreciation({
+        ...validCommand('10000000-0000-4000-8000-000000000006'),
+        recipientType: 'storefront',
+      }),
+    422,
+    'safety_blocked',
+    /verified providers or creators/,
+  );
+  assert.equal(db.tips.length, 0);
+});
+
+test('peer-room appreciation requests are rejected', async () => {
+  const db = new FakePrisma();
+  const service = new TippingService(db as any);
+
+  await assertAppreciationFailure(
+    () =>
+      service.sendAppreciation({
+        ...validCommand('10000000-0000-4000-8000-000000000007'),
+        contextType: 'peer_room',
+        roomId: 'room-1',
+      }),
+    422,
+    'safety_blocked',
+    /Peer-to-peer room appreciation is not supported/,
+  );
+  assert.equal(db.tips.length, 0);
+});
+
+test('controller gives Idempotency-Key header precedence over body fallback', async () => {
+  const calls: any[] = [];
+  const controller = new TippingController({
+    sendAppreciation(input: any) {
+      calls.push(input);
+      return Promise.resolve({
+        status: 'accepted',
+        accepted: true,
+        paymentStatus: 'charged',
+        deduped: false,
+      });
+    },
+  } as any);
+
+  await controller.sendAppreciation(
+    {
+      ...validCommand('10000000-0000-4000-8000-000000000009'),
+      idempotencyKey: 'body-key',
+      senderId: 'body-sender',
+      senderRole: 'body-role',
+    },
+    ' 10000000-0000-4000-8000-000000000010 ',
+    { id: SENDER_ID, role: 'user' } as any,
+  );
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].idempotencyKey, '10000000-0000-4000-8000-000000000010');
+  assert.equal(calls[0].senderId, SENDER_ID);
+  assert.equal(calls[0].senderRole, 'user');
+});
+
+test('controller supports body idempotencyKey fallback for clients without custom headers', async () => {
+  const calls: any[] = [];
+  const controller = new TippingController({
+    sendAppreciation(input: any) {
+      calls.push(input);
+      return Promise.resolve({
+        status: 'accepted',
+        accepted: true,
+        paymentStatus: 'charged',
+        deduped: false,
+      });
+    },
+  } as any);
+
+  await controller.sendAppreciation(
+    validCommand('10000000-0000-4000-8000-000000000011'),
+    '   ',
+    { id: SENDER_ID, role: 'user' } as any,
+  );
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].idempotencyKey, '10000000-0000-4000-8000-000000000011');
+});
+
+test('wallet-backed appreciation does not alter NestReel ranking order or ranking signals', async () => {
+  const db = new FakePrisma();
+  const service = new TippingService(db as any);
+  const before = rankingSnapshot(db);
+
+  await service.sendAppreciation(validCommand('10000000-0000-4000-8000-000000000008'));
+
+  const after = rankingSnapshot(db);
+  assert.deepEqual(after, before);
+  assert.equal(db.nestReels[0].tipSupport, 0.1);
+  assert.equal(db.nestReels[0].boostCoins, 0);
+  assert.equal(db.nestReels[0].communitySupport, 0.4);
+});
+
+async function assertAppreciationFailure(
+  operation: () => Promise<unknown>,
+  statusCode: number,
+  failure: string,
+  message: RegExp,
+) {
+  await assert.rejects(operation, (error: any) => {
+    assert.equal(error?.getStatus?.(), statusCode);
+    const response = error?.getResponse?.();
+    assert.equal(response?.status, 'failed');
+    assert.equal(response?.accepted, false);
+    assert.equal(response?.paymentStatus, 'not_charged');
+    assert.equal(response?.failure, failure);
+    assert.match(String(response?.message || ''), message);
+    return true;
+  });
+}
+
+function validCommand(idempotencyKey: string) {
+  return {
+    idempotencyKey,
+    senderId: SENDER_ID,
+    senderRole: 'user',
+    recipientId: CREATOR_ID,
+    recipientType: 'creator',
+    amount: 10,
+    currency: 'NGN',
+    contextType: 'nestreel',
+    contentType: 'nestreel',
+    contentId: REEL_ID,
+    note: 'Helpful',
+  };
+}
+
+function rankingSnapshot(db: FakePrisma) {
+  const candidates: NestReelRankCandidate[] = db.nestReels.map((reel) => ({
+      id: reel.id,
+      moderationStatus: reel.moderationStatus as NestReelRankCandidate['moderationStatus'],
+      misinformationRisk: reel.misinformationRisk,
+      healthClaimReviewRequired: reel.healthClaimReviewRequired,
+      professionalEscalationAvailable: reel.professionalEscalationAvailable,
+      creatorVerified: reel.creatorVerified,
+      creatorTrustTier: reel.creatorTrustTier,
+      trustScore: reel.trustScore,
+      educationalValue: reel.educationalValue,
+      aiConfidence: reel.aiConfidence,
+      saveRate: reel.saveRate,
+      completionRate: reel.completionRate,
+      communitySupport: reel.communitySupport,
+      tipSupport: reel.tipSupport,
+      boostCoins: reel.boostCoins,
+      durationSeconds: reel.durationSeconds,
+      createdAt: reel.createdAt,
+    }));
+
+  return rankNestReelCandidates(candidates).map((ranked) => ({
+    id: ranked.id,
+    score: ranked.score,
+    eligible: ranked.eligible,
+    signals: ranked.normalizedSignals,
+  }));
+}
+
+class FakePrisma {
+  users = [
+    {
+      id: SENDER_ID,
+      email: 'sender@example.test',
+      fullName: 'Sender User',
+      displayName: 'Sender',
+      role: 'user',
+      isVerified: true,
+      verificationStatus: 'approved',
+      trustState: 'continuity_active',
+    },
+    {
+      id: CREATOR_ID,
+      email: 'creator@example.test',
+      fullName: 'Creator User',
+      displayName: 'Creator',
+      role: 'creator',
+      isVerified: true,
+      verificationStatus: 'approved',
+      trustState: 'continuity_active',
+      creatorProfile: {
+        id: 'creator-profile',
+        handle: 'creator',
+        displayName: 'Creator',
+        verifiedStatus: 'approved',
+        tippingEnabled: true,
+      },
+    },
+  ];
+  wallets = [
+    {
+      id: 'sender-wallet',
+      userId: SENDER_ID,
+      accountType: 'customer',
+      currency: 'NGN',
+      availableBalance: 100,
+      lastEntryHash: undefined,
+    },
+  ];
+  moderationCases: any[] = [];
+  nestReels = [
+    {
+      id: REEL_ID,
+      creatorId: CREATOR_ID,
+      moderationStatus: 'approved',
+      misinformationRisk: 0.1,
+      healthClaimReviewRequired: false,
+      professionalEscalationAvailable: true,
+      creatorVerified: true,
+      creatorTrustTier: 'verified_educator',
+      trustScore: 0.9,
+      educationalValue: 0.8,
+      aiConfidence: 0.7,
+      saveRate: 0.5,
+      completionRate: 0.6,
+      communitySupport: 0.4,
+      tipSupport: 0.1,
+      boostCoins: 0,
+      durationSeconds: 60,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'reel-safe-second',
+      creatorId: CREATOR_ID,
+      moderationStatus: 'approved',
+      misinformationRisk: 0.05,
+      healthClaimReviewRequired: false,
+      professionalEscalationAvailable: true,
+      creatorVerified: true,
+      creatorTrustTier: 'verified_educator',
+      trustScore: 0.85,
+      educationalValue: 0.85,
+      aiConfidence: 0.8,
+      saveRate: 0.5,
+      completionRate: 0.5,
+      communitySupport: 0.3,
+      tipSupport: 0.05,
+      boostCoins: 0,
+      durationSeconds: 70,
+      createdAt: '2026-01-02T00:00:00.000Z',
+    },
+  ];
+  ledgerEntries: any[] = [];
+  tips: any[] = [];
+  creatorEarningsEntries: any[] = [];
+  appreciationIdempotencyRecords: any[] = [];
+  auditLogs: any[] = [];
+
+  user = {
+    findUnique: async ({ where }: any) => this.users.find((user) => user.id === where.id),
+    upsert: async ({ where, create, update }: any) => {
+      const existing = this.users.find((user) => user.id === where.id);
+      if (existing) {
+        Object.assign(existing, update || {});
+        return existing;
+      }
+      this.users.push({ ...create });
+      return create;
+    },
+  };
+
+  wallet = {
+    findUnique: async ({ where }: any) => {
+      if (where.id) {
+        return this.wallets.find((wallet) => wallet.id === where.id);
+      }
+      const key = where.userId_accountType_currency;
+      return this.wallets.find(
+        (wallet) =>
+          wallet.userId === key.userId &&
+          wallet.accountType === key.accountType &&
+          wallet.currency === key.currency,
+      );
+    },
+    updateMany: async ({ where, data }: any) => {
+      const wallet = this.wallets.find((item) => item.id === where.id);
+      if (!wallet || wallet.currency !== where.currency) {
+        return { count: 0 };
+      }
+      if (
+        where.availableBalance?.gte !== undefined &&
+        wallet.availableBalance < where.availableBalance.gte
+      ) {
+        return { count: 0 };
+      }
+      wallet.availableBalance -= data.availableBalance.decrement;
+      return { count: 1 };
+    },
+    upsert: async ({ where, create, update }: any) => {
+      const key = where.userId_accountType_currency;
+      let wallet = this.wallets.find(
+        (item) =>
+          item.userId === key.userId &&
+          item.accountType === key.accountType &&
+          item.currency === key.currency,
+      );
+      if (!wallet) {
+        wallet = {
+          id: `${key.userId}-${key.accountType}-wallet`,
+          ...create,
+          lastEntryHash: undefined,
+        };
+        this.wallets.push(wallet);
+        return wallet;
+      }
+      if (update.availableBalance?.increment) {
+        wallet.availableBalance += update.availableBalance.increment;
+      }
+      return wallet;
+    },
+    update: async ({ where, data }: any) => {
+      const wallet = this.wallets.find((item) => item.id === where.id);
+      Object.assign(wallet, data);
+      return wallet;
+    },
+  };
+
+  ledgerEntry = {
+    findFirst: async () => this.ledgerEntries[this.ledgerEntries.length - 1],
+    count: async () => this.ledgerEntries.length,
+    create: async ({ data }: any) => {
+      if (this.ledgerEntries.some((entry) => entry.businessKey === data.businessKey)) {
+        throw Object.assign(new Error('unique businessKey'), { code: 'P2002' });
+      }
+      this.ledgerEntries.push({ id: data.idempotencyKey, ...data });
+      return data;
+    },
+  };
+
+  tip = {
+    create: async ({ data }: any) => {
+      const row = {
+        id: `tip-${this.tips.length + 1}`,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...data,
+      };
+      this.tips.push(row);
+      return row;
+    },
+  };
+
+  creatorEarningsEntry = {
+    create: async ({ data }: any) => {
+      const row = {
+        id: `earning-${this.creatorEarningsEntries.length + 1}`,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...data,
+      };
+      this.creatorEarningsEntries.push(row);
+      return row;
+    },
+  };
+
+  appreciationIdempotencyRecord = {
+    findUnique: async ({ where }: any) =>
+      this.appreciationIdempotencyRecords.find((record) => record.key === where.key),
+    create: async ({ data }: any) => {
+      if (this.appreciationIdempotencyRecords.some((record) => record.key === data.key)) {
+        throw Object.assign(new Error('unique key'), { code: 'P2002' });
+      }
+      const row = {
+        id: `idem-${this.appreciationIdempotencyRecords.length + 1}`,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...data,
+      };
+      this.appreciationIdempotencyRecords.push(row);
+      return row;
+    },
+  };
+
+  auditLog = {
+    create: async ({ data }: any) => {
+      this.auditLogs.push(data);
+      return data;
+    },
+  };
+
+  moderationCase = {
+    findFirst: async ({ where }: any) =>
+      this.moderationCases.find(
+        (item) =>
+          where.subjectId.in.includes(item.subjectId) &&
+          where.status.in.includes(item.status),
+      ),
+  };
+
+  nestReel = {
+    findUnique: async ({ where }: any) =>
+      this.nestReels.find((reel) => reel.id === where.id),
+  };
+
+  async $transaction(operation: (tx: FakePrisma) => Promise<unknown>) {
+    return operation(this);
+  }
+
+  walletByUser(userId: string, accountType: string) {
+    const wallet = this.wallets.find(
+      (item) => item.userId === userId && item.accountType === accountType,
+    );
+    assert.ok(wallet, `expected ${userId}/${accountType} wallet`);
+    return wallet;
+  }
+}

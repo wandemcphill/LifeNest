@@ -1,0 +1,2872 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DistrictCode {
+  vively
+  thrivemen
+  nextgen
+  medsphere
+  herbalnest
+  fitcircle
+}
+
+enum UserRole {
+  user
+  creator
+  doctor
+  pharmacist
+  hospital
+  laboratory
+  moderator
+  admin
+}
+
+enum AccountTrustState {
+  continuity_active
+  suspicious_restricted
+  recovery_locked
+  disabled
+}
+
+enum DeviceTrustState {
+  new_device
+  trusted
+  downgraded
+  suspicious
+  revoked
+}
+
+enum SecurityEventSeverity {
+  low
+  medium
+  high
+  critical
+}
+
+enum VerificationStatus {
+  draft
+  submitted
+  pending
+  in_review
+  approved
+  rejected
+  suspended
+  revoked
+  expired
+}
+
+enum VerificationSubjectType {
+  creator
+  doctor
+  professional
+  pharmacist
+  hospital
+  laboratory
+  lab
+  pharmacy
+  store
+  storefront
+  herbal_vendor
+}
+
+enum HealthcareProviderCategory {
+  home_carer
+  elderly_caregiver
+  disability_support_worker
+  visiting_nurse
+  doctor_on_call
+  physiotherapist
+  occupational_therapist
+  speech_therapist
+  autism_support_worker
+  behavioral_support_worker
+  palliative_care_worker
+  hospice_caregiver
+  rehabilitation_assistant
+  medical_companion
+  chronic_illness_support_provider
+  maternity_support_worker
+  telehealth_consultant
+  wellness_practitioner
+  traditional_wellness_practitioner
+}
+
+enum PatientGroupSpecialization {
+  elderly_care
+  autism_support
+  dementia_support
+  end_of_life_care
+  dangerous_behavior_support
+  rehabilitation_support
+  disability_support
+  chronic_illness_support
+  mobility_support
+  maternity_support
+  mental_health_support
+  special_needs_support
+}
+
+enum HealthcareToolKind {
+  hoists
+  lifts
+  wheelchairs
+  oxygen_support
+  monitoring_devices
+  feeding_systems
+  rehabilitation_equipment
+  emergency_kits
+  accessibility_systems
+  behavioral_support_systems
+  mobility_aids
+}
+
+enum EquipmentFamiliarityLevel {
+  beginner
+  experienced
+  certified
+}
+
+enum ProviderWorkPreference {
+  full_time
+  part_time
+  contract
+  temporary
+  emergency_callouts
+  live_in_care
+  weekends
+  nights
+  flexible_shifts
+  on_demand
+}
+
+enum ProviderDeliveryType {
+  remote
+  facility
+  home_visit
+}
+
+enum ProviderUrgencyType {
+  routine
+  same_day
+  urgent
+  emergency
+}
+
+enum ProviderPricingUnit {
+  hourly
+  daily
+  weekly
+  monthly
+  emergency
+  overnight
+  consultation
+}
+
+enum HealthcareCredentialType {
+  professional_license
+  facility_registration
+  pharmacy_premises_license
+  superintendent_pharmacist_license
+  lab_accreditation
+  nafdac_registration
+  identity_document
+  affiliation_letter
+  qualification_certificate
+  care_training_certificate
+}
+
+enum CredentialDocumentScanStatus {
+  required
+  not_required
+  pending
+  passed
+  failed
+}
+
+enum CredentialDocumentModerationStatus {
+  pending
+  not_required
+  approved
+  rejected
+}
+
+enum ProviderTrustBadgeType {
+  identity_verified
+  license_verified
+  credential_verified
+  background_reviewed
+  home_visit_ready
+  remote_consult_ready
+  emergency_response_ready
+  traditional_wellness_reviewed
+}
+
+enum ProviderBadgeState {
+  submitted
+  in_review
+  approved
+  rejected
+  suspended
+  revoked
+  expired
+}
+
+enum SlotHoldStatus {
+  held
+  booked
+  expired
+  released
+}
+
+enum PaymentProvider {
+  korapay
+  paystack
+}
+
+enum PaymentStatus {
+  pending
+  processing
+  succeeded
+  completed
+  failed
+  reversed
+  refunded
+}
+
+enum WebhookProcessingStatus {
+  received
+  processing
+  applied
+  failed
+  retryable
+}
+
+enum RoomType {
+  broadcast_room
+  support_room
+  thread_room
+  consultation_room
+  fitness_room
+}
+
+enum RoomMode {
+  live
+  thread_only
+  replay
+}
+
+enum RoomStatus {
+  draft
+  scheduled
+  live
+  ended
+  archived
+}
+
+enum HealthcareRoomType {
+  consultation
+  support
+  creator_live
+}
+
+enum HealthcareRoomLifecycle {
+  scheduled
+  waiting
+  active
+  degraded
+  reconnecting
+  ended
+  failed
+}
+
+enum HealthcareRoomParticipantRole {
+  patient
+  provider
+  clinical_moderator
+}
+
+enum HealthcareRoomConsentKind {
+  consultation_entry
+  recording
+}
+
+enum HealthcareRoomConsentDecision {
+  granted
+  declined
+  revoked
+}
+
+enum HealthcareRoomModerationReportStatus {
+  submitted
+  triaged
+  in_review
+  resolved
+  dismissed
+  escalated
+}
+
+enum StageRequestType {
+  audio
+  video_stage
+  support_stage
+}
+
+enum StageRequestStatus {
+  requested
+  approved
+  declined
+  expired
+  cancelled
+}
+
+enum LedgerEntryType {
+  wallet_topup
+  tip
+  subscription
+  room_rental
+  storefront_subscription
+  consultation_payment
+  order_payment
+  platform_commission
+  creator_settlement
+  payout
+  refund
+  manual_credit
+  withdrawal
+  adjustment
+}
+
+enum LedgerDirection {
+  credit
+  debit
+}
+
+enum TipRecipientType {
+  creator
+  professional
+  user
+}
+
+enum SubscriptionTargetType {
+  creator
+  replay_course
+  storefront
+  district
+}
+
+enum ConsultationStatus {
+  requested
+  confirmed
+  in_progress
+  completed
+  cancelled
+  no_show
+}
+
+enum MedicalEntityType {
+  doctor
+  pharmacy
+  hospital
+  laboratory
+  scan_center
+}
+
+enum StoreRatingType {
+  product
+  store
+  owner
+}
+
+enum OrderStatus {
+  draft
+  pending_payment
+  paid
+  processing
+  shipped
+  completed
+  cancelled
+  refunded
+}
+
+enum TransactionProtectionMode {
+  direct
+  escrow_optional
+  escrow_required
+}
+
+enum TransactionProtectionPolicyScope {
+  platform
+  category
+  provider
+  product
+}
+
+enum ProtectedTransactionEntityType {
+  storefront_order
+  consultation
+  healthcare_booking
+  provider_service
+  lab_test_order
+  product
+  category
+  platform
+}
+
+enum EscrowTransactionStatus {
+  quoted
+  awaiting_payment
+  funded_held
+  accepted
+  in_progress
+  completion_submitted
+  release_pending
+  released
+  disputed
+  refunded
+  cancelled
+  expired
+  auto_release_pending
+}
+
+enum EscrowReleaseMethod {
+  qr
+  pin
+  admin_override
+  auto_release
+}
+
+enum EscrowReleaseAttemptStatus {
+  accepted
+  rejected
+  replayed
+  expired
+  blocked
+}
+
+enum EscrowDisputeStatus {
+  open
+  evidence_requested
+  under_review
+  escalated
+  resolved_released
+  resolved_refunded
+  resolved_split
+  rejected
+  cancelled
+}
+
+enum TrustSignalCode {
+  escrow_available
+  protected_checkout
+  trusted_provider
+  verified_transaction
+}
+
+enum VisitSafetySessionStatus {
+  scheduled
+  checked_in
+  checked_out
+  no_checkout
+  suspicious
+  escalated
+  cancelled
+}
+
+enum VisitSafetyEventType {
+  scheduled
+  arrival_check_in
+  gps_ping
+  departure_check_out
+  suspicious_duration
+  no_checkout_detected
+  admin_note
+}
+
+enum ModerationSeverity {
+  low
+  medium
+  high
+  critical
+}
+
+enum ModerationStatus {
+  open
+  pending
+  triaged
+  in_review
+  approved
+  rejected
+  resolved
+  escalated
+  crisis_escalated
+  medical_escalated
+  dismissed
+  archived
+}
+
+enum HealthRecordType {
+  cycle_tracking
+  fertility_tracking
+  pregnancy_profile
+  chronic_condition
+  medication_record
+  donor_profile
+}
+
+enum CoinReason {
+  reel_post
+  reel_boost
+  bonus_grant
+  admin_grant
+  admin_deduction
+  reversal
+  expiry
+}
+
+enum NestReelTrustTier {
+  verified_educator
+  recovery_guide
+  wellness_mentor
+  community_beacon
+  awareness_catalyst
+}
+
+enum NestReelModerationStatus {
+  approved
+  review_required
+  rejected
+  escalated
+}
+
+enum NestPulseAction {
+  like
+  save
+  completion
+  tip
+  boost
+  report
+}
+
+enum NestPulseActionStatus {
+  accepted
+  blocked
+}
+
+enum NestPulseLedgerDirection {
+  credit
+  debit
+  neutral
+}
+
+enum NestPulseLedgerReason {
+  manual_credit
+  visibility_action
+  tip_split
+  boost_spend
+  unsafe_amplification_blocked
+  insufficient_coins
+}
+
+model User {
+  id                  String             @id @default(uuid())
+  email               String             @unique
+  phone               String?            @unique
+  fullName            String
+  displayName         String?
+  passwordHash        String
+  pinHash             String?
+  role                UserRole           @default(user)
+  isVerified          Boolean            @default(false)
+  verificationStatus  VerificationStatus @default(submitted)
+  preferredLocale     String             @default("en")
+  countryCode         String?
+  onboardingCompleted Boolean            @default(false)
+  lastLoginAt         DateTime?
+  continuityScore     Int                @default(0)
+  trustState          AccountTrustState  @default(continuity_active)
+  isMinor             Boolean            @default(false)
+  guardianId          String?
+  guardian            User?              @relation("GuardianRelationship", fields: [guardianId], references: [id], onDelete: SetNull)
+  dependents          User[]             @relation("GuardianRelationship")
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  refreshTokens               RefreshToken[]
+  otpChallenges               OtpChallenge[]
+  deviceSessions              DeviceSession[]
+  trustedDevices              TrustedDevice[]
+  recoveryQuestions           RecoveryQuestion[]
+  loginAttempts               LoginAttempt[]
+  securityEvents              SecurityEvent[]
+  creatorProfile              CreatorProfile?
+  professionalProfile         ProfessionalProfile?
+  hostedRooms                 Room[]                  @relation("RoomHost")
+  supportParticipants         SupportParticipant[]
+  supportMessages             SupportThreadMessage[]
+  stageRequests               StageRequest[]
+  wallets                     Wallet[]
+  sentTips                    Tip[]                   @relation("TipsSent")
+  receivedTips                Tip[]                   @relation("TipsReceived")
+  paymentTransactions         PaymentTransaction[]
+  payouts                     Payout[]
+  subscriptions               Subscription[]
+  replayCourses               ReplayCourse[]
+  consultationsAsPatient      Consultation[]          @relation("PatientConsultations")
+  consultationsAsProfessional Consultation[]          @relation("ProfessionalConsultations")
+  prescriptionsAsPatient      Prescription[]          @relation("PatientPrescriptions")
+  prescriptionsAsProfessional Prescription[]          @relation("ProfessionalPrescriptions")
+  orderedMedicalTests         MedicalTest[]           @relation("OrderedMedicalTests")
+  patientMedicalTests         MedicalTest[]           @relation("PatientMedicalTests")
+  medicalEntities             MedicalEntity[]
+  submittedVerifications      VerificationRequest[]   @relation("SubmittedVerifications")
+  reviewedVerifications       VerificationRequest[]   @relation("ReviewedVerifications")
+  storefronts                 Storefront[]
+  storeFollows                StoreFollower[]
+  storeRatings                StoreRating[]           @relation("UserStoreRatings")
+  ownerRatings                StoreRating[]           @relation("OwnerStoreRatings")
+  orders                      Order[]
+  assignedModerationCases     ModerationCase[]        @relation("AssignedModerationCases")
+  analyticsEvents             AnalyticsEvent[]
+  auditLogs                   AuditLog[]
+  consentGrants               ConsentGrant[]
+  sensitiveHealthRecords      SensitiveHealthRecord[]
+  coinWallet                  CoinWallet?
+  healthcareRoomParticipants  HealthcareRoomParticipant[] @relation("HealthcareRoomParticipantUser")
+  healthcareRoomConsentRecords HealthcareRoomConsentRecord[] @relation("HealthcareRoomConsentUser")
+  healthcareRoomConsentActors HealthcareRoomConsentRecord[] @relation("HealthcareRoomConsentActor")
+  healthcareRoomReportsSubmitted HealthcareRoomModerationReport[] @relation("HealthcareRoomReportReporter")
+  healthcareRoomReportsSubject HealthcareRoomModerationReport[] @relation("HealthcareRoomReportSubject")
+
+  @@index([role])
+  @@index([guardianId])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  deviceId  String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  rotatedTo String?
+  trusted   Boolean   @default(false)
+  biometricEnabled Boolean @default(false)
+  suspiciousScore Int @default(0)
+  pinVerifiedAt DateTime?
+  lastUsedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([userId, deviceId])
+}
+
+model OtpChallenge {
+  id         String    @id @default(uuid())
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email      String?
+  phone      String?
+  codeHash   String
+  purpose    String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email])
+  @@index([phone])
+  @@index([userId, purpose])
+}
+
+model DeviceSession {
+  id                String           @id @default(uuid())
+  userId            String
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId          String
+  installId         String?
+  deviceFingerprint String?
+  deviceName        String?
+  ipAddress         String?
+  ipRegion          String?
+  userAgent         String?
+  platform          String?
+  os                String?
+  appVersion        String?
+  fcmToken          String?
+  trusted           Boolean          @default(false)
+  biometricEnabled  Boolean          @default(false)
+  trustState        DeviceTrustState @default(new_device)
+  suspiciousScore   Int              @default(0)
+  lastSeenAt        DateTime         @default(now())
+  revokedAt         DateTime?
+  createdAt         DateTime         @default(now())
+
+  @@unique([userId, deviceId])
+  @@index([userId, installId])
+  @@index([userId, trustState])
+}
+
+model TrustedDevice {
+  id                String           @id @default(uuid())
+  userId            String
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  installId         String
+  deviceId          String?
+  deviceFingerprint String?
+  os                String?
+  appVersion        String?
+  ipRegion          String?
+  trusted           Boolean          @default(true)
+  biometricEnabled  Boolean          @default(false)
+  trustState        DeviceTrustState @default(trusted)
+  suspiciousFlags   String[]         @default([])
+  lastSeenAt        DateTime         @default(now())
+  revokedAt         DateTime?
+  createdAt         DateTime         @default(now())
+
+  @@unique([userId, installId])
+  @@index([userId, trustState])
+  @@index([deviceFingerprint])
+}
+
+model RecoveryQuestion {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question   String
+  answerHash String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model LoginAttempt {
+  id              String   @id @default(uuid())
+  userId          String?
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  ipAddress       String?
+  ipRegion        String?
+  deviceId        String?
+  email           String?
+  success         Boolean
+  failureReason   String?
+  suspiciousScore Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  @@index([email])
+  @@index([userId, createdAt])
+  @@index([deviceId])
+  @@index([ipAddress])
+}
+
+model SecurityEvent {
+  id        String                @id @default(uuid())
+  userId    String?
+  user      User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  eventType String
+  severity  SecurityEventSeverity @default(low)
+  metadata  Json?
+  createdAt DateTime              @default(now())
+
+  @@index([userId, createdAt])
+  @@index([eventType])
+  @@index([severity])
+}
+
+model CreatorProfile {
+  id             String             @id @default(uuid())
+  userId         String             @unique
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  district       DistrictCode
+  handle         String             @unique
+  displayName    String
+  bio            String?
+  verifiedStatus VerificationStatus @default(submitted)
+  tippingEnabled Boolean            @default(false)
+  roomRentalEnds DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+}
+
+model Room {
+  id                     String       @id @default(uuid())
+  title                  String
+  description            String?
+  district               DistrictCode
+  hostId                 String
+  host                   User         @relation("RoomHost", fields: [hostId], references: [id], onDelete: Restrict)
+  roomType               RoomType
+  mode                   RoomMode     @default(live)
+  status                 RoomStatus   @default(draft)
+  healthcareType         HealthcareRoomType?
+  healthcareLifecycle    HealthcareRoomLifecycle @default(scheduled)
+  creatorLiveEnabled     Boolean      @default(false)
+  isAnonymousDefault     Boolean      @default(false)
+  participantNamesHidden Boolean      @default(false)
+  creatorOwnsStage       Boolean      @default(true)
+  recordingEnabled       Boolean      @default(false)
+  replayAccess           String       @default("free")
+  scheduledAt            DateTime?
+  startedAt              DateTime?
+  endedAt                DateTime?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  participants  SupportParticipant[]
+  messages      SupportThreadMessage[]
+  stageRequests StageRequest[]
+  replayAssets  ReplayAsset[]
+  tips          Tip[]
+  healthcareParticipants HealthcareRoomParticipant[]
+  healthcareConsentRecords HealthcareRoomConsentRecord[]
+  healthcareLifecycleEvents HealthcareRoomLifecycleEvent[]
+  healthcareModerationReports HealthcareRoomModerationReport[]
+
+  @@index([district])
+  @@index([hostId])
+  @@index([roomType, status])
+  @@index([healthcareType, healthcareLifecycle])
+}
+
+model HealthcareRoomParticipant {
+  id        String                        @id @default(uuid())
+  roomId    String
+  room      Room                          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User                          @relation("HealthcareRoomParticipantUser", fields: [userId], references: [id], onDelete: Cascade)
+  role      HealthcareRoomParticipantRole
+  joinedAt  DateTime?
+  leftAt    DateTime?
+  removedAt DateTime?
+  removedBy String?
+  metadata  Json?
+  createdAt DateTime                      @default(now())
+  updatedAt DateTime                      @updatedAt
+
+  @@unique([roomId, userId, role])
+  @@index([roomId, role])
+  @@index([userId, role])
+}
+
+model HealthcareRoomConsentRecord {
+  id            String                         @id @default(uuid())
+  roomId        String
+  room          Room                           @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User                           @relation("HealthcareRoomConsentUser", fields: [userId], references: [id], onDelete: Cascade)
+  actorId       String?
+  actor         User?                          @relation("HealthcareRoomConsentActor", fields: [actorId], references: [id], onDelete: SetNull)
+  consentKind   HealthcareRoomConsentKind
+  decision      HealthcareRoomConsentDecision
+  policyVersion String
+  grantedAt     DateTime?
+  revokedAt     DateTime?
+  ipAddress     String?
+  deviceId      String?
+  metadata      Json?
+  createdAt     DateTime                       @default(now())
+
+  @@index([roomId, userId, consentKind, createdAt])
+  @@index([userId, consentKind, decision])
+  @@index([actorId, createdAt])
+}
+
+model HealthcareRoomLifecycleEvent {
+  id             String                   @id @default(uuid())
+  roomId         String
+  room           Room                     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  fromLifecycle  HealthcareRoomLifecycle?
+  toLifecycle    HealthcareRoomLifecycle
+  actorId        String?
+  actorRole      String?
+  reason         String?
+  idempotencyKey String?                  @unique
+  metadata       Json?
+  createdAt      DateTime                 @default(now())
+
+  @@index([roomId, createdAt])
+  @@index([toLifecycle, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model HealthcareRoomModerationReport {
+  id               String                               @id @default(uuid())
+  roomId           String
+  room             Room                                 @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  reporterId       String?
+  reporter         User?                                @relation("HealthcareRoomReportReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  subjectUserId    String?
+  subjectUser      User?                                @relation("HealthcareRoomReportSubject", fields: [subjectUserId], references: [id], onDelete: SetNull)
+  subjectRole      HealthcareRoomParticipantRole?
+  parentReportId   String?
+  moderationCaseId String?
+  moderationCase   ModerationCase?                      @relation(fields: [moderationCaseId], references: [id], onDelete: SetNull)
+  category         String
+  reason           String?
+  status           HealthcareRoomModerationReportStatus @default(submitted)
+  lineage          Json?
+  metadata         Json?
+  resolvedAt       DateTime?
+  createdAt        DateTime                             @default(now())
+  updatedAt        DateTime                             @updatedAt
+
+  @@index([roomId, status])
+  @@index([reporterId, createdAt])
+  @@index([subjectUserId, createdAt])
+  @@index([parentReportId])
+  @@index([moderationCaseId])
+}
+
+model SupportParticipant {
+  id                String    @id @default(uuid())
+  roomId            String
+  room              Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anonymousAlias    String
+  moderatorCode     String
+  displayNameHidden Boolean   @default(true)
+  joinedAt          DateTime  @default(now())
+  leftAt            DateTime?
+
+  @@unique([roomId, userId])
+  @@index([roomId])
+}
+
+model SupportThreadMessage {
+  id          String   @id @default(uuid())
+  roomId      String
+  room        Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  authorId    String?
+  author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  alias       String
+  body        String
+  isAnonymous Boolean  @default(true)
+  flagged     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([roomId, createdAt])
+  @@index([authorId])
+}
+
+model StageRequest {
+  id             String             @id @default(uuid())
+  roomId         String
+  room           Room               @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestType    StageRequestType
+  status         StageRequestStatus @default(requested)
+  anonymousAlias String?
+  decidedBy      String?
+  decidedAt      DateTime?
+  createdAt      DateTime           @default(now())
+
+  @@index([roomId, status])
+  @@index([userId])
+}
+
+model Wallet {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  accountType      String   @default("customer")
+  currency         String   @default("NGN")
+  availableBalance Decimal  @default(0) @db.Decimal(20, 2)
+  pendingBalance   Decimal  @default(0) @db.Decimal(20, 2)
+  heldBalance      Decimal  @default(0) @db.Decimal(20, 2)
+  lastEntryHash    String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  ledgerEntries       LedgerEntry[]
+  paymentTransactions PaymentTransaction[]
+  payouts             Payout[]
+
+  @@unique([userId, accountType, currency])
+  @@index([userId])
+}
+
+model LedgerEntry {
+  id              String          @id @default(uuid())
+  walletId        String
+  wallet          Wallet          @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  reference       String          @unique
+  idempotencyKey  String?         @unique
+  businessKey     String?         @unique
+  entryType       LedgerEntryType
+  direction       LedgerDirection
+  amount          Decimal         @db.Decimal(20, 2)
+  currency        String          @default("NGN")
+  runningBalance  Decimal?        @db.Decimal(20, 2)
+  relatedEntityId String?
+  metadata        Json?
+  previousHash    String?
+  entryHash       String?
+  createdAt       DateTime        @default(now())
+
+  @@index([walletId, createdAt])
+}
+
+model Tip {
+  id            String           @id @default(uuid())
+  senderId      String
+  sender        User             @relation("TipsSent", fields: [senderId], references: [id], onDelete: Restrict)
+  recipientId   String
+  recipient     User?            @relation("TipsReceived", fields: [recipientId], references: [id], onDelete: Restrict)
+  recipientType TipRecipientType
+  roomId        String?
+  room          Room?            @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  amount        Decimal          @db.Decimal(20, 2)
+  currency      String           @default("NGN")
+  platformFee   Decimal          @db.Decimal(20, 2)
+  creatorAmount Decimal          @db.Decimal(20, 2)
+  reference     String           @unique
+  idempotencyKey String?          @unique
+  requestHash   String?
+  status        String           @default("accepted")
+  contextType   String           @default("nestreel")
+  contentType   String?
+  contentId     String?
+  note          String?
+  senderReceipt Json?
+  creatorReceipt Json?
+  safetySnapshot Json?
+  walletLedgerEntryIds String[]   @default([])
+  auditEventId  String?
+  metadata      Json?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  creatorEarnings CreatorEarningsEntry?
+
+  @@index([recipientId, createdAt])
+  @@index([recipientId, status, createdAt])
+  @@index([senderId])
+  @@index([contentType, contentId])
+  @@index([auditEventId])
+}
+
+model AppreciationIdempotencyRecord {
+  id             String   @id @default(uuid())
+  key            String   @unique
+  senderId       String
+  requestHash    String
+  status         String   @default("accepted")
+  tipId          String?  @unique
+  response       Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([senderId, createdAt])
+}
+
+model CreatorEarningsEntry {
+  id             String   @id @default(uuid())
+  tipId          String   @unique
+  tip            Tip      @relation(fields: [tipId], references: [id], onDelete: Restrict)
+  recipientId    String
+  recipientType  TipRecipientType
+  grossAmount    Decimal  @db.Decimal(20, 2)
+  platformFee    Decimal  @db.Decimal(20, 2)
+  creatorAmount  Decimal  @db.Decimal(20, 2)
+  currency       String   @default("NGN")
+  status         String   @default("pending")
+  holdUntil      DateTime
+  availableAt    DateTime?
+  receipt        Json
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([recipientId, status, createdAt])
+  @@index([holdUntil, status])
+}
+
+model PaymentTransaction {
+  id          String          @id @default(uuid())
+  provider    PaymentProvider
+  reference   String          @unique
+  providerRef String?
+  userId      String?
+  user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  walletId    String?
+  wallet      Wallet?         @relation(fields: [walletId], references: [id], onDelete: SetNull)
+  amount      Decimal         @db.Decimal(20, 2)
+  currency    String          @default("NGN")
+  purpose     String
+  status      PaymentStatus   @default(pending)
+  metadata    Json?
+  verifiedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([userId])
+  @@index([walletId])
+  @@index([status])
+}
+
+model PaymentWebhookReceipt {
+  id                String          @id @default(uuid())
+  provider          PaymentProvider
+  eventId           String
+  key               String          @unique
+  processingStatus  WebhookProcessingStatus @default(received)
+  transactionReference String?
+  providerEvent     String?
+  providerStatus    String?
+  receivedCount     Int             @default(1)
+  duplicateCount    Int             @default(0)
+  processingAttempts Int            @default(0)
+  signatureVerified Boolean         @default(false)
+  payload           Json?
+  lastError         String?
+  claimedAt         DateTime?
+  leaseUntil        DateTime?
+  appliedAt         DateTime?
+  failedAt          DateTime?
+  firstReceivedAt   DateTime        @default(now())
+  lastReceivedAt    DateTime        @default(now())
+
+  @@unique([provider, eventId])
+  @@index([processingStatus, leaseUntil])
+  @@index([transactionReference])
+  @@index([provider, lastReceivedAt])
+}
+
+model OperationalOutboxEvent {
+  id              String   @id @default(uuid())
+  aggregateType   String
+  aggregateId     String
+  eventType       String
+  idempotencyKey  String   @unique
+  payload         Json
+  status          String   @default("pending")
+  attempts        Int      @default(0)
+  lastError       String?
+  availableAt     DateTime @default(now())
+  processedAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([status, availableAt])
+  @@index([aggregateType, aggregateId])
+}
+
+model InAppNotification {
+  id             String   @id
+  dedupeKey      String?  @unique
+  userId         String
+  type           String
+  title          String
+  body           String
+  payload        Json
+  metadata       Json?
+  channels       Json
+  priority       String   @default("normal")
+  tags           Json
+  safetyCritical Boolean  @default(false)
+  pacing         Json
+  state          String   @default("unread")
+  status         String   @default("queued")
+  scheduledFor   DateTime?
+  deliveredAt    DateTime?
+  readAt         DateTime?
+  archivedAt     DateTime?
+  deletedAt      DateTime?
+  failureReason  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId, state, createdAt])
+  @@index([userId, readAt])
+  @@index([type, createdAt])
+  @@index([state, updatedAt])
+}
+
+model DistributedLease {
+  id          String   @id @default(uuid())
+  resource    String   @unique
+  ownerId     String
+  leaseUntil  DateTime
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([leaseUntil])
+}
+
+model PaymentReconciliationReport {
+  id        String           @id
+  provider  PaymentProvider?
+  filters   Json?
+  summary   Json
+  createdAt DateTime         @default(now())
+
+  @@index([provider, createdAt])
+}
+
+model TransactionProtectionPolicy {
+  id        String                           @id @default(uuid())
+  scope     TransactionProtectionPolicyScope
+  scopeId   String
+  mode      TransactionProtectionMode
+  metadata  Json?
+  createdAt DateTime                         @default(now())
+  updatedAt DateTime                         @updatedAt
+
+  @@unique([scope, scopeId])
+  @@index([scope, mode])
+}
+
+model EscrowFeeTier {
+  id        String   @id @default(uuid())
+  minAmount Decimal  @db.Decimal(20, 2)
+  maxAmount Decimal? @db.Decimal(20, 2)
+  feeAmount Decimal  @db.Decimal(20, 2)
+  currency  String   @default("NGN")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([currency, active])
+}
+
+model EscrowTransaction {
+  id                    String                         @id @default(uuid())
+  protectedReference    String                         @unique
+  paymentReference      String?                        @unique
+  buyerId               String
+  recipientId           String
+  recipientType         String
+  entityType            ProtectedTransactionEntityType
+  entityId              String
+  status                EscrowTransactionStatus        @default(awaiting_payment)
+  protectionMode        TransactionProtectionMode
+  principalAmount       Decimal                        @db.Decimal(20, 2)
+  escrowFeeAmount       Decimal                        @default(0) @db.Decimal(20, 2)
+  totalPaymentAmount    Decimal                        @db.Decimal(20, 2)
+  currency              String                         @default("NGN")
+  autoReleaseAt         DateTime?
+  paymentExpiresAt      DateTime?
+  fundedAt              DateTime?
+  releasedAt            DateTime?
+  disputedAt            DateTime?
+  metadata              Json?
+  createdAt             DateTime                       @default(now())
+  updatedAt             DateTime                       @updatedAt
+
+  transitions       EscrowTransition[]
+  releaseChallenges EscrowReleaseChallenge[]
+  releaseAttempts   EscrowReleaseAttempt[]
+  disputes          EscrowDispute[]
+  trustSignals      TrustSignalSnapshot[]
+
+  @@index([buyerId, createdAt])
+  @@index([recipientId, status])
+  @@index([entityType, entityId])
+  @@index([status, autoReleaseAt])
+}
+
+model EscrowTransition {
+  id              String                  @id @default(uuid())
+  escrowId        String
+  escrow          EscrowTransaction       @relation(fields: [escrowId], references: [id], onDelete: Cascade)
+  fromStatus      EscrowTransactionStatus?
+  toStatus        EscrowTransactionStatus
+  actorId         String?
+  reason          String
+  idempotencyKey  String?                 @unique
+  metadata        Json?
+  createdAt       DateTime                @default(now())
+
+  @@index([escrowId, createdAt])
+}
+
+model EscrowReleaseChallenge {
+  id         String              @id @default(uuid())
+  escrowId   String
+  escrow     EscrowTransaction   @relation(fields: [escrowId], references: [id], onDelete: Cascade)
+  method     EscrowReleaseMethod
+  secretHash String
+  expiresAt  DateTime
+  usedAt     DateTime?
+  attempts   Int                 @default(0)
+  actorId    String?
+  metadata   Json?
+  createdAt  DateTime            @default(now())
+
+  @@index([escrowId, method])
+  @@index([expiresAt])
+}
+
+model EscrowReleaseAttempt {
+  id             String                     @id @default(uuid())
+  escrowId       String
+  escrow         EscrowTransaction          @relation(fields: [escrowId], references: [id], onDelete: Cascade)
+  challengeId    String?
+  method         EscrowReleaseMethod
+  status         EscrowReleaseAttemptStatus
+  idempotencyKey String                     @unique
+  actorId        String?
+  failureReason  String?
+  metadata       Json?
+  createdAt      DateTime                   @default(now())
+
+  @@index([escrowId, createdAt])
+}
+
+model EscrowDispute {
+  id             String              @id @default(uuid())
+  escrowId       String
+  escrow         EscrowTransaction   @relation(fields: [escrowId], references: [id], onDelete: Cascade)
+  openedById     String
+  status         EscrowDisputeStatus @default(open)
+  reason         String
+  severity       ModerationSeverity  @default(medium)
+  escalationTier String?
+  activeKey      String?             @unique
+  resolution     Json?
+  metadata       Json?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  resolvedAt     DateTime?
+
+  evidence EscrowDisputeEvidence[]
+
+  @@index([status, createdAt])
+  @@index([escrowId, status])
+  @@index([openedById])
+}
+
+model EscrowDisputeEvidence {
+  id              String        @id @default(uuid())
+  disputeId       String
+  dispute         EscrowDispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  submittedById   String
+  evidenceType    String
+  storageObjectKey String?
+  metadata        Json?
+  createdAt       DateTime      @default(now())
+
+  @@index([disputeId, createdAt])
+}
+
+model EscrowReconciliationReport {
+  id        String   @id @default(uuid())
+  filters   Json?
+  summary   Json
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model TrustSignalSnapshot {
+  id        String                @id @default(uuid())
+  escrowId  String?
+  escrow    EscrowTransaction?    @relation(fields: [escrowId], references: [id], onDelete: SetNull)
+  entityType ProtectedTransactionEntityType
+  entityId   String
+  signal    TrustSignalCode
+  active    Boolean               @default(true)
+  metadata  Json?
+  createdAt DateTime              @default(now())
+
+  @@index([entityType, entityId])
+  @@index([signal, active])
+}
+
+model Payout {
+  id        String          @id @default(uuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  walletId  String?
+  wallet    Wallet?         @relation(fields: [walletId], references: [id], onDelete: SetNull)
+  amount    Decimal         @db.Decimal(20, 2)
+  currency  String          @default("NGN")
+  provider  PaymentProvider
+  reference String          @unique
+  status    PaymentStatus   @default(pending)
+  metadata  Json?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([userId])
+  @@index([walletId])
+}
+
+model Subscription {
+  id          String                 @id @default(uuid())
+  userId      String
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetId    String
+  targetType  SubscriptionTargetType
+  amount      Decimal                @db.Decimal(20, 2)
+  currency    String                 @default("NGN")
+  active      Boolean                @default(true)
+  startsAt    DateTime               @default(now())
+  renewsAt    DateTime?
+  cancelledAt DateTime?
+
+  @@index([userId, targetType])
+}
+
+model ReplayAsset {
+  id           String    @id @default(uuid())
+  roomId       String
+  room         Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  title        String
+  storageKey   String
+  playbackUrl  String?
+  thumbnailUrl String?
+  durationSec  Int?
+  access       String    @default("free")
+  processedAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([roomId])
+}
+
+model StorageAsset {
+  id               String   @id @default(uuid())
+  assetType        String
+  ownerId          String
+  provider         String
+  bucket           String
+  objectKey        String
+  visibility       String   @default("private")
+  sha256           String
+  mimeType         String
+  sizeBytes        Int?
+  filename         String?
+  status           String   @default("uploaded")
+  scanStatus       String   @default("required")
+  moderationStatus String   @default("pending")
+  metadata         Json?
+  completedAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([bucket, objectKey])
+  @@index([ownerId, assetType, createdAt])
+  @@index([sha256])
+  @@index([status, updatedAt])
+  @@index([scanStatus, moderationStatus])
+}
+
+model ReplayCourse {
+  id                    String       @id @default(uuid())
+  creatorId             String
+  creator               User         @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  district              DistrictCode
+  title                 String
+  description           String?
+  isSubscriptionContent Boolean      @default(false)
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  @@index([creatorId])
+}
+
+model ProfessionalProfile {
+  id                       String                         @id @default(uuid())
+  userId                   String                         @unique
+  user                     User                           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role                     String
+  displayName              String?
+  headline                 String?
+  bio                      String?
+  carePhilosophy           String?
+  primaryCategory          HealthcareProviderCategory
+  providerCategories       HealthcareProviderCategory[]
+  dynamicCategoryLabels    String[]
+  patientGroups            PatientGroupSpecialization[]
+  yearsOfExperience        Int                            @default(0)
+  languages                String[]
+  workPreferences          ProviderWorkPreference[]
+  shiftPreferences         String[]
+  serviceRadiusKm          Int?
+  homeVisits               Boolean                        @default(false)
+  remoteConsultations      Boolean                        @default(true)
+  soloTeamPreference       String                         @default("either")
+  emergencyAvailability    Boolean                        @default(false)
+  escrowPreference         String                         @default("not_configured")
+  allowUnscheduledBookings Boolean                        @default(false)
+  profileVisibility        String                         @default("draft")
+  verificationStatus       VerificationStatus             @default(submitted)
+  moderationStatus         String                         @default("pending")
+  tippingEnabled           Boolean                        @default(false)
+  safetyReview             Json?
+  qualifications           Json?
+  createdAt                DateTime                       @default(now())
+  updatedAt                DateTime                       @updatedAt
+
+  credentials   ProfessionalCredential[]
+  equipment     ProfessionalEquipmentFamiliarity[]
+  serviceAreas  ProviderServiceArea[]
+  offerings     ProfessionalServiceOffering[]
+  workHistory   ProfessionalWorkHistory[]
+  badges        ProviderTrustBadge[]
+  availability  ProviderAvailabilityRule[]
+  slotHolds     SlotHold[]
+
+  @@index([primaryCategory, verificationStatus])
+  @@index([emergencyAvailability])
+}
+
+model ProfessionalCredential {
+  id                 String                   @id @default(uuid())
+  profileId          String
+  profile            ProfessionalProfile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  credentialType     HealthcareCredentialType
+  title              String
+  issuingBody        String?
+  jurisdiction       String?
+  licenseNumberHash  String?
+  licenseNumberLast4 String?
+  issuedAt           DateTime?
+  expiresAt          DateTime?
+  verificationStatus VerificationStatus        @default(submitted)
+  publicDisplayMode  String                    @default("badge_only")
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+
+  documents CredentialDocument[]
+
+  @@index([profileId, verificationStatus])
+  @@index([credentialType, expiresAt])
+}
+
+model CredentialDocument {
+  id                    String                              @id @default(uuid())
+  credentialId          String?
+  credential            ProfessionalCredential?             @relation(fields: [credentialId], references: [id], onDelete: SetNull)
+  verificationRequestId String?
+  verificationRequest   VerificationRequest?                @relation(fields: [verificationRequestId], references: [id], onDelete: SetNull)
+  ownerId               String
+  objectKey             String
+  sha256                String
+  mimeType              String
+  sizeBytes             Int?
+  filename              String?
+  scanStatus            CredentialDocumentScanStatus        @default(required)
+  moderationStatus      CredentialDocumentModerationStatus  @default(pending)
+  private               Boolean                             @default(true)
+  createdAt             DateTime                            @default(now())
+
+  @@index([credentialId])
+  @@index([verificationRequestId])
+  @@index([ownerId])
+}
+
+model VerificationReviewEvent {
+  id            String             @id @default(uuid())
+  requestId     String
+  previousStatus VerificationStatus?
+  nextStatus    VerificationStatus
+  actorId       String?
+  reasonCode    String?
+  noteMetadata  Json?
+  createdAt     DateTime           @default(now())
+
+  @@index([requestId, createdAt])
+  @@index([actorId])
+}
+
+model ProviderTrustBadge {
+  id                  String                 @id @default(uuid())
+  profileId           String
+  profile             ProfessionalProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  badgeType           ProviderTrustBadgeType
+  state               ProviderBadgeState     @default(submitted)
+  label               String
+  sourceCredentialIds String[]
+  visibleFrom         DateTime?
+  visibleUntil        DateTime?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  @@index([profileId, state])
+  @@index([badgeType, state])
+}
+
+model ProfessionalEquipmentFamiliarity {
+  id          String                    @id @default(uuid())
+  profileId   String
+  profile     ProfessionalProfile       @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  tool        HealthcareToolKind
+  familiarity EquipmentFamiliarityLevel
+
+  @@unique([profileId, tool])
+}
+
+model ProfessionalWorkHistory {
+  id                 String              @id @default(uuid())
+  profileId          String
+  profile            ProfessionalProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  organization       String
+  role               String
+  startedAt          DateTime?
+  endedAt            DateTime?
+  current            Boolean             @default(false)
+  location           String?
+  description        String?
+  verificationStatus VerificationStatus   @default(submitted)
+
+  @@index([profileId])
+}
+
+model ProfessionalServiceOffering {
+  id              String                       @id @default(uuid())
+  profileId       String
+  profile         ProfessionalProfile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name            String
+  category        HealthcareProviderCategory
+  patientGroups   PatientGroupSpecialization[]
+  modes           String[]
+  deliveryTypes   ProviderDeliveryType[]
+  urgencyTypes    ProviderUrgencyType[]
+  durationMinutes Int                          @default(30)
+  pricing         Json
+  active          Boolean                      @default(true)
+  createdAt       DateTime                     @default(now())
+  updatedAt       DateTime                     @updatedAt
+
+  availability ProviderAvailabilityRule[]
+  slotHolds    SlotHold[]
+
+  @@index([profileId, active])
+  @@index([category])
+}
+
+model ProviderServiceArea {
+  id              String              @id @default(uuid())
+  profileId       String
+  profile         ProfessionalProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  label           String
+  city            String?
+  radiusKm        Int?
+  centerLatitude  Decimal?            @db.Decimal(10, 7)
+  centerLongitude Decimal?            @db.Decimal(10, 7)
+  homeVisit       Boolean             @default(false)
+  remote          Boolean             @default(true)
+
+  @@index([profileId])
+}
+
+model ProviderAvailabilityRule {
+  id                String                       @id @default(uuid())
+  profileId         String
+  profile           ProfessionalProfile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  serviceOfferingId String?
+  serviceOffering   ProfessionalServiceOffering? @relation(fields: [serviceOfferingId], references: [id], onDelete: SetNull)
+  dayOfWeek         Int
+  localStartTime    String
+  localEndTime      String
+  timezone          String
+  slotMinutes       Int                          @default(30)
+  bufferBeforeMin   Int                          @default(0)
+  bufferAfterMin    Int                          @default(0)
+  deliveryTypes     ProviderDeliveryType[]
+  urgencyTypes      ProviderUrgencyType[]
+  effectiveFrom     DateTime?
+  effectiveUntil    DateTime?
+  active            Boolean                      @default(true)
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+
+  exceptions ProviderAvailabilityException[]
+
+  @@index([profileId, dayOfWeek, active])
+}
+
+model ProviderAvailabilityException {
+  id          String                   @id @default(uuid())
+  ruleId      String?
+  rule        ProviderAvailabilityRule? @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  profileId   String
+  startsAt    DateTime
+  endsAt      DateTime
+  exceptionType String
+  reason      String?
+  createdAt   DateTime                 @default(now())
+
+  @@index([profileId, startsAt, endsAt])
+}
+
+model SlotHold {
+  id                String                       @id @default(uuid())
+  profileId         String
+  profile           ProfessionalProfile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  serviceOfferingId String?
+  serviceOffering   ProfessionalServiceOffering? @relation(fields: [serviceOfferingId], references: [id], onDelete: SetNull)
+  patientId         String
+  startsAt          DateTime
+  endsAt            DateTime
+  mode              String
+  deliveryType      ProviderDeliveryType
+  urgency           ProviderUrgencyType
+  status            SlotHoldStatus               @default(held)
+  idempotencyKey    String?
+  expiresAt         DateTime
+  paymentReference  String?
+  metadata          Json?
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+
+  @@index([profileId, startsAt, endsAt])
+  @@index([patientId, status])
+  @@index([patientId, idempotencyKey])
+}
+
+model Consultation {
+  id             String             @id @default(uuid())
+  patientId      String
+  patient        User               @relation("PatientConsultations", fields: [patientId], references: [id], onDelete: Restrict)
+  professionalId String
+  professional   User               @relation("ProfessionalConsultations", fields: [professionalId], references: [id], onDelete: Restrict)
+  district       DistrictCode?
+  status         ConsultationStatus @default(requested)
+  scheduledAt    DateTime
+  endsAt         DateTime?
+  durationMinutes Int?
+  mode           String?
+  deliveryType   ProviderDeliveryType?
+  urgency        ProviderUrgencyType?
+  serviceOfferingId String?
+  slotHoldId     String?
+  paymentReference String?
+  paymentStatus String?           @default("pending")
+  protectedCheckoutMetadata Json?
+  homeVisitMetadata Json?
+  cancelledReason String?
+  startedAt      DateTime?
+  endedAt        DateTime?
+  notes          String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  prescriptions Prescription[]
+  medicalTests  MedicalTest[]
+  clinicalIntakes ConsultationClinicalIntake[]
+  clinicalNotes ConsultationClinicalNote[]
+  clinicalAttachments ConsultationClinicalAttachment[]
+  clinicalTimelineEvents ConsultationClinicalTimelineEvent[]
+
+  @@index([professionalId, scheduledAt])
+  @@index([patientId])
+}
+
+model Prescription {
+  id             String       @id @default(uuid())
+  consultationId String
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Restrict)
+  professionalId String
+  professional   User         @relation("ProfessionalPrescriptions", fields: [professionalId], references: [id], onDelete: Restrict)
+  patientId      String
+  patient        User         @relation("PatientPrescriptions", fields: [patientId], references: [id], onDelete: Restrict)
+  prescribingProviderId String?
+  instructions   String
+  status         String       @default("issued")
+  diagnosis      String?
+  notes          String?
+  pharmacyId     String?
+  medicationDetails Json?
+  dosage         String?
+  route          String?
+  duration       String?
+  precautions    Json?
+  refillPolicy   Json?
+  pharmacyFulfillment Json?
+  parentPrescriptionId String?
+  revision       Int          @default(1)
+  cancelledReason String?
+  issuedAt       DateTime?
+  cancelledAt    DateTime?
+  idempotencyKey String?
+  actorId        String?
+  actorRole      String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([consultationId])
+  @@index([patientId])
+  @@index([professionalId, createdAt])
+  @@index([parentPrescriptionId])
+  @@index([consultationId, idempotencyKey])
+}
+
+model MedicalTest {
+  id             String         @id @default(uuid())
+  consultationId String?
+  consultation   Consultation?  @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  patientId      String
+  patient        User           @relation("PatientMedicalTests", fields: [patientId], references: [id], onDelete: Restrict)
+  orderedById    String
+  orderedBy      User           @relation("OrderedMedicalTests", fields: [orderedById], references: [id], onDelete: Restrict)
+  labId          String?
+  lab            MedicalEntity? @relation(fields: [labId], references: [id], onDelete: SetNull)
+  testName       String
+  status         String         @default("ordered")
+  orderGroupId   String?
+  diagnosis      String?
+  notes          String?
+  cancelledReason String?
+  metadata       Json?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([consultationId])
+  @@index([patientId])
+  @@index([labId])
+  @@index([orderGroupId])
+}
+
+model ConsultationClinicalIntake {
+  id                       String       @id @default(uuid())
+  consultationId           String
+  consultation             Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientId                String
+  professionalId           String?
+  symptomSummary           String?
+  painLocation             Json?
+  answers                  Json?
+  triageMetadata           Json?
+  escalationRecommendation Json?
+  routingLogic             Json?
+  actorId                  String?
+  actorRole                String?
+  idempotencyKey           String?
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
+
+  @@index([consultationId, createdAt])
+  @@index([patientId, createdAt])
+  @@index([professionalId, createdAt])
+  @@unique([consultationId, idempotencyKey])
+}
+
+model ConsultationClinicalNote {
+  id             String       @id @default(uuid())
+  consultationId String
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientId      String
+  professionalId String?
+  noteType       String
+  content        String
+  structuredData Json?
+  actorId        String?
+  actorRole      String?
+  idempotencyKey String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([consultationId, createdAt])
+  @@index([patientId, createdAt])
+  @@index([professionalId, createdAt])
+  @@unique([consultationId, idempotencyKey])
+}
+
+model ConsultationClinicalAttachment {
+  id                          String       @id @default(uuid())
+  consultationId              String
+  consultation                Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientId                   String
+  professionalId              String?
+  uploadedById                String?
+  uploadedByRole              String?
+  attachmentKind              String
+  objectKey                   String
+  objectVersion               String?
+  sha256                      String?
+  checksum                    String?
+  contentHash                 String?
+  mimeType                    String?
+  filename                    String?
+  sizeBytes                   Int?
+  notes                       String?
+  metadata                    Json?
+  uploaderIdentity            Json?
+  uploadSource                String?
+  moderationStatus            String?
+  escalationState             String?
+  malwareReviewStatus         String       @default("pending")
+  visibilityStatus            String       @default("pending_review")
+  quarantineState             String       @default("clear")
+  quarantineReason            String?
+  suspensionReason            String?
+  suspendedAt                 DateTime?
+  orphanCleanupAfter          DateTime?
+  retentionExpiresAt          DateTime?
+  legalHold                   Boolean      @default(false)
+  legalHoldReason             String?
+  legalHoldUntil              DateTime?
+  checksumVerifiedAt          DateTime?
+  encryptionMetadata          Json?
+  accessScope                 String       @default("clinical_participants")
+  continuityLinkage           Json?
+  replayLineage               Json?
+  signedUrlIssuedAt           DateTime?
+  signedUrlExpiresAt          DateTime?
+  signedUrlPolicy             Json?
+  softDeletedAt               DateTime?
+  deletedById                 String?
+  deletionReason              String?
+  immutableEvidence           Boolean      @default(false)
+  evidencePreservedAt         DateTime?
+  moderationEscalationLineage Json?
+  lifecycleState              String       @default("active")
+  idempotencyKey              String?
+  createdAt                   DateTime     @default(now())
+  updatedAt                   DateTime     @updatedAt
+
+  @@index([consultationId, createdAt])
+  @@index([patientId, createdAt])
+  @@index([professionalId, createdAt])
+  @@index([objectKey])
+  @@index([visibilityStatus, createdAt])
+  @@index([quarantineState, createdAt])
+  @@index([retentionExpiresAt])
+  @@index([orphanCleanupAfter])
+  @@index([legalHold])
+  @@index([softDeletedAt])
+  @@index([lifecycleState, updatedAt])
+  @@unique([consultationId, idempotencyKey])
+}
+
+model ConsultationClinicalAccessEvent {
+  id                String   @id @default(uuid())
+  actorId           String
+  actorRole         String?
+  action            String
+  source            String
+  outcome           String   @default("allowed")
+  consultationId    String?
+  patientId         String?
+  professionalId    String?
+  attachmentId      String?
+  accessReason      String?
+  emergencyOverride Boolean  @default(false)
+  reviewRequired    Boolean  @default(false)
+  metadata          Json?
+  idempotencyKey    String?
+  createdAt         DateTime @default(now())
+
+  @@index([patientId, createdAt])
+  @@index([consultationId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([attachmentId, createdAt])
+  @@unique([actorId, source, idempotencyKey])
+}
+
+model ConsultationClinicalEmergencyAccessGrant {
+  id             String   @id @default(uuid())
+  actorId        String
+  actorRole      String?
+  patientId      String?
+  consultationId String?
+  professionalId String?
+  reason         String
+  grantedById    String?
+  grantedByRole  String?
+  startsAt       DateTime
+  expiresAt      DateTime
+  status         String   @default("active")
+  reviewRequired Boolean  @default(true)
+  reviewedAt     DateTime?
+  reviewNotes    String?
+  idempotencyKey String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([actorId, status, expiresAt])
+  @@index([patientId, status])
+  @@index([consultationId, status])
+  @@unique([actorId, idempotencyKey])
+}
+
+model ConsultationClinicalDataGovernanceRequest {
+  id                     String   @id @default(uuid())
+  requestType            String
+  patientId              String
+  actorId                String
+  actorRole              String?
+  reason                 String
+  status                 String   @default("pending_review")
+  legalRetentionOverride Boolean  @default(false)
+  softDeleteEligible     Boolean  @default(false)
+  retentionPolicy        Json?
+  reviewRequired         Boolean  @default(true)
+  reviewedById           String?
+  reviewedAt             DateTime?
+  reviewNotes            String?
+  idempotencyKey         String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([patientId, requestType, createdAt])
+  @@index([actorId, createdAt])
+  @@unique([patientId, requestType, idempotencyKey])
+}
+
+model ConsultationClinicalAttachmentAccessGrant {
+  id                 String   @id @default(uuid())
+  attachmentId       String
+  consultationId     String
+  patientId          String
+  professionalId     String?
+  actorId            String
+  actorRole          String?
+  source             String?
+  accessReason       String
+  emergencyOverride  Boolean  @default(false)
+  objectKey          String
+  sha256             String?
+  signedUrlExpiresAt DateTime
+  status             String   @default("active")
+  idempotencyKey     String?
+  createdAt          DateTime @default(now())
+
+  @@index([attachmentId, actorId, createdAt])
+  @@index([patientId, createdAt])
+  @@index([signedUrlExpiresAt])
+  @@unique([attachmentId, actorId, idempotencyKey])
+}
+
+model ConsultationClinicalTimelineEvent {
+  id             String       @id @default(uuid())
+  consultationId String
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientId      String
+  professionalId String?
+  eventType      String
+  actorId        String?
+  actorRole      String?
+  entityType     String?
+  entityId       String?
+  payload        Json?
+  idempotencyKey String?
+  createdAt      DateTime     @default(now())
+
+  @@index([consultationId, createdAt])
+  @@index([patientId, createdAt])
+  @@index([professionalId, createdAt])
+  @@unique([consultationId, idempotencyKey])
+}
+
+model MedicalEntity {
+  id             String             @id @default(uuid())
+  ownerId        String
+  owner          User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  entityType     MedicalEntityType
+  name           String
+  district       DistrictCode?
+  address        String?
+  city           String?
+  rating         Decimal            @default(0) @db.Decimal(3, 2)
+  verifiedStatus VerificationStatus @default(submitted)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  labTests MedicalTest[]
+
+  @@index([entityType, verifiedStatus])
+  @@index([ownerId])
+}
+
+model VerificationRequest {
+  id            String                  @id @default(uuid())
+  subjectId     String
+  subjectType   VerificationSubjectType
+  credentialType HealthcareCredentialType?
+  submittedById String
+  submittedBy   User                    @relation("SubmittedVerifications", fields: [submittedById], references: [id], onDelete: Cascade)
+  status        VerificationStatus      @default(submitted)
+  evidenceUrls  String[]
+  evidenceMetadata Json?
+  expiresAt     DateTime?
+  trustBadge    Json?
+  reviewerId    String?
+  reviewer      User?                   @relation("ReviewedVerifications", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewNotes   String?
+  submittedAt   DateTime                @default(now())
+  reviewedAt    DateTime?
+
+  credentialDocuments CredentialDocument[]
+
+  @@index([subjectType, status])
+  @@index([credentialType, expiresAt])
+  @@index([submittedById])
+  @@index([reviewerId])
+}
+
+model PharmacyLegitimacyRecord {
+  id                                String             @id
+  pharmacyId                        String
+  submittedById                     String?
+  status                            VerificationStatus @default(submitted)
+  verificationStatus                VerificationStatus @default(submitted)
+  nafdacRequired                    Boolean            @default(true)
+  premisesLicense                   String?
+  superintendentPharmacistLicense   String?
+  nafdacRegistrationNumbers         String[]
+  jurisdiction                      String?
+  regulatorEvidence                 Json?
+  verificationEvidence              Json?
+  fulfillmentStatus                 String             @default("not_verified")
+  verifiedBy                        String?
+  approvedAt                        DateTime?
+  expiresAt                         DateTime?
+  suspendedAt                       DateTime?
+  suspendedBy                       String?
+  suspensionReason                  String?
+  revokedAt                         DateTime?
+  revokedBy                         String?
+  revocationReason                  String?
+  invalidatedAt                     DateTime?
+  appealState                       String             @default("none")
+  reviewHistory                     Json?
+  escalationHistory                 Json?
+  notes                             String[]
+  discoveryEligible                 Boolean            @default(false)
+  createdAt                         DateTime           @default(now())
+  updatedAt                         DateTime           @updatedAt
+
+  @@index([pharmacyId, status])
+  @@index([status, expiresAt])
+  @@index([suspendedAt])
+  @@index([revokedAt])
+  @@index([discoveryEligible])
+}
+
+model HealthcareTrustLineageEvent {
+  id             String              @id @default(uuid())
+  subjectType    String
+  subjectId      String
+  previousStatus VerificationStatus?
+  nextStatus     VerificationStatus
+  actorId        String?
+  reasonCode     String?
+  noteMetadata   Json?
+  source         String
+  createdAt      DateTime            @default(now())
+
+  @@index([subjectType, subjectId, createdAt])
+  @@index([actorId])
+  @@index([nextStatus])
+}
+
+model HealthcareReviewerAccessEvent {
+  id             String   @id @default(uuid())
+  actorId        String?
+  actorRole      String?
+  action         String
+  outcome        String
+  reason         String?
+  subjectType    String?
+  subjectId      String?
+  source         String
+  metadata       Json?
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([outcome, createdAt])
+  @@index([subjectType, subjectId, createdAt])
+}
+
+model HealthcareOperationalReview {
+  id               String   @id @default(uuid())
+  subjectType      String
+  subjectId        String
+  reviewerId       String
+  reviewerRole     String?
+  reviewType       String
+  decision         String
+  reason           String
+  evidenceReviewed Json?
+  previousStatus   String?
+  nextStatus       String?
+  escalationId     String?
+  overrideLineage  Json?
+  idempotencyKey   String?  @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([subjectType, subjectId, createdAt])
+  @@index([reviewerId, createdAt])
+  @@index([reviewType, decision])
+  @@index([escalationId])
+}
+
+model HealthcareOperationalSuspension {
+  id                       String   @id @default(uuid())
+  subjectType              String
+  subjectId                String
+  suspensionType           String
+  status                   String
+  actorId                  String
+  actorRole                String?
+  reason                   String
+  evidence                 Json?
+  discoveryState           String
+  activeFrom               DateTime
+  activeUntil              DateTime?
+  reinstatementReviewedAt  DateTime?
+  reinstatedBy             String?
+  appealState              String   @default("none")
+  lineage                  Json?
+  idempotencyKey           String?  @unique
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  @@index([subjectType, subjectId, status])
+  @@index([suspensionType, status])
+  @@index([actorId, createdAt])
+  @@index([activeUntil])
+  @@index([discoveryState])
+}
+
+model HealthcareOperationalEscalation {
+  id             String   @id @default(uuid())
+  escalationType String
+  severity       String
+  status         String
+  subjectType    String?
+  subjectId      String?
+  actorId        String
+  actorRole      String?
+  reason         String
+  evidence       Json?
+  linkedEntities Json?
+  assignedTo     String?
+  lineage        Json?
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([escalationType, status])
+  @@index([severity, status])
+  @@index([subjectType, subjectId, createdAt])
+  @@index([assignedTo, status])
+}
+
+model HealthcareOperationalIncident {
+  id               String   @id @default(uuid())
+  incidentType     String
+  severity         String
+  status           String
+  title            String
+  description      String?
+  actorId          String
+  actorRole        String?
+  assignedTo       String?
+  linkedEntities   Json?
+  escrowReference  String?
+  paymentReference String?
+  moderationCaseId String?
+  consultationId   String?
+  pharmacyId       String?
+  providerId       String?
+  postmortem       Json?
+  lineage          Json?
+  idempotencyKey   String?  @unique
+  closedAt         DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([incidentType, status])
+  @@index([severity, status])
+  @@index([assignedTo, status])
+  @@index([moderationCaseId])
+  @@index([consultationId])
+  @@index([pharmacyId])
+  @@index([providerId])
+}
+
+model HealthcareDiscoveryGovernance {
+  id              String   @id @default(uuid())
+  subjectType     String
+  subjectId       String
+  visibilityState String
+  reason          String
+  actorId         String
+  actorRole       String?
+  activeFrom      DateTime
+  activeUntil     DateTime?
+  policy          Json?
+  source          String
+  lineage         Json?
+  idempotencyKey  String?  @unique
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([subjectType, subjectId])
+  @@index([visibilityState, updatedAt])
+  @@index([activeUntil])
+  @@index([actorId, createdAt])
+}
+
+model HealthcarePilotConfiguration {
+  id                    String   @id @default(uuid())
+  key                   String   @unique
+  pilotEnabled          Boolean  @default(false)
+  allowedRegions        String[]
+  providerCap           Int?
+  consultationCap       Int?
+  escrowPaymentCapCents Int?
+  pharmacyRestrictions  Json?
+  allowedSpecialties    String[]
+  freezeSwitches        Json?
+  actorId               String
+  actorRole             String?
+  reason                String
+  reviewDueAt           DateTime?
+  lineage               Json?
+  idempotencyKey        String?  @unique
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([pilotEnabled, updatedAt])
+  @@index([actorId, createdAt])
+  @@index([reviewDueAt])
+}
+
+model HealthcarePilotFreezeControl {
+  id             String   @id @default(uuid())
+  controlType    String
+  active         Boolean  @default(true)
+  actorId        String
+  actorRole      String?
+  reason         String
+  scope          Json?
+  expiresAt      DateTime?
+  reviewDueAt    DateTime?
+  lineage        Json?
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([controlType, active])
+  @@index([active, expiresAt])
+  @@index([actorId, createdAt])
+  @@index([reviewDueAt])
+}
+
+model HealthcarePilotProviderOnboarding {
+  id                 String   @id @default(uuid())
+  providerId         String
+  inviteCode         String   @unique
+  invitedBy          String
+  reviewerId         String?
+  status             String
+  activationStage    String
+  probationVisibility String
+  allowedRegions     String[]
+  allowedSpecialties String[]
+  operationalNotes   Json?
+  discoveryRollout   Json?
+  lineage            Json?
+  idempotencyKey     String?  @unique
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([providerId, status])
+  @@index([status, updatedAt])
+  @@index([reviewerId, status])
+  @@index([invitedBy, createdAt])
+}
+
+model HealthcarePilotMonitoringSnapshot {
+  id                       String   @id @default(uuid())
+  checkedAt                DateTime
+  status                   String
+  unresolvedIncidents      Int      @default(0)
+  staleReleasePendingEscrow Int     @default(0)
+  trustEscalations         Int      @default(0)
+  suspendedProviders       Int      @default(0)
+  webhookFailures          Int      @default(0)
+  dlqBacklog               Int      @default(0)
+  reconciliationMismatches Int      @default(0)
+  metadata                 Json?
+  createdAt                DateTime @default(now())
+
+  @@index([checkedAt])
+  @@index([status, checkedAt])
+}
+
+model HealthcarePilotReviewQueueItem {
+  id             String   @id @default(uuid())
+  queueType      String
+  subjectType    String
+  subjectId      String
+  priority       String
+  status         String
+  reason         String
+  actorId        String
+  actorRole      String?
+  assignedTo     String?
+  evidence       Json?
+  dueAt          DateTime?
+  lineage        Json?
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([queueType, status])
+  @@index([priority, status])
+  @@index([assignedTo, status])
+  @@index([subjectType, subjectId])
+  @@index([dueAt])
+}
+
+model Storefront {
+  id             String             @id @default(uuid())
+  ownerId        String
+  owner          User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  name           String
+  district       DistrictCode
+  verifiedStatus VerificationStatus @default(submitted)
+  followersCount Int                @default(0)
+  storeRating    Decimal            @default(0) @db.Decimal(3, 2)
+  ownerRating    Decimal            @default(0) @db.Decimal(3, 2)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  products  Product[]
+  followers StoreFollower[]
+  ratings   StoreRating[]
+  orders    Order[]
+
+  @@index([district, verifiedStatus])
+  @@index([ownerId])
+}
+
+model Product {
+  id           String     @id @default(uuid())
+  storefrontId String
+  storefront   Storefront @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
+  name         String
+  description  String?
+  price        Decimal    @db.Decimal(20, 2)
+  currency     String     @default("NGN")
+  stock        Int        @default(0)
+  approved     Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  ratings    StoreRating[]
+  orderItems OrderItem[]
+
+  @@index([storefrontId])
+}
+
+model StoreFollower {
+  id           String     @id @default(uuid())
+  storefrontId String
+  storefront   Storefront @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@unique([storefrontId, userId])
+  @@index([userId])
+}
+
+model StoreRating {
+  id           String          @id @default(uuid())
+  storefrontId String
+  storefront   Storefront      @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
+  productId    String?
+  product      Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  ownerId      String?
+  owner        User?           @relation("OwnerStoreRatings", fields: [ownerId], references: [id], onDelete: SetNull)
+  userId       String
+  user         User            @relation("UserStoreRatings", fields: [userId], references: [id], onDelete: Cascade)
+  ratingType   StoreRatingType
+  value        Int
+  comment      String?
+  createdAt    DateTime        @default(now())
+
+  @@index([storefrontId, ratingType])
+  @@index([userId])
+}
+
+model Order {
+  id           String      @id @default(uuid())
+  storefrontId String
+  storefront   Storefront  @relation(fields: [storefrontId], references: [id], onDelete: Restrict)
+  buyerId      String
+  buyer        User        @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  status       OrderStatus @default(draft)
+  subtotal     Decimal     @db.Decimal(20, 2)
+  deliveryFee  Decimal     @default(0) @db.Decimal(20, 2)
+  total        Decimal     @db.Decimal(20, 2)
+  currency     String      @default("NGN")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  items OrderItem[]
+
+  @@index([buyerId])
+  @@index([storefrontId])
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity  Int
+  unitPrice Decimal @db.Decimal(20, 2)
+  total     Decimal @db.Decimal(20, 2)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model ModerationCase {
+  id          String             @id @default(uuid())
+  subjectId   String
+  subjectType String
+  severity    ModerationSeverity
+  status      ModerationStatus   @default(open)
+  reason      String
+  metadata    Json?
+  assignedTo  String?
+  assignee    User?              @relation("AssignedModerationCases", fields: [assignedTo], references: [id], onDelete: SetNull)
+  version     Int                @default(0)
+  idempotencyKey String?         @unique
+  lastActionKey String?          @unique
+  resolvedAt  DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  events ModerationCaseEvent[]
+  healthcareRoomReports HealthcareRoomModerationReport[]
+
+  @@index([severity, status])
+  @@index([assignedTo])
+  @@index([status, updatedAt])
+  @@index([subjectType, subjectId])
+}
+
+model ModerationCaseEvent {
+  id                    String           @id @default(uuid())
+  caseId                String
+  case                  ModerationCase   @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  action                String
+  fromStatus            ModerationStatus?
+  toStatus              ModerationStatus
+  actorId               String?
+  actorRole             String?
+  note                  String?
+  idempotencyKey        String?          @unique
+  amplificationLocked   Boolean?
+  metadata              Json?
+  createdAt             DateTime         @default(now())
+
+  @@index([caseId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model AnalyticsEvent {
+  id        String        @id @default(uuid())
+  userId    String?
+  user      User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  eventName String
+  district  DistrictCode?
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime      @default(now())
+
+  @@index([eventName, createdAt])
+  @@index([userId])
+}
+
+model SearchDocument {
+  id          String        @id @default(uuid())
+  entityId    String
+  entityType  String
+  district    DistrictCode?
+  title       String
+  body        String?
+  verified    Boolean       @default(false)
+  rankingData Json?
+  indexedAt   DateTime      @default(now())
+
+  @@unique([entityId, entityType])
+  @@index([district, verified])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityId   String?
+  entityType String?
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([action])
+}
+
+model VisitSafetySession {
+  id                      String                   @id @default(uuid())
+  participantId           String
+  providerId              String?
+  entityType              ProtectedTransactionEntityType?
+  entityId                String?
+  status                  VisitSafetySessionStatus @default(scheduled)
+  expectedStartedAt       DateTime?
+  expectedDurationMinutes Int?
+  checkedInAt             DateTime?
+  checkedOutAt            DateTime?
+  durationSeconds         Int?
+  suspicious              Boolean                  @default(false)
+  suspiciousReasons       String[]
+  noCheckoutDetectedAt    DateTime?
+  metadata                Json?
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+
+  logs VisitSafetyLog[]
+
+  @@index([participantId, createdAt])
+  @@index([providerId, createdAt])
+  @@index([status, createdAt])
+}
+
+model VisitSafetyLog {
+  id             String               @id @default(uuid())
+  sessionId      String
+  session        VisitSafetySession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  eventType      VisitSafetyEventType
+  latitude       Decimal?             @db.Decimal(10, 7)
+  longitude      Decimal?             @db.Decimal(10, 7)
+  accuracyMeters Decimal?             @db.Decimal(10, 2)
+  actorId        String?
+  metadata       Json?
+  createdAt      DateTime             @default(now())
+
+  @@index([sessionId, createdAt])
+  @@index([eventType, createdAt])
+}
+
+model ConsentGrant {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope     String
+  granted   Boolean
+  grantedAt DateTime  @default(now())
+  revokedAt DateTime?
+  ipAddress String?
+  deviceId  String?
+
+  @@unique([userId, scope])
+  @@index([userId, scope])
+}
+
+model SensitiveHealthRecord {
+  id            String           @id @default(uuid())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recordType    HealthRecordType
+  encryptedData Bytes
+  dataKeyId     String
+  version       Int              @default(1)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  expiresAt     DateTime?
+
+  @@index([userId, recordType])
+}
+
+model CoinWallet {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  balance        Int      @default(0)
+  lifetimeEarned Int      @default(0)
+  lifetimeSpent  Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  entries CoinLedgerEntry[]
+}
+
+model CoinLedgerEntry {
+  id             String          @id @default(uuid())
+  walletId       String
+  wallet         CoinWallet      @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  direction      LedgerDirection
+  amount         Int
+  reason         CoinReason
+  referenceId    String?
+  idempotencyKey String          @unique
+  previousHash   String
+  entryHash      String
+  createdAt      DateTime        @default(now())
+
+  @@index([walletId, createdAt])
+}
+
+model NestReel {
+  id                              String                   @id
+  title                           String
+  caption                         String
+  category                        DistrictCode
+  durationSeconds                 Int
+  creatorId                       String
+  creatorDisplayName              String
+  creatorTrustTier                NestReelTrustTier
+  creatorVerified                 Boolean                  @default(false)
+  tags                            String[]
+  thumbnailTone                   String
+  mediaUrl                        String?
+  aiConfidence                    Float                    @default(0)
+  professionalEscalationAvailable Boolean                  @default(true)
+  trustScore                      Float                    @default(0)
+  educationalValue                Float                    @default(0)
+  saveRate                        Float                    @default(0)
+  completionRate                  Float                    @default(0)
+  communitySupport                Float                    @default(0)
+  tipSupport                      Float                    @default(0)
+  boostCoins                      Int                      @default(0)
+  misinformationRisk              Float                    @default(0)
+  moderationStatus                NestReelModerationStatus @default(review_required)
+  healthClaimReviewRequired       Boolean                  @default(false)
+  alternativeFor                  String?
+  depthParentId                   String?
+  createdAt                       DateTime                 @default(now())
+  updatedAt                       DateTime                 @updatedAt
+
+  actions NestReelAction[]
+
+  @@index([category, moderationStatus])
+  @@index([creatorId])
+  @@index([alternativeFor])
+  @@index([depthParentId])
+}
+
+model NestReelAction {
+  id                   String                   @id @default(uuid())
+  reelId               String
+  reel                 NestReel                 @relation(fields: [reelId], references: [id], onDelete: Cascade)
+  action               NestPulseAction
+  actorId              String
+  amountCoins          Int                      @default(0)
+  accepted             Boolean                  @default(false)
+  moderationStatus     NestReelModerationStatus
+  misinformationRisk   Float                    @default(0)
+  visibilityScore      Float                    @default(0)
+  nestPulseActionId    String?                  @unique
+  idempotencyKey       String?                  @unique
+  amplificationBlocked Boolean                  @default(false)
+  metadata             Json?
+  createdAt            DateTime                 @default(now())
+
+  @@index([reelId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, accepted])
+}
+
+model NestPulseAccount {
+  id                 String   @id @default(uuid())
+  accountId          String   @unique
+  accountType        String   @default("user")
+  availableCoins     Int      @default(0)
+  lifetimeEarned     Int      @default(0)
+  lifetimeSpent      Int      @default(0)
+  lastCoinLedgerHash String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  coinLedgerEntries NestPulseCoinLedgerEntry[]
+
+  @@index([accountType])
+}
+
+model NestPulseCoinLedgerEntry {
+  id           String                @id
+  sequence     Int
+  accountId    String
+  account      NestPulseAccount      @relation(fields: [accountId], references: [accountId], onDelete: Restrict)
+  direction    LedgerDirection
+  amountCoins  Int
+  balanceAfter Int
+  reference    String
+  reason       NestPulseLedgerReason
+  metadata     Json?
+  previousHash String
+  entryHash    String
+  createdAt    DateTime              @default(now())
+
+  @@index([accountId, createdAt])
+  @@index([reference])
+  @@index([sequence])
+}
+
+model NestPulseActionLedgerEntry {
+  id                   String                   @id
+  sequence             Int
+  reelId               String
+  action               NestPulseAction
+  actorId              String
+  creatorId            String?
+  status               NestPulseActionStatus
+  direction            NestPulseLedgerDirection
+  amountCoins          Int                      @default(0)
+  visibilityDelta      Json
+  amplificationBlocked Boolean                  @default(false)
+  blockReason          String?
+  contentSafety        Json
+  tipSplit             Json?
+  boost                Json?
+  coinLedgerEntryIds   String[]
+  metadata             Json?
+  idempotencyKey       String?                  @unique
+  createdAt            DateTime                 @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([creatorId, createdAt])
+  @@index([reelId, createdAt])
+  @@index([action, status])
+  @@index([sequence])
+}
+
+model NestPulseVisibilityState {
+  id                    String    @id @default(uuid())
+  reelId                String    @unique
+  likes                 Int       @default(0)
+  saves                 Int       @default(0)
+  completions           Int       @default(0)
+  reports               Int       @default(0)
+  tipCoins              Int       @default(0)
+  boostCoins            Int       @default(0)
+  communitySupportDelta Float     @default(0)
+  saveRateDelta         Float     @default(0)
+  completionRateDelta   Float     @default(0)
+  tipSupportDelta       Float     @default(0)
+  boostEffectiveScore   Float     @default(0)
+  amplificationBlocked  Boolean   @default(false)
+  lastActionAt          DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([lastActionAt])
+}

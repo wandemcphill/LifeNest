@@ -1,0 +1,17 @@
+{
+  "name": "lifenest-admin",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build"
+  },
+  "dependencies": {
+    "@lifenest/contracts": "0.1.0",
+    "next": "^15.0.0",
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.15"
+  }
+}

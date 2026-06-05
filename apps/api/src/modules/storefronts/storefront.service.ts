@@ -1,0 +1,1493 @@
+export type StorefrontType = 'pharmacy' | 'hospital' | 'lab' | 'professional' | 'general';
+
+export type StorefrontOrderStatus =
+  | 'pending_payment'
+  | 'paid'
+  | 'processing'
+  | 'fulfilled'
+  | 'cancelled';
+
+export type ProductApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+export type StorefrontFulfillmentType = 'pickup' | 'delivery';
+
+export type StorefrontLogisticsStatus =
+  | 'not_started'
+  | 'packing'
+  | 'ready_for_pickup'
+  | 'in_transit'
+  | 'delivered'
+  | 'cancelled';
+
+export type RatingTargetType = 'store' | 'product' | 'owner';
+export type StorefrontProtectedCheckoutEntityType =
+  | 'storefront_order'
+  | 'product'
+  | 'category'
+  | 'platform';
+export type StorefrontProtectionMode = 'direct' | 'escrow_optional' | 'escrow_required';
+export type StorefrontProtectionPolicyScope = 'platform' | 'category' | 'provider' | 'product';
+
+export interface StorefrontProtectedCheckoutMetadata {
+  readonly protectedTransactionId?: string;
+  readonly protectedReference?: string;
+  readonly paymentReference?: string;
+  readonly status?: string;
+  readonly protectionMode?: StorefrontProtectionMode;
+  readonly protectedCheckoutSelected?: boolean;
+  readonly escrowFeeAmount?: number;
+  readonly totalPaymentAmount?: number;
+  readonly entityType?: StorefrontProtectedCheckoutEntityType;
+  readonly entityId?: string;
+  readonly policyScope?: StorefrontProtectionPolicyScope;
+  readonly policyScopeId?: string;
+  readonly context?: Readonly<Record<string, unknown>>;
+}
+
+export interface RatingSummary {
+  readonly targetType: RatingTargetType;
+  readonly targetId: string;
+  readonly average: number;
+  readonly count: number;
+}
+
+export interface StorefrontRecord {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly name: string;
+  readonly type: StorefrontType;
+  readonly verified: boolean;
+  readonly followerCount: number;
+  readonly ratingAverage: number;
+  readonly ratingCount: number;
+  readonly storeRatingAverage: number;
+  readonly storeRatingCount: number;
+  readonly ownerRatingAverage: number;
+  readonly ownerRatingCount: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface StorefrontProduct {
+  readonly id: string;
+  readonly storefrontId: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly price: number;
+  readonly currency: string;
+  readonly stock: number;
+  readonly reservedStock: number;
+  readonly availableStock: number;
+  readonly lowStockThreshold: number;
+  readonly lowStock: boolean;
+  readonly active: boolean;
+  readonly approvalStatus: ProductApprovalStatus;
+  readonly approvedForSale: boolean;
+  readonly approvalRequestedAt: string;
+  readonly approvedAt?: string;
+  readonly approvedBy?: string;
+  readonly rejectedAt?: string;
+  readonly rejectedBy?: string;
+  readonly rejectionReason?: string;
+  readonly requiresNafdacVerification: boolean;
+  readonly aiRecognitionEnabled: boolean;
+  readonly ratingAverage: number;
+  readonly ratingCount: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface StorefrontRating {
+  readonly id: string;
+  readonly targetType: RatingTargetType;
+  readonly targetId: string;
+  readonly storefrontId: string;
+  readonly userId: string;
+  readonly score: number;
+  readonly comment?: string;
+  readonly createdAt: string;
+}
+
+export interface StorefrontFollower {
+  readonly storefrontId: string;
+  readonly userId: string;
+  readonly following: boolean;
+  readonly followedAt?: string;
+  readonly followerCount: number;
+}
+
+export interface StorefrontInventorySnapshot {
+  readonly productId: string;
+  readonly storefrontId: string;
+  readonly stock: number;
+  readonly reservedStock: number;
+  readonly availableStock: number;
+  readonly lowStockThreshold: number;
+  readonly lowStock: boolean;
+  readonly outOfStock: boolean;
+  readonly approvalStatus: ProductApprovalStatus;
+  readonly approvedForSale: boolean;
+}
+
+export interface StorefrontCartItem {
+  readonly productId: string;
+  readonly name: string;
+  readonly quantity: number;
+  readonly unitPrice: number;
+  readonly lineTotal: number;
+}
+
+export interface StorefrontCart {
+  readonly id: string;
+  readonly storefrontId: string;
+  readonly customerId: string;
+  readonly items: ReadonlyArray<StorefrontCartItem>;
+  readonly subtotalAmount: number;
+  readonly currency: string;
+  readonly updatedAt: string;
+}
+
+export interface StorefrontOrderItem {
+  readonly productId: string;
+  readonly quantity: number;
+  readonly unitPrice: number;
+  readonly lineTotal: number;
+}
+
+export interface StorefrontLogisticsSnapshot {
+  readonly fulfillmentType: StorefrontFulfillmentType;
+  readonly status: StorefrontLogisticsStatus;
+  readonly deliveryAddress?: string;
+  readonly courierName?: string;
+  readonly trackingReference?: string;
+  readonly logisticsFee: number;
+  readonly estimatedDeliveryAt?: string;
+  readonly updatedAt: string;
+}
+
+export interface StorefrontOrder {
+  readonly id: string;
+  readonly storefrontId: string;
+  readonly customerId: string;
+  readonly status: StorefrontOrderStatus;
+  readonly items: ReadonlyArray<StorefrontOrderItem>;
+  readonly subtotalAmount: number;
+  readonly logisticsFee: number;
+  readonly totalAmount: number;
+  readonly currency: string;
+  readonly paymentPurpose: 'order';
+  readonly recipientType: 'store';
+  readonly inventoryReservationStatus: 'reserved' | 'released' | 'fulfilled';
+  readonly logistics: StorefrontLogisticsSnapshot;
+  readonly settlement: {
+    readonly platformAmount: number;
+    readonly merchantAmount: number;
+    readonly platformPercentage: 40;
+    readonly merchantPercentage: 60;
+  };
+  readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CreateStorefrontInput {
+  readonly ownerId?: string;
+  readonly name?: string;
+  readonly type?: StorefrontType;
+  readonly verified?: boolean;
+}
+
+export interface AddProductInput {
+  readonly storefrontId: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly price: number;
+  readonly currency?: string;
+  readonly stock?: number;
+  readonly lowStockThreshold?: number;
+  readonly active?: boolean;
+  readonly approvalStatus?: ProductApprovalStatus;
+  readonly approvedForSale?: boolean;
+  readonly approvedBy?: string;
+  readonly rejectionReason?: string;
+  readonly requiresNafdacVerification?: boolean;
+  readonly aiRecognitionEnabled?: boolean;
+}
+
+export interface UpdateProductApprovalInput {
+  readonly status: ProductApprovalStatus;
+  readonly reviewerId?: string;
+  readonly rejectionReason?: string;
+}
+
+export interface UpdateInventoryInput {
+  readonly stock?: number;
+  readonly stockDelta?: number;
+  readonly lowStockThreshold?: number;
+  readonly active?: boolean;
+}
+
+export interface AddCartItemInput {
+  readonly storefrontId: string;
+  readonly customerId: string;
+  readonly productId: string;
+  readonly quantity: number;
+}
+
+export interface UpdateCartItemInput {
+  readonly storefrontId: string;
+  readonly customerId: string;
+  readonly productId: string;
+  readonly quantity: number;
+}
+
+export interface CreateOrderInput {
+  readonly storefrontId: string;
+  readonly customerId: string;
+  readonly items: ReadonlyArray<{
+    readonly productId: string;
+    readonly quantity: number;
+  }>;
+  readonly currency?: string;
+  readonly fulfillmentType?: StorefrontFulfillmentType;
+  readonly deliveryAddress?: string;
+  readonly logisticsFee?: number;
+  readonly paymentPurpose?: 'order' | 'tip';
+  readonly recipientType?: 'store' | 'storefront' | 'creator' | 'professional';
+  readonly tipAmount?: number;
+  readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
+  readonly protectedCheckoutMetadata?: StorefrontProtectedCheckoutMetadata | null;
+}
+
+export interface CheckoutCartInput {
+  readonly storefrontId: string;
+  readonly customerId: string;
+  readonly fulfillmentType?: StorefrontFulfillmentType;
+  readonly deliveryAddress?: string;
+  readonly logisticsFee?: number;
+  readonly paymentPurpose?: string;
+  readonly recipientType?: string;
+  readonly tipAmount?: number;
+  readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
+  readonly protectedCheckoutMetadata?: StorefrontProtectedCheckoutMetadata | null;
+}
+
+export interface UpdateOrderLogisticsInput {
+  readonly fulfillmentType?: StorefrontFulfillmentType;
+  readonly status?: StorefrontLogisticsStatus;
+  readonly deliveryAddress?: string;
+  readonly courierName?: string;
+  readonly trackingReference?: string;
+  readonly logisticsFee?: number;
+  readonly estimatedDeliveryAt?: string;
+}
+
+interface RatingBucket {
+  readonly targetType: RatingTargetType;
+  readonly targetId: string;
+  readonly storefrontId: string;
+  readonly ratings: StorefrontRating[];
+}
+
+type StorefrontFollowers = Map<string, string>;
+
+export class StorefrontService {
+  private readonly storefronts = new Map<string, StorefrontRecord>();
+  private readonly products = new Map<string, StorefrontProduct>();
+  private readonly followers = new Map<string, StorefrontFollowers>();
+  private readonly ratingBuckets = new Map<string, RatingBucket>();
+  private readonly carts = new Map<string, StorefrontCart>();
+  private readonly orders = new Map<string, StorefrontOrder>();
+
+  async createStorefront(input: CreateStorefrontInput = {}) {
+    const now = new Date().toISOString();
+    const storefront = Object.freeze({
+      id: this.createId('storefront'),
+      ownerId: input.ownerId || 'owner:demo',
+      name: input.name || 'LifeNest Pharmacy',
+      type: input.type || 'pharmacy',
+      verified: input.verified === true,
+      followerCount: 0,
+      ratingAverage: 0,
+      ratingCount: 0,
+      storeRatingAverage: 0,
+      storeRatingCount: 0,
+      ownerRatingAverage: 0,
+      ownerRatingCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    this.storefronts.set(storefront.id, storefront);
+    this.followers.set(storefront.id, new Map<string, string>());
+    this.ensureRatingBucket('store', storefront.id, storefront.id);
+    this.ensureRatingBucket('owner', storefront.ownerId, storefront.id);
+
+    return Object.freeze({
+      storefrontCreated: true,
+      storefrontType: storefront.type,
+      ...this.cloneStorefront(storefront),
+    });
+  }
+
+  listStorefronts(): ReadonlyArray<StorefrontRecord> {
+    return Object.freeze(
+      Array.from(this.storefronts.values()).map((storefront) => this.cloneStorefront(storefront)),
+    );
+  }
+
+  getStorefront(storefrontId: string): StorefrontRecord {
+    return this.cloneStorefront(this.requireStorefront(storefrontId));
+  }
+
+  async uploadMedicineProduct(input: Partial<AddProductInput> = {}) {
+    const storefrontId = input.storefrontId || this.ensureDefaultStorefront().id;
+
+    return this.addProduct({
+      storefrontId,
+      name: input.name || 'Medicine product',
+      description: input.description,
+      price: input.price || 0,
+      currency: input.currency || 'NGN',
+      stock: input.stock,
+      lowStockThreshold: input.lowStockThreshold,
+      requiresNafdacVerification: true,
+      aiRecognitionEnabled: true,
+      approvalStatus: input.approvalStatus || 'pending',
+      approvedBy: input.approvedBy,
+      rejectionReason: input.rejectionReason,
+    });
+  }
+
+  addProduct(input: AddProductInput): StorefrontProduct {
+    this.requireStorefront(input.storefrontId);
+    this.assertNonNegativeAmount(input.price, 'Product price');
+    this.assertNonNegativeInteger(input.stock === undefined ? 0 : input.stock, 'Product stock');
+
+    const now = new Date().toISOString();
+    const requiresNafdacVerification = input.requiresNafdacVerification === true;
+    const approvalStatus = this.resolveInitialApprovalStatus(input, requiresNafdacVerification);
+    const stock = input.stock === undefined ? 0 : input.stock;
+    const lowStockThreshold = input.lowStockThreshold === undefined ? 5 : input.lowStockThreshold;
+
+    this.assertNonNegativeInteger(lowStockThreshold, 'Low stock threshold');
+
+    const product = Object.freeze({
+      id: this.createId('product'),
+      storefrontId: input.storefrontId,
+      name: input.name,
+      description: input.description,
+      price: this.roundMoney(input.price),
+      currency: input.currency || 'NGN',
+      stock,
+      reservedStock: 0,
+      availableStock: stock,
+      lowStockThreshold,
+      lowStock: stock <= lowStockThreshold,
+      active: input.active !== false,
+      approvalStatus,
+      approvedForSale: approvalStatus === 'approved',
+      approvalRequestedAt: now,
+      approvedAt: approvalStatus === 'approved' ? now : undefined,
+      approvedBy: approvalStatus === 'approved' ? input.approvedBy || 'system' : undefined,
+      rejectedAt: approvalStatus === 'rejected' ? now : undefined,
+      rejectedBy: approvalStatus === 'rejected' ? input.approvedBy || 'system' : undefined,
+      rejectionReason: approvalStatus === 'rejected' ? input.rejectionReason : undefined,
+      requiresNafdacVerification,
+      aiRecognitionEnabled: input.aiRecognitionEnabled === true,
+      ratingAverage: 0,
+      ratingCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    this.products.set(product.id, product);
+    this.ensureRatingBucket('product', product.id, product.storefrontId);
+
+    return this.cloneProduct(product);
+  }
+
+  listCatalog(
+    storefrontId: string,
+    options: { readonly includeUnapproved?: boolean; readonly includeInactive?: boolean } = {},
+  ): ReadonlyArray<StorefrontProduct> {
+    this.requireStorefront(storefrontId);
+
+    const catalog = Array.from(this.products.values()).filter((product) => {
+      if (product.storefrontId !== storefrontId) {
+        return false;
+      }
+
+      if (!options.includeInactive && !product.active) {
+        return false;
+      }
+
+      if (!options.includeUnapproved && !product.approvedForSale) {
+        return false;
+      }
+
+      return true;
+    });
+
+    return Object.freeze(catalog.map((product) => this.cloneProduct(product)));
+  }
+
+  updateProductApproval(
+    storefrontId: string,
+    productId: string,
+    input: UpdateProductApprovalInput,
+  ): StorefrontProduct {
+    this.requireStorefront(storefrontId);
+    const product = this.requireProductRecord(storefrontId, productId);
+    const status = this.assertProductApprovalStatus(input.status);
+    const now = new Date().toISOString();
+    const reviewerId = input.reviewerId || 'system';
+    const updated = Object.freeze({
+      ...product,
+      approvalStatus: status,
+      approvedForSale: status === 'approved',
+      approvedAt: status === 'approved' ? now : undefined,
+      approvedBy: status === 'approved' ? reviewerId : undefined,
+      rejectedAt: status === 'rejected' ? now : undefined,
+      rejectedBy: status === 'rejected' ? reviewerId : undefined,
+      rejectionReason: status === 'rejected' ? input.rejectionReason || 'Not approved for sale' : undefined,
+      updatedAt: now,
+    });
+
+    this.products.set(productId, this.withInventoryFields(updated));
+
+    return this.cloneProduct(this.products.get(productId) as StorefrontProduct);
+  }
+
+  updateInventory(
+    storefrontId: string,
+    productId: string,
+    input: UpdateInventoryInput,
+  ): StorefrontInventorySnapshot {
+    this.requireStorefront(storefrontId);
+    const product = this.requireProductRecord(storefrontId, productId);
+    const nextStock =
+      input.stock !== undefined ? input.stock : product.stock + (input.stockDelta || 0);
+    const nextThreshold =
+      input.lowStockThreshold === undefined ? product.lowStockThreshold : input.lowStockThreshold;
+
+    this.assertNonNegativeInteger(nextStock, 'Product stock');
+    this.assertNonNegativeInteger(nextThreshold, 'Low stock threshold');
+
+    if (nextStock < product.reservedStock) {
+      throw new Error('Product stock cannot be lower than reserved inventory');
+    }
+
+    const updated = this.withInventoryFields({
+      ...product,
+      stock: nextStock,
+      lowStockThreshold: nextThreshold,
+      active: input.active === undefined ? product.active : input.active,
+      updatedAt: new Date().toISOString(),
+    });
+
+    this.products.set(productId, updated);
+
+    return this.inventorySnapshot(updated);
+  }
+
+  listInventory(storefrontId: string): ReadonlyArray<StorefrontInventorySnapshot> {
+    this.requireStorefront(storefrontId);
+
+    return Object.freeze(
+      Array.from(this.products.values())
+        .filter((product) => product.storefrontId === storefrontId)
+        .map((product) => this.inventorySnapshot(product)),
+    );
+  }
+
+  followStorefront(storefrontId: string, userId: string): StorefrontFollower {
+    const storefront = this.requireStorefront(storefrontId);
+    this.assertRequiredString(userId, 'Follower user id');
+
+    const followers = this.ensureFollowers(storefrontId);
+    const followedAt = followers.get(userId) || new Date().toISOString();
+
+    followers.set(userId, followedAt);
+    this.saveStorefront({
+      ...storefront,
+      followerCount: followers.size,
+      updatedAt: new Date().toISOString(),
+    });
+
+    return Object.freeze({
+      storefrontId,
+      userId,
+      following: true,
+      followedAt,
+      followerCount: followers.size,
+    });
+  }
+
+  unfollowStorefront(storefrontId: string, userId: string): StorefrontFollower {
+    const storefront = this.requireStorefront(storefrontId);
+    this.assertRequiredString(userId, 'Follower user id');
+
+    const followers = this.ensureFollowers(storefrontId);
+
+    followers.delete(userId);
+    this.saveStorefront({
+      ...storefront,
+      followerCount: followers.size,
+      updatedAt: new Date().toISOString(),
+    });
+
+    return Object.freeze({
+      storefrontId,
+      userId,
+      following: false,
+      followerCount: followers.size,
+    });
+  }
+
+  listFollowers(storefrontId: string): ReadonlyArray<StorefrontFollower> {
+    this.requireStorefront(storefrontId);
+    const followers = this.ensureFollowers(storefrontId);
+
+    return Object.freeze(
+      Array.from(followers.entries()).map(([userId, followedAt]) =>
+        Object.freeze({
+          storefrontId,
+          userId,
+          following: true,
+          followedAt,
+          followerCount: followers.size,
+        }),
+      ),
+    );
+  }
+
+  rateStorefront(
+    storefrontId: string,
+    userId: string,
+    score: number,
+    comment?: string,
+  ): StorefrontRating {
+    this.requireStorefront(storefrontId);
+
+    return this.rateTarget('store', storefrontId, storefrontId, userId, score, comment);
+  }
+
+  rateProduct(
+    storefrontId: string,
+    productId: string,
+    userId: string,
+    score: number,
+    comment?: string,
+  ): StorefrontRating {
+    this.requireProductRecord(storefrontId, productId);
+
+    return this.rateTarget('product', productId, storefrontId, userId, score, comment);
+  }
+
+  rateOwner(
+    storefrontId: string,
+    userId: string,
+    score: number,
+    comment?: string,
+  ): StorefrontRating {
+    const storefront = this.requireStorefront(storefrontId);
+
+    return this.rateTarget('owner', storefront.ownerId, storefrontId, userId, score, comment);
+  }
+
+  getRatingSummary(storefrontId: string) {
+    const storefront = this.requireStorefront(storefrontId);
+    const productSummaries = Array.from(this.products.values())
+      .filter((product) => product.storefrontId === storefrontId)
+      .map((product) => this.summarizeRatings('product', product.id, storefrontId));
+
+    return Object.freeze({
+      store: this.summarizeRatings('store', storefrontId, storefrontId),
+      owner: this.summarizeRatings('owner', storefront.ownerId, storefrontId),
+      products: Object.freeze(productSummaries),
+    });
+  }
+
+  getCart(storefrontId: string, customerId: string): StorefrontCart {
+    this.requireStorefront(storefrontId);
+    this.assertRequiredString(customerId, 'Cart customer id');
+
+    return this.cloneCart(this.ensureCart(storefrontId, customerId));
+  }
+
+  addCartItem(input: AddCartItemInput): StorefrontCart {
+    this.requireStorefront(input.storefrontId);
+    this.assertPositiveInteger(input.quantity, 'Cart item quantity');
+
+    const product = this.requireSellableProduct(input.storefrontId, input.productId);
+    const currentCart = this.ensureCart(input.storefrontId, input.customerId);
+    const existingItem = currentCart.items.find((item) => item.productId === input.productId);
+    const nextQuantity = (existingItem?.quantity || 0) + input.quantity;
+
+    this.assertAvailableStock(product, nextQuantity);
+
+    const nextItems = this.upsertCartItem(currentCart.items, product, nextQuantity);
+    const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
+
+    this.carts.set(updated.id, updated);
+
+    return this.cloneCart(updated);
+  }
+
+  updateCartItem(input: UpdateCartItemInput): StorefrontCart {
+    this.requireStorefront(input.storefrontId);
+    this.assertNonNegativeInteger(input.quantity, 'Cart item quantity');
+
+    const currentCart = this.ensureCart(input.storefrontId, input.customerId);
+
+    if (input.quantity === 0) {
+      const nextItems = currentCart.items.filter((item) => item.productId !== input.productId);
+      const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
+
+      this.carts.set(updated.id, updated);
+
+      return this.cloneCart(updated);
+    }
+
+    const product = this.requireSellableProduct(input.storefrontId, input.productId);
+
+    this.assertAvailableStock(product, input.quantity);
+
+    const nextItems = this.upsertCartItem(currentCart.items, product, input.quantity);
+    const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
+
+    this.carts.set(updated.id, updated);
+
+    return this.cloneCart(updated);
+  }
+
+  clearCart(storefrontId: string, customerId: string): StorefrontCart {
+    this.requireStorefront(storefrontId);
+    this.assertRequiredString(customerId, 'Cart customer id');
+
+    const empty = this.buildCart(storefrontId, customerId, []);
+
+    this.carts.set(empty.id, empty);
+
+    return this.cloneCart(empty);
+  }
+
+  createOrder(input: CreateOrderInput): StorefrontOrder {
+    this.requireStorefront(input.storefrontId);
+    this.assertNoStorefrontPaymentSemantics(input);
+
+    if (!input.items || input.items.length === 0) {
+      throw new Error('Storefront order requires at least one item');
+    }
+
+    const currency = input.currency || 'NGN';
+    const items = input.items.map((item) => {
+      const product = this.requireSellableProduct(input.storefrontId, item.productId);
+
+      this.assertPositiveInteger(item.quantity, 'Order item quantity');
+
+      if (product.currency !== currency) {
+        throw new Error('Order items must use the same currency');
+      }
+
+      return Object.freeze({
+        productId: product.id,
+        quantity: item.quantity,
+        unitPrice: product.price,
+        lineTotal: this.roundMoney(product.price * item.quantity),
+      });
+    });
+
+    this.assertCumulativeAvailableStock(input.storefrontId, items);
+    this.reserveOrderInventory(input.storefrontId, items);
+
+    const subtotalAmount = this.roundMoney(items.reduce((sum, item) => sum + item.lineTotal, 0));
+    const logisticsFee = this.roundMoney(input.logisticsFee || 0);
+
+    this.assertNonNegativeAmount(logisticsFee, 'Logistics fee');
+
+    const totalAmount = this.roundMoney(subtotalAmount + logisticsFee);
+    const platformAmount = this.roundMoney(totalAmount * 0.4);
+    const now = new Date().toISOString();
+    const orderId = this.createId('order');
+    const order = Object.freeze({
+      id: orderId,
+      storefrontId: input.storefrontId,
+      customerId: input.customerId,
+      status: 'pending_payment' as const,
+      items: Object.freeze(items.map((item) => Object.freeze({ ...item }))),
+      subtotalAmount,
+      logisticsFee,
+      totalAmount,
+      currency,
+      paymentPurpose: 'order' as const,
+      recipientType: 'store' as const,
+      inventoryReservationStatus: 'reserved' as const,
+      logistics: this.buildLogisticsSnapshot({
+        fulfillmentType: input.fulfillmentType,
+        deliveryAddress: input.deliveryAddress,
+        logisticsFee,
+      }),
+      settlement: Object.freeze({
+        platformAmount,
+        merchantAmount: this.roundMoney(totalAmount - platformAmount),
+        platformPercentage: 40 as const,
+        merchantPercentage: 60 as const,
+      }),
+      protectedCheckout: this.resolveProtectedCheckoutMetadata(input, orderId),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    this.orders.set(order.id, order);
+
+    return this.cloneOrder(order);
+  }
+
+  createOrderFromCart(input: CheckoutCartInput): StorefrontOrder {
+    this.assertNoStorefrontPaymentSemantics(input);
+
+    const cart = this.ensureCart(input.storefrontId, input.customerId);
+
+    if (cart.items.length === 0) {
+      throw new Error('Cart has no items to checkout');
+    }
+
+    const order = this.createOrder({
+      storefrontId: input.storefrontId,
+      customerId: input.customerId,
+      items: cart.items.map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity,
+      })),
+      currency: cart.currency,
+      fulfillmentType: input.fulfillmentType,
+      deliveryAddress: input.deliveryAddress,
+      logisticsFee: input.logisticsFee,
+      protectedCheckoutMetadata: this.inputProtectedCheckoutMetadata(input),
+    });
+
+    this.clearCart(input.storefrontId, input.customerId);
+
+    return order;
+  }
+
+  updateOrderStatus(orderId: string, status: StorefrontOrderStatus): StorefrontOrder {
+    const order = this.orders.get(orderId);
+
+    if (!order) {
+      throw new Error('Storefront order not found');
+    }
+
+    const nextStatus = this.assertOrderStatus(status);
+    const inventoryReservationStatus = this.nextInventoryReservationStatus(order, nextStatus);
+    const logisticsStatus = this.logisticsStatusForOrderStatus(order.logistics.status, nextStatus);
+    const updated = Object.freeze({
+      ...order,
+      status: nextStatus,
+      inventoryReservationStatus,
+      logistics: Object.freeze({
+        ...order.logistics,
+        status: logisticsStatus,
+        updatedAt: new Date().toISOString(),
+      }),
+      updatedAt: new Date().toISOString(),
+    });
+
+    this.orders.set(orderId, updated);
+
+    return this.cloneOrder(updated);
+  }
+
+  updateOrderLogistics(orderId: string, input: UpdateOrderLogisticsInput): StorefrontOrder {
+    const order = this.orders.get(orderId);
+
+    if (!order) {
+      throw new Error('Storefront order not found');
+    }
+
+    const logisticsFee =
+      input.logisticsFee === undefined ? order.logistics.logisticsFee : input.logisticsFee;
+
+    this.assertNonNegativeAmount(logisticsFee, 'Logistics fee');
+
+    const updated = Object.freeze({
+      ...order,
+      logisticsFee,
+      totalAmount: this.roundMoney(order.subtotalAmount + logisticsFee),
+      logistics: Object.freeze({
+        fulfillmentType: input.fulfillmentType || order.logistics.fulfillmentType,
+        status: input.status || order.logistics.status,
+        deliveryAddress:
+          input.deliveryAddress === undefined
+            ? order.logistics.deliveryAddress
+            : input.deliveryAddress,
+        courierName: input.courierName === undefined ? order.logistics.courierName : input.courierName,
+        trackingReference:
+          input.trackingReference === undefined
+            ? order.logistics.trackingReference
+            : input.trackingReference,
+        logisticsFee,
+        estimatedDeliveryAt:
+          input.estimatedDeliveryAt === undefined
+            ? order.logistics.estimatedDeliveryAt
+            : input.estimatedDeliveryAt,
+        updatedAt: new Date().toISOString(),
+      }),
+      settlement: this.calculateSettlement(this.roundMoney(order.subtotalAmount + logisticsFee)),
+      updatedAt: new Date().toISOString(),
+    });
+
+    this.orders.set(orderId, updated);
+
+    return this.cloneOrder(updated);
+  }
+
+  listOrders(storefrontId?: string): ReadonlyArray<StorefrontOrder> {
+    const orders = storefrontId
+      ? Array.from(this.orders.values()).filter((order) => order.storefrontId === storefrontId)
+      : Array.from(this.orders.values());
+
+    return Object.freeze(orders.map((order) => this.cloneOrder(order)));
+  }
+
+  attachProtectedCheckoutMetadata(
+    orderId: string,
+    metadata: StorefrontProtectedCheckoutMetadata | null,
+  ): StorefrontOrder {
+    const order = this.orders.get(orderId);
+
+    if (!order) {
+      throw new Error('Storefront order not found');
+    }
+
+    const updated = Object.freeze({
+      ...order,
+      protectedCheckout: this.cloneProtectedCheckoutMetadata(metadata, order.id),
+      updatedAt: new Date().toISOString(),
+    });
+
+    this.orders.set(orderId, updated);
+
+    return this.cloneOrder(updated);
+  }
+
+  canReceiveTips(): false {
+    return false;
+  }
+
+  assertStoreCanReceiveTip(): never {
+    throw new Error('Stores cannot receive tips; use storefront orders instead');
+  }
+
+  tipStorefront(): never {
+    return this.assertStoreCanReceiveTip();
+  }
+
+  private rateTarget(
+    targetType: RatingTargetType,
+    targetId: string,
+    storefrontId: string,
+    userId: string,
+    score: number,
+    comment?: string,
+  ): StorefrontRating {
+    this.assertRequiredString(userId, 'Rating user id');
+
+    if (!Number.isFinite(score) || score < 1 || score > 5) {
+      throw new Error('Storefront rating must be between 1 and 5');
+    }
+
+    const key = this.ratingKey(targetType, targetId);
+    const bucket = this.ensureRatingBucket(targetType, targetId, storefrontId);
+    const withoutPrevious = bucket.ratings.filter((rating) => rating.userId !== userId);
+    const rating = Object.freeze({
+      id: this.createId('rating'),
+      targetType,
+      targetId,
+      storefrontId,
+      userId,
+      score: this.roundMoney(score),
+      comment,
+      createdAt: new Date().toISOString(),
+    });
+    const ratings = [...withoutPrevious, rating];
+
+    this.ratingBuckets.set(key, Object.freeze({ ...bucket, ratings }));
+    this.applyRatingSummary(targetType, targetId, storefrontId);
+
+    return this.cloneRating(rating);
+  }
+
+  private applyRatingSummary(
+    targetType: RatingTargetType,
+    targetId: string,
+    storefrontId: string,
+  ): void {
+    const summary = this.summarizeRatings(targetType, targetId, storefrontId);
+
+    if (targetType === 'store') {
+      const storefront = this.requireStorefront(storefrontId);
+
+      this.saveStorefront({
+        ...storefront,
+        ratingAverage: summary.average,
+        ratingCount: summary.count,
+        storeRatingAverage: summary.average,
+        storeRatingCount: summary.count,
+        updatedAt: new Date().toISOString(),
+      });
+      return;
+    }
+
+    if (targetType === 'owner') {
+      const storefront = this.requireStorefront(storefrontId);
+
+      this.saveStorefront({
+        ...storefront,
+        ownerRatingAverage: summary.average,
+        ownerRatingCount: summary.count,
+        updatedAt: new Date().toISOString(),
+      });
+      return;
+    }
+
+    const product = this.products.get(targetId);
+
+    if (product) {
+      this.products.set(
+        targetId,
+        this.withInventoryFields({
+          ...product,
+          ratingAverage: summary.average,
+          ratingCount: summary.count,
+          updatedAt: new Date().toISOString(),
+        }),
+      );
+    }
+  }
+
+  private summarizeRatings(
+    targetType: RatingTargetType,
+    targetId: string,
+    storefrontId: string,
+  ): RatingSummary {
+    const bucket = this.ensureRatingBucket(targetType, targetId, storefrontId);
+    const count = bucket.ratings.length;
+    const average =
+      count === 0
+        ? 0
+        : this.roundMoney(bucket.ratings.reduce((sum, rating) => sum + rating.score, 0) / count);
+
+    return Object.freeze({
+      targetType,
+      targetId,
+      average,
+      count,
+    });
+  }
+
+  private ensureRatingBucket(
+    targetType: RatingTargetType,
+    targetId: string,
+    storefrontId: string,
+  ): RatingBucket {
+    const key = this.ratingKey(targetType, targetId);
+    const existing = this.ratingBuckets.get(key);
+
+    if (existing) {
+      return existing;
+    }
+
+    const bucket = Object.freeze({
+      targetType,
+      targetId,
+      storefrontId,
+      ratings: [],
+    });
+
+    this.ratingBuckets.set(key, bucket);
+
+    return bucket;
+  }
+
+  private ratingKey(targetType: RatingTargetType, targetId: string): string {
+    return `${targetType}:${targetId}`;
+  }
+
+  private assertNoStorefrontPaymentSemantics(input: {
+    readonly tipAmount?: number;
+    readonly paymentPurpose?: string;
+    readonly recipientType?: string;
+  }): void {
+    if (
+      input.tipAmount !== undefined ||
+      input.paymentPurpose !== undefined ||
+      input.recipientType !== undefined
+    ) {
+      this.assertStoreCanReceiveTip();
+    }
+  }
+
+  private requireStorefront(storefrontId: string): StorefrontRecord {
+    const storefront = this.storefronts.get(storefrontId);
+
+    if (!storefront) {
+      throw new Error('Storefront not found');
+    }
+
+    return storefront;
+  }
+
+  private requireProductRecord(storefrontId: string, productId: string): StorefrontProduct {
+    const product = this.products.get(productId);
+
+    if (!product || product.storefrontId !== storefrontId) {
+      throw new Error('Storefront product not found');
+    }
+
+    return product;
+  }
+
+  private requireSellableProduct(storefrontId: string, productId: string): StorefrontProduct {
+    const product = this.requireProductRecord(storefrontId, productId);
+
+    if (!product.active || !product.approvedForSale) {
+      throw new Error('Storefront product is not approved for sale');
+    }
+
+    return product;
+  }
+
+  private saveStorefront(storefront: StorefrontRecord): void {
+    this.storefronts.set(storefront.id, Object.freeze({ ...storefront }));
+  }
+
+  private ensureDefaultStorefront(): StorefrontRecord {
+    const existing = Array.from(this.storefronts.values())[0];
+
+    if (existing) {
+      return existing;
+    }
+
+    const created = this.createDefaultStorefront();
+    this.storefronts.set(created.id, created);
+    this.followers.set(created.id, new Map<string, string>());
+    this.ensureRatingBucket('store', created.id, created.id);
+    this.ensureRatingBucket('owner', created.ownerId, created.id);
+
+    return created;
+  }
+
+  private createDefaultStorefront(): StorefrontRecord {
+    const now = new Date().toISOString();
+
+    return Object.freeze({
+      id: 'storefront_default',
+      ownerId: 'owner:demo',
+      name: 'LifeNest Pharmacy',
+      type: 'pharmacy',
+      verified: false,
+      followerCount: 0,
+      ratingAverage: 0,
+      ratingCount: 0,
+      storeRatingAverage: 0,
+      storeRatingCount: 0,
+      ownerRatingAverage: 0,
+      ownerRatingCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  private reserveOrderInventory(
+    storefrontId: string,
+    items: ReadonlyArray<StorefrontOrderItem>,
+  ): void {
+    this.assertCumulativeAvailableStock(storefrontId, items);
+
+    items.forEach((item) => {
+      const product = this.requireSellableProduct(storefrontId, item.productId);
+
+      this.assertAvailableStock(product, item.quantity);
+      this.products.set(
+        product.id,
+        this.withInventoryFields({
+          ...product,
+          reservedStock: product.reservedStock + item.quantity,
+          updatedAt: new Date().toISOString(),
+        }),
+      );
+    });
+  }
+
+  private assertCumulativeAvailableStock(
+    storefrontId: string,
+    items: ReadonlyArray<Pick<StorefrontOrderItem, 'productId' | 'quantity'>>,
+  ): void {
+    const requestedByProduct = new Map<string, number>();
+
+    items.forEach((item) => {
+      requestedByProduct.set(
+        item.productId,
+        (requestedByProduct.get(item.productId) || 0) + item.quantity,
+      );
+    });
+
+    requestedByProduct.forEach((quantity, productId) => {
+      const product = this.requireSellableProduct(storefrontId, productId);
+
+      this.assertAvailableStock(product, quantity);
+    });
+  }
+
+  private releaseOrderInventory(order: StorefrontOrder): void {
+    order.items.forEach((item) => {
+      const product = this.requireProductRecord(order.storefrontId, item.productId);
+      const reservedStock = Math.max(0, product.reservedStock - item.quantity);
+
+      this.products.set(
+        product.id,
+        this.withInventoryFields({
+          ...product,
+          reservedStock,
+          updatedAt: new Date().toISOString(),
+        }),
+      );
+    });
+  }
+
+  private fulfillOrderInventory(order: StorefrontOrder): void {
+    order.items.forEach((item) => {
+      const product = this.requireProductRecord(order.storefrontId, item.productId);
+      const reservedStock = Math.max(0, product.reservedStock - item.quantity);
+      const stock = Math.max(0, product.stock - item.quantity);
+
+      this.products.set(
+        product.id,
+        this.withInventoryFields({
+          ...product,
+          stock,
+          reservedStock,
+          updatedAt: new Date().toISOString(),
+        }),
+      );
+    });
+  }
+
+  private nextInventoryReservationStatus(
+    order: StorefrontOrder,
+    nextStatus: StorefrontOrderStatus,
+  ): 'reserved' | 'released' | 'fulfilled' {
+    if (order.inventoryReservationStatus === 'fulfilled') {
+      return 'fulfilled';
+    }
+
+    if (nextStatus === 'cancelled') {
+      if (order.inventoryReservationStatus === 'reserved') {
+        this.releaseOrderInventory(order);
+      }
+
+      return 'released';
+    }
+
+    if (nextStatus === 'fulfilled') {
+      if (order.inventoryReservationStatus === 'reserved') {
+        this.fulfillOrderInventory(order);
+      }
+
+      return 'fulfilled';
+    }
+
+    return order.inventoryReservationStatus;
+  }
+
+  private logisticsStatusForOrderStatus(
+    current: StorefrontLogisticsStatus,
+    status: StorefrontOrderStatus,
+  ): StorefrontLogisticsStatus {
+    if (status === 'cancelled') {
+      return 'cancelled';
+    }
+
+    if (status === 'processing' && current === 'not_started') {
+      return 'packing';
+    }
+
+    if (status === 'fulfilled') {
+      return 'delivered';
+    }
+
+    return current;
+  }
+
+  private ensureCart(storefrontId: string, customerId: string): StorefrontCart {
+    this.assertRequiredString(customerId, 'Cart customer id');
+
+    const key = this.cartKey(storefrontId, customerId);
+    const existing = this.carts.get(key);
+
+    if (existing) {
+      return existing;
+    }
+
+    const cart = this.buildCart(storefrontId, customerId, []);
+    this.carts.set(key, cart);
+
+    return cart;
+  }
+
+  private ensureFollowers(storefrontId: string): StorefrontFollowers {
+    const existing = this.followers.get(storefrontId);
+
+    if (existing) {
+      return existing;
+    }
+
+    const followers = new Map<string, string>();
+    this.followers.set(storefrontId, followers);
+
+    return followers;
+  }
+
+  private buildCart(
+    storefrontId: string,
+    customerId: string,
+    items: ReadonlyArray<StorefrontCartItem>,
+  ): StorefrontCart {
+    const subtotalAmount = this.roundMoney(items.reduce((sum, item) => sum + item.lineTotal, 0));
+    const firstProduct = items.length > 0 ? this.products.get(items[0].productId) : undefined;
+
+    return Object.freeze({
+      id: this.cartKey(storefrontId, customerId),
+      storefrontId,
+      customerId,
+      items: Object.freeze(items.map((item) => Object.freeze({ ...item }))),
+      subtotalAmount,
+      currency: firstProduct?.currency || 'NGN',
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  private upsertCartItem(
+    items: ReadonlyArray<StorefrontCartItem>,
+    product: StorefrontProduct,
+    quantity: number,
+  ): ReadonlyArray<StorefrontCartItem> {
+    const nextItem = Object.freeze({
+      productId: product.id,
+      name: product.name,
+      quantity,
+      unitPrice: product.price,
+      lineTotal: this.roundMoney(product.price * quantity),
+    });
+    const exists = items.some((item) => item.productId === product.id);
+    const nextItems = exists
+      ? items.map((item) => (item.productId === product.id ? nextItem : item))
+      : [...items, nextItem];
+
+    return Object.freeze(nextItems);
+  }
+
+  private cartKey(storefrontId: string, customerId: string): string {
+    return `${storefrontId}:${customerId}`;
+  }
+
+  private buildLogisticsSnapshot(input: {
+    readonly fulfillmentType?: StorefrontFulfillmentType;
+    readonly deliveryAddress?: string;
+    readonly logisticsFee?: number;
+  }): StorefrontLogisticsSnapshot {
+    const fulfillmentType = input.fulfillmentType || (input.deliveryAddress ? 'delivery' : 'pickup');
+
+    return Object.freeze({
+      fulfillmentType,
+      status: 'not_started' as const,
+      deliveryAddress: input.deliveryAddress,
+      logisticsFee: this.roundMoney(input.logisticsFee || 0),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  private inputProtectedCheckoutMetadata(input: {
+    readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
+    readonly protectedCheckoutMetadata?: StorefrontProtectedCheckoutMetadata | null;
+  }): StorefrontProtectedCheckoutMetadata | null | undefined {
+    return input.protectedCheckoutMetadata !== undefined
+      ? input.protectedCheckoutMetadata
+      : input.protectedCheckout;
+  }
+
+  private resolveProtectedCheckoutMetadata(
+    input: {
+      readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
+      readonly protectedCheckoutMetadata?: StorefrontProtectedCheckoutMetadata | null;
+    },
+    orderId: string,
+  ): StorefrontProtectedCheckoutMetadata | null | undefined {
+    return this.cloneProtectedCheckoutMetadata(this.inputProtectedCheckoutMetadata(input), orderId);
+  }
+
+  private cloneProtectedCheckoutMetadata(
+    metadata: StorefrontProtectedCheckoutMetadata | null | undefined,
+    orderId?: string,
+  ): StorefrontProtectedCheckoutMetadata | null | undefined {
+    if (metadata === null) {
+      return null;
+    }
+
+    if (!metadata) {
+      return undefined;
+    }
+
+    return Object.freeze({
+      ...metadata,
+      entityType: metadata.entityType || 'storefront_order',
+      entityId: metadata.entityId || orderId,
+      context: metadata.context ? Object.freeze({ ...metadata.context }) : undefined,
+    });
+  }
+
+  private withInventoryFields(product: StorefrontProduct): StorefrontProduct {
+    const availableStock = Math.max(0, product.stock - product.reservedStock);
+
+    return Object.freeze({
+      ...product,
+      availableStock,
+      lowStock: availableStock <= product.lowStockThreshold,
+    });
+  }
+
+  private inventorySnapshot(product: StorefrontProduct): StorefrontInventorySnapshot {
+    return Object.freeze({
+      productId: product.id,
+      storefrontId: product.storefrontId,
+      stock: product.stock,
+      reservedStock: product.reservedStock,
+      availableStock: product.availableStock,
+      lowStockThreshold: product.lowStockThreshold,
+      lowStock: product.lowStock,
+      outOfStock: product.availableStock === 0,
+      approvalStatus: product.approvalStatus,
+      approvedForSale: product.approvedForSale,
+    });
+  }
+
+  private calculateSettlement(totalAmount: number): StorefrontOrder['settlement'] {
+    const platformAmount = this.roundMoney(totalAmount * 0.4);
+
+    return Object.freeze({
+      platformAmount,
+      merchantAmount: this.roundMoney(totalAmount - platformAmount),
+      platformPercentage: 40,
+      merchantPercentage: 60,
+    });
+  }
+
+  private cloneStorefront(storefront: StorefrontRecord): StorefrontRecord {
+    return Object.freeze({ ...storefront });
+  }
+
+  private cloneProduct(product: StorefrontProduct): StorefrontProduct {
+    return Object.freeze({ ...product });
+  }
+
+  private cloneRating(rating: StorefrontRating): StorefrontRating {
+    return Object.freeze({ ...rating });
+  }
+
+  private cloneCart(cart: StorefrontCart): StorefrontCart {
+    return Object.freeze({
+      ...cart,
+      items: Object.freeze(cart.items.map((item) => Object.freeze({ ...item }))),
+    });
+  }
+
+  private cloneOrder(order: StorefrontOrder): StorefrontOrder {
+    return Object.freeze({
+      ...order,
+      items: Object.freeze(order.items.map((item) => Object.freeze({ ...item }))),
+      logistics: Object.freeze({ ...order.logistics }),
+      settlement: Object.freeze({ ...order.settlement }),
+      protectedCheckout: this.cloneProtectedCheckoutMetadata(order.protectedCheckout, order.id),
+    });
+  }
+
+  private resolveInitialApprovalStatus(
+    input: AddProductInput,
+    requiresNafdacVerification: boolean,
+  ): ProductApprovalStatus {
+    if (input.approvalStatus) {
+      return this.assertProductApprovalStatus(input.approvalStatus);
+    }
+
+    if (input.approvedForSale === true) {
+      return 'approved';
+    }
+
+    return requiresNafdacVerification ? 'pending' : 'approved';
+  }
+
+  private assertProductApprovalStatus(status: ProductApprovalStatus): ProductApprovalStatus {
+    if (status !== 'pending' && status !== 'approved' && status !== 'rejected') {
+      throw new Error('Product approval status is invalid');
+    }
+
+    return status;
+  }
+
+  private assertOrderStatus(status: StorefrontOrderStatus): StorefrontOrderStatus {
+    const statuses: StorefrontOrderStatus[] = [
+      'pending_payment',
+      'paid',
+      'processing',
+      'fulfilled',
+      'cancelled',
+    ];
+
+    if (statuses.indexOf(status) < 0) {
+      throw new Error('Storefront order status is invalid');
+    }
+
+    return status;
+  }
+
+  private assertAvailableStock(product: StorefrontProduct, quantity: number): void {
+    if (product.availableStock < quantity) {
+      throw new Error('Insufficient storefront product inventory');
+    }
+  }
+
+  private assertNonNegativeAmount(amount: number, label: string): void {
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error(`${label} must be zero or greater`);
+    }
+  }
+
+  private assertPositiveInteger(amount: number, label: string): void {
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new Error(`${label} must be a positive whole number`);
+    }
+  }
+
+  private assertNonNegativeInteger(amount: number, label: string): void {
+    if (!Number.isInteger(amount) || amount < 0) {
+      throw new Error(`${label} must be a whole number of zero or greater`);
+    }
+  }
+
+  private assertRequiredString(value: string, label: string): void {
+    if (!value || !value.trim()) {
+      throw new Error(`${label} is required`);
+    }
+  }
+
+  private roundMoney(amount: number): number {
+    return Math.round(amount * 100) / 100;
+  }
+
+  private createId(prefix: string): string {
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+}

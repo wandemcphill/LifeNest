@@ -1,0 +1,2870 @@
+import type { OnModuleInit } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import {
+  compactCorrelation,
+  logRuntimeEvent,
+} from '../../common/observability/runtime-logger';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
+import { RealtimeEventService } from '../realtime';
+import {
+  WalletAccountType,
+  WalletLedgerEntry,
+  WalletReversalResult,
+  WalletService,
+  WalletSettlementReversalResult,
+  WalletSettlementResult,
+} from '../wallet/wallet.service';
+import { KorapayProvider } from './providers/korapay.provider';
+import { PaystackProvider } from './providers/paystack.provider';
+
+export type PaymentProviderName = 'paystack' | 'korapay';
+
+export type PaymentPurpose =
+  | 'order'
+  | 'consultation'
+  | 'subscription'
+  | 'room_rental'
+  | 'tip'
+  | 'wallet_topup'
+  | 'other';
+
+export type PaymentRecipientType =
+  | 'creator'
+  | 'professional'
+  | 'store'
+  | 'storefront'
+  | 'customer'
+  | 'platform';
+
+export type PaymentStatus =
+  | 'initialized'
+  | 'paid'
+  | 'failed'
+  | 'abandoned'
+  | 'refunded'
+  | 'reversed';
+
+export type WebhookProcessingStatus =
+  | 'received'
+  | 'processing'
+  | 'applied'
+  | 'failed'
+  | 'retryable';
+
+export interface InitializePaymentInput {
+  readonly amount: number;
+  readonly provider?: PaymentProviderName;
+  readonly currency?: string;
+  readonly email?: string;
+  readonly callbackUrl?: string;
+  readonly webhookUrl?: string;
+  readonly purpose?: PaymentPurpose;
+  readonly recipientType?: PaymentRecipientType;
+  readonly recipientId?: string;
+  readonly reference?: string;
+  readonly metadata?: Record<string, unknown>;
+}
+
+export interface PaymentSplit {
+  readonly grossAmount: number;
+  readonly platformAmount: number;
+  readonly recipientAmount: number;
+  readonly platformPercentage: 40;
+  readonly recipientPercentage: 60;
+}
+
+export interface PaymentReconciliationSettlementBreakdown {
+  readonly providerGrossAmount: number;
+  readonly principalAmount: number;
+  readonly escrowFeeAmount: number;
+  readonly platformCommissionAmount: number;
+  readonly recipientSettlementAmount: number;
+}
+
+export interface PaymentTransaction {
+  readonly id: string;
+  readonly reference: string;
+  readonly provider: PaymentProviderName;
+  readonly amount: number;
+  readonly currency: string;
+  readonly status: PaymentStatus;
+  readonly purpose: PaymentPurpose;
+  readonly recipientType?: PaymentRecipientType;
+  readonly recipientId?: string;
+  readonly split: PaymentSplit;
+  readonly providerPayload: Readonly<Record<string, unknown>>;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+export interface WebhookReceipt {
+  readonly key: string;
+  readonly provider: PaymentProviderName;
+  readonly eventId: string;
+  readonly processingStatus: WebhookProcessingStatus;
+  readonly firstSeen: boolean;
+  readonly duplicate: boolean;
+  readonly receivedCount: number;
+  readonly duplicateCount: number;
+  readonly processingAttempts: number;
+  readonly signatureVerified: boolean;
+  readonly receivedAt: string;
+  readonly lastReceivedAt: string;
+  readonly transactionReference?: string;
+  readonly providerEvent?: string;
+  readonly providerStatus?: string;
+  readonly lastError?: string;
+  readonly claimedAt?: string;
+  readonly leaseUntil?: string;
+  readonly appliedAt?: string;
+  readonly failedAt?: string;
+  readonly payload?: Readonly<Record<string, unknown>>;
+}
+
+export interface PaymentWebhookInput {
+  readonly provider: PaymentProviderName;
+  readonly requestId?: string;
+  readonly eventId?: string;
+  readonly event?: string;
+  readonly reference?: string;
+  readonly status?: string;
+  readonly payload?: Record<string, unknown>;
+  readonly rawPayload?: Buffer | string;
+  readonly headers?: Record<string, string | string[] | undefined>;
+  readonly signature?: string | string[];
+  readonly secret?: string;
+}
+
+export interface WebhookSignatureVerification {
+  readonly provider: PaymentProviderName;
+  readonly required: boolean;
+  readonly verified: boolean;
+  readonly signatureHeader: string;
+  readonly algorithm: 'hmac-sha512' | 'hmac-sha256';
+  readonly payloadScope: 'body' | 'data';
+  readonly checkedAt: string;
+  readonly reason?: 'secret_not_configured' | 'signature_missing' | 'invalid_signature';
+}
+
+export interface PaymentWebhookResult {
+  readonly accepted: boolean;
+  readonly duplicate: boolean;
+  readonly reason?: 'invalid_signature';
+  readonly signature: WebhookSignatureVerification;
+  readonly receipt?: WebhookReceipt;
+  readonly transaction?: PaymentTransaction;
+  readonly settlement?: WalletSettlementResult | WalletLedgerEntry;
+  readonly reversal?: PaymentReversalAccountingResult;
+}
+
+export type ProtectedPaymentSettlementHandler = (
+  transaction: PaymentTransaction,
+) => Promise<WalletSettlementResult | undefined>;
+
+export type PaymentReversalAccountingResult =
+  | WalletReversalResult
+  | WalletSettlementReversalResult
+  | Readonly<Record<string, unknown>>;
+
+export type ProtectedPaymentReversalHandler = (
+  transaction: PaymentTransaction,
+  reversalStatus: Extract<PaymentStatus, 'refunded' | 'reversed'>,
+) => Promise<PaymentReversalAccountingResult | undefined>;
+
+export interface WebhookReceiptIdempotencyStatus {
+  readonly provider: PaymentProviderName;
+  readonly eventId: string;
+  readonly key: string;
+  readonly processed: boolean;
+  readonly duplicateWouldBeIgnored: boolean;
+  readonly receipt?: WebhookReceipt;
+}
+
+export interface WebhookReceiptProviderSummary {
+  readonly receiptCount: number;
+  readonly duplicateCount: number;
+  readonly verifiedSignatureCount: number;
+  readonly unverifiedSignatureCount: number;
+  readonly retryableCount: number;
+  readonly failedCount: number;
+}
+
+export interface WebhookReceiptSummary {
+  readonly generatedAt: string;
+  readonly provider?: PaymentProviderName;
+  readonly receiptCount: number;
+  readonly duplicateCount: number;
+  readonly verifiedSignatureCount: number;
+  readonly unverifiedSignatureCount: number;
+  readonly retryableCount: number;
+  readonly failedCount: number;
+  readonly byProvider: Readonly<Record<PaymentProviderName, WebhookReceiptProviderSummary>>;
+}
+
+export interface PaymentReconciliationProviderRecord {
+  readonly reference: string;
+  readonly provider?: PaymentProviderName;
+  readonly amount?: number;
+  readonly providerGrossAmount?: number;
+  readonly principalAmount?: number;
+  readonly escrowFeeAmount?: number;
+  readonly platformCommissionAmount?: number;
+  readonly recipientSettlementAmount?: number;
+  readonly currency?: string;
+  readonly status?: string;
+  readonly fee?: number;
+  readonly settledAmount?: number;
+  readonly observedAt?: string;
+  readonly raw?: Record<string, unknown>;
+}
+
+export interface PaymentReconciliationInput {
+  readonly provider?: PaymentProviderName;
+  readonly status?: PaymentStatus;
+  readonly from?: string;
+  readonly to?: string;
+  readonly providerRecords?: PaymentReconciliationProviderRecord[];
+}
+
+export interface PaymentReconciliationReportRecord {
+  readonly reference: string;
+  readonly provider: PaymentProviderName;
+  readonly amount: number;
+  readonly currency: string;
+  readonly status: PaymentStatus;
+  readonly split: PaymentSplit;
+  readonly settlementBreakdown?: PaymentReconciliationSettlementBreakdown;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface PaymentReconciliationMismatch {
+  readonly reference: string;
+  readonly field: 'provider' | 'amount' | 'currency' | 'status';
+  readonly local?: string | number;
+  readonly provider?: string | number;
+}
+
+export interface PaymentReconciliationReport {
+  readonly id: string;
+  readonly generatedAt: string;
+  readonly filters: {
+    readonly provider?: PaymentProviderName;
+    readonly status?: PaymentStatus;
+    readonly from?: string;
+    readonly to?: string;
+  };
+  readonly transactionCount: number;
+  readonly providerRecordCount: number;
+  readonly totals: {
+    readonly grossAmount: number;
+    readonly platformAmount: number;
+    readonly recipientAmount: number;
+  };
+  readonly settlementTotals?: PaymentReconciliationSettlementBreakdown;
+  readonly byStatus: Readonly<Record<PaymentStatus, number>>;
+  readonly byProvider: Readonly<
+    Record<
+      PaymentProviderName,
+      {
+        readonly count: number;
+        readonly grossAmount: number;
+        readonly platformAmount: number;
+        readonly recipientAmount: number;
+        readonly settlementTotals?: PaymentReconciliationSettlementBreakdown;
+      }
+    >
+  >;
+  readonly missingProviderRecords: ReadonlyArray<string>;
+  readonly unmatchedProviderRecords: ReadonlyArray<PaymentReconciliationProviderRecord>;
+  readonly mismatches: ReadonlyArray<PaymentReconciliationMismatch>;
+  readonly records: ReadonlyArray<PaymentReconciliationReportRecord>;
+}
+
+interface ProviderClient {
+  initializeTransaction(input: {
+    readonly amount: number;
+    readonly currency: string;
+    readonly reference: string;
+    readonly email?: string;
+    readonly callbackUrl?: string;
+    readonly webhookUrl?: string;
+    readonly metadata?: Record<string, unknown>;
+  }): Readonly<Record<string, unknown>>;
+  initializeTransactionLive?(input: {
+    readonly amount: number;
+    readonly currency: string;
+    readonly reference: string;
+    readonly email?: string;
+    readonly callbackUrl?: string;
+    readonly webhookUrl?: string;
+    readonly metadata?: Record<string, unknown>;
+  }): Promise<Readonly<Record<string, unknown>>>;
+  createRefund?(input: Record<string, unknown>): Promise<unknown>;
+}
+
+const ALLOWED_PROVIDERS: PaymentProviderName[] = ['paystack', 'korapay'];
+const PAYMENT_STATUSES: PaymentStatus[] = [
+  'initialized',
+  'paid',
+  'failed',
+  'abandoned',
+  'refunded',
+  'reversed',
+];
+const WEBHOOK_INBOX_LEASE_MS = Number(process.env.PAYMENT_WEBHOOK_INBOX_LEASE_MS ?? 5 * 60_000);
+
+@Injectable()
+export class PaymentService implements OnModuleInit {
+  private readonly paystackProvider = new PaystackProvider();
+  private readonly korapayProvider = new KorapayProvider();
+  private readonly transactions = new Map<string, PaymentTransaction>();
+  private readonly webhookReceipts = new Map<string, WebhookReceipt>();
+  private readonly reconciliationReports = new Map<string, PaymentReconciliationReport>();
+  private protectedSettlementHandler?: ProtectedPaymentSettlementHandler;
+  private protectedReversalHandler?: ProtectedPaymentReversalHandler;
+
+  constructor(
+    private readonly wallet?: WalletService,
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly outbox?: OperationalOutboxService,
+    @Optional() private readonly realtime?: RealtimeEventService,
+  ) {}
+
+  async onModuleInit() {
+    await this.hydrateFromPrisma().catch(() => undefined);
+  }
+
+  calculatePlatformCommission(amount: number): number {
+    this.assertPositiveAmount(amount);
+    return this.roundMoney(amount * 0.4);
+  }
+
+  registerProtectedSettlementHandler(handler: ProtectedPaymentSettlementHandler): void {
+    this.protectedSettlementHandler = handler;
+  }
+
+  registerProtectedReversalHandler(handler: ProtectedPaymentReversalHandler): void {
+    this.protectedReversalHandler = handler;
+  }
+
+  calculateHostRevenue(amount: number): number {
+    this.assertPositiveAmount(amount);
+    return this.roundMoney(amount * 0.6);
+  }
+
+  calculateSplit(amount: number): PaymentSplit {
+    this.assertPositiveAmount(amount);
+
+    const grossAmount = this.roundMoney(amount);
+    const platformAmount = this.calculatePlatformCommission(grossAmount);
+    const recipientAmount = this.roundMoney(grossAmount - platformAmount);
+    const split = Object.freeze({
+      grossAmount,
+      platformAmount,
+      recipientAmount,
+      platformPercentage: 40 as const,
+      recipientPercentage: 60 as const,
+    });
+
+    this.assertFortySixtySplit(split);
+
+    return split;
+  }
+
+  initializeTransaction(amount: number): PaymentTransaction;
+  initializeTransaction(input: InitializePaymentInput): PaymentTransaction;
+  initializeTransaction(input: number | InitializePaymentInput): PaymentTransaction {
+    const request = this.normalizeInitializeInput(input);
+
+    this.assertStoresCannotReceiveTips(request.purpose, request.recipientType);
+
+    const provider = this.assertAllowedProvider(request.provider || 'paystack');
+    const reference = this.normalizeReference(request.reference || this.generateTransactionReference());
+    const currency = this.normalizeCurrency(request.currency);
+    const amount = this.roundMoney(request.amount);
+    const purpose = request.purpose || 'other';
+    const existing = this.transactions.get(reference);
+
+    if (existing) {
+      this.assertSameTransactionIntent(existing, {
+        amount,
+        provider,
+        currency,
+        purpose,
+        recipientType: request.recipientType,
+        recipientId: request.recipientId,
+      });
+
+      return this.cloneTransaction(existing);
+    }
+
+    const split = this.calculateSplit(amount);
+    const providerPayload = this.providerFor(provider).initializeTransaction({
+      amount,
+      currency,
+      reference,
+      email: request.email,
+      callbackUrl: request.callbackUrl,
+      metadata: request.metadata,
+    });
+    const now = new Date().toISOString();
+    const transaction = Object.freeze({
+      id: this.createId('payment'),
+      reference,
+      provider,
+      amount,
+      currency,
+      status: 'initialized' as const,
+      purpose,
+      recipientType: request.recipientType,
+      recipientId: request.recipientId,
+      split,
+      providerPayload,
+      createdAt: now,
+      updatedAt: now,
+      metadata: request.metadata ? Object.freeze({ ...request.metadata }) : undefined,
+    });
+
+    this.transactions.set(reference, transaction);
+    void this.persistPaymentTransaction(transaction).catch(() => undefined);
+    void this.emitPaymentOutbox('intent.created', transaction.id, {
+      reference: transaction.reference,
+      provider: transaction.provider,
+      amount: transaction.amount,
+      currency: transaction.currency,
+      purpose: transaction.purpose,
+      recipientType: transaction.recipientType,
+      recipientId: transaction.recipientId,
+      status: transaction.status,
+    }, `payment:${transaction.reference}:intent_created`).catch(() => undefined);
+    this.audit?.log({
+      actorId: this.metadataString(transaction.metadata?.userId),
+      action: 'payment.intent.created',
+      entityType: 'payment',
+      entityId: transaction.id,
+      metadata: {
+        reference: transaction.reference,
+        provider: transaction.provider,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        purpose: transaction.purpose,
+        recipientType: transaction.recipientType,
+        recipientId: transaction.recipientId,
+        status: transaction.status,
+      },
+    });
+
+    return this.cloneTransaction(transaction);
+  }
+
+  initializePayment(input: InitializePaymentInput): PaymentTransaction {
+    return this.initializeTransaction(input);
+  }
+
+  async initializePaymentProviderBacked(input: InitializePaymentInput): Promise<PaymentTransaction> {
+    const request = this.normalizeInitializeInput(input);
+
+    this.assertStoresCannotReceiveTips(request.purpose, request.recipientType);
+
+    const provider = this.assertAllowedProvider(request.provider || 'paystack');
+    const reference = this.normalizeReference(request.reference || this.generateTransactionReference());
+    const currency = this.normalizeCurrency(request.currency);
+    const amount = this.roundMoney(request.amount);
+    const purpose = request.purpose || 'other';
+    const existingInMemory = this.transactions.get(reference);
+    const existingPersisted = existingInMemory
+      ? undefined
+      : await this.findPersistedPaymentTransaction(reference);
+    const existing = existingInMemory || (existingPersisted
+      ? this.transactionFromPrisma(existingPersisted)
+      : undefined);
+
+    if (existing) {
+      this.assertSameTransactionIntent(existing, {
+        amount,
+        provider,
+        currency,
+        purpose,
+        recipientType: request.recipientType,
+        recipientId: request.recipientId,
+      });
+
+      this.transactions.set(existing.reference, existing);
+      return this.cloneTransaction(existing);
+    }
+
+    const providerClient = this.providerFor(provider);
+    const providerPayload = providerClient.initializeTransactionLive
+      ? await providerClient.initializeTransactionLive({
+          amount,
+          currency,
+          reference,
+          email: request.email,
+          callbackUrl: request.callbackUrl,
+          webhookUrl: request.webhookUrl || this.defaultWebhookUrl(provider),
+          metadata: request.metadata,
+        })
+      : providerClient.initializeTransaction({
+          amount,
+          currency,
+          reference,
+          email: request.email,
+          callbackUrl: request.callbackUrl,
+          webhookUrl: request.webhookUrl || this.defaultWebhookUrl(provider),
+          metadata: request.metadata,
+        });
+    const transaction = this.createInitializedTransaction({
+      provider,
+      reference,
+      amount,
+      currency,
+      purpose,
+      recipientType: request.recipientType,
+      recipientId: request.recipientId,
+      split: this.calculateSplit(amount),
+      providerPayload,
+      metadata: request.metadata,
+    });
+
+    this.transactions.set(reference, transaction);
+    await this.persistPaymentTransaction(transaction);
+    await this.emitPaymentOutbox('intent.created', transaction.id, {
+      reference: transaction.reference,
+      provider: transaction.provider,
+      amount: transaction.amount,
+      currency: transaction.currency,
+      purpose: transaction.purpose,
+      recipientType: transaction.recipientType,
+      recipientId: transaction.recipientId,
+      status: transaction.status,
+      providerExecution: transaction.providerPayload.providerExecution,
+    }, `payment:${transaction.reference}:intent_created`);
+    this.audit?.log({
+      actorId: this.metadataString(transaction.metadata?.userId),
+      action: 'payment.intent.created',
+      entityType: 'payment',
+      entityId: transaction.id,
+      metadata: {
+        reference: transaction.reference,
+        provider: transaction.provider,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        purpose: transaction.purpose,
+        recipientType: transaction.recipientType,
+        recipientId: transaction.recipientId,
+        status: transaction.status,
+        providerExecution: transaction.providerPayload.providerExecution,
+      },
+    });
+
+    return this.cloneTransaction(transaction);
+  }
+
+  getTransaction(reference: string): PaymentTransaction | undefined {
+    const transaction = this.transactions.get(this.normalizeReference(reference));
+    return transaction ? this.cloneTransaction(transaction) : undefined;
+  }
+
+  listTransactions(input: PaymentReconciliationInput = {}): ReadonlyArray<PaymentTransaction> {
+    const provider = input.provider ? this.assertAllowedProvider(input.provider) : undefined;
+    const transactions = Array.from(this.transactions.values()).filter((transaction) => {
+      return (
+        (!provider || transaction.provider === provider) &&
+        (!input.status || transaction.status === input.status) &&
+        this.isWithinDateRange(transaction.createdAt, input.from, input.to)
+      );
+    });
+
+    return Object.freeze(transactions.map((transaction) => this.cloneTransaction(transaction)));
+  }
+
+  async processWebhook(input: PaymentWebhookInput): Promise<PaymentWebhookResult> {
+    const provider = this.assertAllowedProvider(input.provider);
+    const payload = input.payload || {};
+    const event = input.event || this.extractWebhookEvent(payload);
+    const reference = input.reference || this.extractWebhookReference(payload, event);
+    const eventId = this.resolveWebhookEventId(input.eventId, payload, reference, event);
+    const signature = this.verifyWebhookSignature({
+      provider,
+      payload: input.rawPayload ?? payload,
+      headers: input.headers,
+      signature: input.signature,
+      secret: input.secret,
+    });
+    const correlation = compactCorrelation({
+      requestId: input.requestId,
+      webhookEventId: eventId,
+      transactionId: reference,
+    });
+
+    logRuntimeEvent({
+      event: 'payment.webhook.received',
+      correlation,
+      metadata: {
+        provider,
+        eventId,
+        event,
+        reference,
+        status: input.status || this.extractWebhookStatus(payload),
+        signatureRequired: signature.required,
+        signatureVerified: signature.verified,
+      },
+    });
+
+    if (signature.required && !signature.verified) {
+      logRuntimeEvent({
+        level: 'warn',
+        event: 'payment.webhook.invalid_signature',
+        correlation,
+        metadata: {
+          provider,
+          eventId,
+          event,
+          reference,
+          reason: signature.reason,
+        },
+      });
+      this.audit?.log({
+        action: 'payment.webhook.invalid_signature',
+        entityType: 'payment_webhook',
+        entityId: eventId,
+        metadata: {
+          ...correlation,
+          provider,
+          eventId,
+          reference,
+          reason: signature.reason,
+        },
+      });
+      await this.emitPaymentOutbox('webhook.invalid_signature', eventId, {
+        ...correlation,
+        provider,
+        eventId,
+        reference,
+        reason: signature.reason,
+      }, `payment:webhook:${provider}:${eventId}:invalid_signature`);
+      return Object.freeze({
+        accepted: false,
+        duplicate: false,
+        reason: 'invalid_signature' as const,
+        signature,
+        transaction: reference ? this.getTransaction(reference) : undefined,
+      });
+    }
+
+    const incomingStatus = this.normalizePaymentStatus(
+      input.status || this.extractWebhookStatus(payload),
+      event,
+    );
+    const inboxClaim = await this.claimWebhookForProcessing({
+      provider,
+      eventId,
+      payload,
+      signatureVerified: signature.verified,
+      reference,
+      event,
+      providerStatus: input.status || this.extractWebhookStatus(payload),
+    });
+    const receipt = inboxClaim.receipt;
+
+    if (!inboxClaim.shouldProcess) {
+      logRuntimeEvent({
+        level: 'warn',
+        event: 'payment.webhook.duplicate_suppressed',
+        correlation,
+        metadata: {
+          provider,
+          eventId,
+          event,
+          reference,
+          receivedCount: receipt.receivedCount,
+          duplicateCount: receipt.duplicateCount,
+          processingStatus: receipt.processingStatus,
+          leaseUntil: receipt.leaseUntil,
+        },
+      });
+      this.audit?.log({
+        action: 'payment.webhook.duplicate',
+        entityType: 'payment_webhook',
+        entityId: receipt.key,
+        metadata: {
+          ...correlation,
+          provider,
+          eventId,
+          reference,
+          receivedCount: receipt.receivedCount,
+          duplicateCount: receipt.duplicateCount,
+          signatureVerified: receipt.signatureVerified,
+          processingStatus: receipt.processingStatus,
+          leaseUntil: receipt.leaseUntil,
+        },
+      });
+      await this.emitPaymentOutbox('webhook.duplicate', receipt.key, {
+        ...correlation,
+        provider,
+        eventId,
+        reference,
+        receivedCount: receipt.receivedCount,
+        duplicateCount: receipt.duplicateCount,
+        processingStatus: receipt.processingStatus,
+        leaseUntil: receipt.leaseUntil,
+      }, `payment:webhook:${receipt.key}:duplicate:${receipt.receivedCount}`);
+      return Object.freeze({
+        accepted: false,
+        duplicate: true,
+        signature,
+        receipt,
+        transaction: reference ? this.getTransaction(reference) : undefined,
+      });
+    }
+
+    try {
+      const transaction = reference
+        ? await this.applyWebhookStatus(reference, incomingStatus)
+        : undefined;
+      if (reference && !transaction) {
+        throw new Error(`Payment transaction ${reference} not found for webhook ${receipt.key}`);
+      }
+      const settlement = transaction ? await this.settlePaidTransaction(transaction) : undefined;
+      const reversal = transaction
+        ? await this.reverseSettledTransaction(transaction, incomingStatus)
+        : undefined;
+      const appliedReceipt = await this.markWebhookApplied(receipt, transaction);
+      const appliedCorrelation = compactCorrelation({
+        ...correlation,
+        transactionId: transaction?.id || reference,
+      });
+      logRuntimeEvent({
+        event: 'payment.webhook.processed',
+        correlation: appliedCorrelation,
+        metadata: {
+          provider,
+          eventId,
+          event,
+          reference,
+          transactionId: transaction?.id,
+          paymentStatus: transaction?.status,
+          processingStatus: appliedReceipt.processingStatus,
+          processingAttempts: appliedReceipt.processingAttempts,
+          settled: Boolean(settlement),
+          reversed: Boolean(reversal),
+        },
+      });
+      this.audit?.log({
+        action: 'payment.webhook.accepted',
+        entityType: 'payment_webhook',
+        entityId: receipt.key,
+        metadata: {
+          ...appliedCorrelation,
+          provider,
+          eventId,
+          reference,
+          transactionId: transaction?.id,
+          paymentStatus: transaction?.status,
+          signatureVerified: receipt.signatureVerified,
+          processingStatus: appliedReceipt.processingStatus,
+          processingAttempts: appliedReceipt.processingAttempts,
+          settled: Boolean(settlement),
+          reversed: Boolean(reversal),
+        },
+      });
+      await this.emitPaymentOutbox('webhook.accepted', receipt.key, {
+        ...appliedCorrelation,
+        provider,
+        eventId,
+        reference,
+        transactionId: transaction?.id,
+        paymentStatus: transaction?.status,
+        processingStatus: appliedReceipt.processingStatus,
+        processingAttempts: appliedReceipt.processingAttempts,
+        settled: Boolean(settlement),
+        reversed: Boolean(reversal),
+      }, `payment:webhook:${receipt.key}:accepted:${appliedReceipt.processingAttempts}`);
+
+      return Object.freeze({
+        accepted: true,
+        duplicate: inboxClaim.duplicate,
+        signature,
+        receipt: appliedReceipt,
+        transaction,
+        settlement,
+        reversal,
+      });
+    } catch (error) {
+      logRuntimeEvent({
+        level: 'error',
+        event: 'payment.webhook.processing_failed',
+        correlation,
+        metadata: {
+          provider,
+          eventId,
+          event,
+          reference,
+          processingAttempts: receipt.processingAttempts,
+        },
+        error,
+      });
+      await this.markWebhookFailed(receipt, error);
+      throw error;
+    }
+  }
+
+  verifyWebhookSignature(input: {
+    readonly provider: PaymentProviderName;
+    readonly payload: Buffer | string | Record<string, unknown>;
+    readonly headers?: Record<string, string | string[] | undefined>;
+    readonly signature?: string | string[];
+    readonly secret?: string;
+  }): WebhookSignatureVerification {
+    const provider = this.assertAllowedProvider(input.provider);
+    const signatureHeader = this.signatureHeaderFor(provider);
+    const signature = input.signature || this.headerValue(input.headers, signatureHeader);
+    const secret = input.secret || this.webhookSecretFor(provider);
+    const required = Boolean(secret);
+
+    if (!secret) {
+      return Object.freeze({
+        provider,
+        required,
+        verified: false,
+        signatureHeader,
+        algorithm: provider === 'paystack' ? 'hmac-sha512' : 'hmac-sha256',
+        payloadScope: provider === 'paystack' ? 'body' : 'data',
+        checkedAt: new Date().toISOString(),
+        reason: 'secret_not_configured' as const,
+      });
+    }
+
+    if (!signature) {
+      return Object.freeze({
+        provider,
+        required,
+        verified: false,
+        signatureHeader,
+        algorithm: provider === 'paystack' ? 'hmac-sha512' : 'hmac-sha256',
+        payloadScope: provider === 'paystack' ? 'body' : 'data',
+        checkedAt: new Date().toISOString(),
+        reason: 'signature_missing' as const,
+      });
+    }
+
+    const verified =
+      provider === 'paystack'
+        ? this.paystackProvider.verifyWebhookSignature({
+            payload: input.payload,
+            signature,
+            secret,
+          })
+        : this.korapayProvider.verifyWebhookSignature({
+            payload: input.payload,
+            signature,
+            secret,
+          });
+
+    return Object.freeze({
+      provider,
+      required,
+      verified,
+      signatureHeader,
+      algorithm: provider === 'paystack' ? 'hmac-sha512' : 'hmac-sha256',
+      payloadScope: provider === 'paystack' ? 'body' : 'data',
+      checkedAt: new Date().toISOString(),
+      reason: verified ? undefined : ('invalid_signature' as const),
+    });
+  }
+
+  rememberWebhook(
+    provider: PaymentProviderName,
+    eventId: string,
+    payload?: Record<string, unknown>,
+    signatureVerified = false,
+  ): WebhookReceipt {
+    const key = this.webhookKey(provider, eventId);
+    const existing = this.webhookReceipts.get(key);
+
+    if (existing) {
+      const duplicateCount = (existing.duplicateCount || 0) + 1;
+      const receivedCount = (existing.receivedCount || 1) + 1;
+      const lastReceivedAt = new Date().toISOString();
+      const stored = Object.freeze({
+        ...existing,
+        firstSeen: true,
+        duplicate: false,
+        receivedCount,
+        duplicateCount,
+        lastReceivedAt,
+      });
+
+      this.webhookReceipts.set(key, stored);
+      void this.persistWebhookReceipt(stored).catch(() => undefined);
+
+      return Object.freeze({
+        ...stored,
+        firstSeen: false,
+        duplicate: true,
+      });
+    }
+
+    const receivedAt = new Date().toISOString();
+    const receipt = Object.freeze({
+      key,
+      provider: this.assertAllowedProvider(provider),
+      eventId,
+      processingStatus: 'processing' as const,
+      firstSeen: true,
+      duplicate: false,
+      receivedCount: 1,
+      duplicateCount: 0,
+      processingAttempts: 1,
+      signatureVerified,
+      receivedAt,
+      lastReceivedAt: receivedAt,
+      payload: payload ? Object.freeze({ ...payload }) : undefined,
+    });
+
+    this.webhookReceipts.set(key, receipt);
+    void this.persistWebhookReceipt(receipt).catch(() => undefined);
+
+    return receipt;
+  }
+
+  hasProcessedWebhook(provider: PaymentProviderName, eventId: string): boolean {
+    return this.webhookReceipts.has(this.webhookKey(provider, eventId));
+  }
+
+  private async claimWebhookForProcessing(input: {
+    readonly provider: PaymentProviderName;
+    readonly eventId: string;
+    readonly payload?: Record<string, unknown>;
+    readonly signatureVerified: boolean;
+    readonly reference?: string;
+    readonly event?: string;
+    readonly providerStatus?: string;
+  }): Promise<{
+    readonly receipt: WebhookReceipt;
+    readonly shouldProcess: boolean;
+    readonly duplicate: boolean;
+  }> {
+    const model = this.prisma?.paymentWebhookReceipt;
+    const key = this.webhookKey(input.provider, input.eventId);
+
+    if (!model?.findUnique || !model?.create || !model?.update || !model?.updateMany) {
+      const receipt = this.rememberWebhook(
+        input.provider,
+        input.eventId,
+        input.payload,
+        input.signatureVerified,
+      );
+      const shouldProcess =
+        !receipt.duplicate ||
+        receipt.processingStatus === 'retryable' ||
+        receipt.processingStatus === 'failed';
+      return {
+        receipt,
+        shouldProcess,
+        duplicate: receipt.duplicate,
+      };
+    }
+
+    const now = new Date();
+    const leaseUntil = new Date(now.getTime() + WEBHOOK_INBOX_LEASE_MS);
+    const existing = await model.findUnique({ where: { key } });
+
+    if (!existing) {
+      try {
+        const created = await model.create({
+          data: {
+            provider: input.provider as any,
+            eventId: input.eventId,
+            key,
+            processingStatus: 'processing' as any,
+            transactionReference: input.reference,
+            providerEvent: input.event,
+            providerStatus: input.providerStatus,
+            receivedCount: 1,
+            duplicateCount: 0,
+            processingAttempts: 1,
+            signatureVerified: input.signatureVerified,
+            payload: input.payload ? this.jsonObject(input.payload) : undefined,
+            claimedAt: now,
+            leaseUntil,
+            firstReceivedAt: now,
+            lastReceivedAt: now,
+          },
+        });
+        const receipt = this.webhookReceiptFromPrisma(created);
+        this.webhookReceipts.set(receipt.key, receipt);
+        return { receipt, shouldProcess: true, duplicate: false };
+      } catch (error) {
+        if (!this.isUniqueConstraintError(error)) {
+          throw error;
+        }
+      }
+    }
+
+    const latestExisting = existing
+      ? existing
+      : await model.findUnique({ where: { key } });
+    if (!latestExisting) {
+      throw new Error(`Webhook receipt claim conflict for ${key}`);
+    }
+
+    const existingReceipt = this.webhookReceiptFromPrisma(latestExisting);
+    const duplicateCount = existingReceipt.duplicateCount + 1;
+    const receivedCount = existingReceipt.receivedCount + 1;
+    const canResume =
+      existingReceipt.processingStatus === 'received' ||
+      existingReceipt.processingStatus === 'retryable' ||
+      existingReceipt.processingStatus === 'failed' ||
+      (existingReceipt.processingStatus === 'processing' &&
+        (!existingReceipt.leaseUntil || Date.parse(existingReceipt.leaseUntil) <= now.getTime()));
+
+    if (!canResume) {
+      const updated = await model.update({
+        where: { key },
+        data: {
+          receivedCount: { increment: 1 },
+          duplicateCount: { increment: 1 },
+          signatureVerified: existingReceipt.signatureVerified || input.signatureVerified,
+          lastReceivedAt: now,
+        },
+      });
+      const receipt = this.webhookReceiptFromPrisma(updated);
+      this.webhookReceipts.set(receipt.key, receipt);
+      return { receipt: Object.freeze({ ...receipt, duplicate: true }), shouldProcess: false, duplicate: true };
+    }
+
+    const claimed = await model.updateMany({
+      where: {
+        key,
+        OR: [
+          { processingStatus: 'received' as any },
+          { processingStatus: 'retryable' as any },
+          { processingStatus: 'failed' as any },
+          {
+            processingStatus: 'processing' as any,
+            OR: [
+              { leaseUntil: null },
+              { leaseUntil: { lte: now } },
+            ],
+          },
+        ],
+      },
+      data: {
+        processingStatus: 'processing' as any,
+        transactionReference: input.reference || existingReceipt.transactionReference,
+        providerEvent: input.event || existingReceipt.providerEvent,
+        providerStatus: input.providerStatus || existingReceipt.providerStatus,
+        receivedCount,
+        duplicateCount,
+        processingAttempts: existingReceipt.processingAttempts + 1,
+        signatureVerified: existingReceipt.signatureVerified || input.signatureVerified,
+        payload: input.payload ? this.jsonObject(input.payload) : latestExisting.payload,
+        claimedAt: now,
+        leaseUntil,
+        lastError: null,
+        lastReceivedAt: now,
+      },
+    });
+
+    if (claimed.count !== 1) {
+      const current = await model.update({
+        where: { key },
+        data: {
+          receivedCount: { increment: 1 },
+          duplicateCount: { increment: 1 },
+          signatureVerified: existingReceipt.signatureVerified || input.signatureVerified,
+          lastReceivedAt: now,
+        },
+      });
+      const receipt = this.webhookReceiptFromPrisma(current);
+      this.webhookReceipts.set(receipt.key, receipt);
+      return { receipt: Object.freeze({ ...receipt, duplicate: true }), shouldProcess: false, duplicate: true };
+    }
+
+    const updated = await model.findUnique({ where: { key } });
+    if (!updated) {
+      throw new Error(`Webhook receipt claim disappeared for ${key}`);
+    }
+    const receipt = this.webhookReceiptFromPrisma(updated);
+    this.webhookReceipts.set(receipt.key, receipt);
+    return { receipt: Object.freeze({ ...receipt, duplicate: true }), shouldProcess: true, duplicate: true };
+  }
+
+  private async markWebhookApplied(
+    receipt: WebhookReceipt,
+    transaction?: PaymentTransaction,
+  ): Promise<WebhookReceipt> {
+    const appliedAt = new Date().toISOString();
+    const updated: WebhookReceipt = Object.freeze({
+      ...receipt,
+      processingStatus: 'applied',
+      transactionReference: transaction?.reference || receipt.transactionReference,
+      appliedAt,
+      leaseUntil: undefined,
+      lastError: undefined,
+    });
+
+    const model = this.prisma?.paymentWebhookReceipt;
+    if (model?.updateMany && model?.findUnique && receipt.claimedAt) {
+      const result = await model.updateMany({
+        where: {
+          key: receipt.key,
+          processingStatus: 'processing' as any,
+          claimedAt: new Date(receipt.claimedAt),
+        },
+        data: {
+          processingStatus: 'applied' as any,
+          transactionReference: transaction?.reference || receipt.transactionReference,
+          appliedAt: new Date(appliedAt),
+          leaseUntil: null,
+          lastError: null,
+        },
+      });
+      const row = await model.findUnique({ where: { key: receipt.key } });
+      const persisted = row ? this.webhookReceiptFromPrisma(row) : updated;
+      this.webhookReceipts.set(persisted.key, persisted);
+      if (result.count !== 1) {
+        this.audit?.log({
+          action: 'payment.webhook.claim_lost',
+          entityType: 'payment_webhook',
+          entityId: receipt.key,
+          metadata: {
+            provider: receipt.provider,
+            eventId: receipt.eventId,
+            claimedAt: receipt.claimedAt,
+            attemptedStatus: 'applied',
+            currentStatus: persisted.processingStatus,
+          },
+        });
+      }
+      return persisted;
+    }
+
+    this.webhookReceipts.set(updated.key, updated);
+    await this.persistWebhookReceipt(updated);
+    return updated;
+  }
+
+  private async markWebhookFailed(
+    receipt: WebhookReceipt,
+    error: unknown,
+  ): Promise<WebhookReceipt> {
+    const failedAt = new Date().toISOString();
+    const updated: WebhookReceipt = Object.freeze({
+      ...receipt,
+      processingStatus: 'retryable',
+      failedAt,
+      leaseUntil: undefined,
+      lastError: error instanceof Error ? error.message : String(error),
+    });
+
+    const model = this.prisma?.paymentWebhookReceipt;
+    if (model?.updateMany && model?.findUnique && receipt.claimedAt) {
+      const result = await model.updateMany({
+        where: {
+          key: receipt.key,
+          processingStatus: 'processing' as any,
+          claimedAt: new Date(receipt.claimedAt),
+        },
+        data: {
+          processingStatus: 'retryable' as any,
+          failedAt: new Date(failedAt),
+          leaseUntil: null,
+          lastError: updated.lastError,
+        },
+      });
+      const row = await model.findUnique({ where: { key: receipt.key } });
+      const persisted = row ? this.webhookReceiptFromPrisma(row) : updated;
+      this.webhookReceipts.set(persisted.key, persisted);
+      if (result.count !== 1) {
+        this.audit?.log({
+          action: 'payment.webhook.claim_lost',
+          entityType: 'payment_webhook',
+          entityId: receipt.key,
+          metadata: {
+            provider: receipt.provider,
+            eventId: receipt.eventId,
+            claimedAt: receipt.claimedAt,
+            attemptedStatus: 'retryable',
+            currentStatus: persisted.processingStatus,
+          },
+        });
+      }
+      return persisted;
+    }
+
+    this.webhookReceipts.set(updated.key, updated);
+    await this.persistWebhookReceipt(updated).catch(() => undefined);
+    this.audit?.log({
+      action: 'payment.webhook.retryable',
+      entityType: 'payment_webhook',
+      entityId: updated.key,
+      metadata: {
+        provider: updated.provider,
+        eventId: updated.eventId,
+        transactionReference: updated.transactionReference,
+        processingAttempts: updated.processingAttempts,
+        error: updated.lastError,
+      },
+    });
+    return updated;
+  }
+
+  getWebhookReceipt(
+    provider: PaymentProviderName,
+    eventId: string,
+  ): WebhookReceipt | undefined {
+    const receipt = this.webhookReceipts.get(this.webhookKey(provider, eventId));
+    return receipt ? this.cloneWebhookReceipt(receipt) : undefined;
+  }
+
+  getWebhookIdempotencyStatus(
+    provider: PaymentProviderName,
+    eventId: string,
+  ): WebhookReceiptIdempotencyStatus {
+    const key = this.webhookKey(provider, eventId);
+    const receipt = this.webhookReceipts.get(key);
+
+    return Object.freeze({
+      provider: this.assertAllowedProvider(provider),
+      eventId,
+      key,
+      processed: receipt?.processingStatus === 'applied',
+      duplicateWouldBeIgnored:
+        receipt?.processingStatus === 'applied' ||
+        (receipt?.processingStatus === 'processing' &&
+          Boolean(receipt.leaseUntil) &&
+          Date.parse(receipt.leaseUntil) > Date.now()),
+      receipt: receipt ? this.cloneWebhookReceipt(receipt) : undefined,
+    });
+  }
+
+  listWebhookReceipts(provider?: PaymentProviderName): ReadonlyArray<WebhookReceipt> {
+    const safeProvider = provider ? this.assertAllowedProvider(provider) : undefined;
+    const receipts = Array.from(this.webhookReceipts.values()).filter((receipt) => {
+      return !safeProvider || receipt.provider === safeProvider;
+    });
+
+    return Object.freeze(receipts.map((receipt) => this.cloneWebhookReceipt(receipt)));
+  }
+
+  summarizeWebhookReceipts(provider?: PaymentProviderName): WebhookReceiptSummary {
+    const safeProvider = provider ? this.assertAllowedProvider(provider) : undefined;
+    const receipts = this.listWebhookReceipts(safeProvider);
+    const byProvider: Record<
+      PaymentProviderName,
+      {
+        receiptCount: number;
+        duplicateCount: number;
+        verifiedSignatureCount: number;
+        unverifiedSignatureCount: number;
+        retryableCount: number;
+        failedCount: number;
+      }
+    > = {
+      paystack: {
+        receiptCount: 0,
+        duplicateCount: 0,
+        verifiedSignatureCount: 0,
+        unverifiedSignatureCount: 0,
+        retryableCount: 0,
+        failedCount: 0,
+      },
+      korapay: {
+        receiptCount: 0,
+        duplicateCount: 0,
+        verifiedSignatureCount: 0,
+        unverifiedSignatureCount: 0,
+        retryableCount: 0,
+        failedCount: 0,
+      },
+    };
+
+    receipts.forEach((receipt) => {
+      const providerSummary = byProvider[receipt.provider];
+      providerSummary.receiptCount += 1;
+      providerSummary.duplicateCount += receipt.duplicateCount || 0;
+
+      if (receipt.signatureVerified) {
+        providerSummary.verifiedSignatureCount += 1;
+      } else {
+        providerSummary.unverifiedSignatureCount += 1;
+      }
+      if (receipt.processingStatus === 'retryable') {
+        providerSummary.retryableCount += 1;
+      }
+      if (receipt.processingStatus === 'failed') {
+        providerSummary.failedCount += 1;
+      }
+    });
+
+    const totals = receipts.reduce(
+      (summary, receipt) => {
+        summary.duplicateCount += receipt.duplicateCount || 0;
+        if (receipt.signatureVerified) {
+          summary.verifiedSignatureCount += 1;
+        } else {
+          summary.unverifiedSignatureCount += 1;
+        }
+        if (receipt.processingStatus === 'retryable') {
+          summary.retryableCount += 1;
+        }
+        if (receipt.processingStatus === 'failed') {
+          summary.failedCount += 1;
+        }
+
+        return summary;
+      },
+      {
+        duplicateCount: 0,
+        verifiedSignatureCount: 0,
+        unverifiedSignatureCount: 0,
+        retryableCount: 0,
+        failedCount: 0,
+      },
+    );
+
+    return Object.freeze({
+      generatedAt: new Date().toISOString(),
+      provider: safeProvider,
+      receiptCount: receipts.length,
+      duplicateCount: totals.duplicateCount,
+      verifiedSignatureCount: totals.verifiedSignatureCount,
+      unverifiedSignatureCount: totals.unverifiedSignatureCount,
+      retryableCount: totals.retryableCount,
+      failedCount: totals.failedCount,
+      byProvider: Object.freeze({
+        paystack: Object.freeze({ ...byProvider.paystack }),
+        korapay: Object.freeze({ ...byProvider.korapay }),
+      }),
+    });
+  }
+
+  webhookKey(provider: PaymentProviderName, eventId: string): string {
+    const safeProvider = this.assertAllowedProvider(provider);
+
+    if (!eventId || !eventId.trim()) {
+      throw new Error('Webhook event id is required');
+    }
+
+    return `${safeProvider}:${eventId}`;
+  }
+
+  createReconciliationReport(
+    input: PaymentReconciliationInput = {},
+  ): PaymentReconciliationReport {
+    const provider = input.provider ? this.assertAllowedProvider(input.provider) : undefined;
+    const providerRecords = (input.providerRecords || []).map((record) =>
+      this.cloneProviderRecord(record),
+    );
+    const providerRecordByReference = new Map<string, PaymentReconciliationProviderRecord>();
+
+    providerRecords.forEach((record) => {
+      providerRecordByReference.set(this.normalizeReference(record.reference), record);
+    });
+
+    const records = this.listTransactions({
+      provider,
+      status: input.status,
+      from: input.from,
+      to: input.to,
+    }).map((transaction) => this.toReconciliationRecord(transaction));
+    const mismatches: PaymentReconciliationMismatch[] = [];
+    const missingProviderRecords: string[] = [];
+    const totals = {
+      grossAmount: 0,
+      platformAmount: 0,
+      recipientAmount: 0,
+    };
+    let settlementTotals = this.emptySettlementBreakdown();
+    const byStatus = this.emptyStatusCounts();
+    const byProvider = this.emptyProviderTotals();
+
+    records.forEach((record) => {
+      const settlementBreakdown =
+        record.settlementBreakdown || this.settlementBreakdownFromSplit(record.amount, record.split);
+      const providerTotals = byProvider[record.provider];
+
+      totals.grossAmount = this.roundMoney(totals.grossAmount + record.amount);
+      totals.platformAmount = this.roundMoney(totals.platformAmount + record.split.platformAmount);
+      totals.recipientAmount = this.roundMoney(totals.recipientAmount + record.split.recipientAmount);
+      settlementTotals = this.addSettlementBreakdowns(settlementTotals, settlementBreakdown);
+      byStatus[record.status] += 1;
+      byProvider[record.provider] = {
+        count: providerTotals.count + 1,
+        grossAmount: this.roundMoney(providerTotals.grossAmount + record.amount),
+        platformAmount: this.roundMoney(
+          providerTotals.platformAmount + record.split.platformAmount,
+        ),
+        recipientAmount: this.roundMoney(
+          providerTotals.recipientAmount + record.split.recipientAmount,
+        ),
+        settlementTotals: this.addSettlementBreakdowns(
+          providerTotals.settlementTotals,
+          settlementBreakdown,
+        ),
+      };
+
+      const providerRecord = providerRecordByReference.get(record.reference);
+
+      if (!providerRecord) {
+        if (providerRecords.length > 0 && record.status === 'paid') {
+          missingProviderRecords.push(record.reference);
+        }
+
+        return;
+      }
+
+      this.collectProviderMismatches(record, providerRecord, mismatches);
+    });
+
+    const localReferences = new Set(records.map((record) => record.reference));
+    const unmatchedProviderRecords = providerRecords.filter(
+      (record) => !localReferences.has(this.normalizeReference(record.reference)),
+    );
+    const report = Object.freeze({
+      id: this.createId('reconciliation'),
+      generatedAt: new Date().toISOString(),
+      filters: Object.freeze({
+        provider,
+        status: input.status,
+        from: input.from,
+        to: input.to,
+      }),
+      transactionCount: records.length,
+      providerRecordCount: providerRecords.length,
+      totals: Object.freeze(totals),
+      settlementTotals: Object.freeze({ ...settlementTotals }),
+      byStatus: Object.freeze({ ...byStatus }),
+      byProvider: Object.freeze({
+        paystack: Object.freeze({ ...byProvider.paystack }),
+        korapay: Object.freeze({ ...byProvider.korapay }),
+      }),
+      missingProviderRecords: Object.freeze([...missingProviderRecords]),
+      unmatchedProviderRecords: Object.freeze(
+        unmatchedProviderRecords.map((record) => this.cloneProviderRecord(record)),
+      ),
+      mismatches: Object.freeze(mismatches.map((mismatch) => Object.freeze({ ...mismatch }))),
+      records: Object.freeze(records.map((record) => this.cloneReconciliationRecord(record))),
+    });
+
+    this.reconciliationReports.set(report.id, report);
+    void this.persistReconciliationReport(report).catch(() => undefined);
+    void this.emitPaymentOutbox('reconciliation_report.created', report.id, {
+      filters: report.filters,
+      transactionCount: report.transactionCount,
+      providerRecordCount: report.providerRecordCount,
+      mismatchCount: report.mismatches.length,
+      unmatchedProviderRecordCount: report.unmatchedProviderRecords.length,
+      missingProviderRecordCount: report.missingProviderRecords.length,
+    }, `payment:reconciliation:${report.id}`).catch(() => undefined);
+    this.audit?.log({
+      action: 'payment.reconciliation_report.created',
+      entityType: 'payment_reconciliation_report',
+      entityId: report.id,
+      metadata: {
+        provider: report.filters.provider,
+        status: report.filters.status,
+        from: report.filters.from,
+        to: report.filters.to,
+        transactionCount: report.transactionCount,
+        providerRecordCount: report.providerRecordCount,
+        mismatchCount: report.mismatches.length,
+        unmatchedProviderRecordCount: report.unmatchedProviderRecords.length,
+        missingProviderRecordCount: report.missingProviderRecords.length,
+      },
+    });
+
+    return this.cloneReconciliationReport(report);
+  }
+
+  listReconciliationReports(): ReadonlyArray<PaymentReconciliationReport> {
+    return Object.freeze(
+      Array.from(this.reconciliationReports.values()).map((report) =>
+        this.cloneReconciliationReport(report),
+      ),
+    );
+  }
+
+  getReconciliationReport(reportId: string): PaymentReconciliationReport | undefined {
+    const report = this.reconciliationReports.get(reportId);
+    return report ? this.cloneReconciliationReport(report) : undefined;
+  }
+
+  generateTransactionReference(): string {
+    let reference = '';
+
+    do {
+      reference = `LN-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    } while (this.transactions.has(reference));
+
+    return reference;
+  }
+
+  private createInitializedTransaction(input: {
+    readonly provider: PaymentProviderName;
+    readonly reference: string;
+    readonly amount: number;
+    readonly currency: string;
+    readonly purpose: PaymentPurpose;
+    readonly recipientType?: PaymentRecipientType;
+    readonly recipientId?: string;
+    readonly split: PaymentSplit;
+    readonly providerPayload: Readonly<Record<string, unknown>>;
+    readonly metadata?: Record<string, unknown>;
+  }): PaymentTransaction {
+    const now = new Date().toISOString();
+    return Object.freeze({
+      id: this.createId('payment'),
+      reference: input.reference,
+      provider: input.provider,
+      amount: input.amount,
+      currency: input.currency,
+      status: 'initialized' as const,
+      purpose: input.purpose,
+      recipientType: input.recipientType,
+      recipientId: input.recipientId,
+      split: input.split,
+      providerPayload: input.providerPayload,
+      createdAt: now,
+      updatedAt: now,
+      metadata: input.metadata ? Object.freeze({ ...input.metadata }) : undefined,
+    });
+  }
+
+  private defaultWebhookUrl(provider: PaymentProviderName): string | undefined {
+    const explicit =
+      process.env.PAYMENT_WEBHOOK_BASE_URL ||
+      process.env.PUBLIC_API_BASE_URL ||
+      process.env.API_PUBLIC_URL;
+    if (!explicit) {
+      return undefined;
+    }
+
+    return `${explicit.replace(/\/+$/, '')}/payments/webhooks/${provider}`;
+  }
+
+  private normalizeInitializeInput(input: number | InitializePaymentInput): InitializePaymentInput {
+    if (typeof input === 'number') {
+      return {
+        amount: input,
+        provider: 'paystack',
+        purpose: 'other',
+      };
+    }
+
+    this.assertPositiveAmount(input.amount);
+
+    return input;
+  }
+
+  private async applyWebhookStatus(reference: string, status: PaymentStatus): Promise<PaymentTransaction | undefined> {
+    const normalizedReference = this.normalizeReference(reference);
+    const persisted = await this.findPersistedPaymentTransaction(normalizedReference);
+    let current = persisted
+      ? this.transactionFromPrisma(persisted)
+      : this.transactions.get(normalizedReference);
+
+    if (!current) {
+      return undefined;
+    }
+
+    if (this.prisma?.paymentTransaction?.findUnique && !persisted) {
+      await this.persistPaymentTransaction(current);
+      const hydrated = await this.findPersistedPaymentTransaction(normalizedReference);
+      if (!hydrated) {
+        return undefined;
+      }
+      current = this.transactionFromPrisma(hydrated);
+    }
+
+    if (!this.canApplyPaymentStatus(current.status, status)) {
+      this.audit?.log({
+        action: 'payment.webhook.status_regression_ignored',
+        entityType: 'payment',
+        entityId: current.id,
+        metadata: {
+          reference: current.reference,
+          currentStatus: current.status,
+          incomingStatus: status,
+        },
+      });
+      this.transactions.set(current.reference, current);
+      return this.cloneTransaction(current);
+    }
+
+    if (current.status === status) {
+      this.transactions.set(current.reference, current);
+      return this.cloneTransaction(current);
+    }
+
+    const updated = Object.freeze({
+      ...current,
+      status,
+      updatedAt: new Date().toISOString(),
+    });
+
+    if (this.prisma?.paymentTransaction?.updateMany && this.prisma.paymentTransaction.findUnique) {
+      const result = await this.prisma.paymentTransaction.updateMany({
+        where: {
+          reference: current.reference,
+          status: { in: this.allowedPrismaStatusesForTransition(status) as any[] },
+        },
+        data: {
+          status: this.toPrismaPaymentStatus(status) as any,
+          metadata: this.jsonObject({
+            ...(updated.metadata || {}),
+            recipientId: updated.recipientId,
+            recipientType: updated.recipientType,
+            split: updated.split,
+            providerPayload: updated.providerPayload,
+            localPaymentStatus: updated.status,
+          }),
+          verifiedAt: status === 'paid' ? new Date(updated.updatedAt) : undefined,
+        },
+      });
+      const latest = await this.findPersistedPaymentTransaction(current.reference);
+      const durable = latest ? this.transactionFromPrisma(latest) : updated;
+      this.transactions.set(durable.reference, durable);
+      if (result.count !== 1) {
+        this.audit?.log({
+          action: 'payment.webhook.status_regression_ignored',
+          entityType: 'payment',
+          entityId: durable.id,
+          metadata: {
+            reference: durable.reference,
+            currentStatus: durable.status,
+            incomingStatus: status,
+          },
+        });
+      } else {
+        await this.emitPaymentOutbox('status.changed', durable.id, {
+          reference: durable.reference,
+          fromStatus: current.status,
+          toStatus: durable.status,
+        }, `payment:${durable.reference}:status:${durable.status}`);
+      }
+      return this.cloneTransaction(durable);
+    }
+
+    this.transactions.set(current.reference, updated);
+    await this.persistPaymentTransaction(updated);
+    await this.emitPaymentOutbox('status.changed', updated.id, {
+      reference: updated.reference,
+      fromStatus: current.status,
+      toStatus: updated.status,
+    }, `payment:${updated.reference}:status:${updated.status}`);
+
+    return this.cloneTransaction(updated);
+  }
+
+  private async findPersistedPaymentTransaction(reference: string): Promise<any | undefined> {
+    if (!this.prisma?.paymentTransaction?.findUnique) {
+      return undefined;
+    }
+
+    return this.prisma.paymentTransaction.findUnique({ where: { reference } });
+  }
+
+  private canApplyPaymentStatus(
+    currentStatus: PaymentStatus,
+    nextStatus: PaymentStatus,
+  ): boolean {
+    if (currentStatus === nextStatus) {
+      return true;
+    }
+
+    if (currentStatus === 'refunded' || currentStatus === 'reversed') {
+      return false;
+    }
+
+    if (
+      currentStatus === 'paid' &&
+      (nextStatus === 'failed' || nextStatus === 'abandoned' || nextStatus === 'initialized')
+    ) {
+      return false;
+    }
+
+    if (nextStatus === 'initialized') {
+      return false;
+    }
+
+    if ((nextStatus === 'refunded' || nextStatus === 'reversed') && currentStatus !== 'paid') {
+      return false;
+    }
+
+    return this.paymentStatusRank(nextStatus) >= this.paymentStatusRank(currentStatus);
+  }
+
+  private paymentStatusRank(status: PaymentStatus): number {
+    const rank: Record<PaymentStatus, number> = {
+      initialized: 0,
+      failed: 1,
+      abandoned: 1,
+      paid: 2,
+      refunded: 3,
+      reversed: 3,
+    };
+
+    return rank[status];
+  }
+
+  private allowedPrismaStatusesForTransition(nextStatus: PaymentStatus): string[] {
+    return [
+      'pending',
+      'processing',
+      'succeeded',
+      'completed',
+      'failed',
+      'reversed',
+      'refunded',
+    ].filter((status) => this.canApplyPaymentStatus(this.fromPrismaPaymentStatus(status), nextStatus));
+  }
+
+  private isUniqueConstraintError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') {
+      return false;
+    }
+
+    const code = 'code' in error ? (error as { code?: unknown }).code : undefined;
+    if (code === 'P2002') {
+      return true;
+    }
+
+    const message = 'message' in error ? String((error as { message?: unknown }).message) : '';
+    return /unique|duplicate/i.test(message);
+  }
+
+  private async settlePaidTransaction(
+    transaction: PaymentTransaction,
+  ): Promise<WalletSettlementResult | WalletLedgerEntry | undefined> {
+    if (transaction.status !== 'paid') {
+      return undefined;
+    }
+
+    const protectedTransactionId = this.metadataString(transaction.metadata?.protectedTransactionId);
+    if (protectedTransactionId) {
+      const settlement = this.protectedSettlementHandler
+        ? this.protectedSettlementHandler(transaction)
+        : undefined;
+      const resolvedSettlement = settlement ? await settlement : undefined;
+      await this.emitPaymentOutbox('protected_settlement.delegated', transaction.id, {
+        reference: transaction.reference,
+        protectedTransactionId,
+        settled: Boolean(resolvedSettlement),
+      }, `payment:${transaction.reference}:protected_settlement_delegated`);
+      return resolvedSettlement;
+    }
+
+    if (transaction.purpose === 'wallet_topup') {
+      const accountId =
+        transaction.recipientId ||
+        this.metadataString(transaction.metadata?.accountId) ||
+        this.metadataString(transaction.metadata?.customerId) ||
+        this.metadataString(transaction.metadata?.userId);
+      const accountType = transaction.recipientType
+        ? this.toWalletAccountType(transaction.recipientType)
+        : 'customer';
+
+      if (!this.wallet || !accountId || accountType !== 'customer') {
+        return undefined;
+      }
+
+      const ledgerEntry = await this.wallet.recordCredit({
+        accountId,
+        accountType,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        reference: transaction.reference,
+        reason: 'manual_credit',
+        actorId: this.metadataString(transaction.metadata?.actorId),
+        metadata: {
+          ...(transaction.metadata || {}),
+          paymentProvider: transaction.provider,
+          paymentReference: transaction.reference,
+          paymentPurpose: transaction.purpose,
+        },
+      });
+      await this.emitPaymentOutbox('wallet_topup.recorded', transaction.id, {
+        reference: transaction.reference,
+        accountId,
+        accountType,
+        purpose: transaction.purpose,
+        ledgerEntryId: ledgerEntry.id,
+        balanceAfter: ledgerEntry.balanceAfter,
+      }, `payment:${transaction.reference}:wallet_topup_recorded`);
+      return ledgerEntry;
+    }
+
+    if (
+      !this.wallet ||
+      !transaction.recipientId ||
+      !transaction.recipientType ||
+      !this.isSettlementPurpose(transaction.purpose)
+    ) {
+      return undefined;
+    }
+
+    const settlement = await this.wallet.settlePayment({
+      amount: transaction.amount,
+      recipientId: transaction.recipientId,
+      recipientType: this.toWalletAccountType(transaction.recipientType),
+      reference: transaction.reference,
+      currency: transaction.currency,
+      purpose: transaction.purpose,
+      metadata: {
+        ...(transaction.metadata || {}),
+        paymentProvider: transaction.provider,
+        paymentReference: transaction.reference,
+        paymentPurpose: transaction.purpose,
+      },
+    });
+    await this.emitPaymentOutbox('settlement.recorded', transaction.id, {
+      reference: transaction.reference,
+      recipientId: transaction.recipientId,
+      recipientType: transaction.recipientType,
+      purpose: transaction.purpose,
+      settlementReference: settlement.reference,
+      platformLedgerEntryId: settlement.platformEntry.id,
+      recipientLedgerEntryId: settlement.recipientEntry.id,
+    }, `payment:${transaction.reference}:settlement_recorded`);
+    return settlement;
+  }
+
+  private async reverseSettledTransaction(
+    transaction: PaymentTransaction,
+    incomingStatus: PaymentStatus,
+  ): Promise<PaymentReversalAccountingResult | undefined> {
+    if (
+      (transaction.status !== 'refunded' && transaction.status !== 'reversed') ||
+      (incomingStatus !== 'refunded' && incomingStatus !== 'reversed')
+    ) {
+      return undefined;
+    }
+
+    const reversalStatus = transaction.status;
+    const protectedTransactionId = this.metadataString(transaction.metadata?.protectedTransactionId);
+    if (protectedTransactionId) {
+      const reversal = this.protectedReversalHandler
+        ? await this.protectedReversalHandler(transaction, reversalStatus)
+        : undefined;
+      await this.emitPaymentOutbox('protected_reversal.delegated', transaction.id, {
+        reference: transaction.reference,
+        protectedTransactionId,
+        reversalStatus,
+        reversed: Boolean(reversal),
+      }, `payment:${transaction.reference}:protected_reversal_delegated:${reversalStatus}`);
+      return reversal;
+    }
+
+    if (transaction.purpose === 'wallet_topup') {
+      const accountId =
+        transaction.recipientId ||
+        this.metadataString(transaction.metadata?.accountId) ||
+        this.metadataString(transaction.metadata?.customerId) ||
+        this.metadataString(transaction.metadata?.userId);
+      const accountType = transaction.recipientType
+        ? this.toWalletAccountType(transaction.recipientType)
+        : 'customer';
+
+      if (!this.wallet || !accountId || accountType !== 'customer') {
+        return undefined;
+      }
+
+      const reversal = await this.wallet.reverseCredit({
+        accountId,
+        accountType,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        reference: `payment:${transaction.reference}:${reversalStatus}:wallet_topup_reversal`,
+        reason: 'refund',
+        actorId: this.metadataString(transaction.metadata?.actorId),
+        originalReference: transaction.reference,
+        metadata: {
+          ...(transaction.metadata || {}),
+          paymentProvider: transaction.provider,
+          paymentReference: transaction.reference,
+          paymentPurpose: transaction.purpose,
+          paymentReversalStatus: reversalStatus,
+        },
+      });
+      await this.emitPaymentOutbox('wallet_topup.reversed', transaction.id, {
+        reference: transaction.reference,
+        accountId,
+        accountType,
+        purpose: transaction.purpose,
+        reversalReference: reversal.reference,
+        reversedAmount: reversal.reversedAmount,
+        shortfallAmount: reversal.shortfallAmount,
+        ledgerEntryId: reversal.entry?.id,
+      }, `payment:${transaction.reference}:wallet_topup_reversed:${reversalStatus}`);
+      return reversal;
+    }
+
+    if (
+      !this.wallet ||
+      !transaction.recipientId ||
+      !transaction.recipientType ||
+      !this.isSettlementPurpose(transaction.purpose)
+    ) {
+      return undefined;
+    }
+
+    const reversal = await this.wallet.reverseSettlement({
+      amount: transaction.amount,
+      recipientId: transaction.recipientId,
+      recipientType: this.toWalletAccountType(transaction.recipientType),
+      reference: transaction.reference,
+      reversalReference: `payment:${transaction.reference}:${reversalStatus}:settlement_reversal`,
+      currency: transaction.currency,
+      purpose: transaction.purpose,
+      metadata: {
+        ...(transaction.metadata || {}),
+        paymentProvider: transaction.provider,
+        paymentReference: transaction.reference,
+        paymentPurpose: transaction.purpose,
+        paymentReversalStatus: reversalStatus,
+      },
+    });
+    await this.emitPaymentOutbox('settlement.reversed', transaction.id, {
+      reference: transaction.reference,
+      recipientId: transaction.recipientId,
+      recipientType: transaction.recipientType,
+      purpose: transaction.purpose,
+      settlementReference: reversal.originalReference,
+      reversalReference: reversal.reversalReference,
+      fullyReversed: reversal.fullyReversed,
+      platformShortfallAmount: reversal.platformShortfallAmount,
+      recipientShortfallAmount: reversal.recipientShortfallAmount,
+      platformLedgerEntryId: reversal.platformEntry?.id,
+      recipientLedgerEntryId: reversal.recipientEntry?.id,
+    }, `payment:${transaction.reference}:settlement_reversed:${reversalStatus}`);
+    return reversal;
+  }
+
+  private isSettlementPurpose(purpose: PaymentPurpose): purpose is Exclude<PaymentPurpose, 'wallet_topup' | 'other'> {
+    return ['order', 'consultation', 'subscription', 'room_rental', 'tip'].includes(purpose);
+  }
+
+  private toWalletAccountType(recipientType: PaymentRecipientType): WalletAccountType {
+    if (recipientType === 'platform') {
+      return 'platform';
+    }
+
+    if (recipientType === 'customer') {
+      return 'customer';
+    }
+
+    return recipientType;
+  }
+
+  private async hydrateFromPrisma(): Promise<void> {
+    if (!this.prisma) {
+      return;
+    }
+
+    await this.hydrateTransactionsFromPrisma().catch(() => undefined);
+    await this.hydrateWebhookReceiptsFromPrisma().catch(() => undefined);
+    await this.hydrateReconciliationReportsFromPrisma().catch(() => undefined);
+  }
+
+  private async hydrateTransactionsFromPrisma(): Promise<void> {
+    const model = this.prisma?.paymentTransaction;
+    if (!model?.findMany) {
+      return;
+    }
+
+    const rows = await model.findMany({ orderBy: { createdAt: 'asc' } });
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const transaction = this.transactionFromPrisma(row);
+      this.transactions.set(transaction.reference, transaction);
+    }
+  }
+
+  private async hydrateWebhookReceiptsFromPrisma(): Promise<void> {
+    const model = this.prisma?.paymentWebhookReceipt;
+    if (!model?.findMany) {
+      return;
+    }
+
+    const rows = await model.findMany({ orderBy: { firstReceivedAt: 'asc' } });
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const receipt = this.webhookReceiptFromPrisma(row);
+      this.webhookReceipts.set(receipt.key, receipt);
+    }
+  }
+
+  private async hydrateReconciliationReportsFromPrisma(): Promise<void> {
+    const model = this.prisma?.paymentReconciliationReport;
+    if (!model?.findMany) {
+      return;
+    }
+
+    const rows = await model.findMany({ orderBy: { createdAt: 'asc' } });
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const summary = this.recordFromJson(row.summary);
+      if (summary?.id) {
+        this.reconciliationReports.set(
+          String(summary.id),
+          this.cloneReconciliationReport(summary as unknown as PaymentReconciliationReport),
+        );
+      }
+    }
+  }
+
+  private transactionFromPrisma(row: any): PaymentTransaction {
+    const metadata = this.recordFromJson(row.metadata) ?? {};
+    const split = metadata.split && typeof metadata.split === 'object'
+      ? metadata.split as PaymentSplit
+      : this.calculateSplit(this.numberFromPrisma(row.amount));
+    const providerPayload = metadata.providerPayload && typeof metadata.providerPayload === 'object'
+      ? metadata.providerPayload as Record<string, unknown>
+      : {};
+
+    return Object.freeze({
+      id: row.id,
+      reference: row.reference,
+      provider: this.assertAllowedProvider(String(row.provider).toLowerCase() as PaymentProviderName),
+      amount: this.numberFromPrisma(row.amount),
+      currency: row.currency || 'NGN',
+      status: this.fromPrismaPaymentStatus(row.status),
+      purpose: (row.purpose || 'other') as PaymentPurpose,
+      recipientType: metadata.recipientType as PaymentRecipientType | undefined,
+      recipientId: this.metadataString(metadata.recipientId),
+      split,
+      providerPayload: Object.freeze({ ...providerPayload }),
+      createdAt: this.isoFromPrisma(row.createdAt),
+      updatedAt: this.isoFromPrisma(row.updatedAt),
+      metadata: Object.freeze({ ...metadata }),
+    });
+  }
+
+  private webhookReceiptFromPrisma(row: any): WebhookReceipt {
+    const receivedAt = this.isoFromPrisma(row.firstReceivedAt);
+    return Object.freeze({
+      key: row.key,
+      provider: this.assertAllowedProvider(String(row.provider).toLowerCase() as PaymentProviderName),
+      eventId: row.eventId,
+      processingStatus: this.webhookProcessingStatusFromPrisma(row.processingStatus),
+      firstSeen: true,
+      duplicate: false,
+      receivedCount: Number(row.receivedCount || 1),
+      duplicateCount: Number(row.duplicateCount || 0),
+      processingAttempts: Number(row.processingAttempts || 0),
+      signatureVerified: Boolean(row.signatureVerified),
+      receivedAt,
+      lastReceivedAt: this.isoFromPrisma(row.lastReceivedAt),
+      transactionReference: this.metadataString(row.transactionReference),
+      providerEvent: this.metadataString(row.providerEvent),
+      providerStatus: this.metadataString(row.providerStatus),
+      lastError: this.metadataString(row.lastError),
+      claimedAt: row.claimedAt ? this.isoFromPrisma(row.claimedAt) : undefined,
+      leaseUntil: row.leaseUntil ? this.isoFromPrisma(row.leaseUntil) : undefined,
+      appliedAt: row.appliedAt ? this.isoFromPrisma(row.appliedAt) : undefined,
+      failedAt: row.failedAt ? this.isoFromPrisma(row.failedAt) : undefined,
+      payload: this.recordFromJson(row.payload),
+    });
+  }
+
+  private webhookProcessingStatusFromPrisma(status: unknown): WebhookProcessingStatus {
+    const statuses: WebhookProcessingStatus[] = [
+      'received',
+      'processing',
+      'applied',
+      'failed',
+      'retryable',
+    ];
+    return statuses.includes(status as WebhookProcessingStatus)
+      ? (status as WebhookProcessingStatus)
+      : 'received';
+  }
+
+  private fromPrismaPaymentStatus(status: unknown): PaymentStatus {
+    switch (status) {
+      case 'completed':
+      case 'succeeded':
+        return 'paid';
+      case 'reversed':
+        return 'reversed';
+      case 'refunded':
+        return 'refunded';
+      case 'failed':
+        return 'failed';
+      case 'processing':
+      case 'pending':
+      default:
+        return 'initialized';
+    }
+  }
+
+  private numberFromPrisma(value: unknown): number {
+    return this.roundMoney(Number(value));
+  }
+
+  private recordFromJson(value: unknown): Record<string, any> | undefined {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return undefined;
+    }
+
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  private isoFromPrisma(value: unknown): string {
+    return value instanceof Date ? value.toISOString() : new Date(value as string).toISOString();
+  }
+
+  private async persistPaymentTransaction(transaction: PaymentTransaction): Promise<void> {
+    if (!this.prisma) {
+      return;
+    }
+
+    const userId = this.metadataString(transaction.metadata?.userId);
+    const user = userId
+      ? await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } })
+      : undefined;
+    const wallet = user
+      ? await this.prisma.wallet.findFirst({
+          where: { userId: user.id, currency: transaction.currency },
+          select: { id: true },
+        })
+      : undefined;
+    const data = {
+      id: transaction.id,
+      provider: transaction.provider as any,
+      reference: transaction.reference,
+      providerRef: this.metadataString(transaction.providerPayload.reference),
+      userId: user?.id,
+      walletId: wallet?.id,
+      amount: transaction.amount,
+      currency: transaction.currency,
+      purpose: transaction.purpose,
+      status: this.toPrismaPaymentStatus(transaction.status) as any,
+      metadata: this.jsonObject({
+        ...(transaction.metadata || {}),
+        recipientId: transaction.recipientId,
+        recipientType: transaction.recipientType,
+        split: transaction.split,
+        providerPayload: transaction.providerPayload,
+        localPaymentStatus: transaction.status,
+      }),
+      verifiedAt: transaction.status === 'paid' ? new Date(transaction.updatedAt) : undefined,
+    };
+
+    const write = async (client: any) => {
+      await client.paymentTransaction.upsert({
+        where: { reference: transaction.reference },
+        update: data,
+        create: data,
+      });
+      await this.emitPaymentOutbox('transaction.persisted', transaction.id, {
+        reference: transaction.reference,
+        provider: transaction.provider,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        purpose: transaction.purpose,
+        status: transaction.status,
+        recipientType: transaction.recipientType,
+        recipientId: transaction.recipientId,
+      }, `payment:${transaction.reference}:persisted:${transaction.status}`, client);
+    };
+
+    if (typeof (this.prisma as any).$transaction === 'function') {
+      await (this.prisma as any).$transaction((tx: any) => write(tx));
+      return;
+    }
+
+    await write(this.prisma);
+  }
+
+  private async persistWebhookReceipt(receipt: WebhookReceipt): Promise<void> {
+    if (!this.prisma) {
+      return;
+    }
+
+    await this.prisma.paymentWebhookReceipt.upsert({
+      where: { key: receipt.key },
+      update: {
+        processingStatus: receipt.processingStatus as any,
+        transactionReference: receipt.transactionReference,
+        providerEvent: receipt.providerEvent,
+        providerStatus: receipt.providerStatus,
+        receivedCount: receipt.receivedCount,
+        duplicateCount: receipt.duplicateCount,
+        processingAttempts: receipt.processingAttempts,
+        signatureVerified: receipt.signatureVerified,
+        payload: receipt.payload ? this.jsonObject(receipt.payload) : undefined,
+        lastError: receipt.lastError,
+        claimedAt: receipt.claimedAt ? new Date(receipt.claimedAt) : undefined,
+        leaseUntil: receipt.leaseUntil ? new Date(receipt.leaseUntil) : null,
+        appliedAt: receipt.appliedAt ? new Date(receipt.appliedAt) : undefined,
+        failedAt: receipt.failedAt ? new Date(receipt.failedAt) : undefined,
+        lastReceivedAt: new Date(receipt.lastReceivedAt),
+      },
+      create: {
+        provider: receipt.provider as any,
+        eventId: receipt.eventId,
+        key: receipt.key,
+        processingStatus: receipt.processingStatus as any,
+        transactionReference: receipt.transactionReference,
+        providerEvent: receipt.providerEvent,
+        providerStatus: receipt.providerStatus,
+        receivedCount: receipt.receivedCount,
+        duplicateCount: receipt.duplicateCount,
+        processingAttempts: receipt.processingAttempts,
+        signatureVerified: receipt.signatureVerified,
+        payload: receipt.payload ? this.jsonObject(receipt.payload) : undefined,
+        lastError: receipt.lastError,
+        claimedAt: receipt.claimedAt ? new Date(receipt.claimedAt) : undefined,
+        leaseUntil: receipt.leaseUntil ? new Date(receipt.leaseUntil) : undefined,
+        appliedAt: receipt.appliedAt ? new Date(receipt.appliedAt) : undefined,
+        failedAt: receipt.failedAt ? new Date(receipt.failedAt) : undefined,
+        firstReceivedAt: new Date(receipt.receivedAt),
+        lastReceivedAt: new Date(receipt.lastReceivedAt),
+      },
+    });
+  }
+
+  private async persistReconciliationReport(report: PaymentReconciliationReport): Promise<void> {
+    if (!this.prisma) {
+      return;
+    }
+
+    const write = async (client: any) => {
+      await client.paymentReconciliationReport.upsert({
+        where: { id: report.id },
+        update: {
+          provider: report.filters.provider as any,
+          filters: this.jsonObject(report.filters),
+          summary: this.jsonObject(report as unknown as Record<string, unknown>),
+        },
+        create: {
+          id: report.id,
+          provider: report.filters.provider as any,
+          filters: this.jsonObject(report.filters),
+          summary: this.jsonObject(report as unknown as Record<string, unknown>),
+          createdAt: new Date(report.generatedAt),
+        },
+      });
+      await this.emitPaymentOutbox('reconciliation_report.persisted', report.id, {
+        filters: report.filters,
+        transactionCount: report.transactionCount,
+        providerRecordCount: report.providerRecordCount,
+        mismatchCount: report.mismatches.length,
+      }, `payment:reconciliation:${report.id}:persisted`, client);
+    };
+
+    if (typeof (this.prisma as any).$transaction === 'function') {
+      await (this.prisma as any).$transaction((tx: any) => write(tx));
+      return;
+    }
+
+    await write(this.prisma);
+  }
+
+  private async emitPaymentOutbox(
+    action: string,
+    aggregateId: string,
+    payload: Record<string, unknown>,
+    idempotencyKey: string,
+    client?: any,
+  ): Promise<void> {
+    this.publishPaymentRealtime(action, aggregateId, payload, idempotencyKey);
+    await this.outbox?.enqueueDomainEvent('payment', action, aggregateId, {
+      ...payload,
+      emittedAt: new Date().toISOString(),
+    }, {
+      aggregateType: 'payment',
+      idempotencyKey,
+      correlationId: this.metadataString(payload.reference) || idempotencyKey,
+      causationId: this.metadataString(payload.eventId),
+      client,
+    });
+  }
+
+  private publishPaymentRealtime(
+    action: string,
+    aggregateId: string,
+    payload: Record<string, unknown>,
+    idempotencyKey: string,
+  ): void {
+    try {
+      this.realtime?.publish({
+        domain: 'payment',
+        event: `payment.${action}`,
+        userIds: [
+          this.metadataString(payload.userId),
+          this.metadataString(payload.actorId),
+          this.metadataString(payload.accountId),
+          this.metadataString(payload.recipientId),
+          this.metadataString(payload.customerId),
+          aggregateId,
+        ].filter((id): id is string => Boolean(id)),
+        aggregateType: 'payment',
+        aggregateId,
+        idempotencyKey,
+        correlationId: this.metadataString(payload.reference) || idempotencyKey,
+        causationId: this.metadataString(payload.eventId),
+        payload: {
+          ...payload,
+          action,
+          aggregateId,
+        },
+      });
+    } catch {
+      // Payment REST/webhook reconciliation remains authoritative if realtime fanout fails.
+    }
+  }
+
+  private metadataString(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+  }
+
+  private metadataNumber(value: unknown): number | undefined {
+    const parsed = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(parsed) ? this.roundMoney(parsed) : undefined;
+  }
+
+  private toPrismaPaymentStatus(status: PaymentStatus): string {
+    switch (status) {
+      case 'paid':
+        return 'completed';
+      case 'refunded':
+        return 'refunded';
+      case 'reversed':
+        return 'reversed';
+      case 'failed':
+      case 'abandoned':
+        return 'failed';
+      case 'initialized':
+      default:
+        return 'pending';
+    }
+  }
+
+  private jsonObject(value: Record<string, unknown>): Record<string, unknown> {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  private normalizePaymentStatus(status?: string, event?: string): PaymentStatus {
+    const normalized = `${status || ''} ${event || ''}`.toLowerCase();
+
+    if (normalized.indexOf('refund') >= 0) {
+      return 'refunded';
+    }
+
+    if (
+      normalized.indexOf('revers') >= 0 ||
+      normalized.indexOf('chargeback') >= 0 ||
+      normalized.indexOf('dispute') >= 0
+    ) {
+      return 'reversed';
+    }
+
+    if (
+      normalized.indexOf('success') >= 0 ||
+      normalized.indexOf('successful') >= 0 ||
+      normalized.indexOf('paid') >= 0
+    ) {
+      return 'paid';
+    }
+
+    if (normalized.indexOf('abandon') >= 0 || normalized.indexOf('expired') >= 0) {
+      return 'abandoned';
+    }
+
+    if (normalized.indexOf('fail') >= 0 || normalized.indexOf('declin') >= 0) {
+      return 'failed';
+    }
+
+    return 'initialized';
+  }
+
+  private providerFor(provider: PaymentProviderName): ProviderClient {
+    switch (this.assertAllowedProvider(provider)) {
+      case 'paystack':
+        return this.paystackProvider;
+      case 'korapay':
+        return this.korapayProvider;
+      default:
+        throw new Error('Unsupported payment provider');
+    }
+  }
+
+  private assertAllowedProvider(provider: PaymentProviderName): PaymentProviderName {
+    if (ALLOWED_PROVIDERS.indexOf(provider) < 0) {
+      throw new Error('Only Paystack and Korapay payments are supported');
+    }
+
+    return provider;
+  }
+
+  private assertStoresCannotReceiveTips(
+    purpose: PaymentPurpose | undefined,
+    recipientType: PaymentRecipientType | undefined,
+  ): void {
+    if (purpose === 'tip' && (recipientType === 'store' || recipientType === 'storefront')) {
+      throw new Error('Stores cannot receive tips; use storefront orders for store revenue');
+    }
+  }
+
+  private assertPositiveAmount(amount: number): void {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Amount must be a positive number');
+    }
+  }
+
+  private assertFortySixtySplit(split: PaymentSplit): void {
+    if (
+      split.platformPercentage !== 40 ||
+      split.recipientPercentage !== 60 ||
+      this.roundMoney(split.platformAmount + split.recipientAmount) !== split.grossAmount
+    ) {
+      throw new Error('Payment split must remain 40/60 and balance to the gross amount');
+    }
+  }
+
+  private assertSameTransactionIntent(
+    existing: PaymentTransaction,
+    input: {
+      readonly amount: number;
+      readonly provider: PaymentProviderName;
+      readonly currency: string;
+      readonly purpose: PaymentPurpose;
+      readonly recipientType?: PaymentRecipientType;
+      readonly recipientId?: string;
+    },
+  ): void {
+    if (
+      existing.amount !== input.amount ||
+      existing.provider !== input.provider ||
+      existing.currency !== input.currency ||
+      existing.purpose !== input.purpose ||
+      existing.recipientType !== input.recipientType ||
+      existing.recipientId !== input.recipientId
+    ) {
+      throw new Error('Payment reference already exists with different transaction details');
+    }
+  }
+
+  private collectProviderMismatches(
+    local: PaymentReconciliationReportRecord,
+    providerRecord: PaymentReconciliationProviderRecord,
+    mismatches: PaymentReconciliationMismatch[],
+  ): void {
+    if (providerRecord.provider && providerRecord.provider !== local.provider) {
+      mismatches.push({
+        reference: local.reference,
+        field: 'provider',
+        local: local.provider,
+        provider: providerRecord.provider,
+      });
+    }
+
+    if (
+      typeof providerRecord.amount === 'number' &&
+      this.roundMoney(providerRecord.amount) !== local.amount
+    ) {
+      mismatches.push({
+        reference: local.reference,
+        field: 'amount',
+        local: local.amount,
+        provider: this.roundMoney(providerRecord.amount),
+      });
+    }
+
+    if (
+      providerRecord.currency &&
+      this.normalizeCurrency(providerRecord.currency) !== local.currency
+    ) {
+      mismatches.push({
+        reference: local.reference,
+        field: 'currency',
+        local: local.currency,
+        provider: this.normalizeCurrency(providerRecord.currency),
+      });
+    }
+
+    if (
+      providerRecord.status &&
+      this.normalizePaymentStatus(providerRecord.status) !== local.status
+    ) {
+      mismatches.push({
+        reference: local.reference,
+        field: 'status',
+        local: local.status,
+        provider: this.normalizePaymentStatus(providerRecord.status),
+      });
+    }
+  }
+
+  private resolveWebhookEventId(
+    eventId: string | undefined,
+    payload: Record<string, unknown>,
+    reference?: string,
+    event?: string,
+  ): string {
+    const candidate =
+      eventId ||
+      this.firstString(
+        payload.eventId,
+        payload.id,
+        payload.reference,
+        this.recordValue(payload.data, 'eventId'),
+        this.recordValue(payload.data, 'id'),
+        this.recordValue(payload.data, 'reference'),
+      ) ||
+      [reference, event, this.extractWebhookStatus(payload)].filter(Boolean).join(':');
+
+    if (!candidate) {
+      throw new Error('Webhook event id is required');
+    }
+
+    return candidate;
+  }
+
+  private extractWebhookEvent(payload: Record<string, unknown>): string | undefined {
+    return this.firstString(payload.event, this.recordValue(payload.data, 'event'));
+  }
+
+  private extractWebhookReference(
+    payload: Record<string, unknown>,
+    event?: string,
+  ): string | undefined {
+    const normalizedEvent = `${event || ''}`.toLowerCase();
+    if (
+      normalizedEvent.includes('refund') ||
+      normalizedEvent.includes('revers') ||
+      normalizedEvent.includes('chargeback') ||
+      normalizedEvent.includes('dispute')
+    ) {
+      return this.firstString(
+        payload.payment_reference,
+        payload.transaction_reference,
+        this.recordValue(payload.data, 'payment_reference'),
+        this.recordValue(payload.data, 'transaction_reference'),
+        this.recordValue(this.recordValue(payload.data, 'payment'), 'reference'),
+        this.recordValue(this.recordValue(payload.data, 'transaction'), 'reference'),
+        payload.reference,
+        this.recordValue(payload.data, 'reference'),
+      );
+    }
+
+    return this.firstString(
+      payload.reference,
+      payload.transaction_reference,
+      payload.payment_reference,
+      this.recordValue(payload.data, 'reference'),
+      this.recordValue(payload.data, 'transaction_reference'),
+      this.recordValue(payload.data, 'payment_reference'),
+      this.recordValue(this.recordValue(payload.data, 'transaction'), 'reference'),
+    );
+  }
+
+  private extractWebhookStatus(payload: Record<string, unknown>): string | undefined {
+    return this.firstString(
+      payload.status,
+      payload.transaction_status,
+      this.recordValue(payload.data, 'status'),
+      this.recordValue(payload.data, 'transaction_status'),
+    );
+  }
+
+  private recordValue(value: unknown, key: string): unknown {
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)[key]
+      : undefined;
+  }
+
+  private firstString(...values: unknown[]): string | undefined {
+    const value = values.find((candidate) => {
+      return typeof candidate === 'string' && candidate.trim().length > 0;
+    });
+
+    return typeof value === 'string' ? value.trim() : undefined;
+  }
+
+  private headerValue(
+    headers: Record<string, string | string[] | undefined> | undefined,
+    name: string,
+  ): string | string[] | undefined {
+    if (!headers) {
+      return undefined;
+    }
+
+    const headerName = Object.keys(headers).find(
+      (candidate) => candidate.toLowerCase() === name.toLowerCase(),
+    );
+
+    return headerName ? headers[headerName] : undefined;
+  }
+
+  private signatureHeaderFor(provider: PaymentProviderName): string {
+    return provider === 'paystack' ? 'x-paystack-signature' : 'x-korapay-signature';
+  }
+
+  private webhookSecretFor(provider: PaymentProviderName): string | undefined {
+    if (provider === 'paystack') {
+      return process.env.PAYSTACK_WEBHOOK_SECRET || process.env.PAYSTACK_SECRET_KEY;
+    }
+
+    return (
+      process.env.KORAPAY_WEBHOOK_SECRET ||
+      process.env.KORAPAY_SECRET_KEY ||
+      process.env.KORA_SECRET_KEY
+    );
+  }
+
+  private isWithinDateRange(createdAt: string, from?: string, to?: string): boolean {
+    const created = Date.parse(createdAt);
+
+    if (from && created < Date.parse(from)) {
+      return false;
+    }
+
+    if (to && created > Date.parse(to)) {
+      return false;
+    }
+
+    return true;
+  }
+
+  private emptyStatusCounts(): Record<PaymentStatus, number> {
+    return {
+      initialized: 0,
+      paid: 0,
+      failed: 0,
+      abandoned: 0,
+      refunded: 0,
+      reversed: 0,
+    };
+  }
+
+  private emptyProviderTotals(): Record<
+    PaymentProviderName,
+    {
+      count: number;
+      grossAmount: number;
+      platformAmount: number;
+      recipientAmount: number;
+      settlementTotals: PaymentReconciliationSettlementBreakdown;
+    }
+  > {
+    return {
+      paystack: {
+        count: 0,
+        grossAmount: 0,
+        platformAmount: 0,
+        recipientAmount: 0,
+        settlementTotals: this.emptySettlementBreakdown(),
+      },
+      korapay: {
+        count: 0,
+        grossAmount: 0,
+        platformAmount: 0,
+        recipientAmount: 0,
+        settlementTotals: this.emptySettlementBreakdown(),
+      },
+    };
+  }
+
+  private emptySettlementBreakdown(): PaymentReconciliationSettlementBreakdown {
+    return {
+      providerGrossAmount: 0,
+      principalAmount: 0,
+      escrowFeeAmount: 0,
+      platformCommissionAmount: 0,
+      recipientSettlementAmount: 0,
+    };
+  }
+
+  private settlementBreakdownFromSplit(
+    amount: number,
+    split: PaymentSplit,
+  ): PaymentReconciliationSettlementBreakdown {
+    return {
+      providerGrossAmount: this.roundMoney(amount),
+      principalAmount: this.roundMoney(split.grossAmount),
+      escrowFeeAmount: 0,
+      platformCommissionAmount: this.roundMoney(split.platformAmount),
+      recipientSettlementAmount: this.roundMoney(split.recipientAmount),
+    };
+  }
+
+  private settlementBreakdownFor(
+    transaction: PaymentTransaction,
+    split: PaymentSplit,
+  ): PaymentReconciliationSettlementBreakdown {
+    if (transaction.metadata?.protectedCheckout === true) {
+      const principalAmount = this.metadataNumber(transaction.metadata.principalAmount);
+      const escrowFeeAmount = this.metadataNumber(transaction.metadata.escrowFeeAmount);
+
+      if (principalAmount !== undefined && escrowFeeAmount !== undefined) {
+        const principalSplit = this.calculateSplit(principalAmount);
+        return {
+          providerGrossAmount: this.roundMoney(transaction.amount),
+          principalAmount: this.roundMoney(principalAmount),
+          escrowFeeAmount: this.roundMoney(escrowFeeAmount),
+          platformCommissionAmount: this.roundMoney(principalSplit.platformAmount),
+          recipientSettlementAmount: this.roundMoney(principalSplit.recipientAmount),
+        };
+      }
+    }
+
+    return this.settlementBreakdownFromSplit(transaction.amount, split);
+  }
+
+  private addSettlementBreakdowns(
+    left: PaymentReconciliationSettlementBreakdown,
+    right: PaymentReconciliationSettlementBreakdown,
+  ): PaymentReconciliationSettlementBreakdown {
+    return {
+      providerGrossAmount: this.roundMoney(left.providerGrossAmount + right.providerGrossAmount),
+      principalAmount: this.roundMoney(left.principalAmount + right.principalAmount),
+      escrowFeeAmount: this.roundMoney(left.escrowFeeAmount + right.escrowFeeAmount),
+      platformCommissionAmount: this.roundMoney(
+        left.platformCommissionAmount + right.platformCommissionAmount,
+      ),
+      recipientSettlementAmount: this.roundMoney(
+        left.recipientSettlementAmount + right.recipientSettlementAmount,
+      ),
+    };
+  }
+
+  private toReconciliationRecord(
+    transaction: PaymentTransaction,
+  ): PaymentReconciliationReportRecord {
+    const split = this.reconciliationSplitFor(transaction);
+    return Object.freeze({
+      reference: transaction.reference,
+      provider: transaction.provider,
+      amount: transaction.amount,
+      currency: transaction.currency,
+      status: transaction.status,
+      split,
+      settlementBreakdown: this.settlementBreakdownFor(transaction, split),
+      createdAt: transaction.createdAt,
+      updatedAt: transaction.updatedAt,
+    });
+  }
+
+  private reconciliationSplitFor(transaction: PaymentTransaction): PaymentSplit {
+    if (transaction.metadata?.protectedCheckout === true) {
+      const principalAmount = this.metadataNumber(transaction.metadata.principalAmount);
+      const escrowFeeAmount = this.metadataNumber(transaction.metadata.escrowFeeAmount);
+
+      if (principalAmount !== undefined && escrowFeeAmount !== undefined) {
+        const principalSplit = this.calculateSplit(principalAmount);
+        return Object.freeze({
+          grossAmount: transaction.amount,
+          platformAmount: this.roundMoney(principalSplit.platformAmount + escrowFeeAmount),
+          recipientAmount: principalSplit.recipientAmount,
+          platformPercentage: 40 as const,
+          recipientPercentage: 60 as const,
+        });
+      }
+    }
+
+    return Object.freeze({ ...transaction.split });
+  }
+
+  private cloneTransaction(transaction: PaymentTransaction): PaymentTransaction {
+    return Object.freeze({
+      ...transaction,
+      split: Object.freeze({ ...transaction.split }),
+      providerPayload: Object.freeze({ ...transaction.providerPayload }),
+      metadata: transaction.metadata ? Object.freeze({ ...transaction.metadata }) : undefined,
+    });
+  }
+
+  private cloneProviderRecord(
+    record: PaymentReconciliationProviderRecord,
+  ): PaymentReconciliationProviderRecord {
+    return Object.freeze({
+      ...record,
+      raw: record.raw ? Object.freeze({ ...record.raw }) : undefined,
+    });
+  }
+
+  private cloneWebhookReceipt(receipt: WebhookReceipt): WebhookReceipt {
+    return Object.freeze({
+      ...receipt,
+      payload: receipt.payload ? Object.freeze({ ...receipt.payload }) : undefined,
+    });
+  }
+
+  private cloneReconciliationRecord(
+    record: PaymentReconciliationReportRecord,
+  ): PaymentReconciliationReportRecord {
+    return Object.freeze({
+      ...record,
+      split: Object.freeze({ ...record.split }),
+      settlementBreakdown: record.settlementBreakdown
+        ? Object.freeze({ ...record.settlementBreakdown })
+        : undefined,
+    });
+  }
+
+  private cloneReconciliationReport(
+    report: PaymentReconciliationReport,
+  ): PaymentReconciliationReport {
+    return Object.freeze({
+      ...report,
+      filters: Object.freeze({ ...report.filters }),
+      totals: Object.freeze({ ...report.totals }),
+      settlementTotals: report.settlementTotals
+        ? Object.freeze({ ...report.settlementTotals })
+        : undefined,
+      byStatus: Object.freeze({ ...report.byStatus }),
+      byProvider: Object.freeze({
+        paystack: Object.freeze({
+          ...report.byProvider.paystack,
+          settlementTotals: report.byProvider.paystack.settlementTotals
+            ? Object.freeze({ ...report.byProvider.paystack.settlementTotals })
+            : undefined,
+        }),
+        korapay: Object.freeze({
+          ...report.byProvider.korapay,
+          settlementTotals: report.byProvider.korapay.settlementTotals
+            ? Object.freeze({ ...report.byProvider.korapay.settlementTotals })
+            : undefined,
+        }),
+      }),
+      missingProviderRecords: Object.freeze([...report.missingProviderRecords]),
+      unmatchedProviderRecords: Object.freeze(
+        report.unmatchedProviderRecords.map((record) => this.cloneProviderRecord(record)),
+      ),
+      mismatches: Object.freeze(
+        report.mismatches.map((mismatch) => Object.freeze({ ...mismatch })),
+      ),
+      records: Object.freeze(
+        report.records.map((record) => this.cloneReconciliationRecord(record)),
+      ),
+    });
+  }
+
+  private normalizeReference(reference: string): string {
+    if (!reference || !reference.trim()) {
+      throw new Error('Payment reference is required');
+    }
+
+    return reference.trim();
+  }
+
+  private normalizeCurrency(currency?: string): string {
+    return (currency || 'NGN').trim().toUpperCase();
+  }
+
+  private roundMoney(amount: number): number {
+    return Math.round(amount * 100) / 100;
+  }
+
+  private createId(prefix: string): string {
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+}

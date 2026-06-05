@@ -1,0 +1,69 @@
+# ---------------------------------------------------------------------------
+# LifeNest Omega - repository ignore rules
+# Hygiene pass for the first authoritative commit. Source is always tracked;
+# only generated output, caches, logs, local-machine files, transient
+# scratch, and secrets are excluded.
+# NOTE: git only honours '#' comments at the start of a line, never inline.
+# ---------------------------------------------------------------------------
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+# Next.js (apps/admin) build output
+.next/
+out/
+*.tsbuildinfo
+
+# Caches
+.turbo/
+.cache/
+coverage/
+*.lcov
+
+# Flutter / Dart generated
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+# golden / widget test failure dumps
+apps/mobile/test/failures/
+
+# Logs
+logs/
+*.log
+
+# Transient / scratch
+# local run scratch: bundled redis binaries, *.rdb dumps, compiled test js
+.tmp/
+tmp/
+*.pid
+*.rdb
+*.aof
+
+# Local machine / IDE files
+.vscode/
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# Secrets / environment
+# Ignore all real env files, then explicitly allow the committed templates.
+.env
+.env.*
+!.env.example
+!.env.production.example
+!.env.staging.example
+!.env.certification.example
+!.env.render.example

@@ -1,0 +1,93 @@
+version: 1
+scope: local-development
+
+redis:
+  url_env: REDIS_URL
+  default_url: redis://redis:6379
+  prefix_env: BULLMQ_PREFIX
+  default_prefix: lifenest
+
+defaults:
+  attempts: 3
+  backoff:
+    type: exponential
+    delay_ms: 5000
+  remove_on_complete:
+    age_seconds: 86400
+    count: 1000
+  remove_on_fail:
+    age_seconds: 604800
+    count: 5000
+  result_contract:
+    type: QueueProcessorResult
+    status: validated_placeholder
+  metrics_surface:
+    counters:
+      - jobs_validated_total
+      - jobs_failed_validation_total
+      - jobs_dead_lettered_total
+    histograms:
+      - job_validation_duration_ms
+
+queues:
+  - name: replay-processing
+    dead_letter_name: replay-processing.dead
+    producer_surface: apps/api/src/queues/replay-processing.queue.ts
+    worker_surface: apps/api/src/modules/replays/workers/replay-processing.worker.ts
+    purpose: Generate replay artifacts and metadata after live sessions.
+    concurrency: 2
+
+  - name: media-transcoding
+    dead_letter_name: media-transcoding.dead
+    producer_surface: apps/api/src/modules/media/media.service.ts
+    worker_surface: apps/api/src/modules/media/workers/transcoding.worker.ts
+    purpose: Fan out uploaded media into supported playback qualities.
+    concurrency: 2
+
+  - name: push-notifications
+    dead_letter_name: push-notifications.dead
+    producer_surface: apps/api/src/modules/notifications/notification.service.ts
+    worker_surface: apps/api/src/modules/notifications/workers/push-notification.worker.ts
+    purpose: Deliver mobile and realtime notification fanout.
+    concurrency: 5
+
+  - name: moderation-events
+    dead_letter_name: moderation-events.dead
+    producer_surface: apps/api/src/modules/moderation/moderation.service.ts
+    worker_surface: apps/api/src/modules/ai-moderation/ai-moderation.service.ts
+    purpose: Process safety, reporting, and AI moderation events asynchronously.
+    concurrency: 3
+
+local_worker:
+  compose_service: worker
+  image_target: worker
+  dockerfile: infrastructure/docker/api.Dockerfile
+  source_entrypoint: apps/api/src/modules/redis/worker-entrypoint.ts
+  runtime_entrypoint: node dist/modules/redis/worker-entrypoint.js
+  run_script: npm run worker:bullmq
+  contract_surface: apps/api/src/modules/redis/queue-contracts.ts
+  processor_surface: apps/api/src/modules/redis/queue-processors.ts
+  readiness:
+    port_env: WORKER_HEALTH_PORT
+    default_port: 3001
+    health_path: /healthz
+    ready_path: /readyz
+  command_contract: Runs bounded BullMQ placeholder processors that validate payloads and defer domain mutations until feature workers are promoted.
+  required_env:
+    - REDIS_URL
+    - BULLMQ_PREFIX
+  optional_env:
+    - WORKER_HEALTH_PORT
+    - REPLAY_PROCESSING_CONCURRENCY
+    - MEDIA_TRANSCODING_CONCURRENCY
+    - PUSH_NOTIFICATIONS_CONCURRENCY
+    - MODERATION_EVENTS_CONCURRENCY
+
+dead_letter_pattern:
+  suffix: .dead
+  naming: "{queue}.dead"
+  retention_days: 7
+  reason_codes:
+    - payload_validation_failed
+    - retry_attempts_exhausted
+    - processor_exception
