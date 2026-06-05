@@ -33,6 +33,7 @@ export class StorageController {
       visibility: body.visibility,
       metadata: body.metadata,
       expiresInSeconds: body.expiresInSeconds,
+      durationSeconds: body.durationSeconds,
     });
   }
 
@@ -46,6 +47,7 @@ export class StorageController {
       sha256: body.sha256,
       mimeType: body.mimeType,
       sizeBytes: body.sizeBytes,
+      durationSeconds: body.durationSeconds,
       filename: body.filename,
       metadata: body.metadata,
     });
@@ -59,9 +61,34 @@ export class StorageController {
       bucket: query.bucket,
       objectKey: query.objectKey,
       visibility: query.visibility,
+      actorRole: currentUser?.role,
       expiresInSeconds: query.expiresInSeconds
         ? Number(query.expiresInSeconds)
         : undefined,
+    });
+  }
+
+  @Post('quarantine')
+  quarantineAsset(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    return this.storage.quarantineAsset({
+      assetId: body.assetId,
+      bucket: body.bucket,
+      objectKey: body.objectKey,
+      ownerId: currentUser?.id ?? body.ownerId,
+      actorRole: currentUser?.role ?? body.actorRole,
+      reason: body.reason,
+    });
+  }
+
+  @Post('delete')
+  deleteAsset(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    return this.storage.deleteAsset({
+      assetId: body.assetId,
+      bucket: body.bucket,
+      objectKey: body.objectKey,
+      ownerId: currentUser?.id ?? body.ownerId,
+      actorRole: currentUser?.role ?? body.actorRole,
+      reason: body.reason,
     });
   }
 
