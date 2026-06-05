@@ -48,6 +48,9 @@ import { UsersModule } from './modules/users/users.module';
 import { VerificationModule } from './modules/verification/verification.module';
 import { VisitSafetyModule } from './modules/visit-safety/visit-safety.module';
 import { WalletModule } from './modules/wallet/wallet.module';
+import { EmailModule } from './modules/email/email.module';
+import { SmsModule } from './modules/sms/sms.module';
+import { PushModule } from './modules/push/push.module';
 
 @Module({
   imports: [
@@ -92,6 +95,9 @@ import { WalletModule } from './modules/wallet/wallet.module';
     ModerationModule,
     AnalyticsModule,
     ObservabilityModule,
+    EmailModule,
+    SmsModule,
+    PushModule,
   ],
   providers: [
     {

@@ -1,5 +1,9 @@
 
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { EmailService } from '../email/email.service';
+import { PushService } from '../push/push.service';
+import { SmsService } from '../sms/sms.service';
+import { logRuntimeEvent } from '../../common/observability/runtime-logger';
 import { NotificationRepository } from './notification.repository';
 import type {
   MarkAllReadResult,
@@ -39,6 +43,8 @@ export type NotificationType =
   | 'support_thread_update';
 
 export type NotificationChannel = 'in_app';
+export type NotificationExternalChannel = 'email' | 'sms' | 'push';
+export type NotificationRequestedChannel = NotificationChannel | NotificationExternalChannel;
 export type NotificationStatus = 'queued' | 'delivered' | 'read' | 'failed';
 export type NotificationState = 'unread' | 'read' | 'archived' | 'deleted';
 export type NotificationPriority = 'low' | 'normal' | 'high' | 'urgent';
@@ -119,7 +125,7 @@ export interface EnqueueNotificationInput {
   type?: NotificationType;
   title?: string;
   body?: string;
-  channels?: NotificationChannel[];
+  channels?: NotificationRequestedChannel[];
   priority?: NotificationPriority;
   tags?: Array<NotificationTag | string>;
   safetyCritical?: boolean;
@@ -319,6 +325,9 @@ export class NotificationService {
     @Optional() private readonly outbox?: NotificationOutboxLike,
     @Optional() private readonly repository?: NotificationRepository,
     @Optional() private readonly realtime?: NotificationRealtimeLike,
+    @Optional() private readonly email?: EmailService,
+    @Optional() private readonly sms?: SmsService,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   sendLivestreamReminder(userId: string, metadata: Record<string, unknown> = {}) {
@@ -337,12 +346,18 @@ export class NotificationService {
   enqueue(input: EnqueueNotificationInput): NotificationRecord {
     const notification = this.buildNotification(input);
 
-    void this.persistCreatedNotification(notification).catch(() => undefined);
+    void this.persistCreatedNotification(
+      notification,
+      this.normalizeExternalChannels(input.channels),
+    ).catch(() => undefined);
     return this.cloneNotification(notification);
   }
 
   async enqueueDurable(input: EnqueueNotificationInput): Promise<NotificationRecord> {
-    return this.persistCreatedNotification(this.buildNotification(input));
+    return this.persistCreatedNotification(
+      this.buildNotification(input),
+      this.normalizeExternalChannels(input.channels),
+    );
   }
 
   buildCreatorActionNotification(input: CreatorActionNotificationInput) {
@@ -647,6 +662,7 @@ export class NotificationService {
 
   private async persistCreatedNotification(
     notification: NotificationRecord,
+    externalChannels: NotificationExternalChannel[] = [],
   ): Promise<NotificationRecord> {
     const repository = this.requireRepository();
     const existing = notification.dedupeKey
@@ -661,6 +677,7 @@ export class NotificationService {
       const stored = await repository.create(notification);
       await this.publishNotificationRealtime('notification:created', stored);
       await this.emitNotificationOutbox('enqueued', stored);
+      await this.enqueueExternalChannels(stored, externalChannels);
       return this.cloneNotification(stored);
     } catch (error) {
       const replay = notification.dedupeKey
@@ -839,12 +856,168 @@ export class NotificationService {
     }
   }
 
-  private normalizeChannels(channels?: NotificationChannel[]): NotificationChannel[] {
+  private normalizeChannels(channels?: NotificationRequestedChannel[]): NotificationChannel[] {
     const requested: NotificationChannel[] =
-      channels && channels.length > 0 ? channels : ['in_app'];
+      channels?.filter((channel): channel is NotificationChannel => channel === 'in_app') || [];
     const allowed = new Set<NotificationChannel>(['in_app']);
     const normalized = [...new Set(requested.filter((channel) => allowed.has(channel)))];
     return normalized.length > 0 ? normalized : ['in_app'];
+  }
+
+  private normalizeExternalChannels(
+    channels?: NotificationRequestedChannel[],
+  ): NotificationExternalChannel[] {
+    const allowed = new Set<NotificationExternalChannel>(['email', 'sms', 'push']);
+    return [
+      ...new Set(
+        (channels || []).filter((channel): channel is NotificationExternalChannel =>
+          allowed.has(channel as NotificationExternalChannel),
+        ),
+      ),
+    ];
+  }
+
+  private async enqueueExternalChannels(
+    notification: NotificationRecord,
+    externalChannels: NotificationExternalChannel[],
+  ): Promise<void> {
+    await Promise.all([
+      this.enqueueEmailChannel(notification, externalChannels),
+      this.enqueueSmsChannel(notification, externalChannels),
+      this.enqueuePushChannel(notification, externalChannels),
+    ]);
+  }
+
+  private async enqueueEmailChannel(
+    notification: NotificationRecord,
+    externalChannels: NotificationExternalChannel[],
+  ): Promise<void> {
+    if (!externalChannels.includes('email') || !this.email) {
+      return;
+    }
+
+    const to = this.contactString(notification, ['email', 'emailAddress', 'toEmail']);
+    if (!to) {
+      this.logExternalChannelSkipped(notification, 'email', 'missing_destination');
+      return;
+    }
+
+    try {
+      await this.email.send({
+        messageId: `notification:${notification.id}:email`,
+        notificationId: notification.id,
+        to,
+        subject: notification.title,
+        text: notification.body,
+        metadata: this.externalMetadata(notification),
+        correlation: { correlationId: notification.id },
+      });
+    } catch {
+      this.logExternalChannelSkipped(notification, 'email', 'queue_error', 'error');
+    }
+  }
+
+  private async enqueueSmsChannel(
+    notification: NotificationRecord,
+    externalChannels: NotificationExternalChannel[],
+  ): Promise<void> {
+    if (!externalChannels.includes('sms') || !this.sms) {
+      return;
+    }
+
+    const to = this.contactString(notification, ['phone', 'phoneNumber', 'toPhone']);
+    if (!to) {
+      this.logExternalChannelSkipped(notification, 'sms', 'missing_destination');
+      return;
+    }
+
+    try {
+      await this.sms.send({
+        messageId: `notification:${notification.id}:sms`,
+        notificationId: notification.id,
+        to,
+        body: notification.body,
+        metadata: this.externalMetadata(notification),
+        correlation: { correlationId: notification.id },
+      });
+    } catch {
+      this.logExternalChannelSkipped(notification, 'sms', 'queue_error', 'error');
+    }
+  }
+
+  private async enqueuePushChannel(
+    notification: NotificationRecord,
+    externalChannels: NotificationExternalChannel[],
+  ): Promise<void> {
+    if (!externalChannels.includes('push') || !this.push) {
+      return;
+    }
+
+    const token = this.contactString(notification, ['deviceToken', 'pushToken', 'fcmToken']);
+    if (!token) {
+      this.logExternalChannelSkipped(notification, 'push', 'missing_destination');
+      return;
+    }
+
+    try {
+      await this.push.send({
+        messageId: `notification:${notification.id}:push`,
+        notificationId: notification.id,
+        userId: notification.userId,
+        token,
+        title: notification.title,
+        body: notification.body,
+        payload: notification.payload,
+        metadata: this.externalMetadata(notification),
+        correlation: { correlationId: notification.id },
+      });
+    } catch {
+      this.logExternalChannelSkipped(notification, 'push', 'queue_error', 'error');
+    }
+  }
+
+  private contactString(notification: NotificationRecord, keys: string[]): string | undefined {
+    const sources = [notification.metadata, notification.payload].filter(Boolean) as Array<
+      Record<string, unknown>
+    >;
+
+    for (const source of sources) {
+      for (const key of keys) {
+        const normalized = `${source[key] || ''}`.trim();
+        if (normalized) {
+          return normalized;
+        }
+      }
+    }
+
+    return undefined;
+  }
+
+  private externalMetadata(notification: NotificationRecord): Record<string, unknown> {
+    return {
+      template: 'notification',
+      notificationType: notification.type,
+      source: 'notification_service',
+    };
+  }
+
+  private logExternalChannelSkipped(
+    notification: NotificationRecord,
+    channel: NotificationExternalChannel,
+    status: string,
+    level: 'warn' | 'error' = 'warn',
+  ): void {
+    logRuntimeEvent({
+      level,
+      event: 'notification.external_channel.skipped',
+      correlation: { correlationId: notification.id },
+      metadata: {
+        notificationId: notification.id,
+        userId: notification.userId,
+        channel,
+        status,
+      },
+    });
   }
 
   private normalizePriority(
