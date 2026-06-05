@@ -1,0 +1,176 @@
+{
+  "runId": "g5c-20260605215827-eppz2",
+  "checkedAt": "2026-06-05T21:58:27.078Z",
+  "options": {
+    "composeFile": "docker-compose.certification.yml",
+    "composeEnvFile": ".env.certification.example",
+    "composeProjectName": "lifenest-certification",
+    "databaseUrl": "postgresql://lifenest:***@127.0.0.1:55432/lifenest_certification?schema=public",
+    "redisUrl": "redis://127.0.0.1:56379",
+    "apiUrls": [
+      "http://127.0.0.1:3401",
+      "http://127.0.0.1:3402"
+    ],
+    "workerReadyUrls": [
+      "http://127.0.0.1:3501/readyz",
+      "http://127.0.0.1:3502/readyz"
+    ],
+    "schedulerReadyUrls": [
+      "http://127.0.0.1:3503/readyz"
+    ],
+    "keepStack": true,
+    "noBuild": false
+  },
+  "summary": {
+    "certified": false,
+    "drillCounts": {
+      "blocked": 11
+    },
+    "checkCounts": {
+      "blocked": 1
+    },
+    "blocked": 12,
+    "failed": 0
+  },
+  "preflight": [
+    {
+      "id": "docker-cli",
+      "title": "Docker CLI available",
+      "status": "blocked",
+      "durationMs": 2214,
+      "error": "Docker CLI is not available on PATH",
+      "details": {
+        "remediation": "Install Docker Desktop or put docker.exe and the Compose plugin on PATH, then rerun this script.",
+        "whereStdout": "",
+        "whereStderr": "INFO: Could not find files for the given pattern(s).",
+        "timedOut": false
+      }
+    }
+  ],
+  "orchestration": [],
+  "domainResults": [],
+  "drills": [
+    {
+      "drill": "Redis Restart Turbulence",
+      "status": "blocked",
+      "evidenceIds": [
+        "redis-connectivity",
+        "bullmq-multi-worker",
+        "redis-restart",
+        "redis-interruption"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    },
+    {
+      "drill": "Worker Crash Turbulence",
+      "status": "blocked",
+      "evidenceIds": [
+        "worker-crash-recovery",
+        "worker-a-restart-readiness"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    },
+    {
+      "drill": "API Crash Turbulence",
+      "status": "blocked",
+      "evidenceIds": [
+        "api-readiness",
+        "api-a-restart-readiness"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    },
+    {
+      "drill": "Scheduler Contention",
+      "status": "blocked",
+      "evidenceIds": [
+        "postgres-lease-contention",
+        "scheduler-restart-readiness"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    },
+    {
+      "drill": "Webhook Storm",
+      "status": "blocked",
+      "evidenceIds": [
+        "postgres-webhook-storm",
+        "api-webhook-storm"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    },
+    {
+      "drill": "Trust/Discovery Turbulence",
+      "status": "blocked",
+      "evidenceIds": [
+        "g5c-trust-discovery-live"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    },
+    {
+      "drill": "Clinical Continuity Recovery",
+      "status": "blocked",
+      "evidenceIds": [
+        "g5c-clinical-continuity-live"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    },
+    {
+      "drill": "Reconciliation Verification",
+      "status": "blocked",
+      "evidenceIds": [
+        "postgres-reconciliation-readback"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    },
+    {
+      "drill": "Queue Replay",
+      "status": "blocked",
+      "evidenceIds": [
+        "bullmq-multi-worker",
+        "redis-restart",
+        "redis-interruption"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    },
+    {
+      "drill": "DLQ Recovery",
+      "status": "blocked",
+      "evidenceIds": [
+        "dlq-poison-job"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    },
+    {
+      "drill": "Outbox Contention",
+      "status": "blocked",
+      "evidenceIds": [
+        "postgres-outbox-claim-race"
+      ],
+      "notes": [
+        "Docker CLI is not available on PATH"
+      ]
+    }
+  ],
+  "notes": [
+    "Docker CLI available: Docker CLI is not available on PATH. Install Docker Desktop or put docker.exe and the Compose plugin on PATH, then rerun this script."
+  ]
+}
