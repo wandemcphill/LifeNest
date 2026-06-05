@@ -1,16 +1,23 @@
 import 'dart:convert';
 import 'dart:io';
 
+typedef ApiAccessTokenProvider = Future<String?> Function();
+typedef ApiSessionRefreshHandler = Future<bool> Function();
+
 class ApiClient {
   final Uri baseUri;
   final Map<String, String> defaultHeaders;
   final Duration defaultTimeout;
+  final ApiAccessTokenProvider? accessTokenProvider;
+  final ApiSessionRefreshHandler? sessionRefreshHandler;
   final HttpClient _httpClient;
 
   ApiClient({
     required this.baseUri,
     this.defaultHeaders = const {},
     this.defaultTimeout = const Duration(seconds: 20),
+    this.accessTokenProvider,
+    this.sessionRefreshHandler,
     HttpClient? httpClient,
   }) : _httpClient = httpClient ?? HttpClient();
 
@@ -22,10 +29,9 @@ class ApiClient {
   }) {
     return ApiClient(
       baseUri: baseUri,
-      defaultHeaders: {
-        HttpHeaders.authorizationHeader: 'Bearer $accessToken',
-      },
+      defaultHeaders: {HttpHeaders.authorizationHeader: 'Bearer $accessToken'},
       defaultTimeout: defaultTimeout,
+      accessTokenProvider: () async => accessToken,
       httpClient: httpClient,
     );
   }
@@ -120,6 +126,44 @@ class ApiClient {
     Map<String, Object?>? queryParameters,
     Map<String, String>? headers,
     Duration? timeout,
+    bool retryAfterRefresh = true,
+  }) async {
+    try {
+      return await _send(
+        method,
+        path,
+        body: body,
+        queryParameters: queryParameters,
+        headers: headers,
+        timeout: timeout,
+      );
+    } on ApiRequestException catch (error) {
+      if (!retryAfterRefresh ||
+          error.response.statusCode != HttpStatus.unauthorized ||
+          sessionRefreshHandler == null) {
+        rethrow;
+      }
+      if (!await sessionRefreshHandler!.call()) {
+        rethrow;
+      }
+      return _send(
+        method,
+        path,
+        body: body,
+        queryParameters: queryParameters,
+        headers: headers,
+        timeout: timeout,
+      );
+    }
+  }
+
+  Future<ApiResponse> _send(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, Object?>? queryParameters,
+    Map<String, String>? headers,
+    Duration? timeout,
   }) async {
     final effectiveTimeout = timeout ?? defaultTimeout;
     final uri = _buildUri(path, queryParameters);
@@ -127,8 +171,11 @@ class ApiClient {
         .openUrl(method.toUpperCase(), uri)
         .timeout(effectiveTimeout);
 
+    final accessToken = await accessTokenProvider?.call();
     final mergedHeaders = <String, String>{
       ...defaultHeaders,
+      if (accessToken != null && accessToken.isNotEmpty)
+        HttpHeaders.authorizationHeader: 'Bearer $accessToken',
       if (headers != null) ...headers,
     };
 

@@ -12,6 +12,9 @@ import '../../features/feed/data/nestreel_repository.dart';
 import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/search/data/search_repository.dart';
 import '../../features/wallet/data/wallet_repository.dart';
+import '../../features/auth/data/auth_repository.dart';
+import '../../features/auth/data/auth_session_controller.dart';
+import '../api/payment_repository.dart';
 import '../network/api_client.dart';
 import '../network/lifenest_websocket_client.dart';
 
@@ -115,11 +118,47 @@ class LifeNestProvider<T> {
 class LifeNestProviders {
   final LifeNestServiceConfig config;
 
+  late final LifeNestProvider<LifeNestAuthSessionStore> authSessionStore =
+      LifeNestProvider<LifeNestAuthSessionStore>(
+        MemoryLifeNestAuthSessionStore.new,
+      );
+
+  late final LifeNestProvider<ApiClient> authApiClient =
+      LifeNestProvider<ApiClient>(
+        () => ApiClient(
+          baseUri: config.restBaseUri,
+          defaultHeaders: config.defaultHeaders,
+        ),
+      );
+
+  late final LifeNestProvider<LifeNestAuthRepository> authRepository =
+      LifeNestProvider<LifeNestAuthRepository>(
+        () => LifeNestAuthRepository(authApiClient.read()),
+      );
+
+  late final LifeNestProvider<LifeNestAuthSessionController>
+  authSessionController = LifeNestProvider<LifeNestAuthSessionController>(
+    () => LifeNestAuthSessionController(
+      repository: authRepository.read(),
+      sessionStore: authSessionStore.read(),
+    ),
+  );
+
   late final LifeNestProvider<ApiClient> apiClient =
       LifeNestProvider<ApiClient>(
         () => ApiClient(
           baseUri: config.restBaseUri,
           defaultHeaders: config.defaultHeaders,
+          accessTokenProvider: () async =>
+              (await authSessionStore.read().read())?.accessToken,
+          sessionRefreshHandler: () async {
+            try {
+              final refreshed = await authSessionController.read().restore();
+              return refreshed != null;
+            } catch (_) {
+              return false;
+            }
+          },
         ),
       );
 
@@ -134,6 +173,11 @@ class LifeNestProviders {
   late final LifeNestProvider<WalletRepository> walletRepository =
       LifeNestProvider<WalletRepository>(
         () => WalletRepository(apiClient.read()),
+      );
+
+  late final LifeNestProvider<PaymentRepository> paymentRepository =
+      LifeNestProvider<PaymentRepository>(
+        () => PaymentRepository(apiClient.read()),
       );
 
   late final LifeNestProvider<SearchRepository> searchRepository =
@@ -195,6 +239,12 @@ class LifeNestProviders {
         () => ProfessionalReviewTriageRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<ConsultationBookingRepository>
+  consultationBookingRepository =
+      LifeNestProvider<ConsultationBookingRepository>(
+        () => ConsultationBookingRepository(apiClient.read()),
+      );
+
   late final LifeNestProvider<ReportInterpretationRepository>
   reportInterpretationRepository =
       LifeNestProvider<ReportInterpretationRepository>(
@@ -227,9 +277,14 @@ class LifeNestProviders {
   }
 
   void reset() {
+    authSessionStore.reset();
+    authApiClient.reset();
+    authRepository.reset();
+    authSessionController.reset();
     apiClient.reset();
     websocketClient.reset();
     walletRepository.reset();
+    paymentRepository.reset();
     searchRepository.reset();
     marketplaceDiscoveryRepository.reset();
     liveRoomRepository.reset();
@@ -241,6 +296,7 @@ class LifeNestProviders {
     medicalProviderDiscoveryRepository.reset();
     healthcareProviderMarketplaceRepository.reset();
     professionalReviewTriageRepository.reset();
+    consultationBookingRepository.reset();
     reportInterpretationRepository.reset();
     notificationsRepository.reset();
     protectedTransactionsRepository.reset();
