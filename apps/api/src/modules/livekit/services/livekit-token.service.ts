@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   ServiceUnavailableException,
+  type OnModuleInit,
 } from '@nestjs/common';
 import { createHmac } from 'crypto';
 
@@ -19,7 +20,27 @@ const DEFAULT_RTC_TOKEN_TTL_SECONDS = 10 * 60;
 const MAX_RTC_TOKEN_TTL_SECONDS = 15 * 60;
 
 @Injectable()
-export class LiveKitTokenService {
+export class LiveKitTokenService implements OnModuleInit {
+  onModuleInit() {
+    if (this.booleanEnv('LIVEKIT_VALIDATE_AT_BOOT', false)) {
+      this.requireCredentials();
+    }
+  }
+
+  requireCredentials() {
+    const apiKey = `${process.env.LIVEKIT_API_KEY || ''}`.trim();
+    const apiSecret = `${process.env.LIVEKIT_API_SECRET || ''}`.trim();
+    const serverUrl = `${process.env.LIVEKIT_WS_URL || ''}`.trim();
+
+    if (!apiKey || !apiSecret || !serverUrl) {
+      throw new ServiceUnavailableException(
+        'Secure room media is not configured.',
+      );
+    }
+
+    return { apiKey, apiSecret, serverUrl };
+  }
+
   generateRtcToken(
     channelName: string,
     uid: string,
@@ -37,15 +58,7 @@ export class LiveKitTokenService {
       throw new BadRequestException('uid is required.');
     }
 
-    const apiKey = `${process.env.LIVEKIT_API_KEY || ''}`.trim();
-    const apiSecret = `${process.env.LIVEKIT_API_SECRET || ''}`.trim();
-    const serverUrl = `${process.env.LIVEKIT_WS_URL || ''}`.trim();
-
-    if (!apiKey || !apiSecret || !serverUrl) {
-      throw new ServiceUnavailableException(
-        'Secure room media is not configured.',
-      );
-    }
+    const { apiKey, apiSecret, serverUrl } = this.requireCredentials();
 
     const normalizedRole = this.normaliseRole(role);
     const ttlSeconds = this.ttlSeconds(options.ttlSeconds);
@@ -144,5 +157,14 @@ export class LiveKitTokenService {
 
   private base64UrlJson(value: Record<string, unknown>) {
     return Buffer.from(JSON.stringify(value)).toString('base64url');
+  }
+
+  private booleanEnv(name: string, fallback: boolean) {
+    const value = `${process.env[name] ?? ''}`.trim().toLowerCase();
+    if (!value) {
+      return fallback;
+    }
+
+    return ['1', 'true', 'yes', 'on'].includes(value);
   }
 }

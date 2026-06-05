@@ -169,6 +169,21 @@ interface HealthcareRoomRecording {
   replayJobId?: string;
 }
 
+export interface LiveKitConsultationRoomMediaContext {
+  roomId: string;
+  roomName: string;
+  actorId: string;
+  participantRole: HealthcareParticipantRole;
+  lifecycle: HealthcareRoomLifecycle;
+  consultationId?: string;
+  recording: {
+    enabled: boolean;
+    consentRequired: boolean;
+    participantConsentGranted: boolean;
+    allParticipantConsentGranted: boolean;
+  };
+}
+
 const HEALTHCARE_CONSULTATION_CONSENT_KIND = 'consultation_entry';
 const DEFAULT_CONSENT_POLICY_VERSION = 'rooms.healthcare.v1';
 const HEALTHCARE_TYPES = new Set(['consultation', 'support']);
@@ -441,21 +456,7 @@ export class RoomService {
     }
 
     if (room.healthcareType === 'consultation') {
-      if (participant.role === 'patient') {
-        const hasEntryConsent = await this.hasConsultationEntryConsent(
-          room,
-          actorId,
-        );
-        if (!hasEntryConsent) {
-          throw new ForbiddenException(
-            'Consultation consent is required before room media access.',
-          );
-        }
-      }
-
-      if (participant.role === 'provider') {
-        await this.assertProviderVerified(room);
-      }
+      await this.assertConsultationEntryAllowed(room, participant, data);
     }
 
     const rtcTokens = this.requireRtcTokenService();
@@ -468,6 +469,176 @@ export class RoomService {
         ttlSeconds: data.ttlSeconds,
       },
     );
+  }
+
+  async getLiveKitConsultationMediaContext(
+    roomId: string,
+    data: any = {},
+  ): Promise<LiveKitConsultationRoomMediaContext> {
+    const room = await this.loadRoom(roomId);
+    const actorId = this.requireActorId(data);
+    const participant = this.requireHealthcareParticipant(
+      room,
+      actorId,
+      data.role,
+    );
+
+    if (room.healthcareType !== 'consultation') {
+      throw new BadRequestException(
+        'LiveKit consultation media is available only for consultation rooms.',
+      );
+    }
+
+    if (
+      !['waiting', 'active', 'degraded', 'reconnecting'].includes(
+        room.healthcareLifecycle,
+      )
+    ) {
+      throw new BadRequestException(
+        'Room media is available only when the consultation room is ready for entry.',
+      );
+    }
+
+    await this.assertConsultationEntryAllowed(room, participant, data);
+    return this.liveKitConsultationMediaContext(room, participant, actorId);
+  }
+
+  async getLiveKitConsultationEndContext(
+    roomId: string,
+    data: any = {},
+  ): Promise<LiveKitConsultationRoomMediaContext> {
+    const room = await this.loadRoom(roomId);
+    const actorId = this.requireActorId(data);
+    const participant = this.requireHealthcareParticipant(
+      room,
+      actorId,
+      data.role,
+    );
+
+    if (room.healthcareType !== 'consultation') {
+      throw new BadRequestException(
+        'LiveKit consultation room end is available only for consultation rooms.',
+      );
+    }
+
+    if (TERMINAL_LIFECYCLES.has(room.healthcareLifecycle)) {
+      throw new ForbiddenException('This room is no longer available.');
+    }
+
+    if (participant.role !== 'provider' && participant.role !== 'clinical_moderator') {
+      throw new ForbiddenException('Only providers or clinical moderators can end room media.');
+    }
+
+    await this.assertProviderVerified(room);
+    return this.liveKitConsultationMediaContext(room, participant, actorId);
+  }
+
+  async joinLiveKitConsultationRoom(roomId: string, data: any = {}) {
+    const room = await this.loadRoom(roomId);
+    const actorId = this.requireActorId(data);
+    const participant = this.requireHealthcareParticipant(
+      room,
+      actorId,
+      data.role,
+    );
+
+    if (
+      room.healthcareType === 'consultation' &&
+      room.healthcareLifecycle === 'scheduled' &&
+      participant.role !== 'patient'
+    ) {
+      throw new BadRequestException(
+        'The patient must enter the waiting room before consultation media starts.',
+      );
+    }
+
+    const event = await this.joinRoom(roomId, {
+      ...data,
+      source: data.source || 'livekit.join',
+    });
+    const mediaContext = await this.getLiveKitConsultationMediaContext(
+      roomId,
+      data,
+    );
+
+    return { event, mediaContext };
+  }
+
+  async markLiveKitConsultationMediaState(roomId: string, data: any = {}) {
+    const room = await this.loadRoom(roomId);
+    const actorId = this.requireActorId(data);
+    const participant = this.requireHealthcareParticipant(
+      room,
+      actorId,
+      data.role,
+    );
+    const toLifecycle = this.normaliseLifecycle(
+      data.toLifecycle ?? data.mediaState ?? data.state,
+    );
+
+    if (!['active', 'degraded', 'reconnecting'].includes(toLifecycle)) {
+      throw new BadRequestException(
+        'LiveKit media state must be active, degraded, or reconnecting.',
+      );
+    }
+
+    if (room.healthcareType !== 'consultation') {
+      throw new BadRequestException(
+        'LiveKit consultation media state is available only for consultation rooms.',
+      );
+    }
+
+    if (TERMINAL_LIFECYCLES.has(room.healthcareLifecycle)) {
+      throw new ForbiddenException('This room is no longer available.');
+    }
+
+    if (
+      toLifecycle === 'active' &&
+      participant.role !== 'provider' &&
+      participant.role !== 'clinical_moderator'
+    ) {
+      throw new ForbiddenException(
+        'Only providers or clinical moderators can restore active room media state.',
+      );
+    }
+
+    await this.assertConsultationEntryAllowed(room, participant, data);
+    const updated = await this.transitionRoomLifecycleInternal(room, {
+      toLifecycle,
+      actorId,
+      actorRole: participant.role,
+      reason: normaliseText(data.reason) || `livekit_${toLifecycle}`,
+      expectedVersion: await this.lifecycleVersion(room.id),
+      idempotencyKey: normaliseText(data.idempotencyKey) || undefined,
+      metadata: {
+        source: data.source || 'livekit.media_state',
+        requestedMediaState: toLifecycle,
+        ...(data.metadata || {}),
+      },
+    });
+    const event = {
+      event: ROOM_REALTIME_EVENTS.LIFECYCLE_CHANGED,
+      room: await this.toHealthcareRoomResponse(updated, data),
+    };
+    this.publishRoomRealtime(room.id, event, data);
+
+    return {
+      event,
+      mediaContext: await this.liveKitConsultationMediaContext(
+        updated,
+        participant,
+        actorId,
+      ),
+    };
+  }
+
+  async endLiveKitConsultationRoom(roomId: string, data: any = {}) {
+    return this.transitionHealthcareRoomLifecycle(roomId, {
+      ...data,
+      toLifecycle: 'ended',
+      reason: data.reason || 'livekit_room_end',
+      source: data.source || 'livekit.room_end',
+    });
   }
 
   async mutateHealthcareRoomClientState(roomId: string, data: any = {}) {
@@ -1124,6 +1295,37 @@ export class RoomService {
     return result;
   }
 
+  private async liveKitConsultationMediaContext(
+    room: HealthcareRoomRecord,
+    participant: HealthcareParticipant,
+    actorId: string,
+  ): Promise<LiveKitConsultationRoomMediaContext> {
+    const consentRequired = Boolean(
+      room.recordingEnabled || room.recordingConsentRequired,
+    );
+    const participantConsentGranted = consentRequired
+      ? await this.hasParticipantConsent(room, actorId, 'recording')
+      : true;
+    const allParticipantConsentGranted = consentRequired
+      ? await this.hasRecordingConsent(room, { recordingConsentConfirmed: true })
+      : true;
+
+    return {
+      roomId: room.id,
+      roomName: `healthcare-room-${room.id}`,
+      actorId,
+      participantRole: participant.role,
+      lifecycle: room.healthcareLifecycle,
+      consultationId: room.consultationId,
+      recording: {
+        enabled: Boolean(room.recordingEnabled),
+        consentRequired,
+        participantConsentGranted,
+        allParticipantConsentGranted,
+      },
+    };
+  }
+
   private async loadRoom(roomId: string): Promise<HealthcareRoomRecord> {
     const id = normaliseText(roomId);
     if (!id) {
@@ -1325,7 +1527,7 @@ export class RoomService {
       throw new ForbiddenException('Recording consent has not been granted.');
     }
 
-    const consultationId = normaliseText(data.consultationId);
+    const consultationId = normaliseText(data.consultationId ?? room.consultationId);
     if (consultationId && this.consultations) {
       const booking = this.consultations.getConsultation(consultationId);
       if (

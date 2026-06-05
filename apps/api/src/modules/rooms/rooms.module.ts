@@ -1,5 +1,5 @@
 
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { PrismaModule } from '../../common/prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 import { ConsultationsModule } from '../consultations/consultations.module';
@@ -15,7 +15,7 @@ import { RoomService } from './room.service';
     AuthModule,
     ReplaysModule,
     ConsultationsModule,
-    LiveKitModule,
+    forwardRef(() => LiveKitModule),
   ],
   controllers: [RoomsController],
   providers: [RoomService, RoomsGateway],
