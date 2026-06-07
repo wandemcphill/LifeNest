@@ -1,0 +1,43 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="LifeNest app icon">
+  <!--
+    APP ICON (1024 master). Premium warm-ink squircle, cream nest, Ember Gold spark.
+    rx=224 ≈ iOS superellipse approximation; final platform mask is applied by the OS / launcher_icons.
+    Safe area: keep mark within central 720px. Export sizes via flutter_launcher_icons from the 1024 PNG render.
+  -->
+  <defs>
+    <linearGradient id="iconBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#26211C"/>
+      <stop offset="100%" stop-color="#14110E"/>
+    </linearGradient>
+    <radialGradient id="iconSparkCore" cx="42%" cy="36%" r="70%">
+      <stop offset="0%" stop-color="#FFE6B0"/>
+      <stop offset="50%" stop-color="#F5A524"/>
+      <stop offset="100%" stop-color="#E0850F"/>
+    </radialGradient>
+    <radialGradient id="iconSparkGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F5A524" stop-opacity="0.55"/>
+      <stop offset="55%" stop-color="#F5A524" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#F5A524" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- background -->
+  <rect x="0" y="0" width="1024" height="1024" rx="224" fill="url(#iconBg)"/>
+
+  <!-- soft hearth glow behind the nest -->
+  <ellipse cx="512" cy="540" rx="360" ry="300" fill="#F5A524" opacity="0.06"/>
+
+  <!-- nest: three nested cream arcs -->
+  <path d="M300 560 C300 740 724 740 724 560"
+        stroke="#FBF8F3" stroke-width="58" stroke-linecap="round"/>
+  <path d="M342 588 C342 712 682 712 682 588"
+        stroke="#EFE6D6" stroke-width="50" stroke-linecap="round"/>
+  <path d="M388 616 C388 688 636 688 636 616"
+        stroke="#D9CBB2" stroke-width="42" stroke-linecap="round"/>
+
+  <!-- spark cradled in the nest -->
+  <circle cx="512" cy="500" r="168" fill="url(#iconSparkGlow)"/>
+  <circle cx="512" cy="500" r="92" fill="url(#iconSparkCore)"/>
+  <circle cx="482" cy="470" r="26" fill="#FFFFFF" opacity="0.60"/>
+  <circle cx="540" cy="528" r="10" fill="#FFFFFF" opacity="0.28"/>
+</svg>

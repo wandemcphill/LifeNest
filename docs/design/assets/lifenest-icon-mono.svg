@@ -1,0 +1,14 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="LifeNest monochrome mark">
+  <!--
+    MONOCHROME MARK. Single-color, uses currentColor so it inherits text color in app
+    (app bars, splash, watermarks, notification small-icon). No glow, no gradient.
+    The spark becomes a solid filled disc; nest = three flat arcs at descending opacity.
+  -->
+  <g fill="none" stroke="currentColor" stroke-linecap="round">
+    <path d="M74 124 C74 172 182 172 182 124" stroke-width="15"/>
+    <path d="M84 134 C84 168 172 168 172 134" stroke-width="13" opacity="0.74"/>
+    <path d="M95 144 C95 164 161 164 161 144" stroke-width="11" opacity="0.52"/>
+  </g>
+  <circle cx="128" cy="112" r="22" fill="currentColor"/>
+  <circle cx="121" cy="105" r="6" fill="#FFFFFF" opacity="0.0"/>
+</svg>

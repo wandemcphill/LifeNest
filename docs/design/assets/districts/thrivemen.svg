@@ -1,0 +1,20 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="LifeNest ThriveMen mark">
+  <!-- District mark for ThriveMen. Identical nest, spark themed to #2D5BFF. One logo, six expressions. -->
+  <defs>
+    <radialGradient id="core_thrivemen" cx="42%" cy="38%" r="68%">
+      <stop offset="0%" stop-color="#8AA5FF"/>
+      <stop offset="52%" stop-color="#2D5BFF"/>
+      <stop offset="100%" stop-color="#1E3FCC"/>
+    </radialGradient>
+    <radialGradient id="glow_thrivemen" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#2D5BFF" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#2D5BFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path d="M74 124 C74 172 182 172 182 124" stroke="#1C1A17" stroke-width="15" stroke-linecap="round"/>
+  <path d="M84 134 C84 168 172 168 172 134" stroke="#403B34" stroke-width="13" stroke-linecap="round"/>
+  <path d="M95 144 C95 164 161 164 161 144" stroke="#6E665C" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="128" cy="112" r="40" fill="url(#glow_thrivemen)"/>
+  <circle cx="128" cy="112" r="22" fill="url(#core_thrivemen)"/>
+  <circle cx="121" cy="105" r="6.5" fill="#FFFFFF" opacity="0.62"/>
+</svg>
