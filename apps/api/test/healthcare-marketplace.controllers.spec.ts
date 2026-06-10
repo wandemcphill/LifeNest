@@ -1,3 +1,4 @@
+import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
@@ -16,6 +17,11 @@ class TestLogger {
   warn() {}
 }
 const nestCommonStub = {
+  mixin: <T>(cls: T): T => cls,
+
+  Global: () => () => undefined,
+  Inject: () => () => undefined,
+  Module: () => () => undefined,
   BadRequestException: TestBadRequestException,
   Body: decoratorFactory,
   Controller: decoratorFactory,
@@ -36,13 +42,15 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
+const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
+
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStub;
+    return nestCommonStubProxy;
   }
 
   return originalLoad(request, parent, isMain);
@@ -412,6 +420,38 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
     ).status,
     'released',
   );
+});
+
+test('legacy consultation routes are scoped to participants, providers, and admins', async () => {
+  const controller = new ConsultationsController(new ConsultationService());
+  const booking = controller.book({
+    patientId: 'patient-legacy-access',
+    professionalId: 'provider-legacy-access',
+    scheduledFor: tomorrowAt(10),
+    durationMinutes: 30,
+  }) as any;
+  const patient = testUser('patient-legacy-access') as any;
+  const provider = testUser('provider-legacy-access', 'doctor') as any;
+  const stranger = testUser('patient-legacy-stranger') as any;
+  const admin = testUser('admin-legacy-access', 'admin') as any;
+
+  assert.equal((await controller.get(booking.id, patient) as any).id, booking.id);
+  assert.equal((await controller.get(booking.id, provider) as any).id, booking.id);
+  assert.equal(
+    (await controller.get(booking.id, admin, { accessReason: 'clinical audit' }) as any).id,
+    booking.id,
+  );
+  assert.equal((controller.list(undefined, undefined, provider) as any[]).length, 1);
+  assert.equal((controller.list('patient-legacy-access', undefined, provider) as any[]).length, 1);
+
+  await assert.rejects(() => controller.get(booking.id, stranger));
+  await assert.rejects(async () => controller.list(undefined, undefined, undefined as any));
+  await assert.rejects(() => controller.confirm(booking.id, {}, patient));
+
+  assert.equal((await controller.confirm(booking.id, {}, provider) as any).status, 'confirmed');
+  assert.equal((await controller.markPaid(booking.id, {}, patient) as any).paymentStatus, 'paid');
+  assert.equal((await controller.start(booking.id, {}, provider) as any).status, 'live');
+  assert.equal((await controller.complete(booking.id, {}, provider) as any).status, 'completed');
 });
 
 test('clinical continuity endpoints require consultation participants or admins', async () => {

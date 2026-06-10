@@ -14,6 +14,18 @@ export interface MedicineRecognitionRequest {
   locale?: string;
 }
 
+export type MedicineRecognitionReviewGate =
+  | 'identity_only'
+  | 'human_review_required';
+
+export interface MedicineRecognitionClinicalSafetyPolicy {
+  identityOnly: true;
+  dosageAdviceAllowed: false;
+  prescriptionAdviceAllowed: false;
+  treatmentAdviceAllowed: false;
+  dosageReviewGate: 'licensed_clinician_review_required';
+}
+
 export interface MedicineRecognitionResult {
   detectedMedicine: string | null;
   confidence: number;
@@ -21,7 +33,9 @@ export interface MedicineRecognitionResult {
   humanReviewRequired: boolean;
   highRiskMedication: boolean;
   reviewStatus: 'auto_accepted' | 'needs_human_review';
+  reviewGate: MedicineRecognitionReviewGate;
   reviewReasons: string[];
+  clinicalSafety: MedicineRecognitionClinicalSafetyPolicy;
   ocr: {
     text: string;
     confidence: number;
@@ -77,14 +91,13 @@ export class MedicineRecognitionService {
     return {
       detectedMedicine: topCandidate?.name ?? null,
       confidence,
-      suggestedMg:
-        !humanReviewRequired && confidence >= this.confidencePolicy.minimumDosageSuggestionConfidence
-          ? topCandidate?.suggestedMg ?? null
-          : null,
+      suggestedMg: null,
       humanReviewRequired,
       highRiskMedication,
       reviewStatus: humanReviewRequired ? 'needs_human_review' : 'auto_accepted',
+      reviewGate: humanReviewRequired ? 'human_review_required' : 'identity_only',
       reviewReasons,
+      clinicalSafety: this.clinicalSafetyPolicy(),
       ocr: {
         text: request.ocrText ?? '',
         confidence: ocrConfidence,
@@ -107,7 +120,7 @@ export class MedicineRecognitionService {
     const suppliedCandidates = request.candidates
       ?.filter((candidate) => candidate?.name)
       .map((candidate) => ({
-        ...candidate,
+        name: candidate.name,
         confidence: this.clampConfidence(candidate.confidence),
       }));
 
@@ -118,11 +131,20 @@ export class MedicineRecognitionService {
             {
               name: this.detectMedicineName(request.ocrText),
               confidence: 0.82,
-              suggestedMg: '500mg',
             },
           ];
 
     return candidates.sort((left, right) => right.confidence - left.confidence);
+  }
+
+  private clinicalSafetyPolicy(): MedicineRecognitionClinicalSafetyPolicy {
+    return Object.freeze({
+      identityOnly: true,
+      dosageAdviceAllowed: false,
+      prescriptionAdviceAllowed: false,
+      treatmentAdviceAllowed: false,
+      dosageReviewGate: 'licensed_clinician_review_required',
+    } as const);
   }
 
   private detectMedicineName(ocrText = '') {
@@ -182,7 +204,7 @@ export class MedicineRecognitionService {
   }
 
   private clampConfidence(confidence: number | undefined) {
-    if (!Number.isFinite(confidence)) {
+    if (typeof confidence !== 'number' || !Number.isFinite(confidence)) {
       return 0;
     }
 

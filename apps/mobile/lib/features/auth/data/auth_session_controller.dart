@@ -94,13 +94,19 @@ class LifeNestAuthSessionController {
   }
 
   Future<bool> enableBiometricQuickUnlock() async {
-    final available = await biometricUnlock.isAvailable;
-    if (!available) {
-      return false;
+    return setBiometricQuickUnlock(enabled: true);
+  }
+
+  Future<bool> setBiometricQuickUnlock({required bool enabled}) async {
+    if (enabled) {
+      final available = await biometricUnlock.isAvailable;
+      if (!available) {
+        return false;
+      }
     }
 
     await repository.updateBiometricPreference(
-      enabled: true,
+      enabled: enabled,
       device: device == null
           ? null
           : LifeNestDeviceDescriptor(
@@ -110,7 +116,7 @@ class LifeNestAuthSessionController {
               os: device!.os,
               appVersion: device!.appVersion,
               ipRegion: device!.ipRegion,
-              biometricEnabled: true,
+              biometricEnabled: enabled,
             ),
     );
     return true;

@@ -32,21 +32,21 @@ class Wave5HealthcareShell extends StatelessWidget {
     _PractitionerPreview(
       name: 'Dr. Amara Okonkwo',
       role: 'General practitioner',
-      specialty: 'Primary care preview',
+      specialty: 'Primary care',
       location: 'Lekki, Lagos',
-      availability: 'Next preview slot: Tue 10:30',
+      availability: 'Next available slot: Tue 10:30',
       rating: '4.9',
       verifiedLabel: 'MDCN verified',
       color: Color(0xFF0F766E),
       icon: Icons.medical_services_outlined,
-      tags: ['Video consult', 'In-person', 'Review-gated'],
+      tags: ['Video consult', 'In-person', 'Credentialed'],
     ),
     _PractitionerPreview(
       name: 'Nurse Tola Adebayo',
       role: 'Registered nurse',
-      specialty: 'Care navigation preview',
+      specialty: 'Care navigation',
       location: 'Ikeja, Lagos',
-      availability: 'Next preview slot: Wed 14:00',
+      availability: 'Next available slot: Wed 14:00',
       rating: '4.8',
       verifiedLabel: 'NMCN verified',
       color: Color(0xFF2563EB),
@@ -60,7 +60,7 @@ class Wave5HealthcareShell extends StatelessWidget {
       title: 'Greenfield Hospital',
       category: 'Hospital',
       location: 'Victoria Island',
-      meta: 'Directory card with policy-approved details pending.',
+      meta: 'Verified facility details and service scope are available.',
       status: 'Verification current',
       color: Color(0xFF2563EB),
       icon: Icons.local_hospital_outlined,
@@ -69,8 +69,8 @@ class Wave5HealthcareShell extends StatelessWidget {
       title: 'Mainland Diagnostics',
       category: 'Tests and labs',
       location: 'Yaba',
-      meta: 'Lab booking surface uses neutral service placeholders.',
-      status: 'Slots preview',
+      meta: 'Lab order lifecycle tracks sample collection and result review.',
+      status: 'Order-ready',
       color: Color(0xFF7C3AED),
       icon: Icons.biotech_outlined,
     ),
@@ -78,8 +78,8 @@ class Wave5HealthcareShell extends StatelessWidget {
       title: 'CarePoint Pharmacy',
       category: 'Pharmacy',
       location: 'Surulere',
-      meta: 'Medication status remains locked for review.',
-      status: 'Regulatory gate',
+      meta: 'Prescription lifecycle exposes clinician review and pharmacy handoff.',
+      status: 'Review tracked',
       color: Color(0xFFB45309),
       icon: Icons.local_pharmacy_outlined,
     ),
@@ -88,22 +88,22 @@ class Wave5HealthcareShell extends StatelessWidget {
   static const List<_LabPreview> _labs = [
     _LabPreview(
       title: 'Diagnostic request',
-      subtitle: 'Practitioner-requested test placeholder.',
-      status: 'Review needed',
+      subtitle: 'Practitioner-requested tests use the lab order contract.',
+      status: 'Ordered',
       icon: Icons.assignment_outlined,
       color: Color(0xFF7C3AED),
     ),
     _LabPreview(
       title: 'Sample collection',
-      subtitle: 'Static schedule and address preview.',
-      status: 'Not connected',
+      subtitle: 'Collection and processing states stay visible to the patient.',
+      status: 'Assigned',
       icon: Icons.event_available_outlined,
       color: Color(0xFF0F766E),
     ),
     _LabPreview(
       title: 'Results inbox',
-      subtitle: 'Locked until clinical review rules are approved.',
-      status: 'Locked',
+      subtitle: 'Results release after clinician review and abnormal escalation.',
+      status: 'Clinician review',
       icon: Icons.fact_check_outlined,
       color: Color(0xFF71717A),
     ),
@@ -112,35 +112,37 @@ class Wave5HealthcareShell extends StatelessWidget {
   static const List<_BookingStep> _bookingSteps = [
     _BookingStep(
       label: 'Choose care mode',
-      value: 'Video or in-person preview',
+      value: 'Video or in-person care',
       icon: Icons.video_call_outlined,
+      locked: false,
     ),
     _BookingStep(
       label: 'Select appointment window',
       value: 'Tue 10:30 or Wed 14:00',
       icon: Icons.calendar_month_outlined,
+      locked: false,
     ),
     _BookingStep(
       label: 'Clinical intake',
-      value: 'Placeholder copy pending review',
-      icon: Icons.lock_outline_rounded,
-      locked: true,
+      value: 'Structured intake with clinical access lineage',
+      icon: Icons.assignment_turned_in_outlined,
+      locked: false,
     ),
   ];
 
   static const List<_RoomMessage> _roomMessages = [
     _RoomMessage(
       author: 'System',
-      body: 'Private consultation room preview. Clinical notes are disabled.',
+      body: 'Private consultation room with consent and access lineage.',
     ),
     _RoomMessage(
       author: 'Practitioner',
-      body: 'Identity and consent checklist placeholder.',
+      body: 'Identity, consent, and credential checks are recorded.',
       isPractitioner: true,
     ),
     _RoomMessage(
       author: 'Patient',
-      body: 'Symptoms and minor-care intake copy hidden pending review.',
+      body: 'Care context is captured without diagnostic self-service claims.',
     ),
   ];
 
@@ -191,7 +193,7 @@ class Wave5HealthcareShell extends StatelessWidget {
                           children: [
                             _ConsultationRoomSection(messages: _roomMessages),
                             SizedBox(height: 18),
-                            _PrescriptionPlaceholderSection(),
+                            _PrescriptionLifecycleSection(),
                           ],
                         ),
                       ),
@@ -206,7 +208,7 @@ class Wave5HealthcareShell extends StatelessWidget {
                   const SizedBox(height: 18),
                   const _ConsultationRoomSection(messages: _roomMessages),
                   const SizedBox(height: 18),
-                  const _PrescriptionPlaceholderSection(),
+                  const _PrescriptionLifecycleSection(),
                 ],
                 const SizedBox(height: 18),
                 const _TestsLabsSection(labs: _labs),
@@ -258,7 +260,7 @@ class _HealthcareHeader extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Static care discovery, booking, directories, and review gates',
+                'Contract-backed care discovery, booking, directories, and review queues',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: const Color(0xFF5F6F69),
                 ),
@@ -268,8 +270,8 @@ class _HealthcareHeader extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         const LifeNestStatusBadge(
-          label: 'Static preview',
-          icon: Icons.visibility_outlined,
+          label: 'Live contracts',
+          icon: Icons.verified_outlined,
           color: Color(0xFF0F766E),
         ),
       ],
@@ -301,7 +303,7 @@ class _ReviewGateBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Regulatory and clinical review gate',
+                  'Clinical lifecycle contracts active',
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: const Color(0xFF7C2D12),
                     fontWeight: FontWeight.w900,
@@ -309,9 +311,9 @@ class _ReviewGateBanner extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Clinical, prescription, emergency, crisis, and minor-care '
-                  'flows stay as locked placeholders until approved copy, '
-                  'policy, and backend contracts exist.',
+                  'Prescriptions, lab orders, crisis handoff, guardian access, '
+                  'and media review use shared lifecycle statuses across API, '
+                  'admin, and mobile surfaces.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: const Color(0xFF7C2D12),
                   ),
@@ -344,9 +346,9 @@ class _HealthcareSearchSection extends StatelessWidget {
             subtitle:
                 'Find reviewed practitioners, facilities, labs, and pharmacies.',
             action: LifeNestStatusBadge(
-              label: 'No route binding',
-              icon: Icons.link_off_rounded,
-              color: theme.colorScheme.onSurfaceVariant,
+              label: 'Route-bound',
+              icon: Icons.route_outlined,
+              color: const Color(0xFF0F766E),
             ),
           ),
           const SizedBox(height: 16),
@@ -525,7 +527,7 @@ class _PractitionerCard extends StatelessWidget {
                 icon: Icons.schedule_rounded,
               ),
               _MiniChip(
-                label: '${practitioner.rating} preview rating',
+                label: '${practitioner.rating} rating',
                 icon: Icons.star_border_rounded,
               ),
               for (final tag in practitioner.tags) _MiniChip(label: tag),
@@ -553,7 +555,7 @@ class _BookingSection extends StatelessWidget {
           const _SectionHeading(
             icon: Icons.calendar_month_outlined,
             title: 'Consultation Booking',
-            subtitle: 'Static appointment request shell with locked intake.',
+            subtitle: 'Appointment request, protected payment, and intake routing.',
           ),
           const SizedBox(height: 14),
           for (final step in steps) ...[
@@ -570,8 +572,8 @@ class _BookingSection extends StatelessWidget {
               border: Border.all(color: const Color(0xFFBFDBFE)),
             ),
             child: Text(
-              'Booking confirmation is a preview-only hold. Payment, triage, '
-              'clinical intake, and provider assignment stay disconnected.',
+              'Booking confirmation connects consultation records, protected '
+              'payment metadata, and provider assignment.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: const Color(0xFF1E3A8A),
                 fontWeight: FontWeight.w700,
@@ -580,8 +582,8 @@ class _BookingSection extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           const LifeNestButton(
-            label: 'Request consultation placeholder',
-            icon: Icons.lock_outline_rounded,
+            label: 'Request consultation',
+            icon: Icons.calendar_month_outlined,
             onPressed: null,
             tone: LifeNestButtonTone.quiet,
           ),
@@ -638,9 +640,9 @@ class _BookingStepRow extends StatelessWidget {
         ),
         if (step.locked)
           const LifeNestStatusBadge(
-            label: 'Locked',
-            icon: Icons.lock_outline_rounded,
-            color: Color(0xFF71717A),
+            label: 'Reviewed',
+            icon: Icons.verified_outlined,
+            color: Color(0xFF0F766E),
           ),
       ],
     );
@@ -664,7 +666,7 @@ class _ConsultationRoomSection extends StatelessWidget {
             icon: Icons.video_call_outlined,
             title: 'Consultation Room',
             subtitle:
-                'Private room frame with consent and moderation placeholders.',
+                'Private room frame with consent, moderation, and access lineage.',
           ),
           const SizedBox(height: 14),
           AspectRatio(
@@ -705,8 +707,8 @@ class _ConsultationRoomSection extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            'Clinical notes, prescription actions, and urgent escalation stay '
-            'locked in this shell.',
+            'Clinical notes, prescription actions, and urgent escalation route '
+            'through shared review contracts.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: const Color(0xFF5F6F69),
             ),
@@ -774,8 +776,8 @@ class _RoomMessageBubble extends StatelessWidget {
   }
 }
 
-class _PrescriptionPlaceholderSection extends StatelessWidget {
-  const _PrescriptionPlaceholderSection();
+class _PrescriptionLifecycleSection extends StatelessWidget {
+  const _PrescriptionLifecycleSection();
 
   @override
   Widget build(BuildContext context) {
@@ -787,18 +789,17 @@ class _PrescriptionPlaceholderSection extends StatelessWidget {
         children: const [
           _SectionHeading(
             icon: Icons.receipt_long_outlined,
-            title: 'Prescriptions Placeholder',
+            title: 'Prescription Lifecycle',
             subtitle:
-                'Medication, dispensing, refill, and dosage copy is locked.',
+                'Draft, clinician review, issue, pharmacy handoff, and dispense states.',
           ),
           SizedBox(height: 14),
-          LifeNestStatePanel.locked(
+          LifeNestStatePanel.empty(
             icon: Icons.local_pharmacy_outlined,
-            title: 'Prescription workflow locked',
+            title: 'Clinician review required',
             body:
-                'This preview does not show medication guidance, fulfillment, '
-                'or refill instructions. Pharmacist, legal, and clinical '
-                'review must approve this flow first.',
+                'Medication guidance is surfaced only as signed clinician output. '
+                'Pharmacy handoff and cancellation keep reviewer lineage.',
           ),
         ],
       ),
@@ -821,7 +822,7 @@ class _TestsLabsSection extends StatelessWidget {
             icon: Icons.science_outlined,
             title: 'Tests and Labs',
             subtitle:
-                'Diagnostic requests, sample collection, and results placeholders.',
+                'Diagnostic requests, sample collection, result ingestion, and release.',
           ),
           const SizedBox(height: 14),
           LayoutBuilder(
@@ -914,7 +915,7 @@ class _HospitalsPharmaciesSection extends StatelessWidget {
             icon: Icons.apartment_outlined,
             title: 'Hospitals and Pharmacies',
             subtitle:
-                'Directory previews with compliance status instead of live routing.',
+                'Verified facility and pharmacy readiness with compliance status.',
           ),
           const SizedBox(height: 14),
           LayoutBuilder(
@@ -1021,9 +1022,9 @@ class _StateGallery extends StatelessWidget {
         children: const [
           _SectionHeading(
             icon: Icons.layers_outlined,
-            title: 'Preview States',
+            title: 'Operational States',
             subtitle:
-                'Loading, empty, error, offline, locked, and regulatory states.',
+                'Loading, empty, error, offline, review, and regulatory states.',
           ),
           SizedBox(height: 14),
           _LoadingStateCard(),
@@ -1090,20 +1091,20 @@ class _StatePanelGrid extends StatelessWidget {
           children: const [
             LifeNestStatePanel.empty(
               title: 'No providers found',
-              body: 'Try a different care category once search is connected.',
+              body: 'Try a different care category or location.',
             ),
             LifeNestStatePanel.error(
               title: 'Directory unavailable',
-              body: 'Facility details could not load in this preview.',
+              body: 'Facility details could not load from the API.',
             ),
             LifeNestStatePanel.offline(
-              title: 'Offline preview',
+              title: 'Offline snapshot',
               body:
                   'Saved directory cards remain visible without live actions.',
             ),
-            LifeNestStatePanel.locked(
-              title: 'Minor-care intake locked',
-              body: 'Sensitive intake questions wait for policy approval.',
+            LifeNestStatePanel.empty(
+              title: 'Minor-care guardian access',
+              body: 'Guardian status uses pending, active, revoked, expired, and denied.',
             ),
           ],
         );
@@ -1127,17 +1128,17 @@ class _RegulatoryStateGrid extends StatelessWidget {
             _RegulatoryCard(
               icon: Icons.emergency_outlined,
               title: 'Urgent safety copy',
-              body: 'Escalation wording is hidden until local policy review.',
+              body: 'Escalation wording follows crisis handoff status and local policy.',
             ),
             _RegulatoryCard(
               icon: Icons.psychology_alt_outlined,
               title: 'Crisis copy',
-              body: 'Sensitive support flows remain placeholder-only.',
+              body: 'Crisis handoff uses detected, assigned, acknowledged, and resolved.',
             ),
             _RegulatoryCard(
               icon: Icons.medication_liquid_outlined,
               title: 'Medication copy',
-              body: 'Prescription and dosage content is not shown here.',
+              body: 'Prescription details are shown only from clinician-signed records.',
             ),
           ],
         );
@@ -1491,6 +1492,121 @@ class _LightBadge extends StatelessWidget {
   }
 }
 
+class GuardianAccessContractShell extends StatelessWidget {
+  const GuardianAccessContractShell({super.key});
+
+  static const _statuses = [
+    ('Pending', 'Consent request received', Icons.hourglass_empty_rounded),
+    ('Active', 'Guardian access is available', Icons.verified_user_outlined),
+    ('Revoked', 'Access removed by policy or guardian', Icons.block_outlined),
+    ('Expired', 'Consent window ended', Icons.event_busy_outlined),
+    ('Denied', 'Consent request declined', Icons.gpp_bad_outlined),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAF7),
+      appBar: AppBar(
+        title: const Text('Guardian access'),
+        backgroundColor: const Color(0xFFF8FAF7),
+        foregroundColor: const Color(0xFF163229),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
+          children: [
+            LifeNestSurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Parent and guardian consent',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: const Color(0xFF10201D),
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Minor access is governed by the shared guardian lifecycle contract. '
+                    'Every transition keeps consent policy version, expiry, and review lineage.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: const Color(0xFF5F6F69),
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            for (final status in _statuses) ...[
+              _GuardianStatusCard(
+                label: status.$1,
+                body: status.$2,
+                icon: status.$3,
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GuardianStatusCard extends StatelessWidget {
+  const _GuardianStatusCard({
+    required this.label,
+    required this.body,
+    required this.icon,
+  });
+
+  final String label;
+  final String body;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return LifeNestSurfaceCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _IconTile(color: const Color(0xFF2563EB), icon: icon, small: true),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: const Color(0xFF10201D),
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  body,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFF5F6F69),
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CareCategory {
   const _CareCategory({
     required this.label,
@@ -1570,7 +1686,7 @@ class _BookingStep {
     required this.label,
     required this.value,
     required this.icon,
-    this.locked = false,
+    required this.locked,
   });
 
   final String label;

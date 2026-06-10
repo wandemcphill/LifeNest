@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Module = require('node:module');
 import test from 'node:test';
+import { createNestCommonStub } from './helpers/nest-common-stub';
 import {
   createHealthcareMarketplaceOpsPayload,
   createProtectedTransactionTimeoutsPayload,
@@ -15,7 +20,46 @@ import {
   queueRuntimeRoles,
   validateQueuePayload,
 } from '../src/modules/redis/queue-contracts';
-import { createQueueProcessorResult } from '../src/modules/redis/queue-processors';
+import {
+  createQueueProcessorResult,
+  LIFENEST_QUEUE_PROCESSORS,
+} from '../src/modules/redis/queue-processors';
+
+class TestBadRequestException extends Error {
+  constructor(message?: unknown) {
+    super(typeof message === 'string' ? message : JSON.stringify(message));
+    this.name = 'BadRequestException';
+  }
+}
+
+class TestNotFoundException extends Error {
+  constructor(message?: unknown) {
+    super(typeof message === 'string' ? message : JSON.stringify(message));
+    this.name = 'NotFoundException';
+  }
+}
+
+class TestServiceUnavailableException extends Error {
+  constructor(message?: unknown) {
+    super(typeof message === 'string' ? message : JSON.stringify(message));
+    this.name = 'ServiceUnavailableException';
+  }
+}
+
+const nestCommonStubProxy = createNestCommonStub({
+  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
+  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
+  mixin: <T>(cls: T): T => cls,
+  Global: () => () => undefined,
+  Inject: () => () => undefined,
+  Module: () => () => undefined,
+  SetMetadata: () => () => undefined,
+  BadRequestException: TestBadRequestException,
+  Injectable: () => () => undefined,
+  NotFoundException: TestNotFoundException,
+  Optional: () => () => undefined,
+  ServiceUnavailableException: TestServiceUnavailableException,
+});
 
 test('domain queue contracts expose timeout and no-checkout payloads', () => {
   assert.deepEqual([...LIFENEST_DOMAIN_QUEUE_NAMES], [
@@ -203,4 +247,153 @@ test('domain queue processor results preserve execution and scheduling metadata'
   assert.equal(result.idempotency.key, queueJobId(result.queueName, payload));
   assert.equal(result.metrics.labels.resultType, 'completed');
   assert.equal(queueDelayUntil('2030-01-01T00:00:00.000Z') > 0, true);
+});
+
+test('push and moderation standalone processors return completed execution manifests', async () => {
+  const pushPayload = {
+    notificationId: 'notification-1',
+    userId: 'member-1',
+    type: 'consultation_starting',
+    dedupeKey: 'consultation:start:1',
+    sensitivePreviewPolicy: 'generic',
+    targetRoute: '/notifications',
+    requestedAt: '2030-01-01T00:00:00.000Z',
+  };
+  const pushResult = await LIFENEST_QUEUE_PROCESSORS['push-notifications']({
+    id: 'push-job-1',
+    name: 'deliver-push-notification',
+    data: pushPayload,
+  });
+
+  assert.equal(pushResult.status, 'completed');
+  assert.equal(pushResult.payloadValidation.valid, true);
+  assert.equal(pushResult.metrics.labels.resultType, 'completed');
+  assert.equal((pushResult.execution as any).status, 'delivered');
+  assert.equal((pushResult.execution as any).deliveryProvider, 'lifenest-in-app');
+  assert.equal(pushResult.idempotency.key, queueJobId('push-notifications', pushPayload));
+
+  const moderationPayload = {
+    caseId: 'mod-1',
+    subjectType: 'medical_upload',
+    subjectId: 'upload-1',
+    severity: 'critical',
+    district: 'healthcare',
+    reviewGate: 'crisis_escalation',
+    requestedAt: '2030-01-01T00:00:00.000Z',
+  };
+  const moderationResult = await LIFENEST_QUEUE_PROCESSORS['moderation-events']({
+    id: 'moderation-job-1',
+    name: 'process-moderation-event',
+    data: moderationPayload,
+  });
+
+  assert.equal(moderationResult.status, 'completed');
+  assert.equal(moderationResult.payloadValidation.valid, true);
+  assert.equal(moderationResult.metrics.labels.resultType, 'completed');
+  assert.equal((moderationResult.execution as any).terminalState, 'escalated');
+  assert.equal((moderationResult.execution as any).reviewLane, 'safety-response');
+  assert.equal(
+    moderationResult.idempotency.key,
+    queueJobId('moderation-events', moderationPayload),
+  );
+});
+
+test('media transcoding processor executes scan and manifest object writes', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'lifenest-queue-media-'));
+  const previousEnv = {
+    STORAGE_PROVIDER: process.env.STORAGE_PROVIDER,
+    STORAGE_LOCAL_ROOT: process.env.STORAGE_LOCAL_ROOT,
+    STORAGE_LOCAL_BASE_URL: process.env.STORAGE_LOCAL_BASE_URL,
+    STORAGE_LOCAL_SIGNING_SECRET: process.env.STORAGE_LOCAL_SIGNING_SECRET,
+  };
+  process.env.STORAGE_PROVIDER = 'local';
+  process.env.STORAGE_LOCAL_ROOT = root;
+  process.env.STORAGE_LOCAL_BASE_URL = 'http://localhost:3000/api/storage/local';
+  process.env.STORAGE_LOCAL_SIGNING_SECRET = 'test-storage-secret';
+  const moduleWithLoad = Module as typeof Module & {
+    _load(request: string, parent: NodeModule | null, isMain: boolean): unknown;
+  };
+  const originalLoad = moduleWithLoad._load;
+  moduleWithLoad._load = function loadWithNestCommonStub(
+    request: string,
+    parent: NodeModule | null,
+    isMain: boolean,
+  ) {
+    if (request === '@nestjs/common') {
+      return nestCommonStubProxy;
+    }
+
+    return originalLoad(request, parent, isMain);
+  };
+
+  try {
+    const { StorageService } = require('../src/modules/storage/storage.service') as typeof import(
+      '../src/modules/storage/storage.service'
+    );
+    const storage = new StorageService();
+    const issued = storage.requestUploadUrl({
+      assetType: 'nestreel_video',
+      ownerId: 'creator-stage5',
+      sha256: 'stage5-media-sha256',
+      mimeType: 'video/mp4',
+      durationSeconds: 42,
+      filename: 'reel.mp4',
+      visibility: 'public',
+    } as any);
+    const uploadToken = issued.upload.url.split('/').pop();
+    assert.ok(uploadToken);
+    await storage.writeLocalObject(uploadToken, Buffer.from('queue-video'));
+    const completed = await storage.completeUpload({
+      assetId: issued.asset.id,
+      ownerId: 'creator-stage5',
+      sizeBytes: 11,
+    });
+    const payload = {
+      mediaId: completed.asset.id,
+      ownerId: 'creator-stage5',
+      sha256: 'stage5-media-sha256',
+      mimeType: 'video/mp4',
+      durationSeconds: 42,
+      objectKey: completed.asset.objectKey,
+      visibility: 'public',
+      sourceSurface: 'creator_upload',
+      requestedAt: '2030-01-01T00:00:00.000Z',
+    } as const;
+
+    const result = await LIFENEST_QUEUE_PROCESSORS['media-transcoding']({
+      id: 'media-job-stage5',
+      name: 'transcode-media',
+      data: payload,
+    });
+    const execution = result.execution as any;
+    const manifest = execution.outputManifest as any;
+
+    assert.equal(result.status, 'completed');
+    assert.equal(result.payloadValidation.valid, true);
+    assert.equal(execution.status, 'uploaded');
+    assert.equal(execution.pipelineStatus, 'manifest_ready');
+    assert.equal(execution.scanStatus, 'clean');
+    assert.equal(execution.moderationStatus, 'pending');
+    assert.equal(execution.productionPromotionAllowed, false);
+    assert.equal(execution.manifestPersisted, true);
+    assert.equal(execution.objectsWritten, true);
+    assert.equal(manifest.manifestKind, 'local_media_pipeline_manifest');
+    assert.equal(manifest.persisted, true);
+    assert.equal(manifest.objectsWritten, true);
+    assert.equal(manifest.publicPlaybackAllowed, true);
+    assert.deepEqual(
+      manifest.renditions.map((rendition: any) => rendition.objectWritten),
+      [true, true, true],
+    );
+  } finally {
+    moduleWithLoad._load = originalLoad;
+    for (const [name, value] of Object.entries(previousEnv)) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+    rmSync(root, { recursive: true, force: true });
+  }
 });

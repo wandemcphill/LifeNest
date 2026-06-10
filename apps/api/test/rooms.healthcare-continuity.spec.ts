@@ -1,3 +1,4 @@
+import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import Module = require('node:module');
@@ -48,6 +49,14 @@ class TestServiceUnavailableException extends Error {
 const noopDecorator = () => undefined;
 const decoratorFactory = () => noopDecorator;
 const nestCommonStub = {
+  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
+  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
+  mixin: <T>(cls: T): T => cls,
+
+  Global: () => () => undefined,
+  Inject: () => () => undefined,
+  Module: () => () => undefined,
+  SetMetadata: () => () => undefined,
   BadRequestException: TestBadRequestException,
   Body: decoratorFactory,
   ConflictException: TestConflictException,
@@ -65,6 +74,7 @@ const nestCommonStub = {
   UnauthorizedException: TestUnauthorizedException,
 };
 const nestJwtStub = {
+  JwtModule: { register: () => ({}) },
   JwtService: class TestJwtService {},
 };
 const nestWebsocketsStub = {
@@ -72,11 +82,14 @@ const nestWebsocketsStub = {
   MessageBody: decoratorFactory,
   SubscribeMessage: decoratorFactory,
   WebSocketGateway: decoratorFactory,
+  WebSocketServer: decoratorFactory,
 };
 const moduleWithLoad = Module as typeof Module & {
   _load(request: string, parent: NodeModule | null, isMain: boolean): unknown;
 };
 const originalLoad = moduleWithLoad._load;
+
+const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
 
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
@@ -84,7 +97,7 @@ moduleWithLoad._load = function loadWithNestCommonStub(
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStub;
+    return nestCommonStubProxy;
   }
 
   if (request === '@nestjs/jwt') {
@@ -524,12 +537,16 @@ test('rooms websocket operations require active JWT session and bind socket user
   );
 
   let receivedInput: any;
+  const joinedRooms: string[] = [];
   const socket: any = {
     data: {},
     handshake: {
       auth: { token: 'Bearer valid-room-token' },
       headers: {},
       query: {},
+    },
+    join: (room: string) => {
+      joinedRooms.push(room);
     },
   };
   const gateway = new RoomsGateway(
@@ -583,6 +600,7 @@ test('rooms websocket operations require active JWT session and bind socket user
   assert.equal(receivedInput.actorRole, 'user');
   assert.equal(receivedInput.currentUser.id, 'patient-socket-user');
   assert.equal(socket.data.currentUser.id, 'patient-socket-user');
+  assert.deepEqual(joinedRooms, ['room:room-websocket-auth']);
 });
 
 test('secure room media token service fails closed without LiveKit configuration', async () => {

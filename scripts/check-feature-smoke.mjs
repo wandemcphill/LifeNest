@@ -82,6 +82,24 @@ function requireTokens(group, relativePath, content, tokens, messagePrefix) {
   }
 }
 
+function requireOneOf(group, relativePath, content, alternatives, message) {
+  if (content === null) {
+    return;
+  }
+
+  const found = alternatives.some((alternative) => {
+    if (alternative instanceof RegExp) {
+      return alternative.test(content);
+    }
+
+    return content.includes(alternative);
+  });
+
+  if (!found) {
+    fail(group, relativePath, message);
+  }
+}
+
 function requireGroup(group, callback) {
   const before = failures.length;
   callback(group);
@@ -132,8 +150,17 @@ requireGroup('auth session routes', (group) => {
     'sid: session.id',
     'did: normalizedDeviceId',
     'this.prisma.otpChallenge',
-    'this.prisma.deviceSession.upsert',
   ], 'expected auth service session helper');
+  requireOneOf(
+    group,
+    servicePath,
+    service,
+    [
+      'this.prisma.deviceSession.upsert',
+      'client.deviceSession.upsert',
+    ],
+    'expected auth service session helper to upsert device sessions',
+  );
 });
 
 requireGroup('store tip rejection', (group) => {
@@ -302,9 +329,27 @@ requireGroup('room recording to replay flow', (group) => {
   );
   requireTokens(group, roomsControllerPath, roomsController, [
     'this.replays.saveReplay',
-    'this.replays.processReplay(replayId, id)',
-    'this.replays.archiveReplay(replayId, id)',
   ], 'expected room controller replay call');
+  requireOneOf(
+    group,
+    roomsControllerPath,
+    roomsController,
+    [
+      'this.replays.processReplay(replayId, id)',
+      /this\.replays\.processReplay\(replayId,\s*id,\s*\{[\s\S]*trustedRoomAccess:\s*true/,
+    ],
+    'expected room controller replay process call',
+  );
+  requireOneOf(
+    group,
+    roomsControllerPath,
+    roomsController,
+    [
+      'this.replays.archiveReplay(replayId, id)',
+      /this\.replays\.archiveReplay\(replayId,\s*id,\s*\{[\s\S]*trustedRoomAccess:\s*true/,
+    ],
+    'expected room controller replay archive call',
+  );
   requireMatch(
     group,
     roomsServicePath,

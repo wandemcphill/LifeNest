@@ -20,7 +20,11 @@ class NotificationsRepository {
       },
     );
 
-    return _parseNotifications(response.body);
+    return List<LifeNestNotification>.unmodifiable(
+      _parseNotifications(response.body).where(
+        (notification) => !notification.isArchived && !notification.isDeleted,
+      ),
+    );
   }
 
   Future<int> unreadCount(String userId) async {
@@ -42,6 +46,18 @@ class NotificationsRepository {
     return _postNotificationState(
       LifeNestApiEndpoints.notificationRead(notificationId),
     );
+  }
+
+  Future<int> markAllRead({String? userId}) async {
+    final response = await _apiClient.post(
+      LifeNestApiEndpoints.notificationReadAll,
+      body: <String, Object?>{
+        if (_optionalText(userId) case final value?) 'userId': value,
+      },
+    );
+    final json = ApiJson.map(response.body);
+
+    return ApiJson.intValue(json['updated']);
   }
 
   Future<LifeNestNotification> markFailed(

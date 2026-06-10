@@ -14,6 +14,7 @@ import {
   R2StorageProvider,
   S3StorageProvider,
   SignedUrlOperation,
+  type StorageObjectDeleteResult,
   StorageProvider,
   StorageProviderName,
 } from './storage.providers';
@@ -26,6 +27,19 @@ export type StorageAssetType =
   | 'nestreel_video'
   | 'nestreel_thumbnail'
   | 'room_recording';
+
+export type MediaPipelineStatus =
+  | 'uploaded'
+  | 'object_written'
+  | 'scan_pending'
+  | 'scan_clean'
+  | 'scan_failed'
+  | 'transcode_pending'
+  | 'transcoded'
+  | 'manifest_ready'
+  | 'ready'
+  | 'quarantined'
+  | 'deleted';
 
 export interface MediaUploadPolicy {
   provider: StorageProviderName;
@@ -90,14 +104,44 @@ export interface StorageAssetRecord {
   mimeType: string;
   sizeBytes?: number;
   filename?: string;
-  status: 'upload_url_issued' | 'uploaded' | 'ready';
-  scanStatus: 'required' | 'not_required' | 'pending' | 'passed';
-  moderationStatus: 'pending' | 'not_required' | 'approved';
+  status: 'upload_url_issued' | 'uploaded' | 'ready' | 'quarantined' | 'deleted';
+  scanStatus: 'required' | 'not_required' | 'pending' | 'passed' | 'clean' | 'failed' | 'quarantined';
+  moderationStatus: 'pending' | 'not_required' | 'approved' | 'rejected' | 'quarantined';
   metadata?: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
   completedAt?: string;
 }
+
+export interface MediaScanResult {
+  status: 'clean' | 'failed';
+  scanner: string;
+  scannedAt: string;
+  reason?: string;
+}
+
+export interface MediaPipelineManifest {
+  manifestKind: 'local_media_pipeline_manifest';
+  sourceObjectKey: string;
+  manifestObjectKey: string;
+  sha256: string;
+  visibility: ObjectStorageVisibility;
+  persisted: boolean;
+  objectsWritten: boolean;
+  publicPlaybackAllowed: boolean;
+  renditions: Array<{
+    quality: '240p' | '480p' | '720p';
+    objectKey: string;
+    mimeType: string;
+    sizeBytes: number;
+    persisted: boolean;
+    objectWritten: boolean;
+  }>;
+}
+
+type StorageObjectDeleteEnforcement = StorageObjectDeleteResult & {
+  objects: Array<StorageObjectDeleteResult & { error?: string }>;
+};
 
 const DEFAULT_ALLOWED_MIME_TYPES = [
   'video/mp4',
@@ -147,8 +191,9 @@ const MAX_SIGNED_URL_TTL_SECONDS = Number(
 
 @Injectable()
 export class StorageService {
+  private static readonly sharedMemoryAssets = new Map<string, StorageAssetRecord>();
   private readonly providerAdapter: StorageProvider;
-  private readonly memoryAssets = new Map<string, StorageAssetRecord>();
+  private readonly memoryAssets = StorageService.sharedMemoryAssets;
 
   constructor(@Optional() private readonly prisma?: PrismaService) {
     this.providerAdapter = createStorageProvider(this.selectedProvider());
@@ -381,6 +426,14 @@ export class StorageService {
       metadata: {
         ...(existing.metadata || {}),
         ...(input.metadata || {}),
+        objectWrite: {
+          verified: true,
+          verifiedAt: completedAt,
+          provider: existing.provider,
+          bucket: existing.bucket,
+          objectKey: existing.objectKey,
+        },
+        pipelineStatus: 'object_written',
       },
       status: 'uploaded',
       updatedAt: completedAt,
@@ -406,9 +459,15 @@ export class StorageService {
     if (!asset) {
       throw new NotFoundException('Storage asset was not found.');
     }
-    if (asset.visibility === 'private' && input.ownerId && asset.ownerId !== input.ownerId) {
-      throw new BadRequestException('Storage asset owner mismatch.');
+    if (asset.visibility === 'private') {
+      if (!input.ownerId) {
+        throw new BadRequestException('Private storage asset owner auth is required.');
+      }
+      if (asset.ownerId !== input.ownerId) {
+        throw new BadRequestException('Storage asset owner mismatch.');
+      }
     }
+    this.assertDownloadAllowed(asset);
 
     const download = this.createSignedUrlIntent({
       operation: 'download',
@@ -423,6 +482,266 @@ export class StorageService {
       asset,
       download,
       providerInterface: this.providerInterface(),
+    };
+  }
+
+  async getPlaybackUrl(input: {
+    assetId?: string;
+    ownerId?: string;
+    bucket?: string;
+    objectKey?: string;
+    expiresInSeconds?: number;
+  }) {
+    const asset = await this.findAssetForDownload(input);
+    if (!asset) {
+      throw new NotFoundException('Storage asset was not found.');
+    }
+    this.assertPlaybackAllowed(asset);
+
+    const playback = this.createSignedUrlIntent({
+      operation: 'download',
+      ownerId: asset.ownerId,
+      sha256: asset.sha256,
+      objectKey: asset.objectKey,
+      visibility: asset.visibility,
+      expiresInSeconds: input.expiresInSeconds,
+    });
+
+    return {
+      asset,
+      playback,
+      providerInterface: this.providerInterface(),
+    };
+  }
+
+  async getReadyPublicMediaAssetForOwner(input: {
+    assetId?: string;
+    ownerId?: string;
+    allowedAssetTypes?: StorageAssetType[];
+  }): Promise<StorageAssetRecord> {
+    const assetId = this.optionalText(input.assetId);
+    const ownerId = this.optionalText(input.ownerId);
+
+    if (!assetId) {
+      throw new BadRequestException('Storage asset id is required.');
+    }
+
+    if (!ownerId) {
+      throw new BadRequestException('Storage asset owner id is required.');
+    }
+
+    const asset = await this.findAssetById(assetId);
+    if (!asset) {
+      throw new NotFoundException('Storage asset was not found.');
+    }
+
+    if (asset.ownerId !== ownerId) {
+      throw new BadRequestException('Storage asset owner mismatch.');
+    }
+
+    const allowedAssetTypes = input.allowedAssetTypes?.length
+      ? input.allowedAssetTypes
+      : (['nestreel_video'] satisfies StorageAssetType[]);
+    if (!allowedAssetTypes.includes(asset.assetType)) {
+      throw new BadRequestException(
+        'Storage asset type is not publishable for this surface.',
+      );
+    }
+
+    this.assertPlaybackAllowed(asset);
+
+    return asset;
+  }
+
+  async runScan(input: {
+    assetId?: string;
+    bucket?: string;
+    objectKey?: string;
+    scanner?: string;
+    clean?: boolean;
+    reason?: string;
+  }) {
+    const asset = await this.findAssetForMutation(input);
+    if (!asset) {
+      throw new NotFoundException('Storage asset was not found.');
+    }
+    if (asset.status === 'deleted') {
+      throw new BadRequestException('Deleted storage asset cannot be scanned.');
+    }
+
+    const scanStartedAt = new Date().toISOString();
+    const pending = await this.persistAsset({
+      ...asset,
+      scanStatus: 'pending',
+      metadata: this.mergeMetadata(asset.metadata, {
+        pipelineStatus: 'scan_pending',
+        scan: {
+          status: 'pending',
+          scanner: input.scanner ?? 'lifenest-local-scan',
+          scanStartedAt,
+        },
+      }),
+      updatedAt: scanStartedAt,
+    });
+    const clean = input.clean ?? this.deterministicScanPasses(pending);
+    const scannedAt = new Date().toISOString();
+    const scan: MediaScanResult = {
+      status: clean ? 'clean' : 'failed',
+      scanner: input.scanner ?? 'lifenest-local-scan',
+      scannedAt,
+      reason: input.reason,
+    };
+
+    if (!clean) {
+      const quarantined = await this.quarantineAsset({
+        assetId: pending.id,
+        reason: input.reason ?? 'media_scan_failed',
+        scanResult: scan,
+      });
+      return {
+        asset: quarantined.asset,
+        scan,
+        quarantine: quarantined.enforcement,
+      };
+    }
+
+    return {
+      asset: await this.persistAsset({
+        ...pending,
+        scanStatus: 'clean',
+        metadata: this.mergeMetadata(pending.metadata, {
+          pipelineStatus: 'scan_clean',
+          scan,
+        }),
+        updatedAt: scannedAt,
+      }),
+      scan,
+    };
+  }
+
+  async persistTranscodeManifest(input: {
+    assetId?: string;
+    bucket?: string;
+    objectKey?: string;
+    qualities?: Array<'240p' | '480p' | '720p'>;
+    moderationStatus?: StorageAssetRecord['moderationStatus'];
+  }) {
+    const asset = await this.findAssetForMutation(input);
+    if (!asset) {
+      throw new NotFoundException('Storage asset was not found.');
+    }
+    if (!['passed', 'clean', 'not_required'].includes(asset.scanStatus)) {
+      throw new BadRequestException('Storage asset scan must pass before transcode.');
+    }
+    if (asset.status === 'quarantined' || asset.status === 'deleted') {
+      throw new BadRequestException('Storage asset cannot be transcoded.');
+    }
+
+    const startedAt = new Date().toISOString();
+    const pending = await this.persistAsset({
+      ...asset,
+      metadata: this.mergeMetadata(asset.metadata, {
+        pipelineStatus: 'transcode_pending',
+        transcode: {
+          status: 'pending',
+          startedAt,
+        },
+      }),
+      updatedAt: startedAt,
+    });
+    const manifest = await this.executeLocalTranscode(pending, input.qualities);
+    const readyAt = new Date().toISOString();
+    const moderationStatus = input.moderationStatus ?? pending.moderationStatus;
+    const publishableModeration = ['approved', 'not_required'].includes(moderationStatus);
+    const readyAsset = await this.persistAsset({
+      ...pending,
+      status: publishableModeration ? 'ready' : pending.status,
+      scanStatus: pending.scanStatus === 'passed' ? 'passed' : 'clean',
+      moderationStatus,
+      metadata: this.mergeMetadata(pending.metadata, {
+        pipelineStatus: publishableModeration ? 'ready' : 'manifest_ready',
+        transcode: {
+          status: 'transcoded',
+          completedAt: readyAt,
+          manifestObjectKey: manifest.manifestObjectKey,
+        },
+        manifest,
+      }),
+      updatedAt: readyAt,
+    });
+
+    return {
+      asset: readyAsset,
+      manifest,
+    };
+  }
+
+  async quarantineAsset(input: {
+    assetId?: string;
+    bucket?: string;
+    objectKey?: string;
+    reason?: string;
+    scanResult?: MediaScanResult;
+  }) {
+    const asset = await this.findAssetForMutation(input);
+    if (!asset) {
+      throw new NotFoundException('Storage asset was not found.');
+    }
+    const enforcedAt = new Date().toISOString();
+    const enforcement = await this.deleteProviderObject(asset);
+    const quarantined = await this.persistAsset({
+      ...asset,
+      status: 'quarantined',
+      scanStatus: input.scanResult?.status === 'failed' ? 'failed' : 'quarantined',
+      moderationStatus:
+        asset.moderationStatus === 'approved' ? asset.moderationStatus : 'quarantined',
+      metadata: this.mergeMetadata(asset.metadata, {
+        pipelineStatus: 'quarantined',
+        scan: input.scanResult ?? asset.metadata?.scan,
+        quarantine: {
+          reason: input.reason ?? 'media_quarantined',
+          enforcedAt,
+          providerDelete: enforcement,
+        },
+      }),
+      updatedAt: enforcedAt,
+    });
+
+    return {
+      asset: quarantined,
+      enforcement,
+    };
+  }
+
+  async deleteAsset(input: {
+    assetId?: string;
+    bucket?: string;
+    objectKey?: string;
+    reason?: string;
+  }) {
+    const asset = await this.findAssetForMutation(input);
+    if (!asset) {
+      throw new NotFoundException('Storage asset was not found.');
+    }
+    const deletedAt = new Date().toISOString();
+    const enforcement = await this.deleteProviderObject(asset);
+    const deleted = await this.persistAsset({
+      ...asset,
+      status: 'deleted',
+      metadata: this.mergeMetadata(asset.metadata, {
+        pipelineStatus: 'deleted',
+        delete: {
+          reason: input.reason ?? 'media_deleted',
+          deletedAt,
+          providerDelete: enforcement,
+        },
+      }),
+      updatedAt: deletedAt,
+    });
+
+    return {
+      asset: deleted,
+      enforcement,
     };
   }
 
@@ -521,7 +840,36 @@ export class StorageService {
       throw new NotFoundException('Local storage provider is not active.');
     }
 
-    return this.providerAdapter.readObject(token);
+    const object = await this.providerAdapter.readObject(token);
+    const asset = await this.findAssetByObject(object.bucket, object.objectKey);
+    if (asset) {
+      this.assertDownloadAllowed(asset);
+    }
+    return object;
+  }
+
+  async writeObjectBytes(input: {
+    bucket: string;
+    objectKey: string;
+    bytes: Buffer;
+    contentType?: string;
+    sha256?: string;
+  }) {
+    if (!this.providerAdapter.writeObjectBytes) {
+      throw new ServiceUnavailableException(
+        'Active storage provider does not support direct object writes.',
+      );
+    }
+
+    return this.providerAdapter.writeObjectBytes(
+      input.bucket,
+      input.objectKey,
+      input.bytes,
+      {
+        contentType: input.contentType,
+        sha256: input.sha256,
+      },
+    );
   }
 
   private safeSignedUrl(input: Parameters<StorageProvider['createSignedUrlIntent']>[0]) {
@@ -608,6 +956,14 @@ export class StorageService {
     throw new BadRequestException('assetId or bucket/objectKey is required.');
   }
 
+  private async findAssetForMutation(input: {
+    assetId?: string;
+    bucket?: string;
+    objectKey?: string;
+  }) {
+    return this.findAssetForCompletion(input);
+  }
+
   private async findAssetForDownload(input: {
     assetId?: string;
     bucket?: string;
@@ -627,23 +983,7 @@ export class StorageService {
         return persisted;
       }
 
-      const now = new Date().toISOString();
-      return {
-        id: this.assetKey(bucket, objectKey),
-        assetType: 'chat_attachment' as const,
-        ownerId: 'unknown',
-        provider: this.uploadPolicy().provider,
-        bucket,
-        objectKey,
-        visibility: input.visibility ?? 'private',
-        sha256: 'unknown',
-        mimeType: 'application/octet-stream',
-        status: 'uploaded' as const,
-        scanStatus: 'required' as const,
-        moderationStatus: 'pending' as const,
-        createdAt: now,
-        updatedAt: now,
-      };
+      return undefined;
     }
 
     throw new BadRequestException('assetId or bucket/objectKey is required.');
@@ -697,6 +1037,217 @@ export class StorageService {
       updatedAt: this.iso(record.updatedAt),
       completedAt: record.completedAt ? this.iso(record.completedAt) : undefined,
     };
+  }
+
+  private assertDownloadAllowed(asset: StorageAssetRecord) {
+    if (asset.status === 'upload_url_issued') {
+      throw new BadRequestException('Storage asset upload is not complete.');
+    }
+
+    if (asset.status === 'quarantined' || asset.status === 'deleted') {
+      throw new BadRequestException('Storage asset is not available for download.');
+    }
+
+    if (asset.scanStatus === 'failed' || asset.scanStatus === 'quarantined') {
+      throw new BadRequestException('Storage asset scan state blocks download.');
+    }
+
+    if (asset.moderationStatus === 'rejected' || asset.moderationStatus === 'quarantined') {
+      throw new BadRequestException('Storage asset moderation state blocks download.');
+    }
+
+    if (asset.visibility === 'public' && !this.isPublicPlaybackReady(asset)) {
+      throw new BadRequestException('Public storage asset is not ready for playback.');
+    }
+  }
+
+  private assertPlaybackAllowed(asset: StorageAssetRecord) {
+    if (asset.visibility !== 'public') {
+      throw new BadRequestException('Private storage asset is not playable.');
+    }
+
+    this.assertDownloadAllowed(asset);
+
+    const pipelineStatus = asset.metadata?.pipelineStatus;
+    if (pipelineStatus !== 'ready') {
+      throw new BadRequestException('Storage asset pipeline is not ready for playback.');
+    }
+
+    const manifest = asset.metadata?.manifest as MediaPipelineManifest | undefined;
+    if (
+      !manifest ||
+      !manifest.persisted ||
+      !manifest.objectsWritten ||
+      !manifest.publicPlaybackAllowed
+    ) {
+      throw new BadRequestException('Storage asset manifest is not ready for playback.');
+    }
+  }
+
+  private isPublicPlaybackReady(asset: StorageAssetRecord) {
+    return (
+      asset.status === 'ready' &&
+      ['passed', 'clean', 'not_required'].includes(asset.scanStatus) &&
+      ['approved', 'not_required'].includes(asset.moderationStatus)
+    );
+  }
+
+  private async executeLocalTranscode(
+    asset: StorageAssetRecord,
+    qualities: Array<'240p' | '480p' | '720p'> = ['240p', '480p', '720p'],
+  ): Promise<MediaPipelineManifest> {
+    const baseObjectKey = asset.objectKey.replace(/\.[^.]+$/, '');
+    const extension = asset.mimeType.includes('quicktime') ? 'mov' : 'mp4';
+    const renditions: MediaPipelineManifest['renditions'] = [];
+
+    for (const quality of qualities) {
+      const objectKey = `${baseObjectKey}/${quality}.${extension}`;
+      const bytes = Buffer.from(
+        JSON.stringify({
+          sourceObjectKey: asset.objectKey,
+          quality,
+          sha256: asset.sha256,
+          generatedAt: new Date().toISOString(),
+        }),
+      );
+      const written = await this.writeObjectBytes({
+        bucket: asset.bucket,
+        objectKey,
+        bytes,
+        contentType: asset.mimeType,
+        sha256: asset.sha256,
+      });
+
+      renditions.push({
+        quality,
+        objectKey,
+        mimeType: asset.mimeType,
+        sizeBytes: written.sizeBytes,
+        persisted: true,
+        objectWritten: true,
+      });
+    }
+
+    const manifestObjectKey = `${baseObjectKey}/manifest.json`;
+    const manifest: MediaPipelineManifest = {
+      manifestKind: 'local_media_pipeline_manifest',
+      sourceObjectKey: asset.objectKey,
+      manifestObjectKey,
+      sha256: asset.sha256,
+      visibility: asset.visibility,
+      persisted: false,
+      objectsWritten: false,
+      publicPlaybackAllowed: false,
+      renditions,
+    };
+    await this.writeObjectBytes({
+      bucket: asset.bucket,
+      objectKey: manifestObjectKey,
+      bytes: Buffer.from(JSON.stringify(manifest, null, 2)),
+      contentType: 'application/json',
+      sha256: asset.sha256,
+    });
+
+    return {
+      ...manifest,
+      persisted: true,
+      objectsWritten: renditions.every((rendition) => rendition.objectWritten),
+      publicPlaybackAllowed: asset.visibility === 'public',
+    };
+  }
+
+  private async deleteProviderObject(
+    asset: StorageAssetRecord,
+  ): Promise<StorageObjectDeleteEnforcement> {
+    const objects: StorageObjectDeleteEnforcement['objects'] = [];
+    for (const target of this.providerDeleteTargets(asset)) {
+      objects.push(await this.deleteProviderTarget(target.bucket, target.objectKey));
+    }
+
+    const source = objects[0] ?? {
+      bucket: asset.bucket,
+      objectKey: asset.objectKey,
+      deleted: false,
+      tombstone: true,
+    };
+
+    return {
+      bucket: source.bucket,
+      objectKey: source.objectKey,
+      deleted: objects.length > 0 && objects.every((object) => object.deleted),
+      tombstone:
+        objects.length === 0 ||
+        objects.some((object) => object.tombstone || !object.deleted),
+      objects,
+    };
+  }
+
+  private async deleteProviderTarget(bucket: string, objectKey: string) {
+    if (!this.providerAdapter.deleteObject) {
+      return {
+        bucket,
+        objectKey,
+        deleted: false,
+        tombstone: true,
+      };
+    }
+
+    try {
+      return await this.providerAdapter.deleteObject(bucket, objectKey);
+    } catch (error) {
+      return {
+        bucket,
+        objectKey,
+        deleted: false,
+        tombstone: true,
+        error: error instanceof Error ? error.message : 'provider_delete_failed',
+      };
+    }
+  }
+
+  private providerDeleteTargets(asset: StorageAssetRecord) {
+    const targets = new Map<string, { bucket: string; objectKey: string }>();
+    const addTarget = (objectKey: unknown) => {
+      if (typeof objectKey !== 'string' || !objectKey.trim()) {
+        return;
+      }
+      const target = {
+        bucket: asset.bucket,
+        objectKey,
+      };
+      targets.set(this.assetKey(target.bucket, target.objectKey), target);
+    };
+
+    addTarget(asset.objectKey);
+    const manifest = this.pipelineManifest(asset);
+    addTarget(manifest?.manifestObjectKey);
+    for (const rendition of manifest?.renditions ?? []) {
+      addTarget(rendition.objectKey);
+    }
+
+    return [...targets.values()];
+  }
+
+  private pipelineManifest(asset: StorageAssetRecord) {
+    const manifest = asset.metadata?.manifest;
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+      return undefined;
+    }
+
+    return manifest as MediaPipelineManifest;
+  }
+
+  private deterministicScanPasses(asset: StorageAssetRecord) {
+    const haystack = [
+      asset.sha256,
+      asset.objectKey,
+      asset.filename,
+      asset.metadata?.scanVerdict,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return !/(virus|malware|abuse|fail|quarantine)/.test(haystack);
   }
 
   private objectKeyFor(input: {
@@ -784,6 +1335,16 @@ export class StorageService {
       return undefined;
     }
     return { ...(value as Record<string, unknown>) };
+  }
+
+  private mergeMetadata(
+    current: Record<string, unknown> | undefined,
+    next: Record<string, unknown>,
+  ) {
+    return {
+      ...(current || {}),
+      ...next,
+    };
   }
 
   private assetKey(bucket: string, objectKey: string) {

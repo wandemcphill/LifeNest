@@ -4,6 +4,7 @@ import { AnalyticsModule } from '../analytics/analytics.module';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsModule } from '../payments/payments.module';
+import { ConsultationsModule } from '../consultations/consultations.module';
 import {
   createProtectedTransactionTimeoutsPayload,
   getQueueContract,
@@ -32,6 +33,7 @@ const PROTECTED_TRANSACTION_TIMEOUT_QUEUE = 'protected-transaction-timeouts' as 
     AnalyticsModule,
     NotificationsModule,
     SecurityModule,
+    ConsultationsModule,
   ],
   controllers: [ProtectedTransactionsController],
   providers: [ProtectedTransactionsService, StorageService],

@@ -6,7 +6,6 @@ import 'package:lifenest_mobile/core/network/api_client.dart';
 import 'package:lifenest_mobile/core/providers/lifenest_providers.dart';
 import 'package:lifenest_mobile/core/widgets/lifenest_primitives.dart';
 import 'package:lifenest_mobile/features/notifications/data/notifications_repository.dart';
-import 'package:lifenest_mobile/main.dart';
 import 'package:lifenest_mobile/navigation/app_shell.dart';
 
 void main() {
@@ -14,7 +13,9 @@ void main() {
     testWidgets('exposes search, notifications, cart, and safety resources', (
       tester,
     ) async {
-      await tester.pumpWidget(const LifeNestApp());
+      await tester.pumpWidget(
+        MaterialApp(home: AppShell(providers: LifeNestProviders.local())),
+      );
       await tester.pump();
 
       expect(find.byTooltip('Search'), findsOneWidget);
@@ -88,7 +89,9 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      await tester.pumpWidget(const LifeNestApp());
+      await tester.pumpWidget(
+        MaterialApp(home: AppShell(providers: LifeNestProviders.local())),
+      );
       await tester.pump();
 
       expect(find.text('Safety'), findsOneWidget);

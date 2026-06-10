@@ -9,6 +9,19 @@ Repository reviewed: `C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged`
 
 LifeNest is source-integration strong, but not launch-certified. The blocking issue is evidence, not just implementation: the latest live certification reports are **NOT CERTIFIED** because the real distributed topology was unreachable, with Redis, Postgres, API, worker, scheduler, webhook storm, trust, clinical continuity, and reconciliation drills blocked. A production, clinical, or payment pilot should not start until the live certification suite passes against real infrastructure.
 
+## Stage 5 Healthcare/Media Exposure
+
+Stage 5 healthcare/media exposure is now tracked separately from live
+infrastructure certification. Mobile exposes contract-backed consultation,
+prescription, lab, crisis, facility, and Guardian access routes; admin exposes
+Clinician Review Queue, Crisis Handoff Queue, and Media Quarantine entry points
+through the moderation dashboard. These surfaces use the shared lifecycle
+constants in `packages/contracts/src/clinical-lifecycle.ts` and the matching API
+constants, including prescription, lab order, crisis handoff, guardian access,
+and media pipeline statuses. The NestReel source now also includes a guarded
+media publication transaction and a source-level publication endpoint, but live
+provider/CDN certification is still required before launch credit can be given.
+
 ## Inputs Consumed
 
 - `docs/THREAD_INTEGRATION_PHASE_REPORT.md`
@@ -29,6 +42,7 @@ LifeNest is source-integration strong, but not launch-certified. The blocking is
 - `docs/RENDER_BOOT_SEQUENCE_REPORT.md`
 - `docs/THREAD_I1_DEPLOYMENT_FOUNDATION_STAGING_RUNTIME_REPORT.md`
 - `docs/THREAD_I2_OBSERVABILITY_REPORT.md`
+- `docs/STAGE3_SENSITIVE_HEALTHCARE_REVIEW_GATES.md`
 
 Note: `PROVIDER_READINESS_MATRIX` and `STORAGE_READINESS_REPORT` contain older provider findings. The later `PAYMENT_PROVIDER_IMPLEMENTATION_REPORT` and `STORAGE_IMPLEMENTATION_REPORT` supersede the earlier payment/storage stub findings, but not the remaining live-smoke and operations gaps.
 
@@ -36,25 +50,26 @@ Note: `PROVIDER_READINESS_MATRIX` and `STORAGE_READINESS_REPORT` contain older p
 
 | Area | Status | Board Finding |
 | --- | --- | --- |
-| Source integration | Green | API direct tests, Flutter analyzer/tests, contracts, Prisma generate, typecheck, static guards, and conformance checks passed in prior reports. |
+| Source gates/contracts | Green | Stage 1/Stage 3 source gates and data-contract readiness pass at source level. Flutter analyzer is not treated as current launch evidence here because the local analyzer tool crashed in the latest caveated run and must be rerun separately. |
 | Runtime hardening | Green | Mobile/admin/API/worker/scheduler localhost fallbacks were hardened; strict env validation and Render secret slots are in place. |
 | Payment implementation | Yellow | Paystack/Korapay provider-backed initialization and webhook durability are implemented and tested with mocked provider HTTP responses, but real credential staging smoke tests are still missing. |
-| Storage implementation | Yellow | R2/S3/local signed URL flow and `StorageAsset` metadata exist. Remaining gaps include scanner worker, transcode outputs, CDN/egress policy, and S3/R2 completion verification by provider `HEAD`. |
+| Storage implementation | Yellow | R2/S3/local signed URL flow, `StorageAsset` metadata, deterministic local scan/transcode, manifest persistence, and playback denial gates exist. Remaining launch gaps are production scanner/codec-provider validation, CDN/egress policy, R2/S3 runtime certification, and S3/R2 completion verification by provider `HEAD`. |
 | LiveKit migration | Yellow | Legacy RTC naming is removed and LiveKit token signing is certified for migration cleanup. Real LiveKit credentials, client join, reconnect, recording/egress, and provider-operation tests remain. |
 | Disaster recovery | Yellow | Wallet, appreciation, escrow, outbox, rooms, and clinical continuity have strong durable primitives. Notifications, creator-economy analytics, DB reconnect supervision, and exhausted outbox handling remain weak. |
 | Background processes | Yellow | Queue roles, deterministic job IDs, scheduler leases, retries, and DLQs exist. Several processors remain placeholder or depend on real Redis/worker certification. |
 | External messaging | Red | Email, SMS, and push provider paths remain stub/local-success or placeholder. Production notification reliability is not proven. |
 | Search/discovery scale | Red | OpenSearch is still absent from active runtime; current search is in-process and not production-scale/horizontally durable. |
+| Sensitive healthcare gates | Yellow | Stage 5 lifecycle/source gates now expose contract-backed prescription, lab, crisis, guardian/minor, clinician-review, and media-quarantine signals without red placeholder routes. The same source-level pass now covers guarded NestReel media publication. Clinical/legal/operations approval, provider-backed handoffs, lab release, guardian policy, and AI clinical review-task certification remain separate launch requirements. |
 | Live distributed certification | Red | G4B, G5A, and G5C are not certified. Blocked checks are not passes. |
 
 ## Green Items
 
 - Canonical integration surface is reconciled across contracts, API, Prisma, Flutter mobile, static guards, and tests.
-- `npm run check:api:direct`, Flutter analyzer/tests, contracts check, API typecheck, Prisma generate, hardening checks, and runtime env checks passed in the source-level reports.
+- `npm run check:api:direct`, contracts check, API typecheck, Prisma generate, hardening checks, Stage 1/Stage 3 source gates, and data-contract readiness passed in source-level reports. Flutter analyzer/test evidence is caveated until the analyzer tool crash is rerun cleanly.
 - Runtime hardening removed mobile/admin localhost defaults and tightened API/worker/scheduler strict env behavior.
 - Render topology skeleton exists for Postgres, Redis, two API instances, two worker instances, and one scheduler service.
 - Payment provider code now calls Paystack/Korapay live provider APIs in implementation paths, with durable webhook inbox and monotonic payment transitions preserved.
-- Storage has provider-backed upload/download URL generation, completion metadata, local provider direct upload tests, and `StorageAsset` persistence.
+- Storage has provider-backed upload/download URL generation, completion metadata, local provider direct upload tests, `StorageAsset` persistence, deterministic local scan/transcode execution, media manifests, and playback denial gates.
 - LiveKit migration cleanup is production-certified for naming/env cleanup, with token service fail-closed behavior and signed LiveKit grants.
 - Wallet, appreciation, escrow, payment webhooks, operational outbox, scheduler leases, healthcare rooms, and consultation clinical continuity have durable idempotency/replay primitives.
 - Observability hooks exist for structured logs, queue metrics, outbox state, payment reconciliation, escrow recovery, wallet integrity, leases, and clinical continuity.
@@ -66,7 +81,8 @@ Note: `PROVIDER_READINESS_MATRIX` and `STORAGE_READINESS_REPORT` contain older p
 - Generated payment webhook URLs require a real externally routable `PAYMENT_WEBHOOK_BASE_URL`, `PUBLIC_API_BASE_URL`, or `API_PUBLIC_URL`.
 - LiveKit is request-time validated, not boot-time validated; missing credentials fail room media-token requests.
 - LiveKit-native reconnect, presence, recording/egress, and real client join behavior were not chaos-tested.
-- Storage provider URL flow exists, but virus/abuse scanning, media transcoding outputs, CDN/egress policy, and R2/S3 object existence verification remain incomplete.
+- Storage provider URL flow, deterministic local scan/transcode, manifests, playback denial gates, and source-level R2/S3 SigV4 object execution exist, but production scanner/codec-provider certification, CDN/egress policy, live R2/S3 credential drills, and R2/S3 object existence verification remain incomplete.
+- Sensitive healthcare/media source gates are not clinical, legal, or production provider certification. Env/render readiness, live provider staging validation, reviewer approval, and live CDN/provider drills remain outside the source gates.
 - Database reconnect supervision is not proven by live partition tests.
 - Operational outbox has retry/stale recovery, but exhausted rows lack a DLQ handoff or reset runbook.
 - Notifications are in-memory and not disaster-recovery safe.
@@ -82,6 +98,7 @@ Note: `PROVIDER_READINESS_MATRIX` and `STORAGE_READINESS_REPORT` contain older p
 - No live proof exists that the deployed system survives Redis instability, Postgres outage/reconnect, API restart, worker crash, scheduler contention, webhook storms, DLQ replay, outbox contention, clinical continuity crash drills, or trust/discovery invalidation races.
 - Email, SMS, and push providers are not production-wired.
 - OpenSearch is not active; production-scale discovery/search claims are blocked.
+- Sensitive healthcare launch certification remains incomplete. Stage 5 source-gates prescription pharmacy validation/override lineage, lab facility/result release exposure, crisis handoff states, guardian/minor access states, AI clinical safety boundaries, and media quarantine signals, but launch still requires reviewer-approved SOPs, provider-backed handoffs, live notification paths, and production evidence.
 - A launch with clinical/payment flows would depend on unproven real provider accounts, real secrets, real migrations, and live infrastructure drills.
 
 ## Remaining Blockers
@@ -96,6 +113,7 @@ Note: `PROVIDER_READINESS_MATRIX` and `STORAGE_READINESS_REPORT` contain older p
 8. Wire or explicitly disable product flows requiring Email, SMS, and Push before launch; do not rely on local-success stubs.
 9. Decide whether OpenSearch is required for launch claims. If yes, wire mappings, indexing, invalidation, health checks, and replay tests. If no, constrain launch copy and scale assumptions.
 10. Add operational runbooks and alerts for Redis outage, queue backlog, DLQ, scheduler lease contention, outbox exhausted rows, payment webhook retryable/failed receipts, wallet drift, escrow stale release-pending, clinical continuity failures, and room reconnect incidents.
+11. Keep prescription, lab result, crisis handoff, guardian/parent, AI clinical, and NestReel media launch claims tied to reviewer approval and live provider evidence. Stage 5 source gates reduce accidental exposure and expose lifecycle signals; they are not clinical, legal, operational, or CDN/provider launch approval.
 
 ## Required Render Secrets
 
@@ -202,7 +220,7 @@ Note: `PROVIDER_READINESS_MATRIX` and `STORAGE_READINESS_REPORT` contain older p
 | Test Area | Required Command Or Drill | Required Result |
 | --- | --- | --- |
 | Source integration | `npm run check:api:direct`, `npm --workspace apps/api run typecheck`, `npm --workspace packages/contracts run check`, `npm run prisma:generate` | Pass |
-| Mobile | `flutter analyze`, `flutter test` from `apps/mobile` | Pass |
+| Mobile | `flutter analyze`, `flutter test` from `apps/mobile` | Pass; rerun required because the latest local analyzer attempt was caveated by a Flutter analyzer tool crash |
 | Admin | `npm --workspace apps/admin run build` with real public API env | Pass |
 | Runtime/env | `npm run check:runtime-env`, `npm run check:hardening`, `npm run check:env` | Pass |
 | Prisma deploy | `npm run render:predeploy:prisma` or equivalent `prisma migrate deploy` against staging/prod | Pass, no failed migrations |
@@ -224,4 +242,3 @@ Note: `PROVIDER_READINESS_MATRIX` and `STORAGE_READINESS_REPORT` contain older p
 **NO GO** for production launch or clinical/payment pilot.
 
 The repository is in a strong source-level position, and several earlier blockers have been remediated. The launch board cannot approve release until live infrastructure certification, provider account validation, real Render secrets, and production operational drills produce passing evidence.
-

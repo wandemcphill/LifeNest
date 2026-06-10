@@ -10,6 +10,19 @@ import {
   ProfessionalService,
 } from "../professionals/professional.service";
 import { HealthcareMarketplacePersistenceService } from "../healthcare-marketplace/healthcare-marketplace-persistence.service";
+import {
+  type CrisisHandoffStatus,
+  isCrisisHandoffStatus,
+} from "./clinical-lifecycle";
+import {
+  isLabTestOrderLifecycleStatus,
+  isPrescriptionLifecycleStatus,
+  type ClinicalReviewLineage,
+  type LabTestOrderLifecycleStatus,
+  type PrescriptionLifecycleStatus,
+} from "./clinical-lifecycle";
+import type { LabDirectoryRecord } from "../lab-directory/lab-directory.service";
+import { LabDirectoryService } from "../lab-directory/lab-directory.service";
 
 export type ConsultationMode = "video" | "audio" | "chat" | "in_person";
 export type ConsultationDeliveryType = "remote" | "facility" | "home_visit";
@@ -32,12 +45,8 @@ export type ConsultationSlotHoldStatus =
   | "booked"
   | "expired"
   | "released";
-export type PrescriptionStatus = "issued" | "dispensed" | "cancelled";
-export type LabTestOrderStatus =
-  | "ordered"
-  | "sample_collected"
-  | "result_ready"
-  | "cancelled";
+export type PrescriptionStatus = PrescriptionLifecycleStatus;
+export type LabTestOrderStatus = LabTestOrderLifecycleStatus;
 export type ConsultationProtectedCheckoutEntityType =
   | "consultation"
   | "healthcare_booking"
@@ -208,6 +217,7 @@ export interface PrescriptionInput {
   readonly items?: ReadonlyArray<PrescriptionItemInput>;
   readonly diagnosis?: string;
   readonly notes?: string;
+  readonly status?: PrescriptionStatus;
   readonly pharmacyId?: string;
   readonly dosage?: string;
   readonly route?: string;
@@ -221,6 +231,11 @@ export interface PrescriptionInput {
   readonly idempotencyKey?: string;
   readonly revisionOfPrescriptionId?: string;
   readonly parentPrescriptionId?: string;
+  readonly reviewNotes?: string;
+  readonly reviewReason?: string;
+  readonly reviewerId?: string;
+  readonly reviewerRole?: string;
+  readonly accessReason?: string;
 }
 
 export interface ConsultationPrescription {
@@ -240,16 +255,42 @@ export interface ConsultationPrescription {
   readonly precautions?: Readonly<Record<string, unknown>>;
   readonly refillPolicy?: Readonly<Record<string, unknown>>;
   readonly pharmacyFulfillment?: Readonly<Record<string, unknown>>;
+  readonly reviewLineage?: ClinicalReviewLineage;
+  readonly pharmacyValidationLineage?: Readonly<Record<string, unknown>>;
   readonly parentPrescriptionId?: string;
   readonly revision: number;
   readonly idempotencyKey?: string;
   readonly actorId?: string;
   readonly actorRole?: string;
+  readonly approvedById?: string;
+  readonly approvedAt?: string;
+  readonly rejectedById?: string;
+  readonly rejectedAt?: string;
+  readonly rejectionReason?: string;
+  readonly revisionRequestedById?: string;
+  readonly revisionRequestedAt?: string;
+  readonly revisionRequestedReason?: string;
   readonly issuedAt: string;
+  readonly sentToPharmacyAt?: string;
+  readonly dispensedAt?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly cancelledReason?: string;
   readonly cancelledAt?: string;
+}
+
+export interface PrescriptionLifecycleInput {
+  readonly actorId?: string;
+  readonly actorRole?: string;
+  readonly reviewerId?: string;
+  readonly reviewerRole?: string;
+  readonly reviewNotes?: string;
+  readonly reason?: string;
+  readonly accessReason?: string;
+  readonly idempotencyKey?: string;
+  readonly pharmacyId?: string;
+  readonly pharmacyFulfillment?: Readonly<Record<string, unknown>>;
+  readonly dispensedAt?: string;
 }
 
 export interface LabTestOrderInput {
@@ -257,6 +298,35 @@ export interface LabTestOrderInput {
   readonly labId?: string;
   readonly diagnosis?: string;
   readonly notes?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly actorId?: string;
+  readonly actorRole?: string;
+  readonly assignmentReason?: string;
+}
+
+export interface LabTestOrderStatusHistoryEntry {
+  readonly status: LabTestOrderStatus;
+  readonly actorId?: string;
+  readonly actorRole?: string;
+  readonly reason?: string;
+  readonly createdAt: string;
+}
+
+export interface LabTestOrderLifecycleUpdateInput {
+  readonly status: LabTestOrderStatus;
+  readonly reason?: string;
+  readonly labId?: string;
+  readonly resultMetadata?: Readonly<Record<string, unknown>>;
+  readonly resultSummary?: string;
+  readonly reviewedById?: string;
+  readonly reviewedByRole?: string;
+  readonly reviewStatus?: "pending" | "approved" | "rejected" | "revision_requested";
+  readonly reviewNotes?: string;
+  readonly abnormalResult?: boolean;
+  readonly escalationReason?: string;
+  readonly actorId?: string;
+  readonly actorRole?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
 export interface ConsultationLabTestOrder {
@@ -269,9 +339,22 @@ export interface ConsultationLabTestOrder {
   readonly notes?: string;
   readonly status: LabTestOrderStatus;
   readonly tests: ReadonlyArray<string>;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly resultMetadata?: Readonly<Record<string, unknown>>;
+  readonly resultSummary?: string;
+  readonly reviewLineage?: ClinicalReviewLineage;
+  readonly statusHistory?: ReadonlyArray<LabTestOrderStatusHistoryEntry>;
+  readonly assignedAt?: string;
+  readonly sampleCollectedAt?: string;
+  readonly processingAt?: string;
+  readonly resultIngestedAt?: string;
+  readonly clinicianReviewAt?: string;
+  readonly releasedToPatientAt?: string;
+  readonly abnormalEscalatedAt?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly cancelledReason?: string;
+  readonly cancelledAt?: string;
 }
 
 export interface ConsultationClinicalIntakeInput {
@@ -609,6 +692,64 @@ export interface ConsultationClinicalTimelineEvent {
   readonly createdAt: string;
 }
 
+export interface ConsultationCrisisDetectedSignal {
+  readonly type: string;
+  readonly source: string;
+  readonly matched?: string;
+}
+
+export interface ConsultationCrisisHandoffInput {
+  readonly id?: string;
+  readonly consultationId?: string;
+  readonly patientId?: string;
+  readonly professionalId?: string;
+  readonly sourceType?: string;
+  readonly sourceId?: string;
+  readonly status?: CrisisHandoffStatus;
+  readonly severity?: string;
+  readonly detectedSignals?: ReadonlyArray<ConsultationCrisisDetectedSignal>;
+  readonly handoffMetadata?: Readonly<Record<string, unknown>>;
+  readonly assignedToId?: string;
+  readonly actorId?: string;
+  readonly actorRole?: string;
+  readonly resolutionNotes?: string;
+  readonly idempotencyKey?: string;
+}
+
+export interface ConsultationCrisisHandoffStatusInput {
+  readonly status: CrisisHandoffStatus;
+  readonly assignedToId?: string;
+  readonly actorId?: string;
+  readonly actorRole?: string;
+  readonly resolutionNotes?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly idempotencyKey?: string;
+}
+
+export interface ConsultationCrisisHandoffRecord {
+  readonly id: string;
+  readonly consultationId?: string;
+  readonly patientId: string;
+  readonly professionalId?: string;
+  readonly sourceType: string;
+  readonly sourceId?: string;
+  readonly status: CrisisHandoffStatus;
+  readonly severity: string;
+  readonly detectedSignals: ReadonlyArray<ConsultationCrisisDetectedSignal>;
+  readonly handoffMetadata?: Readonly<Record<string, unknown>>;
+  readonly assignedToId?: string;
+  readonly assignedAt?: string;
+  readonly acknowledgedAt?: string;
+  readonly escalatedAt?: string;
+  readonly resolvedAt?: string;
+  readonly dismissedAt?: string;
+  readonly createdById?: string;
+  readonly createdByRole?: string;
+  readonly resolutionNotes?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
 export interface ConsultationContinuitySnapshot {
   readonly consultations: ReadonlyArray<ConsultationBooking>;
   readonly slotHolds: ReadonlyArray<ConsultationSlotHold>;
@@ -621,6 +762,7 @@ export interface ConsultationContinuitySnapshot {
   readonly emergencyAccessGrants: ReadonlyArray<ConsultationClinicalEmergencyAccessGrant>;
   readonly dataGovernanceRequests: ReadonlyArray<ConsultationClinicalDataGovernanceRequest>;
   readonly attachmentAccessGrants: ReadonlyArray<ConsultationClinicalAttachmentAccessGrant>;
+  readonly crisisHandoffs?: ReadonlyArray<ConsultationCrisisHandoffRecord>;
   readonly timelineEvents: ReadonlyArray<ConsultationClinicalTimelineEvent>;
 }
 
@@ -630,6 +772,7 @@ export interface ConsultationClinicalPersistenceBundle {
   readonly clinicalIntakes?: ReadonlyArray<ConsultationClinicalIntakeRecord>;
   readonly clinicalNotes?: ReadonlyArray<ConsultationClinicalNoteRecord>;
   readonly clinicalAttachments?: ReadonlyArray<ConsultationClinicalAttachmentRecord>;
+  readonly crisisHandoffs?: ReadonlyArray<ConsultationCrisisHandoffRecord>;
   readonly timelineEvents?: ReadonlyArray<ConsultationClinicalTimelineEvent>;
   readonly auditEvents?: ReadonlyArray<AuditEvent>;
 }
@@ -657,6 +800,7 @@ export interface ConsultationClinicalContinuitySummary {
   readonly clinicalIntakes: ReadonlyArray<ConsultationClinicalIntakeRecord>;
   readonly clinicalNotes: ReadonlyArray<ConsultationClinicalNoteRecord>;
   readonly clinicalAttachments: ReadonlyArray<ConsultationClinicalAttachmentRecord>;
+  readonly crisisHandoffs: ReadonlyArray<ConsultationCrisisHandoffRecord>;
   readonly timeline: ReadonlyArray<ConsultationClinicalTimelineEvent>;
 }
 
@@ -682,6 +826,8 @@ export interface ProfessionalReviewTriageResult {
 }
 
 const DEFAULT_DURATION_MINUTES = 30;
+const PRESCRIPTION_PHARMACY_VALIDATION_GATE =
+  "Prescription pharmacy fulfillment requires approved pharmacy legitimacy validation or reviewer override lineage";
 const PROFESSIONAL_REVIEW_NON_DIAGNOSTIC_COPY =
   "This specialist suggestion supports professional review only. It does not diagnose, prescribe, or decide urgency.";
 
@@ -698,6 +844,7 @@ export class ConsultationService implements OnModuleInit {
   private readonly emergencyAccessGrants = new Map<string, ConsultationClinicalEmergencyAccessGrant>();
   private readonly dataGovernanceRequests = new Map<string, ConsultationClinicalDataGovernanceRequest>();
   private readonly attachmentAccessGrants = new Map<string, ConsultationClinicalAttachmentAccessGrant>();
+  private readonly crisisHandoffs = new Map<string, ConsultationCrisisHandoffRecord>();
   private readonly timelineEvents = new Map<string, ConsultationClinicalTimelineEvent>();
   private readonly pendingPersistence = new Set<Promise<unknown>>();
   private readonly persistenceWarnings: string[] = [];
@@ -707,6 +854,7 @@ export class ConsultationService implements OnModuleInit {
     clinicalIntakes: ConsultationClinicalIntakeRecord[];
     clinicalNotes: ConsultationClinicalNoteRecord[];
     clinicalAttachments: ConsultationClinicalAttachmentRecord[];
+    crisisHandoffs: ConsultationCrisisHandoffRecord[];
     timelineEvents: ConsultationClinicalTimelineEvent[];
     auditEvents: AuditEvent[];
   };
@@ -720,6 +868,8 @@ export class ConsultationService implements OnModuleInit {
     private readonly audit?: AuditService,
     @Optional()
     private readonly realtime?: RealtimeEventService,
+    @Optional()
+    private readonly labDirectory?: LabDirectoryService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -740,6 +890,7 @@ export class ConsultationService implements OnModuleInit {
         clinicalIntakeCount: this.clinicalIntakes.size,
         clinicalNoteCount: this.clinicalNotes.size,
         clinicalAttachmentCount: this.clinicalAttachments.size,
+        crisisHandoffCount: this.crisisHandoffs.size,
         timelineEventCount: this.timelineEvents.size,
         warningCount: this.persistenceWarnings.length,
         warnings: Object.freeze([...this.persistenceWarnings]),
@@ -794,6 +945,9 @@ export class ConsultationService implements OnModuleInit {
         this.cloneAttachmentAccessGrant(grant),
       );
     }
+    for (const handoff of snapshot.crisisHandoffs || []) {
+      this.crisisHandoffs.set(handoff.id, this.cloneCrisisHandoff(handoff));
+    }
     for (const event of snapshot.timelineEvents) {
       this.timelineEvents.set(event.id, this.cloneTimelineEvent(event));
     }
@@ -807,6 +961,7 @@ export class ConsultationService implements OnModuleInit {
       clinicalIntakeCount: this.clinicalIntakes.size,
       clinicalNoteCount: this.clinicalNotes.size,
       clinicalAttachmentCount: this.clinicalAttachments.size,
+      crisisHandoffCount: this.crisisHandoffs.size,
       timelineEventCount: this.timelineEvents.size,
       warningCount: this.persistenceWarnings.length,
       warnings: Object.freeze([...this.persistenceWarnings]),
@@ -861,8 +1016,18 @@ export class ConsultationService implements OnModuleInit {
     consultationId: string,
     input: PrescriptionInput = {},
   ): Promise<ConsultationPrescription> {
+    const pharmacyAssignment =
+      await this.validatedPrescriptionPharmacyAssignment(input);
     return this.persistBundledClinicalAction(
-      () => this.issuePrescription(consultationId, input),
+      () =>
+        this.issuePrescription(consultationId, {
+          ...input,
+          pharmacyId: pharmacyAssignment?.pharmacyId || input.pharmacyId,
+          pharmacyFulfillment:
+            pharmacyAssignment?.pharmacyFulfillment || input.pharmacyFulfillment,
+          pharmacyValidationLineage:
+            pharmacyAssignment?.pharmacyValidationLineage,
+        } as PrescriptionInput),
       "Prescription persistence failed",
     );
   }
@@ -874,6 +1039,160 @@ export class ConsultationService implements OnModuleInit {
     return this.persistBundledClinicalAction(
       () => this.cancelPrescription(prescriptionId, reason),
       "Prescription cancellation persistence failed",
+    );
+  }
+
+  async requestPrescriptionReviewDurable(
+    prescriptionId: string,
+    input: PrescriptionLifecycleInput = {},
+  ): Promise<ConsultationPrescription> {
+    return this.persistBundledClinicalAction(
+      () =>
+        this.transitionPrescriptionLifecycle(
+          prescriptionId,
+          "review_requested",
+          ["draft", "revision_requested"],
+          input,
+          "prescription_review_requested",
+        ),
+      "Prescription review request persistence failed",
+    );
+  }
+
+  async beginPrescriptionClinicianReviewDurable(
+    prescriptionId: string,
+    input: PrescriptionLifecycleInput = {},
+  ): Promise<ConsultationPrescription> {
+    return this.persistBundledClinicalAction(
+      () =>
+        this.transitionPrescriptionLifecycle(
+          prescriptionId,
+          "clinician_review",
+          ["draft", "review_requested", "revision_requested"],
+          input,
+          "prescription_clinician_review_started",
+        ),
+      "Prescription clinician review persistence failed",
+    );
+  }
+
+  async approvePrescriptionDurable(
+    prescriptionId: string,
+    input: PrescriptionLifecycleInput = {},
+  ): Promise<ConsultationPrescription> {
+    return this.persistBundledClinicalAction(
+      () =>
+        this.transitionPrescriptionLifecycle(
+          prescriptionId,
+          "approved",
+          ["review_requested", "clinician_review", "revision_requested"],
+          input,
+          "prescription_approved",
+        ),
+      "Prescription approval persistence failed",
+    );
+  }
+
+  async rejectPrescriptionDurable(
+    prescriptionId: string,
+    input: PrescriptionLifecycleInput = {},
+  ): Promise<ConsultationPrescription> {
+    return this.persistBundledClinicalAction(
+      () =>
+        this.transitionPrescriptionLifecycle(
+          prescriptionId,
+          "rejected",
+          ["review_requested", "clinician_review", "revision_requested"],
+          input,
+          "prescription_rejected",
+        ),
+      "Prescription rejection persistence failed",
+    );
+  }
+
+  async requestPrescriptionRevisionDurable(
+    prescriptionId: string,
+    input: PrescriptionLifecycleInput = {},
+  ): Promise<ConsultationPrescription> {
+    return this.persistBundledClinicalAction(
+      () =>
+        this.transitionPrescriptionLifecycle(
+          prescriptionId,
+          "revision_requested",
+          ["review_requested", "clinician_review"],
+          input,
+          "prescription_revision_requested",
+        ),
+      "Prescription revision request persistence failed",
+    );
+  }
+
+  async issueApprovedPrescriptionDurable(
+    prescriptionId: string,
+    input: PrescriptionLifecycleInput = {},
+  ): Promise<ConsultationPrescription> {
+    return this.persistBundledClinicalAction(
+      () =>
+        this.transitionPrescriptionLifecycle(
+          prescriptionId,
+          "issued",
+          ["approved"],
+          input,
+          "prescription_issued_after_approval",
+        ),
+      "Prescription issue persistence failed",
+    );
+  }
+
+  async sendPrescriptionToPharmacyDurable(
+    prescriptionId: string,
+    input: PrescriptionLifecycleInput = {},
+  ): Promise<ConsultationPrescription> {
+    const existing = this.requirePrescription(prescriptionId);
+    const pharmacyAssignment =
+      await this.validatedPrescriptionPharmacyAssignment({
+        pharmacyId: input.pharmacyId || existing.pharmacyId,
+        pharmacyFulfillment:
+          input.pharmacyFulfillment || existing.pharmacyFulfillment,
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        reviewerId: input.reviewerId,
+        reviewerRole: input.reviewerRole,
+        reviewReason: input.reason,
+        accessReason: input.accessReason,
+      });
+    return this.persistBundledClinicalAction(
+      () =>
+        this.transitionPrescriptionLifecycle(
+          prescriptionId,
+          "sent_to_pharmacy",
+          ["approved", "issued"],
+          {
+            ...input,
+            pharmacyId: pharmacyAssignment?.pharmacyId,
+            pharmacyFulfillment: pharmacyAssignment?.pharmacyFulfillment,
+          },
+          "prescription_sent_to_pharmacy",
+          pharmacyAssignment,
+        ),
+      "Prescription pharmacy send persistence failed",
+    );
+  }
+
+  async markPrescriptionDispensedDurable(
+    prescriptionId: string,
+    input: PrescriptionLifecycleInput = {},
+  ): Promise<ConsultationPrescription> {
+    return this.persistBundledClinicalAction(
+      () =>
+        this.transitionPrescriptionLifecycle(
+          prescriptionId,
+          "dispensed",
+          ["sent_to_pharmacy", "issued"],
+          input,
+          "prescription_dispensed",
+        ),
+      "Prescription dispense persistence failed",
     );
   }
 
@@ -889,7 +1208,7 @@ export class ConsultationService implements OnModuleInit {
 
   async updateLabTestOrderStatusDurable(
     orderId: string,
-    status: LabTestOrderStatus,
+    status: LabTestOrderStatus | LabTestOrderLifecycleUpdateInput,
     reason?: string,
   ): Promise<ConsultationLabTestOrder> {
     return this.persistBundledClinicalAction(
@@ -905,6 +1224,25 @@ export class ConsultationService implements OnModuleInit {
     return this.persistBundledClinicalAction(
       () => this.updateClinicalAttachmentGovernance(attachmentId, input),
       "Clinical attachment governance persistence failed",
+    );
+  }
+
+  async createCrisisHandoffDurable(
+    input: ConsultationCrisisHandoffInput,
+  ): Promise<ConsultationCrisisHandoffRecord> {
+    return this.persistBundledClinicalAction(
+      () => this.createCrisisHandoff(input),
+      "Crisis handoff persistence failed",
+    );
+  }
+
+  async updateCrisisHandoffStatusDurable(
+    handoffId: string,
+    input: ConsultationCrisisHandoffStatusInput,
+  ): Promise<ConsultationCrisisHandoffRecord> {
+    return this.persistBundledClinicalAction(
+      () => this.updateCrisisHandoffStatus(handoffId, input),
+      "Crisis handoff status persistence failed",
     );
   }
 
@@ -1199,6 +1537,29 @@ export class ConsultationService implements OnModuleInit {
     return updated;
   }
 
+  markConsultationRefunded(consultationId: string): ConsultationBooking {
+    const booking = this.requireBooking(consultationId);
+
+    const updated = this.saveBooking({
+      ...booking,
+      paymentStatus: "refunded",
+      updatedAt: new Date().toISOString(),
+    });
+    this.recordClinicalTimelineEvent({
+      consultationId: updated.id,
+      patientId: updated.patientId,
+      professionalId: updated.professionalId,
+      eventType: "consultation_payment_marked_refunded",
+      actorId: updated.patientId,
+      actorRole: "patient",
+      entityType: "consultation",
+      entityId: updated.id,
+      idempotencyKey: `consultation_payment_marked_refunded:${updated.id}`,
+      payload: { paymentStatus: updated.paymentStatus },
+    });
+    return updated;
+  }
+
   attachProtectedCheckoutMetadata(
     consultationId: string,
     metadata: ConsultationProtectedCheckoutMetadata | null,
@@ -1472,6 +1833,16 @@ export class ConsultationService implements OnModuleInit {
       return this.clonePrescription(existing);
     }
 
+    const pharmacyValidationLineage = this.cloneRecord(
+      (input as PrescriptionInput & {
+        readonly pharmacyValidationLineage?: Readonly<Record<string, unknown>>;
+      }).pharmacyValidationLineage,
+    );
+    const requestedPharmacyId = this.inputPrescriptionPharmacyId(input);
+    if (requestedPharmacyId && !pharmacyValidationLineage) {
+      throw new Error(PRESCRIPTION_PHARMACY_VALIDATION_GATE);
+    }
+
     const parentPrescriptionId = this.optionalText(
       input.revisionOfPrescriptionId || input.parentPrescriptionId,
       180,
@@ -1496,6 +1867,7 @@ export class ConsultationService implements OnModuleInit {
       input.pharmacyFulfillment ||
         (input.pharmacyId ? { pharmacyId: input.pharmacyId } : undefined),
     );
+    const status = this.normalizePrescriptionStatus(input.status) || "issued";
     const prescription = Object.freeze({
       id: this.createId("prescription"),
       consultationId,
@@ -1504,21 +1876,59 @@ export class ConsultationService implements OnModuleInit {
       prescribingProviderId,
       diagnosis: input.diagnosis,
       notes: input.notes,
-      pharmacyId: input.pharmacyId,
-      status: "issued" as const,
+      pharmacyId: requestedPharmacyId || input.pharmacyId,
+      status,
       items: Object.freeze(items),
       dosage: input.dosage,
       route: input.route,
       duration: input.duration,
       precautions: this.cloneRecord(input.precautions),
       refillPolicy: this.cloneRecord(input.refillPolicy),
-      pharmacyFulfillment,
+      pharmacyFulfillment:
+        pharmacyFulfillment && pharmacyValidationLineage
+          ? Object.freeze({
+              ...pharmacyFulfillment,
+              pharmacyId: requestedPharmacyId,
+              validationLineage: pharmacyValidationLineage,
+            })
+          : pharmacyFulfillment,
+      reviewLineage: this.initialPrescriptionReviewLineage(input, status, now),
+      pharmacyValidationLineage,
       parentPrescriptionId,
       revision: parentPrescription ? parentPrescription.revision + 1 : 1,
       idempotencyKey,
       actorId: this.optionalText(input.actorId, 180) || prescribingProviderId,
       actorRole: this.optionalText(input.actorRole, 64) || "provider",
+      approvedById:
+        status === "approved"
+          ? this.optionalText(input.reviewerId || input.actorId, 180) ||
+            prescribingProviderId
+          : undefined,
+      approvedAt: status === "approved" ? now : undefined,
+      rejectedById:
+        status === "rejected"
+          ? this.optionalText(input.reviewerId || input.actorId, 180) ||
+            prescribingProviderId
+          : undefined,
+      rejectedAt: status === "rejected" ? now : undefined,
+      rejectionReason:
+        status === "rejected"
+          ? this.optionalText(input.reviewReason || input.reviewNotes, 1000)
+          : undefined,
+      revisionRequestedById:
+        status === "revision_requested"
+          ? this.optionalText(input.reviewerId || input.actorId, 180) ||
+            prescribingProviderId
+          : undefined,
+      revisionRequestedAt:
+        status === "revision_requested" ? now : undefined,
+      revisionRequestedReason:
+        status === "revision_requested"
+          ? this.optionalText(input.reviewReason || input.reviewNotes, 1000)
+          : undefined,
       issuedAt: now,
+      sentToPharmacyAt: status === "sent_to_pharmacy" ? now : undefined,
+      dispensedAt: status === "dispensed" ? now : undefined,
       createdAt: now,
       updatedAt: now,
     });
@@ -1543,8 +1953,10 @@ export class ConsultationService implements OnModuleInit {
         prescriptionId: prescription.id,
         parentPrescriptionId: prescription.parentPrescriptionId,
         revision: prescription.revision,
+        status: prescription.status,
         itemCount: prescription.items.length,
         pharmacyId: prescription.pharmacyId,
+        pharmacyValidationMode: prescription.pharmacyValidationLineage?.mode,
       },
     });
 
@@ -1588,6 +2000,143 @@ export class ConsultationService implements OnModuleInit {
     return this.clonePrescription(updated);
   }
 
+  private transitionPrescriptionLifecycle(
+    prescriptionId: string,
+    nextStatus: PrescriptionStatus,
+    allowedFrom: ReadonlyArray<PrescriptionStatus>,
+    input: PrescriptionLifecycleInput = {},
+    eventType: string,
+    pharmacyAssignment?: {
+      readonly pharmacyId: string;
+      readonly pharmacyFulfillment: Readonly<Record<string, unknown>>;
+      readonly pharmacyValidationLineage: Readonly<Record<string, unknown>>;
+    },
+  ): ConsultationPrescription {
+    const prescription = this.requirePrescription(prescriptionId);
+    const idempotencyKey = this.optionalText(input.idempotencyKey, 180);
+    const timelineKey = idempotencyKey
+      ? `${eventType}:${prescriptionId}:${idempotencyKey}`
+      : undefined;
+
+    if (
+      timelineKey &&
+      Array.from(this.timelineEvents.values()).some(
+        (event) =>
+          event.entityType === "prescription" &&
+          event.entityId === prescriptionId &&
+          event.idempotencyKey === timelineKey,
+      )
+    ) {
+      return this.clonePrescription(prescription);
+    }
+
+    if (prescription.status === nextStatus) {
+      return this.clonePrescription(prescription);
+    }
+
+    if (allowedFrom.indexOf(prescription.status) < 0) {
+      throw new Error(
+        `Cannot move prescription from ${prescription.status} to ${nextStatus}`,
+      );
+    }
+
+    const now = new Date().toISOString();
+    const actorId =
+      this.optionalText(input.actorId, 180) ||
+      this.optionalText(input.reviewerId, 180) ||
+      prescription.prescribingProviderId;
+    const actorRole =
+      this.optionalText(input.actorRole, 64) ||
+      this.optionalText(input.reviewerRole, 64) ||
+      "provider";
+    const reason = this.optionalText(input.reason || input.accessReason, 1000);
+    const reviewNotes = this.optionalText(input.reviewNotes, 2000) || reason;
+    const pharmacyFulfillment = pharmacyAssignment?.pharmacyFulfillment
+      ? Object.freeze({
+          ...(this.cloneRecord(prescription.pharmacyFulfillment) || {}),
+          ...pharmacyAssignment.pharmacyFulfillment,
+          pharmacyId: pharmacyAssignment.pharmacyId,
+          validationLineage: pharmacyAssignment.pharmacyValidationLineage,
+        })
+      : prescription.pharmacyFulfillment;
+    const reviewLineage = this.nextPrescriptionReviewLineage(
+      prescription,
+      nextStatus,
+      {
+        actorId,
+        actorRole,
+        reason,
+        reviewNotes,
+        now,
+      },
+    );
+    const updated = Object.freeze({
+      ...prescription,
+      status: nextStatus,
+      pharmacyId: pharmacyAssignment?.pharmacyId || prescription.pharmacyId,
+      pharmacyFulfillment,
+      pharmacyValidationLineage:
+        pharmacyAssignment?.pharmacyValidationLineage ||
+        prescription.pharmacyValidationLineage,
+      reviewLineage,
+      approvedById:
+        nextStatus === "approved" ? actorId : prescription.approvedById,
+      approvedAt: nextStatus === "approved" ? now : prescription.approvedAt,
+      rejectedById:
+        nextStatus === "rejected" ? actorId : prescription.rejectedById,
+      rejectedAt: nextStatus === "rejected" ? now : prescription.rejectedAt,
+      rejectionReason:
+        nextStatus === "rejected" ? reason || reviewNotes : prescription.rejectionReason,
+      revisionRequestedById:
+        nextStatus === "revision_requested"
+          ? actorId
+          : prescription.revisionRequestedById,
+      revisionRequestedAt:
+        nextStatus === "revision_requested"
+          ? now
+          : prescription.revisionRequestedAt,
+      revisionRequestedReason:
+        nextStatus === "revision_requested"
+          ? reason || reviewNotes
+          : prescription.revisionRequestedReason,
+      issuedAt: nextStatus === "issued" ? now : prescription.issuedAt,
+      sentToPharmacyAt:
+        nextStatus === "sent_to_pharmacy" ? now : prescription.sentToPharmacyAt,
+      dispensedAt:
+        nextStatus === "dispensed"
+          ? this.optionalIsoText(input.dispensedAt) || now
+          : prescription.dispensedAt,
+      actorId,
+      actorRole,
+      updatedAt: now,
+    });
+
+    this.prescriptions.set(prescriptionId, updated);
+    this.persistPrescription(updated);
+    this.recordClinicalTimelineEvent({
+      consultationId: updated.consultationId,
+      patientId: updated.patientId,
+      professionalId: updated.professionalId,
+      eventType,
+      actorId,
+      actorRole,
+      entityType: "prescription",
+      entityId: updated.id,
+      idempotencyKey: timelineKey,
+      payload: {
+        prescriptionId: updated.id,
+        previousStatus: prescription.status,
+        status: nextStatus,
+        reason,
+        reviewStatus: updated.reviewLineage?.reviewStatus,
+        pharmacyId: updated.pharmacyId,
+        pharmacyValidationMode: updated.pharmacyValidationLineage?.mode,
+      },
+    });
+
+    return this.clonePrescription(updated);
+  }
+
   listPrescriptions(
     consultationId?: string,
     patientId?: string,
@@ -1618,7 +2167,12 @@ export class ConsultationService implements OnModuleInit {
     }
 
     const tests = this.normalizeTestNames(input.tests);
+    const assignedLab = input.labId
+      ? this.requireApprovedLabForTests(input.labId, tests)
+      : undefined;
     const now = new Date().toISOString();
+    const actorId = this.optionalText(input.actorId, 180) || booking.professionalId;
+    const actorRole = this.optionalText(input.actorRole, 64) || "provider";
     const order = Object.freeze({
       id: this.createId("lab_test_order"),
       consultationId,
@@ -1627,8 +2181,34 @@ export class ConsultationService implements OnModuleInit {
       labId: input.labId,
       diagnosis: input.diagnosis,
       notes: input.notes,
-      status: "ordered" as const,
+      status: assignedLab ? "assigned" as const : "ordered" as const,
       tests: Object.freeze(tests),
+      metadata: this.cloneRecord({
+        ...(input.metadata || {}),
+        ...(assignedLab
+          ? {
+              labAssignment: {
+                labId: assignedLab.id,
+                verificationStatus: assignedLab.verificationStatus,
+                policy: "approved_lab_directory",
+                assignedById: actorId,
+                assignedByRole: actorRole,
+                reason: this.optionalText(input.assignmentReason, 500),
+                assignedAt: now,
+              },
+            }
+          : {}),
+      }),
+      statusHistory: Object.freeze([
+        Object.freeze({
+          status: assignedLab ? "assigned" as const : "ordered" as const,
+          actorId,
+          actorRole,
+          reason: assignedLab ? "approved_lab_assigned" : "lab_ordered",
+          createdAt: now,
+        }),
+      ]),
+      assignedAt: assignedLab ? now : undefined,
       createdAt: now,
       updatedAt: now,
     });
@@ -1648,6 +2228,8 @@ export class ConsultationService implements OnModuleInit {
         orderId: order.id,
         labId: order.labId,
         testCount: order.tests.length,
+        status: order.status,
+        labAssignmentPolicy: assignedLab ? "approved_lab_directory" : "unassigned_order",
       },
     });
 
@@ -1657,15 +2239,100 @@ export class ConsultationService implements OnModuleInit {
   /** @deprecated Compatibility path. Request handlers should use updateLabTestOrderStatusDurable. */
   updateLabTestOrderStatus(
     orderId: string,
-    status: LabTestOrderStatus,
+    status: LabTestOrderStatus | LabTestOrderLifecycleUpdateInput,
     reason?: string,
   ): ConsultationLabTestOrder {
     const order = this.requireLabTestOrder(orderId);
+    const input = this.normalizeLabLifecycleUpdate(status, reason);
+    const nextStatus = input.status;
+    this.assertLabLifecycleTransition(order, input);
+    const now = new Date().toISOString();
+    const actorId = this.optionalText(input.actorId, 180) || order.professionalId;
+    const actorRole = this.optionalText(input.actorRole, 64) || "provider";
+    const assignedLab = input.labId
+      ? this.requireApprovedLabForTests(input.labId, order.tests)
+      : undefined;
+    const resultMetadata =
+      input.resultMetadata || input.resultSummary
+        ? this.cloneRecord({
+            ...(order.resultMetadata || {}),
+            ...(input.resultMetadata || {}),
+            ...(input.resultSummary ? { summary: input.resultSummary } : {}),
+            ingestedAt:
+              nextStatus === "result_ingested"
+                ? now
+                : order.resultIngestedAt,
+            ingestedById:
+              nextStatus === "result_ingested"
+                ? actorId
+                : (order.resultMetadata as Record<string, unknown> | undefined)?.ingestedById,
+          })
+        : order.resultMetadata;
+    const reviewLineage = this.nextLabReviewLineage(order, input, now, actorId);
+    const metadata = this.cloneRecord({
+      ...(order.metadata || {}),
+      ...(input.metadata || {}),
+      ...(assignedLab
+        ? {
+            labAssignment: {
+              labId: assignedLab.id,
+              verificationStatus: assignedLab.verificationStatus,
+              policy: "approved_lab_directory",
+              assignedById: actorId,
+              assignedByRole: actorRole,
+              reason: input.reason,
+              assignedAt: now,
+            },
+          }
+        : {}),
+      ...(nextStatus === "abnormal_escalated"
+        ? {
+            abnormalEscalation: {
+              escalatedAt: now,
+              escalatedById: actorId,
+              escalatedByRole: actorRole,
+              reason: input.escalationReason || input.reason,
+            },
+          }
+        : {}),
+    });
+    const statusHistory = Object.freeze([
+      ...(order.statusHistory || []),
+      Object.freeze({
+        status: nextStatus,
+        actorId,
+        actorRole,
+        reason: input.reason,
+        createdAt: now,
+      }),
+    ]);
+
     const updated = Object.freeze({
       ...order,
-      status,
-      cancelledReason: status === "cancelled" ? reason : order.cancelledReason,
-      updatedAt: new Date().toISOString(),
+      labId: assignedLab ? assignedLab.id : order.labId,
+      status: nextStatus,
+      metadata,
+      resultMetadata,
+      resultSummary: input.resultSummary || order.resultSummary,
+      reviewLineage,
+      statusHistory,
+      assignedAt:
+        nextStatus === "assigned" && assignedLab ? now : order.assignedAt,
+      sampleCollectedAt:
+        nextStatus === "sample_collected" ? now : order.sampleCollectedAt,
+      processingAt: nextStatus === "processing" ? now : order.processingAt,
+      resultIngestedAt:
+        nextStatus === "result_ingested" ? now : order.resultIngestedAt,
+      clinicianReviewAt:
+        nextStatus === "clinician_review" ? now : order.clinicianReviewAt,
+      releasedToPatientAt:
+        nextStatus === "released_to_patient" ? now : order.releasedToPatientAt,
+      abnormalEscalatedAt:
+        nextStatus === "abnormal_escalated" ? now : order.abnormalEscalatedAt,
+      cancelledReason:
+        nextStatus === "cancelled" ? input.reason : order.cancelledReason,
+      cancelledAt: nextStatus === "cancelled" ? now : order.cancelledAt,
+      updatedAt: now,
     });
 
     this.labTestOrders.set(orderId, updated);
@@ -1676,11 +2343,34 @@ export class ConsultationService implements OnModuleInit {
       professionalId: updated.professionalId,
       eventType: "lab_test_order_status_updated",
       actorId: updated.professionalId,
-      actorRole: "provider",
+      actorRole,
       entityType: "lab_test_order",
       entityId: updated.id,
-      payload: { status, reason },
+      payload: {
+        status: nextStatus,
+        reason: input.reason,
+        labId: updated.labId,
+        abnormalResult: Boolean(input.abnormalResult),
+        releasedToPatientAt: updated.releasedToPatientAt,
+      },
     });
+    if (nextStatus === "abnormal_escalated") {
+      this.recordClinicalTimelineEvent({
+        consultationId: updated.consultationId,
+        patientId: updated.patientId,
+        professionalId: updated.professionalId,
+        eventType: "lab_result_abnormal_escalated",
+        actorId,
+        actorRole,
+        entityType: "lab_test_order",
+        entityId: updated.id,
+        payload: {
+          orderId: updated.id,
+          labId: updated.labId,
+          reason: input.escalationReason || input.reason,
+        },
+      });
+    }
 
     return this.cloneLabTestOrder(updated);
   }
@@ -1757,6 +2447,7 @@ export class ConsultationService implements OnModuleInit {
         hasEscalationRecommendation: Boolean(intake.escalationRecommendation),
       },
     });
+    this.createCrisisHandoffFromIntake(intake);
 
     return this.cloneClinicalIntake(intake);
   }
@@ -1771,6 +2462,181 @@ export class ConsultationService implements OnModuleInit {
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
 
     return Object.freeze(intakes.map((intake) => this.cloneClinicalIntake(intake)));
+  }
+
+  createCrisisHandoff(
+    input: ConsultationCrisisHandoffInput,
+  ): ConsultationCrisisHandoffRecord {
+    const consultationId = this.optionalText(input.consultationId, 180);
+    const booking = consultationId ? this.requireBooking(consultationId) : undefined;
+    const patientId =
+      this.optionalText(input.patientId, 180) || booking?.patientId;
+    if (!patientId) {
+      throw new Error("Crisis handoff requires a patient scope");
+    }
+
+    const idempotencyKey = this.optionalText(input.idempotencyKey, 180);
+    const existing = idempotencyKey
+      ? Array.from(this.crisisHandoffs.values()).find(
+          (handoff) =>
+            (handoff.handoffMetadata as any)?.idempotencyKey ===
+            idempotencyKey,
+        )
+      : undefined;
+    if (existing) {
+      return this.cloneCrisisHandoff(existing);
+    }
+
+    const status = this.normalizeCrisisStatus(
+      input.status || "handoff_created",
+    );
+    const now = new Date().toISOString();
+    const statusHistory = this.initialCrisisStatusHistory(status, now);
+    const handoff = Object.freeze({
+      id: this.optionalText(input.id, 180) || this.createId("crisis_handoff"),
+      consultationId,
+      patientId,
+      professionalId:
+        this.optionalText(input.professionalId, 180) || booking?.professionalId,
+      sourceType: this.optionalText(input.sourceType, 64) || "manual",
+      sourceId: this.optionalText(input.sourceId, 180),
+      status,
+      severity: this.optionalText(input.severity, 64) || "review_required",
+      detectedSignals: Object.freeze(
+        this.normalizeCrisisSignals(input.detectedSignals),
+      ),
+      handoffMetadata: this.cloneRecord({
+        ...(input.handoffMetadata || {}),
+        idempotencyKey,
+        lifecycle: statusHistory,
+        policy: "crisis_handoff_non_diagnostic",
+        nonDiagnosticCopy:
+          "Crisis handoff records route user-supplied safety signals to qualified review. This handoff does not diagnose, prescribe, or generate emergency instructions.",
+      }),
+      assignedToId: this.optionalText(input.assignedToId, 180),
+      assignedAt:
+        status === "assigned" && input.assignedToId ? now : undefined,
+      acknowledgedAt: status === "acknowledged" ? now : undefined,
+      escalatedAt: status === "escalated" ? now : undefined,
+      resolvedAt: status === "resolved" ? now : undefined,
+      dismissedAt: status === "dismissed" ? now : undefined,
+      createdById: this.optionalText(input.actorId, 180),
+      createdByRole: this.optionalText(input.actorRole, 64),
+      resolutionNotes: this.optionalText(input.resolutionNotes, 1000),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    this.crisisHandoffs.set(handoff.id, handoff);
+    this.persistCrisisHandoff(handoff);
+    this.recordCrisisHandoffTimeline(handoff, "created", {
+      actorId: handoff.createdById,
+      actorRole: handoff.createdByRole,
+      idempotencyKey,
+    });
+    return this.cloneCrisisHandoff(handoff);
+  }
+
+  updateCrisisHandoffStatus(
+    handoffId: string,
+    input: ConsultationCrisisHandoffStatusInput,
+  ): ConsultationCrisisHandoffRecord {
+    const existing = this.requireCrisisHandoff(handoffId);
+    const status = this.normalizeCrisisStatus(input.status);
+    this.assertCrisisStatusTransition(existing.status, status);
+
+    const idempotencyKey = this.optionalText(input.idempotencyKey, 180);
+    const replayed = idempotencyKey
+      ? Array.from(this.timelineEvents.values()).find(
+          (event) =>
+            event.entityType === "crisis_handoff" &&
+            event.entityId === handoffId &&
+            event.idempotencyKey ===
+              `crisis_handoff_status:${handoffId}:${idempotencyKey}`,
+        )
+      : undefined;
+    if (replayed) {
+      return this.cloneCrisisHandoff(existing);
+    }
+
+    const now = new Date().toISOString();
+    const lifecycle = [
+      ...this.crisisStatusHistory(existing),
+      {
+        status,
+        at: now,
+        actorId: this.optionalText(input.actorId, 180),
+        actorRole: this.optionalText(input.actorRole, 64),
+      },
+    ];
+    const updated = Object.freeze({
+      ...existing,
+      status,
+      handoffMetadata: this.cloneRecord({
+        ...(existing.handoffMetadata || {}),
+        ...(input.metadata || {}),
+        lifecycle,
+      }),
+      assignedToId:
+        this.optionalText(input.assignedToId, 180) || existing.assignedToId,
+      assignedAt:
+        status === "assigned" && !existing.assignedAt
+          ? now
+          : existing.assignedAt,
+      acknowledgedAt:
+        status === "acknowledged" && !existing.acknowledgedAt
+          ? now
+          : existing.acknowledgedAt,
+      escalatedAt:
+        status === "escalated" && !existing.escalatedAt
+          ? now
+          : existing.escalatedAt,
+      resolvedAt:
+        status === "resolved" && !existing.resolvedAt
+          ? now
+          : existing.resolvedAt,
+      dismissedAt:
+        status === "dismissed" && !existing.dismissedAt
+          ? now
+          : existing.dismissedAt,
+      resolutionNotes:
+        this.optionalText(input.resolutionNotes, 1000) ||
+        existing.resolutionNotes,
+      updatedAt: now,
+    });
+
+    this.crisisHandoffs.set(updated.id, updated);
+    this.persistCrisisHandoff(updated);
+    this.recordCrisisHandoffTimeline(updated, status, {
+      actorId: this.optionalText(input.actorId, 180),
+      actorRole: this.optionalText(input.actorRole, 64),
+      idempotencyKey,
+    });
+    return this.cloneCrisisHandoff(updated);
+  }
+
+  getCrisisHandoff(
+    handoffId: string,
+  ): ConsultationCrisisHandoffRecord | undefined {
+    const handoff = this.crisisHandoffs.get(handoffId);
+    return handoff ? this.cloneCrisisHandoff(handoff) : undefined;
+  }
+
+  listCrisisHandoffs(
+    patientId?: string,
+    consultationId?: string,
+  ): ReadonlyArray<ConsultationCrisisHandoffRecord> {
+    const handoffs = Array.from(this.crisisHandoffs.values())
+      .filter((handoff) => !patientId || handoff.patientId === patientId)
+      .filter(
+        (handoff) =>
+          !consultationId || handoff.consultationId === consultationId,
+      )
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+
+    return Object.freeze(
+      handoffs.map((handoff) => this.cloneCrisisHandoff(handoff)),
+    );
   }
 
   /** @deprecated Compatibility path. Request handlers should use recordClinicalNoteDurable. */
@@ -2673,6 +3539,10 @@ export class ConsultationService implements OnModuleInit {
       .filter((attachment) => attachment.patientId === patientId)
       .filter((attachment) => matchesProfessional(attachment.professionalId))
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+    const crisisHandoffs = Array.from(this.crisisHandoffs.values())
+      .filter((handoff) => handoff.patientId === patientId)
+      .filter((handoff) => matchesProfessional(handoff.professionalId))
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
     const timeline = Array.from(this.timelineEvents.values())
       .filter((event) => event.patientId === patientId)
       .filter((event) => matchesProfessional(event.professionalId))
@@ -2698,6 +3568,9 @@ export class ConsultationService implements OnModuleInit {
         clinicalAttachments.map((attachment) =>
           this.cloneClinicalAttachment(attachment),
         ),
+      ),
+      crisisHandoffs: Object.freeze(
+        crisisHandoffs.map((handoff) => this.cloneCrisisHandoff(handoff)),
       ),
       timeline: Object.freeze(timeline.map((event) => this.cloneTimelineEvent(event))),
     });
@@ -2979,7 +3852,7 @@ export class ConsultationService implements OnModuleInit {
 
   private persistBooking(booking: ConsultationBooking): void {
     const professional = this.professionals?.getProfessional(booking.professionalId);
-    const persistence = this.marketplacePersistence?.persistConsultationBooking(
+    const persistence = this.marketplacePersistence?.persistConsultationBooking?.(
       booking,
       professional,
     );
@@ -3047,6 +3920,19 @@ export class ConsultationService implements OnModuleInit {
         attachment,
       );
     this.trackPersistence(persistence, "clinical_attachment_persistence_failed");
+  }
+
+  private persistCrisisHandoff(
+    handoff: ConsultationCrisisHandoffRecord,
+  ): void {
+    if (this.activeClinicalPersistenceBundle) {
+      this.activeClinicalPersistenceBundle.crisisHandoffs.push(handoff);
+      return;
+    }
+
+    const persistence =
+      this.marketplacePersistence?.persistConsultationCrisisHandoff?.(handoff);
+    this.trackPersistence(persistence, "crisis_handoff_persistence_failed");
   }
 
   private persistClinicalAccessEvent(
@@ -3166,6 +4052,7 @@ export class ConsultationService implements OnModuleInit {
       clinicalIntakes: [] as ConsultationClinicalIntakeRecord[],
       clinicalNotes: [] as ConsultationClinicalNoteRecord[],
       clinicalAttachments: [] as ConsultationClinicalAttachmentRecord[],
+      crisisHandoffs: [] as ConsultationCrisisHandoffRecord[],
       timelineEvents: [] as ConsultationClinicalTimelineEvent[],
       auditEvents: [] as AuditEvent[],
     };
@@ -3184,6 +4071,7 @@ export class ConsultationService implements OnModuleInit {
       parentBundle.clinicalIntakes.push(...bundle.clinicalIntakes);
       parentBundle.clinicalNotes.push(...bundle.clinicalNotes);
       parentBundle.clinicalAttachments.push(...bundle.clinicalAttachments);
+      parentBundle.crisisHandoffs.push(...bundle.crisisHandoffs);
       parentBundle.timelineEvents.push(...bundle.timelineEvents);
       parentBundle.auditEvents.push(...bundle.auditEvents);
       return result;
@@ -3200,6 +4088,7 @@ export class ConsultationService implements OnModuleInit {
             clinicalAttachments: Object.freeze([
               ...bundle.clinicalAttachments,
             ]),
+            crisisHandoffs: Object.freeze([...bundle.crisisHandoffs]),
             timelineEvents: Object.freeze([...bundle.timelineEvents]),
             auditEvents: Object.freeze([...bundle.auditEvents]),
           }),
@@ -3232,6 +4121,7 @@ export class ConsultationService implements OnModuleInit {
     readonly clinicalIntakes: ReadonlyArray<ConsultationClinicalIntakeRecord>;
     readonly clinicalNotes: ReadonlyArray<ConsultationClinicalNoteRecord>;
     readonly clinicalAttachments: ReadonlyArray<ConsultationClinicalAttachmentRecord>;
+    readonly crisisHandoffs: ReadonlyArray<ConsultationCrisisHandoffRecord>;
     readonly timelineEvents: ReadonlyArray<ConsultationClinicalTimelineEvent>;
     readonly auditEvents: ReadonlyArray<AuditEvent>;
   }): boolean {
@@ -3241,9 +4131,240 @@ export class ConsultationService implements OnModuleInit {
       bundle.clinicalIntakes.length > 0 ||
       bundle.clinicalNotes.length > 0 ||
       bundle.clinicalAttachments.length > 0 ||
+      bundle.crisisHandoffs.length > 0 ||
       bundle.timelineEvents.length > 0 ||
       bundle.auditEvents.length > 0
     );
+  }
+
+  private createCrisisHandoffFromIntake(
+    intake: ConsultationClinicalIntakeRecord,
+  ): ConsultationCrisisHandoffRecord | undefined {
+    const signals = this.detectCrisisSignals({
+      symptomSummary: intake.symptomSummary,
+      answers: intake.answers,
+      triageMetadata: intake.triageMetadata,
+      escalationRecommendation: intake.escalationRecommendation,
+      routingLogic: intake.routingLogic,
+    });
+
+    if (signals.length === 0) {
+      return undefined;
+    }
+
+    return this.createCrisisHandoff({
+      consultationId: intake.consultationId,
+      patientId: intake.patientId,
+      professionalId: intake.professionalId,
+      sourceType: "clinical_intake",
+      sourceId: intake.id,
+      status: "handoff_created",
+      severity: "review_required",
+      detectedSignals: signals,
+      actorId: intake.actorId,
+      actorRole: intake.actorRole,
+      handoffMetadata: {
+        reviewRequired: true,
+        trigger: "user_supplied_crisis_signal",
+      },
+      idempotencyKey: `clinical_intake:${intake.id}`,
+    });
+  }
+
+  private detectCrisisSignals(
+    input: Readonly<Record<string, unknown>>,
+  ): ConsultationCrisisDetectedSignal[] {
+    const text = this.flattenCrisisText(input).toLowerCase();
+    const signals: ConsultationCrisisDetectedSignal[] = [];
+    const patterns: Array<[string, RegExp]> = [
+      ["self_harm_language", /\b(suicidal|self[-\s]?harm|kill myself|harm myself|end my life)\b/],
+      ["emergency_symptoms", /\b(chest pain|trouble breathing|severe bleeding|stroke|seizure|overdose)\b/],
+      ["violence_or_abuse", /\b(being abused|domestic violence|unsafe at home|hurt by someone)\b/],
+      ["pregnancy_urgent_language", /\b(pregnan\w*).*(heavy bleeding|vision changes|severe headache)\b/],
+    ];
+
+    for (const [type, pattern] of patterns) {
+      const match = text.match(pattern);
+      if (match) {
+        signals.push({ type, source: "keyword", matched: match[0] });
+      }
+    }
+
+    if (this.hasCrisisFlag(input)) {
+      signals.push({ type: "user_flagged_crisis", source: "metadata" });
+    }
+
+    return this.uniqueSignals(signals);
+  }
+
+  private flattenCrisisText(value: unknown): string {
+    if (value === undefined || value === null) {
+      return "";
+    }
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      return String(value);
+    }
+    if (Array.isArray(value)) {
+      return value.map((item) => this.flattenCrisisText(item)).join(" ");
+    }
+    if (typeof value === "object") {
+      return Object.entries(value as Record<string, unknown>)
+        .map(([key, item]) => `${key} ${this.flattenCrisisText(item)}`)
+        .join(" ");
+    }
+    return "";
+  }
+
+  private hasCrisisFlag(value: unknown): boolean {
+    if (!value || typeof value !== "object") {
+      return false;
+    }
+
+    const record = value as Record<string, unknown>;
+    return Object.entries(record).some(([key, item]) => {
+      const normalizedKey = key.toLowerCase();
+      if (
+        ["crisis", "crisisflag", "crisis_flag", "emergency", "selfharm"].includes(
+          normalizedKey,
+        ) &&
+        item === true
+      ) {
+        return true;
+      }
+      if (typeof item === "object" && item !== null) {
+        return this.hasCrisisFlag(item);
+      }
+      return false;
+    });
+  }
+
+  private uniqueSignals(
+    signals: ReadonlyArray<ConsultationCrisisDetectedSignal>,
+  ): ConsultationCrisisDetectedSignal[] {
+    const seen = new Set<string>();
+    const unique: ConsultationCrisisDetectedSignal[] = [];
+    for (const signal of signals) {
+      const key = `${signal.type}:${signal.source}:${signal.matched || ""}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(signal);
+      }
+    }
+    return unique;
+  }
+
+  private normalizeCrisisSignals(
+    signals?: ReadonlyArray<ConsultationCrisisDetectedSignal>,
+  ): ConsultationCrisisDetectedSignal[] {
+    return this.uniqueSignals(
+      (signals || []).map((signal) => ({
+        type: this.optionalText(signal.type, 64) || "crisis_signal",
+        source: this.optionalText(signal.source, 64) || "metadata",
+        matched: this.optionalText(signal.matched, 120),
+      })),
+    );
+  }
+
+  private normalizeCrisisStatus(status: unknown): CrisisHandoffStatus {
+    if (isCrisisHandoffStatus(status)) {
+      return status;
+    }
+    throw new Error("Unsupported crisis handoff status");
+  }
+
+  private initialCrisisStatusHistory(
+    status: CrisisHandoffStatus,
+    at: string,
+  ): ReadonlyArray<Readonly<Record<string, unknown>>> {
+    const sequence: CrisisHandoffStatus[] = [
+      "detected",
+      "review_required",
+      "handoff_created",
+    ];
+    const index = sequence.indexOf(status);
+    const statuses = index >= 0 ? sequence.slice(0, index + 1) : [status];
+    return Object.freeze(statuses.map((item) => ({ status: item, at })));
+  }
+
+  private crisisStatusHistory(
+    handoff: ConsultationCrisisHandoffRecord,
+  ): ReadonlyArray<Readonly<Record<string, unknown>>> {
+    const lifecycle = (handoff.handoffMetadata as any)?.lifecycle;
+    return Array.isArray(lifecycle) ? lifecycle : [];
+  }
+
+  private assertCrisisStatusTransition(
+    current: CrisisHandoffStatus,
+    next: CrisisHandoffStatus,
+  ): void {
+    if (current === next) {
+      return;
+    }
+
+    const allowed: Record<CrisisHandoffStatus, CrisisHandoffStatus[]> = {
+      detected: ["review_required", "dismissed"],
+      review_required: ["handoff_created", "escalated", "dismissed"],
+      handoff_created: ["assigned", "acknowledged", "escalated", "resolved", "dismissed"],
+      assigned: ["acknowledged", "escalated", "resolved", "dismissed"],
+      acknowledged: ["escalated", "resolved", "dismissed"],
+      escalated: ["acknowledged", "resolved", "dismissed"],
+      resolved: [],
+      dismissed: [],
+    };
+
+    if (!allowed[current].includes(next)) {
+      throw new Error(`Cannot move crisis handoff from ${current} to ${next}`);
+    }
+  }
+
+  private requireCrisisHandoff(
+    handoffId: string,
+  ): ConsultationCrisisHandoffRecord {
+    const handoff = this.crisisHandoffs.get(handoffId);
+    if (!handoff) {
+      throw new Error("Crisis handoff was not found");
+    }
+    return handoff;
+  }
+
+  private recordCrisisHandoffTimeline(
+    handoff: ConsultationCrisisHandoffRecord,
+    eventStatus: string,
+    input: {
+      readonly actorId?: string;
+      readonly actorRole?: string;
+      readonly idempotencyKey?: string;
+    } = {},
+  ): void {
+    if (!handoff.consultationId) {
+      return;
+    }
+
+    this.recordClinicalTimelineEvent({
+      consultationId: handoff.consultationId,
+      patientId: handoff.patientId,
+      professionalId: handoff.professionalId,
+      eventType: `crisis_handoff_${eventStatus}`,
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      entityType: "crisis_handoff",
+      entityId: handoff.id,
+      idempotencyKey: input.idempotencyKey
+        ? `crisis_handoff_status:${handoff.id}:${input.idempotencyKey}`
+        : undefined,
+      payload: {
+        handoffId: handoff.id,
+        status: handoff.status,
+        severity: handoff.severity,
+        sourceType: handoff.sourceType,
+        sourceId: handoff.sourceId,
+        signalTypes: handoff.detectedSignals.map((signal) => signal.type),
+        reviewRequired: ["detected", "review_required", "handoff_created", "assigned", "acknowledged", "escalated"].includes(
+          handoff.status,
+        ),
+        nonDiagnostic: true,
+      },
+    });
   }
 
   private recordClinicalTimelineEvent(input: {
@@ -3370,6 +4491,290 @@ export class ConsultationService implements OnModuleInit {
     return mode === "in_person" ? "facility" : "remote";
   }
 
+  private normalizePrescriptionStatus(
+    status: unknown,
+  ): PrescriptionStatus | undefined {
+    return isPrescriptionLifecycleStatus(status) ? status : undefined;
+  }
+
+  private initialPrescriptionReviewLineage(
+    input: PrescriptionInput,
+    status: PrescriptionStatus,
+    now: string,
+  ): ClinicalReviewLineage | undefined {
+    const actorId = this.optionalText(input.actorId, 180);
+    const reviewerId = this.optionalText(input.reviewerId, 180);
+    const reviewNotes = this.optionalText(input.reviewNotes, 2000);
+    const reason = this.optionalText(input.reviewReason || input.accessReason, 1000);
+    if (
+      ![
+        "review_requested",
+        "clinician_review",
+        "revision_requested",
+        "approved",
+        "rejected",
+      ].includes(status) &&
+      !reviewNotes &&
+      !reason
+    ) {
+      return undefined;
+    }
+
+    return Object.freeze({
+      requestedById:
+        status === "review_requested" || status === "clinician_review"
+          ? actorId
+          : undefined,
+      requestedAt:
+        status === "review_requested" || status === "clinician_review"
+          ? now
+          : undefined,
+      reviewedById:
+        status === "approved" ||
+        status === "rejected" ||
+        status === "revision_requested"
+          ? reviewerId || actorId
+          : undefined,
+      reviewedAt:
+        status === "approved" ||
+        status === "rejected" ||
+        status === "revision_requested"
+          ? now
+          : undefined,
+      reviewStatus:
+        status === "approved"
+          ? "approved"
+          : status === "rejected"
+            ? "rejected"
+            : status === "revision_requested"
+              ? "revision_requested"
+              : "pending",
+      reviewNotes,
+      overrideReason: reason,
+    });
+  }
+
+  private nextPrescriptionReviewLineage(
+    prescription: ConsultationPrescription,
+    status: PrescriptionStatus,
+    input: {
+      readonly actorId?: string;
+      readonly actorRole?: string;
+      readonly reason?: string;
+      readonly reviewNotes?: string;
+      readonly now: string;
+    },
+  ): ClinicalReviewLineage | undefined {
+    const existing = this.cloneRecord(
+      prescription.reviewLineage as Readonly<Record<string, unknown>> | undefined,
+    );
+    const reviewStatus =
+      status === "approved"
+        ? "approved"
+        : status === "rejected"
+          ? "rejected"
+          : status === "revision_requested"
+            ? "revision_requested"
+            : status === "review_requested" || status === "clinician_review"
+              ? "pending"
+              : existing?.reviewStatus;
+
+    return Object.freeze({
+      ...(existing || {}),
+      requestedById:
+        status === "review_requested"
+          ? input.actorId
+          : (existing?.requestedById as string | undefined),
+      requestedAt:
+        status === "review_requested"
+          ? input.now
+          : (existing?.requestedAt as string | undefined),
+      reviewedById:
+        status === "approved" ||
+        status === "rejected" ||
+        status === "revision_requested"
+          ? input.actorId
+          : (existing?.reviewedById as string | undefined),
+      reviewedAt:
+        status === "approved" ||
+        status === "rejected" ||
+        status === "revision_requested"
+          ? input.now
+          : (existing?.reviewedAt as string | undefined),
+      reviewStatus: reviewStatus as ClinicalReviewLineage["reviewStatus"],
+      reviewNotes:
+        input.reviewNotes || (existing?.reviewNotes as string | undefined),
+      overrideReason:
+        input.reason || (existing?.overrideReason as string | undefined),
+    });
+  }
+
+  private inputPrescriptionPharmacyId(
+    input: Pick<PrescriptionInput, "pharmacyId" | "pharmacyFulfillment">,
+  ): string | undefined {
+    const fulfillment = this.cloneRecord(input.pharmacyFulfillment);
+    return (
+      this.optionalText(input.pharmacyId, 180) ||
+      this.optionalText(fulfillment?.pharmacyId, 180)
+    );
+  }
+
+  private async validatedPrescriptionPharmacyAssignment(
+    input: Pick<
+      PrescriptionInput,
+      | "pharmacyId"
+      | "pharmacyFulfillment"
+      | "actorId"
+      | "actorRole"
+      | "reviewerId"
+      | "reviewerRole"
+      | "reviewReason"
+      | "accessReason"
+    >,
+  ): Promise<
+    | {
+        readonly pharmacyId: string;
+        readonly pharmacyFulfillment: Readonly<Record<string, unknown>>;
+        readonly pharmacyValidationLineage: Readonly<Record<string, unknown>>;
+      }
+    | undefined
+  > {
+    const pharmacyId = this.inputPrescriptionPharmacyId(input);
+    if (!pharmacyId) {
+      return undefined;
+    }
+
+    const fulfillment = this.cloneRecord(input.pharmacyFulfillment) || {};
+    const records =
+      (await this.marketplacePersistence
+        ?.listPharmacyLegitimacyRecords?.()
+        .catch(() => [])) || [];
+    const matchingRecords = records.filter(
+      (record: any) => record.id === pharmacyId || record.pharmacyId === pharmacyId,
+    );
+    const approved = matchingRecords.find((record: any) =>
+      this.isApprovedPrescriptionPharmacyRecord(record),
+    );
+
+    if (approved) {
+      const validationLineage = Object.freeze({
+        mode: "approved_pharmacy_legitimacy",
+        pharmacyId: approved.pharmacyId,
+        pharmacyVerificationRecordId: approved.id,
+        verificationStatus: approved.verificationStatus,
+        fulfillmentStatus: approved.fulfillmentStatus,
+        approvedAt: approved.approvedAt,
+        expiresAt: approved.expiresAt,
+        validatedAt: new Date().toISOString(),
+      });
+      return Object.freeze({
+        pharmacyId: approved.pharmacyId,
+        pharmacyFulfillment: Object.freeze({
+          ...fulfillment,
+          pharmacyId: approved.pharmacyId,
+          verificationRecordId: approved.id,
+          validationLineage,
+        }),
+        pharmacyValidationLineage: validationLineage,
+      });
+    }
+
+    if (matchingRecords.length > 0) {
+      throw new Error(
+        "Prescription pharmacy assignment failed closed because the pharmacy legitimacy record is not approved for fulfillment",
+      );
+    }
+
+    const override = this.prescriptionPharmacyReviewerOverride(input);
+    if (!override) {
+      throw new Error(PRESCRIPTION_PHARMACY_VALIDATION_GATE);
+    }
+
+    const validationLineage = Object.freeze({
+      mode: "reviewer_override",
+      pharmacyId,
+      reviewerId: override.reviewerId,
+      reviewerRole: override.reviewerRole,
+      overrideReason: override.reason,
+      validatedAt: new Date().toISOString(),
+    });
+    return Object.freeze({
+      pharmacyId,
+      pharmacyFulfillment: Object.freeze({
+        ...fulfillment,
+        pharmacyId,
+        validationLineage,
+      }),
+      pharmacyValidationLineage: validationLineage,
+    });
+  }
+
+  private isApprovedPrescriptionPharmacyRecord(record: any): boolean {
+    if (!record) {
+      return false;
+    }
+    if (record.status !== "approved" || record.verificationStatus !== "approved") {
+      return false;
+    }
+    if (
+      record.suspendedAt ||
+      record.revokedAt ||
+      record.invalidatedAt ||
+      record.fulfillmentStatus === "suspended" ||
+      record.fulfillmentStatus === "restricted"
+    ) {
+      return false;
+    }
+    if (record.expiresAt && this.isIsoAtOrBefore(record.expiresAt)) {
+      return false;
+    }
+    return true;
+  }
+
+  private prescriptionPharmacyReviewerOverride(
+    input: Pick<
+      PrescriptionInput,
+      | "pharmacyFulfillment"
+      | "actorId"
+      | "actorRole"
+      | "reviewerId"
+      | "reviewerRole"
+      | "reviewReason"
+      | "accessReason"
+    >,
+  ):
+    | {
+        readonly reviewerId: string;
+        readonly reviewerRole?: string;
+        readonly reason: string;
+      }
+    | undefined {
+    const fulfillment = this.cloneRecord(input.pharmacyFulfillment);
+    const override = this.cloneRecord(
+      fulfillment?.reviewerOverride as Readonly<Record<string, unknown>> | undefined,
+    );
+    const reviewerId =
+      this.optionalText(input.reviewerId, 180) ||
+      this.optionalText(override?.reviewerId, 180) ||
+      this.optionalText(input.actorId, 180);
+    const reason =
+      this.optionalText(input.reviewReason || input.accessReason, 1000) ||
+      this.optionalText(override?.reason, 1000) ||
+      this.optionalText(override?.overrideReason, 1000);
+    if (!reviewerId || !reason) {
+      return undefined;
+    }
+
+    return Object.freeze({
+      reviewerId,
+      reviewerRole:
+        this.optionalText(input.reviewerRole, 64) ||
+        this.optionalText(override?.reviewerRole, 64) ||
+        this.optionalText(input.actorRole, 64),
+      reason,
+    });
+  }
+
   private normalizeHoldExpiry(value?: number): number {
     if (!value || !Number.isFinite(value) || value < 1) {
       return 10;
@@ -3413,6 +4818,158 @@ export class ConsultationService implements OnModuleInit {
     }
 
     return normalized;
+  }
+
+  private normalizeLabLifecycleUpdate(
+    status: LabTestOrderStatus | LabTestOrderLifecycleUpdateInput,
+    reason?: string,
+  ): LabTestOrderLifecycleUpdateInput {
+    const input =
+      typeof status === "string" ? { status, reason } : { ...status };
+
+    if (!isLabTestOrderLifecycleStatus(input.status)) {
+      throw new Error("Invalid lab test order lifecycle status");
+    }
+
+    return Object.freeze({
+      ...input,
+      reason: this.optionalText(input.reason, 500),
+      labId: this.optionalText(input.labId, 180),
+      resultSummary: this.optionalText(input.resultSummary, 2000),
+      reviewedById: this.optionalText(input.reviewedById, 180),
+      reviewedByRole: this.optionalText(input.reviewedByRole, 64),
+      reviewNotes: this.optionalText(input.reviewNotes, 2000),
+      escalationReason: this.optionalText(input.escalationReason, 1000),
+      actorId: this.optionalText(input.actorId, 180),
+      actorRole: this.optionalText(input.actorRole, 64),
+      resultMetadata: this.cloneRecord(input.resultMetadata),
+      metadata: this.cloneRecord(input.metadata),
+    });
+  }
+
+  private requireApprovedLabForTests(
+    labId: string,
+    tests: ReadonlyArray<string>,
+  ): LabDirectoryRecord {
+    if (!this.labDirectory) {
+      throw new Error("Lab assignment requires an approved lab directory record");
+    }
+
+    try {
+      return this.labDirectory.requireApprovedLabForTests(labId, tests);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === "Approved lab does not support every ordered test"
+      ) {
+        throw error;
+      }
+      throw new Error("Lab assignment requires an approved lab directory record");
+    }
+  }
+
+  private assertLabLifecycleTransition(
+    order: ConsultationLabTestOrder,
+    input: LabTestOrderLifecycleUpdateInput,
+  ): void {
+    const nextStatus = input.status;
+    const allowed: Record<LabTestOrderStatus, ReadonlyArray<LabTestOrderStatus>> = {
+      ordered: ["assigned", "sample_collected", "cancelled"],
+      assigned: ["sample_collected", "processing", "cancelled"],
+      sample_collected: ["processing", "cancelled"],
+      processing: ["result_ingested", "cancelled"],
+      result_ingested: [
+        "clinician_review",
+        "released_to_patient",
+        "abnormal_escalated",
+        "cancelled",
+      ],
+      clinician_review: ["released_to_patient", "abnormal_escalated", "cancelled"],
+      released_to_patient: [],
+      abnormal_escalated: ["clinician_review", "released_to_patient", "cancelled"],
+      cancelled: [],
+    };
+
+    if (!allowed[order.status].includes(nextStatus)) {
+      throw new Error(`Cannot move lab test order from ${order.status} to ${nextStatus}`);
+    }
+
+    if (nextStatus === "assigned" && !input.labId) {
+      throw new Error("Lab assignment requires a labId");
+    }
+    if (nextStatus === "processing" && !order.labId && !input.labId) {
+      throw new Error("Lab processing requires an approved assigned lab");
+    }
+    if (nextStatus === "result_ingested" && !input.resultMetadata && !input.resultSummary) {
+      throw new Error("Lab result ingestion requires result metadata or summary");
+    }
+    if (
+      nextStatus === "released_to_patient" &&
+      order.reviewLineage?.reviewStatus !== "approved" &&
+      input.reviewStatus !== "approved"
+    ) {
+      throw new Error("Lab results require clinician review approval before patient release");
+    }
+    if (
+      nextStatus === "abnormal_escalated" &&
+      !input.abnormalResult &&
+      !order.reviewLineage?.abnormalResult
+    ) {
+      throw new Error("Abnormal lab escalation requires abnormal-result metadata");
+    }
+  }
+
+  private nextLabReviewLineage(
+    order: ConsultationLabTestOrder,
+    input: LabTestOrderLifecycleUpdateInput,
+    now: string,
+    actorId: string,
+  ): ClinicalReviewLineage | undefined {
+    const existing = order.reviewLineage || {};
+    if (
+      input.status !== "result_ingested" &&
+      input.status !== "clinician_review" &&
+      input.status !== "released_to_patient" &&
+      input.status !== "abnormal_escalated"
+    ) {
+      return order.reviewLineage;
+    }
+
+    const reviewStatus =
+      input.reviewStatus ||
+      (input.status === "clinician_review"
+        ? "pending"
+        : existing.reviewStatus || "pending");
+
+    return Object.freeze({
+      ...existing,
+      requestedById:
+        input.status === "result_ingested"
+          ? actorId
+          : existing.requestedById,
+      requestedAt:
+        input.status === "result_ingested"
+          ? now
+          : existing.requestedAt,
+      reviewedById:
+        input.reviewedById ||
+        (reviewStatus === "approved" &&
+        (input.status === "clinician_review" ||
+          input.status === "released_to_patient")
+          ? actorId
+          : existing.reviewedById),
+      reviewedAt:
+        reviewStatus === "approved" || reviewStatus === "rejected"
+          ? now
+          : existing.reviewedAt,
+      reviewStatus,
+      reviewNotes: input.reviewNotes || existing.reviewNotes,
+      abnormalResult: input.abnormalResult ?? existing.abnormalResult,
+      releasedToPatientAt:
+        input.status === "released_to_patient"
+          ? now
+          : existing.releasedToPatientAt,
+    });
   }
 
   private normalizeDuration(value?: number): number {
@@ -3784,6 +5341,12 @@ export class ConsultationService implements OnModuleInit {
       precautions: this.cloneRecord(prescription.precautions),
       refillPolicy: this.cloneRecord(prescription.refillPolicy),
       pharmacyFulfillment: this.cloneRecord(prescription.pharmacyFulfillment),
+      reviewLineage: this.cloneRecord(
+        prescription.reviewLineage as Readonly<Record<string, unknown>> | undefined,
+      ) as ClinicalReviewLineage | undefined,
+      pharmacyValidationLineage: this.cloneRecord(
+        prescription.pharmacyValidationLineage,
+      ),
     });
   }
 
@@ -3793,6 +5356,16 @@ export class ConsultationService implements OnModuleInit {
     return Object.freeze({
       ...order,
       tests: Object.freeze([...order.tests]),
+      metadata: this.cloneRecord(order.metadata),
+      resultMetadata: this.cloneRecord(order.resultMetadata),
+      reviewLineage: this.cloneRecord(
+        order.reviewLineage as Readonly<Record<string, unknown>> | undefined,
+      ) as ClinicalReviewLineage | undefined,
+      statusHistory: order.statusHistory
+        ? Object.freeze(
+            order.statusHistory.map((entry) => Object.freeze({ ...entry })),
+          )
+        : undefined,
     });
   }
 
@@ -3832,6 +5405,18 @@ export class ConsultationService implements OnModuleInit {
       moderationEscalationLineage: this.cloneRecord(
         attachment.moderationEscalationLineage,
       ),
+    });
+  }
+
+  private cloneCrisisHandoff(
+    handoff: ConsultationCrisisHandoffRecord,
+  ): ConsultationCrisisHandoffRecord {
+    return Object.freeze({
+      ...handoff,
+      detectedSignals: Object.freeze(
+        handoff.detectedSignals.map((signal) => Object.freeze({ ...signal })),
+      ),
+      handoffMetadata: this.cloneRecord(handoff.handoffMetadata),
     });
   }
 

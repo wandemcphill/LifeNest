@@ -96,7 +96,7 @@ Admin production/staging runtimes now fail fast for:
 | Blocker | Status |
 | --- | --- |
 | Real secret values are still manual. | `render.yaml` now has `sync: false` slots, but Render still needs real Paystack, Korapay, and LiveKit values before first strict boot. |
-| Object storage remains stub-only. | R2/S3 envs exist, but `StorageService` still uses `UnconfiguredObjectStorageProvider`; uploads/signed URLs are not production-ready. |
+| Object storage needs live certification. | `StorageService` now selects local/R2/S3-compatible providers, issues signed URL intents, and supports server-side SigV4 object execution; live credentials, buckets, CDN, object verification, and upload/delete drills are still required. |
 | Email remains stub-only. | No SMTP/SES/SendGrid provider is wired. |
 | Push remains stub-only. | No Firebase/FCM/APNs provider is wired. |
 | LiveKit is request-time validated, not boot-time validated. | Missing LiveKit values now exist in Render/env templates, but media-token requests still fail at request time if values are not filled. |

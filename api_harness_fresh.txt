@@ -1,0 +1,588 @@
+
+> lifenest-monorepo@0.1.0 check:api:direct
+> node scripts/run-api-direct-tests.mjs
+
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\auth.trust-centric.spec.js:71:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\auth.trust-centric.spec.js (7650.7849ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\consultation-continuity.spec.js:25:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\consultation-continuity.spec.js (8390.711ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\consultations.triage-specialist.spec.js:32:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\consultations.triage-specialist.spec.js (8089.4309ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\discovery-core.marketplace.spec.js:32:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\discovery-core.marketplace.spec.js (6462.869ms)
+{"service":"lifenest-api","event":"distributed_lease.acquired","level":"info","checkedAt":"2026-06-07T01:54:54.129Z","schedulerLeaseId":"scheduler:test-domain","correlationId":"scheduler:test-domain","resource":"scheduler:test-domain","ownerId":"worker-a","leaseUntil":"2026-06-07T01:55:54.121Z","acquired":true,"metadata":{"queueName":"test-domain"}}
+{"service":"lifenest-api","event":"distributed_lease.contention","level":"warn","checkedAt":"2026-06-07T01:54:54.133Z","schedulerLeaseId":"scheduler:test-domain","correlationId":"scheduler:test-domain","resource":"scheduler:test-domain","ownerId":"worker-b","holderOwnerId":"worker-a","leaseUntil":"2026-06-07T01:55:54.121Z","acquired":false,"metadata":{"queueName":"test-domain"}}
+{"service":"lifenest-api","event":"distributed_lease.reacquired","level":"info","checkedAt":"2026-06-07T01:54:54.133Z","schedulerLeaseId":"scheduler:test-domain","correlationId":"scheduler:test-domain","resource":"scheduler:test-domain","ownerId":"worker-b","leaseUntil":"2026-06-07T01:55:54.133Z","acquired":true,"metadata":{"recovered":true}}
+{"service":"lifenest-api","event":"distributed_lease.release_skipped","level":"warn","checkedAt":"2026-06-07T01:54:54.134Z","schedulerLeaseId":"scheduler:test-domain","correlationId":"scheduler:test-domain","resource":"scheduler:test-domain","ownerId":"worker-a","released":false}
+{"service":"lifenest-api","event":"distributed_lease.released","level":"info","checkedAt":"2026-06-07T01:54:54.135Z","schedulerLeaseId":"scheduler:test-domain","correlationId":"scheduler:test-domain","resource":"scheduler:test-domain","ownerId":"worker-b","released":true}
+{"service":"lifenest-api","event":"distributed_lease.acquired","level":"info","checkedAt":"2026-06-07T01:54:54.140Z","schedulerLeaseId":"scheduler:single-execution","correlationId":"scheduler:single-execution","resource":"scheduler:single-execution","ownerId":"lease-owner-a","leaseUntil":"2026-06-07T01:55:54.140Z","acquired":true,"metadata":{}}
+{"service":"lifenest-api","event":"distributed_lease.contention","level":"warn","checkedAt":"2026-06-07T01:54:54.141Z","schedulerLeaseId":"scheduler:single-execution","correlationId":"scheduler:single-execution","resource":"scheduler:single-execution","ownerId":"lease-owner-b","holderOwnerId":"lease-owner-a","leaseUntil":"2026-06-07T01:55:54.140Z","acquired":false,"metadata":{}}
+{"service":"lifenest-api","event":"distributed_lease.acquired","level":"info","checkedAt":"2026-06-07T01:54:54.145Z","schedulerLeaseId":"scheduler:renew-test","correlationId":"scheduler:renew-test","resource":"scheduler:renew-test","ownerId":"renew-owner-a","leaseUntil":"2026-06-07T01:55:24.145Z","acquired":true,"metadata":{}}
+{"service":"lifenest-api","event":"distributed_lease.renewed","level":"info","checkedAt":"2026-06-07T01:54:54.146Z","schedulerLeaseId":"scheduler:renew-test","correlationId":"scheduler:renew-test","resource":"scheduler:renew-test","ownerId":"renew-owner-a","leaseUntil":"2026-06-07T01:55:54.146Z","acquired":true,"metadata":{"renewed":true}}
+✔ distributed lease acquisition denies active contenders and recovers expired owners (16.5974ms)
+✔ distributed lease withLease skips work when another owner holds the lease (4.085ms)
+✔ distributed lease renew extends only the current owner (5.17ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:77
+    const guard = (0, common_1.mixin)(MixinAuthGuard);
+                                     ^
+
+TypeError: (0 , common_1.mixin) is not a function
+    at createAuthGuard (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:77:38)
+    at C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\utils\memoize.util.js:13:28
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\src\modules\auth\guards\jwt-auth.guard.js:12:72)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\healthcare-marketplace-ops.spec.js:44:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\healthcare-marketplace-ops.spec.js (6515.8917ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:77
+    const guard = (0, common_1.mixin)(MixinAuthGuard);
+                                     ^
+
+TypeError: (0 , common_1.mixin) is not a function
+    at createAuthGuard (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:77:38)
+    at C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\utils\memoize.util.js:13:28
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\src\modules\auth\guards\jwt-auth.guard.js:12:72)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\healthcare-marketplace.controllers.spec.js:49:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\healthcare-marketplace.controllers.spec.js (5510.4499ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\healthcare-marketplace.spec.js:31:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\healthcare-marketplace.spec.js (5360.4089ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:77
+    const guard = (0, common_1.mixin)(MixinAuthGuard);
+                                     ^
+
+TypeError: (0 , common_1.mixin) is not a function
+    at createAuthGuard (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:77:38)
+    at C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\utils\memoize.util.js:13:28
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\src\modules\auth\guards\jwt-auth.guard.js:12:72)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\medical-search.provider-discovery.spec.js:42:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\medical-search.provider-discovery.spec.js (5186.7497ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\moderation.creator-upload.spec.js:37:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\moderation.creator-upload.spec.js (3785.1493ms)
+✔ accepted NestPulse tip enqueues creator notification with 40/60 split metadata (157.0669ms)
+✔ NestPulse boost metadata exposes diminishing returns and creator notification economics (199.3643ms)
+✔ unsafe amplification and reports use safety-review notifications without positive amplification (2.3112ms)
+✔ NestPulse blocks high misinformation-risk boost even when caller marks amplification allowed (1.8664ms)
+✔ idempotent NestPulse action returns existing notification without duplicate enqueue (2.2609ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\nestreel.contract.spec.js:46:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\nestreel.contract.spec.js (7342.1653ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\nestreel.feed-reliability.spec.js:48:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\nestreel.feed-reliability.spec.js (7194.1328ms)
+✔ NestReel ranker accepts approved safe verified educational content (8.5519ms)
+✔ NestReel ranker excludes every non-approved moderation status (0.9786ms)
+✔ NestReel ranker excludes explicitly blocked amplification (3.3171ms)
+✔ NestReel ranker excludes unverified creators (0.5467ms)
+✔ NestReel ranker enforces misinformation risk ceiling as an exclusive upper bound (64.7248ms)
+✔ NestReel ranker excludes low trust and low educational value (0.6279ms)
+✔ NestReel ranker accepts trust and education values exactly at the minimums (0.5442ms)
+✔ NestReel ranker excludes invalid or overlong durations (0.592ms)
+✔ NestReel ranker requires escalation for health-claim content (2.3137ms)
+✔ NestReel ranker prevents legacy monetary metadata from rescuing unsafe content (6.0821ms)
+✔ NestReel ranker prevents engagement from rescuing unsafe content (1.961ms)
+✔ NestReel ranker score is invariant under monetary metadata (6.5178ms)
+✔ NestReel ranker keeps trust and education stronger than maximum engagement (0.4818ms)
+✔ NestReel ranker sorting is deterministic by eligibility, score, createdAt, id, and input order (157.0124ms)
+✔ NestReel ranker normalizes non-finite numeric signals safely (0.6631ms)
+✔ NestReel ranker constants match the current LifeNest safety policy (0.4596ms)
+✔ durable notification repository survives service restart and syncs unread state (14.7588ms)
+✔ dedupe key returns the original durable notification on replay (1.4209ms)
+✔ mark-all-read and archive preserve multi-device inbox consistency (30.3424ms)
+✔ quiet hours defer non-critical immediate notifications (9.2491ms)
+✔ safety critical notifications override quiet-hours deferral (2.6733ms)
+✔ creator action notifications get creator tags when omitted (3.6673ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\operational-outbox.spec.js:23:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\operational-outbox.spec.js (4908.9412ms)
+{"service":"lifenest-api","event":"charge.success","level":"info","checkedAt":"2026-06-07T01:55:16.071Z","correlationId":"evt-wallet-topup-1","webhookEventId":"evt-wallet-topup-1","transactionId":"LN-WALLET-TOPUP","provider":"paystack","eventId":"evt-wallet-topup-1","reference":"LN-WALLET-TOPUP","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"charge.success","level":"info","checkedAt":"2026-06-07T01:55:16.155Z","correlationId":"evt-wallet-topup-1","webhookEventId":"evt-wallet-topup-1","transactionId":"payment_1780797316068_04f2ynm8","provider":"paystack","eventId":"evt-wallet-topup-1","reference":"LN-WALLET-TOPUP","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":true,"reversed":false}
+{"service":"lifenest-api","event":"charge.success","level":"info","checkedAt":"2026-06-07T01:55:16.156Z","correlationId":"evt-wallet-topup-2","webhookEventId":"evt-wallet-topup-2","transactionId":"LN-WALLET-TOPUP","provider":"paystack","eventId":"evt-wallet-topup-2","reference":"LN-WALLET-TOPUP","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"wallet.credit.replayed","level":"info","checkedAt":"2026-06-07T01:55:16.157Z","correlationId":"LN-WALLET-TOPUP","transactionId":"LN-WALLET-TOPUP","accountId":"patient-1","accountType":"customer","amount":2500,"currency":"NGN","reference":"LN-WALLET-TOPUP","reason":"manual_credit","ledgerEntryId":"ledger_1780797316146_rkey2hcg"}
+{"service":"lifenest-api","event":"charge.success","level":"info","checkedAt":"2026-06-07T01:55:16.158Z","correlationId":"evt-wallet-topup-2","webhookEventId":"evt-wallet-topup-2","transactionId":"payment_1780797316068_04f2ynm8","provider":"paystack","eventId":"evt-wallet-topup-2","reference":"LN-WALLET-TOPUP","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":true,"reversed":false}
+{"service":"lifenest-api","event":"charge.success","level":"info","checkedAt":"2026-06-07T01:55:16.163Z","correlationId":"evt-wallet-refund-paid","webhookEventId":"evt-wallet-refund-paid","transactionId":"LN-WALLET-REFUND","provider":"korapay","eventId":"evt-wallet-refund-paid","reference":"LN-WALLET-REFUND","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"charge.success","level":"info","checkedAt":"2026-06-07T01:55:16.164Z","correlationId":"evt-wallet-refund-paid","webhookEventId":"evt-wallet-refund-paid","transactionId":"payment_1780797316162_0b81reik","provider":"korapay","eventId":"evt-wallet-refund-paid","reference":"LN-WALLET-REFUND","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":true,"reversed":false}
+{"service":"lifenest-api","event":"refund.success","level":"info","checkedAt":"2026-06-07T01:55:16.165Z","correlationId":"evt-wallet-refund-1","webhookEventId":"evt-wallet-refund-1","transactionId":"LN-WALLET-REFUND","provider":"korapay","eventId":"evt-wallet-refund-1","reference":"LN-WALLET-REFUND","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"refund.success","level":"info","checkedAt":"2026-06-07T01:55:16.170Z","correlationId":"evt-wallet-refund-1","webhookEventId":"evt-wallet-refund-1","transactionId":"payment_1780797316162_0b81reik","provider":"korapay","eventId":"evt-wallet-refund-1","reference":"LN-WALLET-REFUND","paymentStatus":"refunded","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":true}
+{"service":"lifenest-api","event":"refund.success","level":"info","checkedAt":"2026-06-07T01:55:16.171Z","correlationId":"evt-wallet-refund-2","webhookEventId":"evt-wallet-refund-2","transactionId":"LN-WALLET-REFUND","provider":"korapay","eventId":"evt-wallet-refund-2","reference":"LN-WALLET-REFUND","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"refund.success","level":"info","checkedAt":"2026-06-07T01:55:16.172Z","correlationId":"evt-wallet-refund-2","webhookEventId":"evt-wallet-refund-2","transactionId":"payment_1780797316162_0b81reik","provider":"korapay","eventId":"evt-wallet-refund-2","reference":"LN-WALLET-REFUND","paymentStatus":"refunded","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:16.174Z","correlationId":"evt-direct-paid","webhookEventId":"evt-direct-paid","transactionId":"LN-DIRECT-CHARGEBACK","provider":"paystack","eventId":"evt-direct-paid","reference":"LN-DIRECT-CHARGEBACK","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"wallet.settlement.recorded","level":"info","checkedAt":"2026-06-07T01:55:16.182Z","correlationId":"LN-DIRECT-CHARGEBACK","transactionId":"LN-DIRECT-CHARGEBACK","reference":"LN-DIRECT-CHARGEBACK","currency":"NGN","grossAmount":10000,"platformFee":4000,"recipientAmount":6000,"recipientType":"professional","purpose":"consultation","platformLedgerEntryId":"ledger_1780797316181_jdveh8fp","recipientLedgerEntryId":"ledger_1780797316181_pxlk5w5v"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:16.182Z","correlationId":"evt-direct-paid","webhookEventId":"evt-direct-paid","transactionId":"payment_1780797316174_anrpcdo4","provider":"paystack","eventId":"evt-direct-paid","reference":"LN-DIRECT-CHARGEBACK","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":true,"reversed":false}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:16.183Z","correlationId":"evt-direct-chargeback","webhookEventId":"evt-direct-chargeback","transactionId":"LN-DIRECT-CHARGEBACK","provider":"paystack","eventId":"evt-direct-chargeback","reference":"LN-DIRECT-CHARGEBACK","status":"reversed","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"wallet.settlement.reversal_shortfall","level":"info","checkedAt":"2026-06-07T01:55:16.188Z","correlationId":"LN-DIRECT-CHARGEBACK","transactionId":"LN-DIRECT-CHARGEBACK","originalReference":"LN-DIRECT-CHARGEBACK","reversalReference":"payment:LN-DIRECT-CHARGEBACK:reversed:settlement_reversal","currency":"NGN","grossAmount":10000,"platformShortfallAmount":0,"recipientShortfallAmount":6000}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:16.189Z","correlationId":"evt-direct-chargeback","webhookEventId":"evt-direct-chargeback","transactionId":"payment_1780797316174_anrpcdo4","provider":"paystack","eventId":"evt-direct-chargeback","reference":"LN-DIRECT-CHARGEBACK","paymentStatus":"reversed","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:16.189Z","correlationId":"evt-direct-chargeback-replay","webhookEventId":"evt-direct-chargeback-replay","transactionId":"LN-DIRECT-CHARGEBACK","provider":"paystack","eventId":"evt-direct-chargeback-replay","reference":"LN-DIRECT-CHARGEBACK","status":"reversed","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"wallet.settlement.reversal_shortfall","level":"info","checkedAt":"2026-06-07T01:55:16.191Z","correlationId":"LN-DIRECT-CHARGEBACK","transactionId":"LN-DIRECT-CHARGEBACK","originalReference":"LN-DIRECT-CHARGEBACK","reversalReference":"payment:LN-DIRECT-CHARGEBACK:reversed:settlement_reversal","currency":"NGN","grossAmount":10000,"platformShortfallAmount":0,"recipientShortfallAmount":6000}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:16.191Z","correlationId":"evt-direct-chargeback-replay","webhookEventId":"evt-direct-chargeback-replay","transactionId":"payment_1780797316174_anrpcdo4","provider":"paystack","eventId":"evt-direct-chargeback-replay","reference":"LN-DIRECT-CHARGEBACK","paymentStatus":"reversed","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:16.296Z","correlationId":"evt-direct-chargeback-late-replay","webhookEventId":"evt-direct-chargeback-late-replay","transactionId":"LN-DIRECT-CHARGEBACK","provider":"paystack","eventId":"evt-direct-chargeback-late-replay","reference":"LN-DIRECT-CHARGEBACK","status":"reversed","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"wallet.settlement.reversal_shortfall","level":"info","checkedAt":"2026-06-07T01:55:16.298Z","correlationId":"LN-DIRECT-CHARGEBACK","transactionId":"LN-DIRECT-CHARGEBACK","originalReference":"LN-DIRECT-CHARGEBACK","reversalReference":"payment:LN-DIRECT-CHARGEBACK:reversed:settlement_reversal","currency":"NGN","grossAmount":10000,"platformShortfallAmount":0,"recipientShortfallAmount":6000}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:16.298Z","correlationId":"evt-direct-chargeback-late-replay","webhookEventId":"evt-direct-chargeback-late-replay","transactionId":"payment_1780797316174_anrpcdo4","provider":"paystack","eventId":"evt-direct-chargeback-late-replay","reference":"LN-DIRECT-CHARGEBACK","paymentStatus":"reversed","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":true}
+{"service":"lifenest-api","event":"wallet.payout.requested","level":"info","checkedAt":"2026-06-07T01:55:16.302Z","correlationId":"provider-payout-request","transactionId":"provider-payout-request","payoutId":"payout_1780797316302_so2bwjfs","accountId":"provider-payout","accountType":"professional","amount":9000,"currency":"NGN","reference":"provider-payout-request","provider":"paystack","ledgerEntryId":"ledger_1780797316301_qa7zg9lm","balanceAfter":0}
+{"service":"lifenest-api","event":"wallet.payout.transitioned","level":"info","checkedAt":"2026-06-07T01:55:16.304Z","correlationId":"provider-payout-request","transactionId":"provider-payout-request","payoutId":"payout_1780797316302_so2bwjfs","accountId":"provider-payout","accountType":"professional","amount":9000,"currency":"NGN","reference":"provider-payout-request","fromStatus":"requested","toStatus":"processing"}
+{"service":"lifenest-api","event":"wallet.payout.transitioned","level":"info","checkedAt":"2026-06-07T01:55:16.308Z","correlationId":"provider-payout-request","transactionId":"provider-payout-request","payoutId":"payout_1780797316302_so2bwjfs","accountId":"provider-payout","accountType":"professional","amount":9000,"currency":"NGN","reference":"provider-payout-request","fromStatus":"processing","toStatus":"paid","providerReference":"paystack-transfer-1"}
+{"service":"lifenest-api","event":"charge.success","level":"info","checkedAt":"2026-06-07T01:55:16.311Z","correlationId":"LN-KORA-REFUND","webhookEventId":"LN-KORA-REFUND","transactionId":"LN-KORA-REFUND","provider":"korapay","eventId":"LN-KORA-REFUND","reference":"LN-KORA-REFUND","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"charge.success","level":"info","checkedAt":"2026-06-07T01:55:16.312Z","correlationId":"LN-KORA-REFUND","webhookEventId":"LN-KORA-REFUND","transactionId":"payment_1780797316311_ywzqw13g","provider":"korapay","eventId":"LN-KORA-REFUND","reference":"LN-KORA-REFUND","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"refund.success","level":"info","checkedAt":"2026-06-07T01:55:16.312Z","correlationId":"KORA-REFUND-1","webhookEventId":"KORA-REFUND-1","transactionId":"LN-KORA-REFUND","provider":"korapay","eventId":"KORA-REFUND-1","reference":"LN-KORA-REFUND","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"refund.success","level":"info","checkedAt":"2026-06-07T01:55:16.313Z","correlationId":"KORA-REFUND-1","webhookEventId":"KORA-REFUND-1","transactionId":"payment_1780797316311_ywzqw13g","provider":"korapay","eventId":"KORA-REFUND-1","reference":"LN-KORA-REFUND","paymentStatus":"refunded","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"charge.success","level":"info","checkedAt":"2026-06-07T01:55:16.313Z","correlationId":"LN-PAYSTACK-DISPUTE","webhookEventId":"LN-PAYSTACK-DISPUTE","transactionId":"LN-PAYSTACK-DISPUTE","provider":"paystack","eventId":"LN-PAYSTACK-DISPUTE","reference":"LN-PAYSTACK-DISPUTE","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"charge.success","level":"info","checkedAt":"2026-06-07T01:55:16.313Z","correlationId":"LN-PAYSTACK-DISPUTE","webhookEventId":"LN-PAYSTACK-DISPUTE","transactionId":"payment_1780797316313_1xsuh94l","provider":"paystack","eventId":"LN-PAYSTACK-DISPUTE","reference":"LN-PAYSTACK-DISPUTE","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"charge.dispute.create","level":"info","checkedAt":"2026-06-07T01:55:16.314Z","correlationId":"dispute-1","webhookEventId":"dispute-1","transactionId":"LN-PAYSTACK-DISPUTE","provider":"paystack","eventId":"dispute-1","reference":"LN-PAYSTACK-DISPUTE","status":"pending","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"charge.dispute.create","level":"info","checkedAt":"2026-06-07T01:55:16.314Z","correlationId":"dispute-1","webhookEventId":"dispute-1","transactionId":"payment_1780797316313_1xsuh94l","provider":"paystack","eventId":"dispute-1","reference":"LN-PAYSTACK-DISPUTE","paymentStatus":"reversed","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+✔ Paystack live initialization calls provider API with subunit amount and bearer auth (7.4525ms)
+✔ Korapay live initialization calls provider API with customer and notification URL (4.1113ms)
+✔ provider-backed payment initialization suppresses duplicate charges by reference (14.4418ms)
+✔ provider-backed payment initialization checks persisted references before provider calls (1.6021ms)
+✔ wallet funding success webhooks credit the customer wallet once across replayed event ids (94.9768ms)
+✔ wallet top-up refund webhooks reverse the customer credit idempotently (11.77ms)
+✔ chargeback webhooks reverse direct settlement without negative balances (126.4501ms)
+✔ payouts cannot be marked paid without provider execution reference (10.1052ms)
+✔ refund and chargeback webhooks update the original payment reference (4.2177ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\payment-webhook-inbox.spec.js:23:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\payment-webhook-inbox.spec.js (4424.8671ms)
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.368Z","correlationId":"evt-held","webhookEventId":"evt-held","transactionId":"LN-1780797320363-B3RMLA","provider":"paystack","eventId":"evt-held","reference":"LN-1780797320363-B3RMLA","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.377Z","correlationId":"payment_1780797320363_ljua60is","transactionId":"payment_1780797320363_ljua60is","escrowId":"escrow_1780797320296_e20d6f308e","escrowStatus":"funded_held","paymentReference":"LN-1780797320363-B3RMLA","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.380Z","correlationId":"evt-held","webhookEventId":"evt-held","transactionId":"payment_1780797320363_ljua60is","provider":"paystack","eventId":"evt-held","reference":"LN-1780797320363-B3RMLA","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.387Z","correlationId":"evt-escrow-chargeback-paid","webhookEventId":"evt-escrow-chargeback-paid","transactionId":"LN-1780797320387-5CTTSW","provider":"paystack","eventId":"evt-escrow-chargeback-paid","reference":"LN-1780797320387-5CTTSW","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.389Z","correlationId":"payment_1780797320387_3bbikv5x","transactionId":"payment_1780797320387_3bbikv5x","escrowId":"escrow_1780797320386_0efbe3c531","escrowStatus":"funded_held","paymentReference":"LN-1780797320387-5CTTSW","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.393Z","correlationId":"evt-escrow-chargeback-paid","webhookEventId":"evt-escrow-chargeback-paid","transactionId":"payment_1780797320387_3bbikv5x","provider":"paystack","eventId":"evt-escrow-chargeback-paid","reference":"LN-1780797320387-5CTTSW","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"escrow.release.started","level":"info","checkedAt":"2026-06-07T01:55:20.397Z","correlationId":"LN-1780797320387-5CTTSW","transactionId":"LN-1780797320387-5CTTSW","escrowId":"escrow_1780797320386_0efbe3c531","escrowStatus":"funded_held","method":"admin_override","idempotencyKey":"escrow-chargeback-release","actorId":"admin-escrow-release"}
+{"service":"lifenest-api","event":"escrow.release.pending","level":"info","checkedAt":"2026-06-07T01:55:20.398Z","correlationId":"LN-1780797320387-5CTTSW","transactionId":"LN-1780797320387-5CTTSW","escrowId":"escrow_1780797320386_0efbe3c531","escrowStatus":"release_pending","method":"admin_override","idempotencyKey":"escrow-chargeback-release"}
+{"service":"lifenest-api","event":"wallet.settlement.recorded","level":"info","checkedAt":"2026-06-07T01:55:20.479Z","correlationId":"escrow_1780797320386_0efbe3c531","transactionId":"escrow:escrow_1780797320386_0efbe3c531:principal","escrowId":"escrow_1780797320386_0efbe3c531","reference":"escrow:escrow_1780797320386_0efbe3c531:principal","currency":"NGN","grossAmount":20000,"platformFee":8000,"recipientAmount":12000,"recipientType":"professional","purpose":"consultation","platformLedgerEntryId":"ledger_1780797320401_prf4b8dp","recipientLedgerEntryId":"ledger_1780797320477_53hwcyyu"}
+{"service":"lifenest-api","event":"escrow.release.settlement_executed","level":"info","checkedAt":"2026-06-07T01:55:20.486Z","correlationId":"LN-1780797320387-5CTTSW","transactionId":"LN-1780797320387-5CTTSW","escrowId":"escrow_1780797320386_0efbe3c531","escrowStatus":"release_pending","method":"admin_override","idempotencyKey":"escrow-chargeback-release","settlementReference":"escrow:escrow_1780797320386_0efbe3c531:principal","feeReference":"escrow:escrow_1780797320386_0efbe3c531:fee","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"escrow.release.released","level":"info","checkedAt":"2026-06-07T01:55:20.487Z","correlationId":"LN-1780797320387-5CTTSW","transactionId":"LN-1780797320387-5CTTSW","escrowId":"escrow_1780797320386_0efbe3c531","escrowStatus":"released","method":"admin_override","idempotencyKey":"escrow-chargeback-release","attemptId":"release_attempt_1780797320487_bc4f6df512","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.490Z","correlationId":"evt-escrow-chargeback-reversed","webhookEventId":"evt-escrow-chargeback-reversed","transactionId":"LN-1780797320387-5CTTSW","provider":"paystack","eventId":"evt-escrow-chargeback-reversed","reference":"LN-1780797320387-5CTTSW","status":"reversed","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"wallet.settlement.reversed","level":"info","checkedAt":"2026-06-07T01:55:20.500Z","correlationId":"escrow_1780797320386_0efbe3c531","transactionId":"escrow:escrow_1780797320386_0efbe3c531:principal","escrowId":"escrow_1780797320386_0efbe3c531","originalReference":"escrow:escrow_1780797320386_0efbe3c531:principal","reversalReference":"escrow:escrow_1780797320386_0efbe3c531:reversed:principal_reversal","currency":"NGN","grossAmount":20000,"platformShortfallAmount":0,"recipientShortfallAmount":0}
+{"service":"lifenest-api","event":"escrow.payment.reversed","level":"info","checkedAt":"2026-06-07T01:55:20.502Z","correlationId":"payment_1780797320387_3bbikv5x","transactionId":"payment_1780797320387_3bbikv5x","escrowId":"escrow_1780797320386_0efbe3c531","escrowStatus":"refunded","priorEscrowStatus":"released","paymentReference":"LN-1780797320387-5CTTSW","paymentProvider":"paystack","paymentReversalStatus":"reversed","settlementFullyReversed":true,"settlementPlatformShortfallAmount":0,"settlementRecipientShortfallAmount":0,"feeShortfallAmount":0}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.503Z","correlationId":"evt-escrow-chargeback-reversed","webhookEventId":"evt-escrow-chargeback-reversed","transactionId":"payment_1780797320387_3bbikv5x","provider":"paystack","eventId":"evt-escrow-chargeback-reversed","reference":"LN-1780797320387-5CTTSW","paymentStatus":"reversed","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.503Z","correlationId":"evt-escrow-chargeback-replayed","webhookEventId":"evt-escrow-chargeback-replayed","transactionId":"LN-1780797320387-5CTTSW","provider":"paystack","eventId":"evt-escrow-chargeback-replayed","reference":"LN-1780797320387-5CTTSW","status":"reversed","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.504Z","correlationId":"evt-escrow-chargeback-replayed","webhookEventId":"evt-escrow-chargeback-replayed","transactionId":"payment_1780797320387_3bbikv5x","provider":"paystack","eventId":"evt-escrow-chargeback-replayed","reference":"LN-1780797320387-5CTTSW","paymentStatus":"reversed","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.511Z","correlationId":"evt-webhook-retry","webhookEventId":"evt-webhook-retry","transactionId":"pay-webhook-retry","provider":"paystack","eventId":"evt-webhook-retry","reference":"pay-webhook-retry","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"payment.webhook.processing_failed","level":"error","checkedAt":"2026-06-07T01:55:20.514Z","correlationId":"evt-webhook-retry","webhookEventId":"evt-webhook-retry","transactionId":"pay-webhook-retry","provider":"paystack","eventId":"evt-webhook-retry","reference":"pay-webhook-retry","processingAttempts":1,"error":{"name":"Error","message":"interrupted settlement","stack":"Error: interrupted settlement\n    at PaymentService.protectedSettlementHandler (C:\\Users\\ayomc\\Desktop\\LifeNest\\LifeNestOmegaMerged\\.tmp\\api-direct-tests\\test\\protected-transactions.escrow.spec.js:260:19)\n    at PaymentService.settlePaidTransaction (C:\\Users\\ayomc\\Desktop\\LifeNest\\LifeNestOmegaMerged\\.tmp\\api-direct-tests\\src\\modules\\payments\\payment.service.js:1247:24)\n    at PaymentService.processWebhook (C:\\Users\\ayomc\\Desktop\\LifeNest\\LifeNestOmegaMerged\\.tmp\\api-direct-tests\\src\\modules\\payments\\payment.service.js:409:57)\n    at async waitForActual (node:assert:646:5)\n    at async strict.rejects (node:assert:769:25)\n    at async TestContext.<anonymous> (C:\\Users\\ayomc\\Desktop\\LifeNest\\LifeNestOmegaMerged\\.tmp\\api-direct-tests\\test\\protected-transactions.escrow.spec.js:276:5)\n    at async Test.run (node:internal/test_runner/test:1113:7)\n    at async Test.processPendingSubtests (node:internal/test_runner/test:788:7)"}}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.519Z","correlationId":"evt-webhook-retry","webhookEventId":"evt-webhook-retry","transactionId":"pay-webhook-retry","provider":"paystack","eventId":"evt-webhook-retry","reference":"pay-webhook-retry","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"wallet.settlement.recorded","level":"info","checkedAt":"2026-06-07T01:55:20.520Z","correlationId":"retry:pay-webhook-retry","transactionId":"retry:pay-webhook-retry","reference":"retry:pay-webhook-retry","currency":"NGN","grossAmount":24000,"platformFee":9600,"recipientAmount":14400,"recipientType":"professional","purpose":"other","platformLedgerEntryId":"ledger_1780797320520_kifnydph","recipientLedgerEntryId":"ledger_1780797320520_twcd7nmn"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.521Z","correlationId":"evt-webhook-retry","webhookEventId":"evt-webhook-retry","transactionId":"payment_1780797320511_6ycce4qf","provider":"paystack","eventId":"evt-webhook-retry","reference":"pay-webhook-retry","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":true,"reversed":false}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.589Z","correlationId":"evt-late-success","webhookEventId":"evt-late-success","transactionId":"LN-1780797320588-DVCSCP","provider":"paystack","eventId":"evt-late-success","reference":"LN-1780797320588-DVCSCP","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.590Z","correlationId":"payment_1780797320589_wx1oosfd","transactionId":"payment_1780797320589_wx1oosfd","escrowId":"escrow_1780797320588_77bdb7f080","escrowStatus":"funded_held","paymentReference":"LN-1780797320588-DVCSCP","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.594Z","correlationId":"evt-late-success","webhookEventId":"evt-late-success","transactionId":"payment_1780797320589_wx1oosfd","provider":"paystack","eventId":"evt-late-success","reference":"LN-1780797320588-DVCSCP","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.595Z","correlationId":"evt-late-failure","webhookEventId":"evt-late-failure","transactionId":"LN-1780797320588-DVCSCP","provider":"paystack","eventId":"evt-late-failure","reference":"LN-1780797320588-DVCSCP","status":"failed","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.595Z","correlationId":"evt-late-failure","webhookEventId":"evt-late-failure","transactionId":"payment_1780797320589_wx1oosfd","provider":"paystack","eventId":"evt-late-failure","reference":"LN-1780797320588-DVCSCP","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.600Z","correlationId":"evt-release","webhookEventId":"evt-release","transactionId":"LN-1780797320599-LF6C1T","provider":"paystack","eventId":"evt-release","reference":"LN-1780797320599-LF6C1T","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.602Z","correlationId":"payment_1780797320599_sib0xk82","transactionId":"payment_1780797320599_sib0xk82","escrowId":"escrow_1780797320598_e22285826c","escrowStatus":"funded_held","paymentReference":"LN-1780797320599-LF6C1T","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.604Z","correlationId":"evt-release","webhookEventId":"evt-release","transactionId":"payment_1780797320599_sib0xk82","provider":"paystack","eventId":"evt-release","reference":"LN-1780797320599-LF6C1T","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"escrow.release.started","level":"info","checkedAt":"2026-06-07T01:55:20.606Z","correlationId":"LN-1780797320599-LF6C1T","transactionId":"LN-1780797320599-LF6C1T","escrowId":"escrow_1780797320598_e22285826c","escrowStatus":"funded_held","method":"pin","idempotencyKey":"release-once-a","actorId":"buyer-release"}
+{"service":"lifenest-api","event":"escrow.release.pending","level":"info","checkedAt":"2026-06-07T01:55:20.611Z","correlationId":"LN-1780797320599-LF6C1T","transactionId":"LN-1780797320599-LF6C1T","escrowId":"escrow_1780797320598_e22285826c","escrowStatus":"release_pending","method":"pin","idempotencyKey":"release-once-a","challengeId":"release_challenge_1780797320606_6377545d51"}
+{"service":"lifenest-api","event":"wallet.settlement.recorded","level":"info","checkedAt":"2026-06-07T01:55:20.612Z","correlationId":"escrow_1780797320598_e22285826c","transactionId":"escrow:escrow_1780797320598_e22285826c:principal","escrowId":"escrow_1780797320598_e22285826c","reference":"escrow:escrow_1780797320598_e22285826c:principal","currency":"NGN","grossAmount":50000,"platformFee":20000,"recipientAmount":30000,"recipientType":"professional","purpose":"consultation","platformLedgerEntryId":"ledger_1780797320611_ssxpg0mo","recipientLedgerEntryId":"ledger_1780797320612_8u18eaux"}
+{"service":"lifenest-api","event":"escrow.release.settlement_executed","level":"info","checkedAt":"2026-06-07T01:55:20.613Z","correlationId":"LN-1780797320599-LF6C1T","transactionId":"LN-1780797320599-LF6C1T","escrowId":"escrow_1780797320598_e22285826c","escrowStatus":"release_pending","method":"pin","idempotencyKey":"release-once-a","settlementReference":"escrow:escrow_1780797320598_e22285826c:principal","feeReference":"escrow:escrow_1780797320598_e22285826c:fee","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"escrow.release.released","level":"info","checkedAt":"2026-06-07T01:55:20.614Z","correlationId":"LN-1780797320599-LF6C1T","transactionId":"LN-1780797320599-LF6C1T","escrowId":"escrow_1780797320598_e22285826c","escrowStatus":"released","method":"pin","idempotencyKey":"release-once-a","attemptId":"release_attempt_1780797320614_61ff2763bf","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.620Z","correlationId":"evt-qr-release","webhookEventId":"evt-qr-release","transactionId":"LN-1780797320619-BWJJN9","provider":"paystack","eventId":"evt-qr-release","reference":"LN-1780797320619-BWJJN9","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.621Z","correlationId":"payment_1780797320619_63iaeywv","transactionId":"payment_1780797320619_63iaeywv","escrowId":"escrow_1780797320619_6f8fc4afa2","escrowStatus":"funded_held","paymentReference":"LN-1780797320619-BWJJN9","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.622Z","correlationId":"evt-qr-release","webhookEventId":"evt-qr-release","transactionId":"payment_1780797320619_63iaeywv","provider":"paystack","eventId":"evt-qr-release","reference":"LN-1780797320619-BWJJN9","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"escrow.release.started","level":"info","checkedAt":"2026-06-07T01:55:20.627Z","correlationId":"LN-1780797320619-BWJJN9","transactionId":"LN-1780797320619-BWJJN9","escrowId":"escrow_1780797320619_6f8fc4afa2","escrowStatus":"funded_held","method":"qr","idempotencyKey":"qr-release","actorId":"buyer-qr"}
+{"service":"lifenest-api","event":"escrow.release.pending","level":"info","checkedAt":"2026-06-07T01:55:20.628Z","correlationId":"LN-1780797320619-BWJJN9","transactionId":"LN-1780797320619-BWJJN9","escrowId":"escrow_1780797320619_6f8fc4afa2","escrowStatus":"release_pending","method":"qr","idempotencyKey":"qr-release","challengeId":"release_challenge_1780797320626_78d4f4608b"}
+{"service":"lifenest-api","event":"wallet.settlement.recorded","level":"info","checkedAt":"2026-06-07T01:55:20.628Z","correlationId":"escrow_1780797320619_6f8fc4afa2","transactionId":"escrow:escrow_1780797320619_6f8fc4afa2:principal","escrowId":"escrow_1780797320619_6f8fc4afa2","reference":"escrow:escrow_1780797320619_6f8fc4afa2:principal","currency":"NGN","grossAmount":52000,"platformFee":20800,"recipientAmount":31200,"recipientType":"professional","purpose":"consultation","platformLedgerEntryId":"ledger_1780797320628_krft3seu","recipientLedgerEntryId":"ledger_1780797320628_mol88vzj"}
+{"service":"lifenest-api","event":"escrow.release.settlement_executed","level":"info","checkedAt":"2026-06-07T01:55:20.629Z","correlationId":"LN-1780797320619-BWJJN9","transactionId":"LN-1780797320619-BWJJN9","escrowId":"escrow_1780797320619_6f8fc4afa2","escrowStatus":"release_pending","method":"qr","idempotencyKey":"qr-release","settlementReference":"escrow:escrow_1780797320619_6f8fc4afa2:principal","feeReference":"escrow:escrow_1780797320619_6f8fc4afa2:fee","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"escrow.release.released","level":"info","checkedAt":"2026-06-07T01:55:20.630Z","correlationId":"LN-1780797320619-BWJJN9","transactionId":"LN-1780797320619-BWJJN9","escrowId":"escrow_1780797320619_6f8fc4afa2","escrowStatus":"released","method":"qr","idempotencyKey":"qr-release","attemptId":"release_attempt_1780797320629_57fff4d204","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.631Z","correlationId":"evt-admin-release","webhookEventId":"evt-admin-release","transactionId":"LN-1780797320631-B3700D","provider":"paystack","eventId":"evt-admin-release","reference":"LN-1780797320631-B3700D","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.673Z","correlationId":"payment_1780797320631_55p35v1d","transactionId":"payment_1780797320631_55p35v1d","escrowId":"escrow_1780797320630_47f73bc5f7","escrowStatus":"funded_held","paymentReference":"LN-1780797320631-B3700D","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.673Z","correlationId":"evt-admin-release","webhookEventId":"evt-admin-release","transactionId":"payment_1780797320631_55p35v1d","provider":"paystack","eventId":"evt-admin-release","reference":"LN-1780797320631-B3700D","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"escrow.release.started","level":"info","checkedAt":"2026-06-07T01:55:20.673Z","correlationId":"LN-1780797320631-B3700D","transactionId":"LN-1780797320631-B3700D","escrowId":"escrow_1780797320630_47f73bc5f7","escrowStatus":"funded_held","method":"admin_override","idempotencyKey":"admin-release-rejected","actorId":"buyer-admin-release"}
+{"service":"lifenest-api","event":"escrow.release.started","level":"info","checkedAt":"2026-06-07T01:55:20.680Z","correlationId":"LN-1780797320631-B3700D","transactionId":"LN-1780797320631-B3700D","escrowId":"escrow_1780797320630_47f73bc5f7","escrowStatus":"funded_held","method":"admin_override","idempotencyKey":"admin-release-approved","actorId":"admin-release"}
+{"service":"lifenest-api","event":"escrow.release.pending","level":"info","checkedAt":"2026-06-07T01:55:20.681Z","correlationId":"LN-1780797320631-B3700D","transactionId":"LN-1780797320631-B3700D","escrowId":"escrow_1780797320630_47f73bc5f7","escrowStatus":"release_pending","method":"admin_override","idempotencyKey":"admin-release-approved"}
+{"service":"lifenest-api","event":"wallet.settlement.recorded","level":"info","checkedAt":"2026-06-07T01:55:20.686Z","correlationId":"escrow_1780797320630_47f73bc5f7","transactionId":"escrow:escrow_1780797320630_47f73bc5f7:principal","escrowId":"escrow_1780797320630_47f73bc5f7","reference":"escrow:escrow_1780797320630_47f73bc5f7:principal","currency":"NGN","grossAmount":33000,"platformFee":13200,"recipientAmount":19800,"recipientType":"professional","purpose":"order","platformLedgerEntryId":"ledger_1780797320686_5lrd2hed","recipientLedgerEntryId":"ledger_1780797320686_6c2bi2a8"}
+{"service":"lifenest-api","event":"escrow.release.settlement_executed","level":"info","checkedAt":"2026-06-07T01:55:20.687Z","correlationId":"LN-1780797320631-B3700D","transactionId":"LN-1780797320631-B3700D","escrowId":"escrow_1780797320630_47f73bc5f7","escrowStatus":"release_pending","method":"admin_override","idempotencyKey":"admin-release-approved","settlementReference":"escrow:escrow_1780797320630_47f73bc5f7:principal","feeReference":"escrow:escrow_1780797320630_47f73bc5f7:fee","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"escrow.release.released","level":"info","checkedAt":"2026-06-07T01:55:20.688Z","correlationId":"LN-1780797320631-B3700D","transactionId":"LN-1780797320631-B3700D","escrowId":"escrow_1780797320630_47f73bc5f7","escrowStatus":"released","method":"admin_override","idempotencyKey":"admin-release-approved","attemptId":"release_attempt_1780797320688_686e749320","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.694Z","correlationId":"evt-auto-release","webhookEventId":"evt-auto-release","transactionId":"LN-1780797320692-XLRDV1","provider":"paystack","eventId":"evt-auto-release","reference":"LN-1780797320692-XLRDV1","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.696Z","correlationId":"payment_1780797320693_10ryhu8p","transactionId":"payment_1780797320693_10ryhu8p","escrowId":"escrow_1780797320690_302d876b0f","escrowStatus":"funded_held","paymentReference":"LN-1780797320692-XLRDV1","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.696Z","correlationId":"evt-auto-release","webhookEventId":"evt-auto-release","transactionId":"payment_1780797320693_10ryhu8p","provider":"paystack","eventId":"evt-auto-release","reference":"LN-1780797320692-XLRDV1","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"escrow.release.started","level":"info","checkedAt":"2026-06-07T01:55:20.698Z","correlationId":"LN-1780797320692-XLRDV1","transactionId":"LN-1780797320692-XLRDV1","escrowId":"escrow_1780797320690_302d876b0f","escrowStatus":"funded_held","method":"auto_release","idempotencyKey":"auto-release:escrow_1780797320690_302d876b0f"}
+{"service":"lifenest-api","event":"escrow.release.pending","level":"info","checkedAt":"2026-06-07T01:55:20.699Z","correlationId":"LN-1780797320692-XLRDV1","transactionId":"LN-1780797320692-XLRDV1","escrowId":"escrow_1780797320690_302d876b0f","escrowStatus":"release_pending","method":"auto_release","idempotencyKey":"auto-release:escrow_1780797320690_302d876b0f"}
+{"service":"lifenest-api","event":"wallet.settlement.recorded","level":"info","checkedAt":"2026-06-07T01:55:20.700Z","correlationId":"escrow_1780797320690_302d876b0f","transactionId":"escrow:escrow_1780797320690_302d876b0f:principal","escrowId":"escrow_1780797320690_302d876b0f","reference":"escrow:escrow_1780797320690_302d876b0f:principal","currency":"NGN","grossAmount":44000,"platformFee":17600,"recipientAmount":26400,"recipientType":"professional","purpose":"order","platformLedgerEntryId":"ledger_1780797320699_vfdq816y","recipientLedgerEntryId":"ledger_1780797320700_em4vqv1h"}
+{"service":"lifenest-api","event":"escrow.release.settlement_executed","level":"info","checkedAt":"2026-06-07T01:55:20.701Z","correlationId":"LN-1780797320692-XLRDV1","transactionId":"LN-1780797320692-XLRDV1","escrowId":"escrow_1780797320690_302d876b0f","escrowStatus":"release_pending","method":"auto_release","idempotencyKey":"auto-release:escrow_1780797320690_302d876b0f","settlementReference":"escrow:escrow_1780797320690_302d876b0f:principal","feeReference":"escrow:escrow_1780797320690_302d876b0f:fee","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"escrow.release.released","level":"info","checkedAt":"2026-06-07T01:55:20.702Z","correlationId":"LN-1780797320692-XLRDV1","transactionId":"LN-1780797320692-XLRDV1","escrowId":"escrow_1780797320690_302d876b0f","escrowStatus":"released","method":"auto_release","idempotencyKey":"auto-release:escrow_1780797320690_302d876b0f","attemptId":"release_attempt_1780797320701_dda0899f97","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.706Z","correlationId":"evt-stale-release","webhookEventId":"evt-stale-release","transactionId":"LN-1780797320705-7SD0GX","provider":"paystack","eventId":"evt-stale-release","reference":"LN-1780797320705-7SD0GX","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.709Z","correlationId":"payment_1780797320705_qem3b4l4","transactionId":"payment_1780797320705_qem3b4l4","escrowId":"escrow_1780797320705_8e2f743da7","escrowStatus":"funded_held","paymentReference":"LN-1780797320705-7SD0GX","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.712Z","correlationId":"evt-stale-release","webhookEventId":"evt-stale-release","transactionId":"payment_1780797320705_qem3b4l4","provider":"paystack","eventId":"evt-stale-release","reference":"LN-1780797320705-7SD0GX","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"escrow.release.started","level":"info","checkedAt":"2026-06-07T01:55:20.713Z","correlationId":"LN-1780797320705-7SD0GX","transactionId":"LN-1780797320705-7SD0GX","escrowId":"escrow_1780797320705_8e2f743da7","escrowStatus":"funded_held","method":"pin","idempotencyKey":"release-stale-db","actorId":"buyer-stale-release"}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.718Z","correlationId":"evt-cross-worker","webhookEventId":"evt-cross-worker","transactionId":"LN-1780797320717-G3KBD8","provider":"paystack","eventId":"evt-cross-worker","reference":"LN-1780797320717-G3KBD8","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.767Z","correlationId":"payment_1780797320718_yk7yti8g","transactionId":"payment_1780797320718_yk7yti8g","escrowId":"escrow_1780797320717_59e3c0a6c5","escrowStatus":"funded_held","paymentReference":"LN-1780797320717-G3KBD8","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.768Z","correlationId":"evt-cross-worker","webhookEventId":"evt-cross-worker","transactionId":"payment_1780797320718_yk7yti8g","provider":"paystack","eventId":"evt-cross-worker","reference":"LN-1780797320717-G3KBD8","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"escrow.release.started","level":"info","checkedAt":"2026-06-07T01:55:20.769Z","correlationId":"LN-1780797320717-G3KBD8","transactionId":"LN-1780797320717-G3KBD8","escrowId":"escrow_1780797320717_59e3c0a6c5","escrowStatus":"funded_held","method":"pin","idempotencyKey":"cross-worker-release","actorId":"buyer-cross-worker"}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.772Z","correlationId":"evt-release-recovery","webhookEventId":"evt-release-recovery","transactionId":"LN-1780797320771-DJ9V4X","provider":"paystack","eventId":"evt-release-recovery","reference":"LN-1780797320771-DJ9V4X","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.772Z","correlationId":"payment_1780797320771_63ibozyl","transactionId":"payment_1780797320771_63ibozyl","escrowId":"escrow_1780797320771_7965ffb2d7","escrowStatus":"funded_held","paymentReference":"LN-1780797320771-DJ9V4X","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.773Z","correlationId":"evt-release-recovery","webhookEventId":"evt-release-recovery","transactionId":"payment_1780797320771_63ibozyl","provider":"paystack","eventId":"evt-release-recovery","reference":"LN-1780797320771-DJ9V4X","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"escrow.release.recovery_started","level":"info","checkedAt":"2026-06-07T01:55:20.776Z","correlationId":"LN-1780797320771-DJ9V4X","transactionId":"LN-1780797320771-DJ9V4X","escrowId":"escrow_1780797320771_7965ffb2d7","escrowStatus":"release_pending","idempotencyKey":"recovery:release:escrow_1780797320771_7965ffb2d7"}
+{"service":"lifenest-api","event":"wallet.settlement.recorded","level":"info","checkedAt":"2026-06-07T01:55:20.777Z","correlationId":"escrow_1780797320771_7965ffb2d7","transactionId":"escrow:escrow_1780797320771_7965ffb2d7:principal","escrowId":"escrow_1780797320771_7965ffb2d7","reference":"escrow:escrow_1780797320771_7965ffb2d7:principal","currency":"NGN","grossAmount":36000,"platformFee":14400,"recipientAmount":21600,"recipientType":"professional","purpose":"consultation","platformLedgerEntryId":"ledger_1780797320776_2f98fcx6","recipientLedgerEntryId":"ledger_1780797320777_igrez42t"}
+{"service":"lifenest-api","event":"escrow.release.recovery_completed","level":"info","checkedAt":"2026-06-07T01:55:20.780Z","correlationId":"LN-1780797320771-DJ9V4X","transactionId":"LN-1780797320771-DJ9V4X","escrowId":"escrow_1780797320771_7965ffb2d7","escrowStatus":"released","idempotencyKey":"recovery:release:escrow_1780797320771_7965ffb2d7","attemptId":"release_attempt_1780797320779_dff0c0615d","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.787Z","correlationId":"evt-failed","webhookEventId":"evt-failed","transactionId":"LN-1780797320786-M8LUZ1","provider":"paystack","eventId":"evt-failed","reference":"LN-1780797320786-M8LUZ1","status":"failed","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.787Z","correlationId":"evt-failed","webhookEventId":"evt-failed","transactionId":"payment_1780797320786_qfsvzxra","provider":"paystack","eventId":"evt-failed","reference":"LN-1780797320786-M8LUZ1","paymentStatus":"failed","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.805Z","correlationId":"evt-dispute","webhookEventId":"evt-dispute","transactionId":"LN-1780797320805-ZH96KR","provider":"paystack","eventId":"evt-dispute","reference":"LN-1780797320805-ZH96KR","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.806Z","correlationId":"payment_1780797320805_vc2b8tse","transactionId":"payment_1780797320805_vc2b8tse","escrowId":"escrow_1780797320804_62e4c888c8","escrowStatus":"funded_held","paymentReference":"LN-1780797320805-ZH96KR","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.807Z","correlationId":"evt-dispute","webhookEventId":"evt-dispute","transactionId":"payment_1780797320805_vc2b8tse","provider":"paystack","eventId":"evt-dispute","reference":"LN-1780797320805-ZH96KR","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"escrow.release.started","level":"info","checkedAt":"2026-06-07T01:55:20.883Z","correlationId":"LN-1780797320805-ZH96KR","transactionId":"LN-1780797320805-ZH96KR","escrowId":"escrow_1780797320804_62e4c888c8","escrowStatus":"disputed","method":"pin","idempotencyKey":"disputed-release","actorId":"buyer-dispute"}
+{"service":"lifenest-api","event":"escrow.release.blocked","level":"warn","checkedAt":"2026-06-07T01:55:20.884Z","correlationId":"LN-1780797320805-ZH96KR","transactionId":"LN-1780797320805-ZH96KR","escrowId":"escrow_1780797320804_62e4c888c8","escrowStatus":"disputed","method":"pin","idempotencyKey":"disputed-release","attemptId":"release_attempt_1780797320883_f43e42b8de","failureReason":"open_dispute"}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.886Z","correlationId":"evt-resolved-release","webhookEventId":"evt-resolved-release","transactionId":"LN-1780797320886-LC42KJ","provider":"paystack","eventId":"evt-resolved-release","reference":"LN-1780797320886-LC42KJ","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.887Z","correlationId":"payment_1780797320886_v67yopda","transactionId":"payment_1780797320886_v67yopda","escrowId":"escrow_1780797320886_60bd0ecd11","escrowStatus":"funded_held","paymentReference":"LN-1780797320886-LC42KJ","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.888Z","correlationId":"evt-resolved-release","webhookEventId":"evt-resolved-release","transactionId":"payment_1780797320886_v67yopda","provider":"paystack","eventId":"evt-resolved-release","reference":"LN-1780797320886-LC42KJ","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"escrow.release.started","level":"info","checkedAt":"2026-06-07T01:55:20.889Z","correlationId":"LN-1780797320886-LC42KJ","transactionId":"LN-1780797320886-LC42KJ","escrowId":"escrow_1780797320886_60bd0ecd11","escrowStatus":"funded_held","method":"admin_override","idempotencyKey":"dispute:dispute_1780797320888_f069d6d753:resolved_release","actorId":"admin-resolved-release"}
+{"service":"lifenest-api","event":"escrow.release.pending","level":"info","checkedAt":"2026-06-07T01:55:20.890Z","correlationId":"LN-1780797320886-LC42KJ","transactionId":"LN-1780797320886-LC42KJ","escrowId":"escrow_1780797320886_60bd0ecd11","escrowStatus":"release_pending","method":"admin_override","idempotencyKey":"dispute:dispute_1780797320888_f069d6d753:resolved_release"}
+{"service":"lifenest-api","event":"wallet.settlement.recorded","level":"info","checkedAt":"2026-06-07T01:55:20.893Z","correlationId":"escrow_1780797320886_60bd0ecd11","transactionId":"escrow:escrow_1780797320886_60bd0ecd11:principal","escrowId":"escrow_1780797320886_60bd0ecd11","reference":"escrow:escrow_1780797320886_60bd0ecd11:principal","currency":"NGN","grossAmount":26000,"platformFee":10400,"recipientAmount":15600,"recipientType":"professional","purpose":"order","platformLedgerEntryId":"ledger_1780797320890_nj6ko9m2","recipientLedgerEntryId":"ledger_1780797320890_zm1guax7"}
+{"service":"lifenest-api","event":"escrow.release.settlement_executed","level":"info","checkedAt":"2026-06-07T01:55:20.894Z","correlationId":"LN-1780797320886-LC42KJ","transactionId":"LN-1780797320886-LC42KJ","escrowId":"escrow_1780797320886_60bd0ecd11","escrowStatus":"release_pending","method":"admin_override","idempotencyKey":"dispute:dispute_1780797320888_f069d6d753:resolved_release","settlementReference":"escrow:escrow_1780797320886_60bd0ecd11:principal","feeReference":"escrow:escrow_1780797320886_60bd0ecd11:fee","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"escrow.release.released","level":"info","checkedAt":"2026-06-07T01:55:20.895Z","correlationId":"LN-1780797320886-LC42KJ","transactionId":"LN-1780797320886-LC42KJ","escrowId":"escrow_1780797320886_60bd0ecd11","escrowStatus":"released","method":"admin_override","idempotencyKey":"dispute:dispute_1780797320888_f069d6d753:resolved_release","attemptId":"release_attempt_1780797320895_6cc3ce757c","settlementRecorded":true,"feeRecorded":true}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.901Z","correlationId":"evt-resolved_refunded","webhookEventId":"evt-resolved_refunded","transactionId":"LN-1780797320896-9ETD1M","provider":"paystack","eventId":"evt-resolved_refunded","reference":"LN-1780797320896-9ETD1M","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.901Z","correlationId":"payment_1780797320896_yn5wykan","transactionId":"payment_1780797320896_yn5wykan","escrowId":"escrow_1780797320896_37169d6ec1","escrowStatus":"funded_held","paymentReference":"LN-1780797320896-9ETD1M","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.902Z","correlationId":"evt-resolved_refunded","webhookEventId":"evt-resolved_refunded","transactionId":"payment_1780797320896_yn5wykan","provider":"paystack","eventId":"evt-resolved_refunded","reference":"LN-1780797320896-9ETD1M","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.904Z","correlationId":"evt-resolved_split","webhookEventId":"evt-resolved_split","transactionId":"LN-1780797320903-KAIAPZ","provider":"paystack","eventId":"evt-resolved_split","reference":"LN-1780797320903-KAIAPZ","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.904Z","correlationId":"payment_1780797320903_ixndiprp","transactionId":"payment_1780797320903_ixndiprp","escrowId":"escrow_1780797320903_9f97c72c6c","escrowStatus":"funded_held","paymentReference":"LN-1780797320903-KAIAPZ","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.905Z","correlationId":"evt-resolved_split","webhookEventId":"evt-resolved_split","transactionId":"payment_1780797320903_ixndiprp","provider":"paystack","eventId":"evt-resolved_split","reference":"LN-1780797320903-KAIAPZ","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.910Z","correlationId":"evt-persisted-dispute","webhookEventId":"evt-persisted-dispute","transactionId":"LN-1780797320909-J5BIH7","provider":"paystack","eventId":"evt-persisted-dispute","reference":"LN-1780797320909-J5BIH7","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.911Z","correlationId":"payment_1780797320909_4t4e2cog","transactionId":"payment_1780797320909_4t4e2cog","escrowId":"escrow_1780797320909_3656a2a1bf","escrowStatus":"funded_held","paymentReference":"LN-1780797320909-J5BIH7","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.912Z","correlationId":"evt-persisted-dispute","webhookEventId":"evt-persisted-dispute","transactionId":"payment_1780797320909_4t4e2cog","provider":"paystack","eventId":"evt-persisted-dispute","reference":"LN-1780797320909-J5BIH7","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+{"service":"lifenest-api","event":"payment.webhook.received","level":"info","checkedAt":"2026-06-07T01:55:20.915Z","correlationId":"evt-access","webhookEventId":"evt-access","transactionId":"LN-1780797320914-5MAL7P","provider":"paystack","eventId":"evt-access","reference":"LN-1780797320914-5MAL7P","status":"success","signatureRequired":false,"signatureVerified":false}
+{"service":"lifenest-api","event":"escrow.payment.funded_held","level":"info","checkedAt":"2026-06-07T01:55:20.915Z","correlationId":"payment_1780797320914_9jmjr7z2","transactionId":"payment_1780797320914_9jmjr7z2","escrowId":"escrow_1780797320914_a75a5c40c7","escrowStatus":"funded_held","paymentReference":"LN-1780797320914-5MAL7P","paymentProvider":"paystack"}
+{"service":"lifenest-api","event":"payment.webhook.processed","level":"info","checkedAt":"2026-06-07T01:55:20.916Z","correlationId":"evt-access","webhookEventId":"evt-access","transactionId":"payment_1780797320914_9jmjr7z2","provider":"paystack","eventId":"evt-access","reference":"LN-1780797320914-5MAL7P","paymentStatus":"paid","processingStatus":"applied","processingAttempts":1,"settled":false,"reversed":false}
+✔ escrow fee tiers are configurable and respect boundaries (30.4732ms)
+✔ direct checkout remains available by default (5.0643ms)
+✔ protected webhook funding holds escrow without wallet settlement (89.2607ms)
+✔ released escrow chargebacks reverse principal and fee accounting safely (125.8214ms)
+✔ duplicate paid webhooks retry protected settlement after an interrupted first attempt (11.3342ms)
+✔ late failed webhooks cannot regress a paid protected transaction (74.5106ms)
+✔ release validates PIN, settles principal once, and credits escrow fee idempotently (20.306ms)
+✔ QR release and admin override release use protected release gates (71.666ms)
+✔ auto-release timeout settles funded escrow after release window (13.675ms)
+✔ stale database transition blocks release before wallet settlement (11.5295ms)
+✔ cross-worker release pending state blocks duplicate settlement attempts (55.1296ms)
+✔ timeout sweep resumes stale release-pending escrow with idempotent wallet settlement (11.5279ms)
+✔ timeout sweep hydrates due escrow rows from persistence before expiring them (3.5557ms)
+✔ failed protected payments do not fund escrow (3.36ms)
+✔ disputes freeze release and require funded participant disputes (95.9439ms)
+✔ dispute resolutions release or freeze accounting states through admin review (21.6864ms)
+✔ persisted active dispute guard prevents duplicate active disputes (6.3253ms)
+✔ protected transaction actor access guards reject outsiders and non-buyer release (3.8057ms)
+✔ visit safety check-in, no-checkout detection, and checkout preserve flags (86.0463ms)
+✔ visit safety GPS, admin notes, and participant visibility preserve privacy (3.7451ms)
+✔ visit safety hydrates persisted active sessions and logs for no-checkout scans (6.4767ms)
+✔ domain queue contracts expose timeout and no-checkout payloads (90.5128ms)
+✔ domain queue contracts point at guarded producer and worker surfaces (0.9298ms)
+✔ queue runtime roles separate API producers, workers, and schedulers (3.7186ms)
+✔ duplicate scheduler attempts converge on the same domain job ids (2.4034ms)
+✔ domain queue processor results preserve execution and scheduling metadata (1.508ms)
+✔ report interpretation stays metadata-only and non-diagnostic (16.745ms)
+✔ confidence disclosure copy remains non-diagnostic (2.7215ms)
+✔ confidence remains capped below diagnostic certainty (2.0953ms)
+✔ report interpretation rejects raw report payload fields (1.9661ms)
+✔ provider discovery route and hint stay professional-review oriented (2.5316ms)
+✔ urgent report language forces professional review guidance (3.7518ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\rooms.healthcare-continuity.spec.js:91:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\rooms.healthcare-continuity.spec.js (3937.6004ms)
+{"service":"lifenest-worker","event":"scheduler.lease.skipped","level":"info","checkedAt":"2026-06-07T01:55:24.426Z","schedulerLeaseId":"scheduler:api-only","correlationId":"scheduler:api-only","resource":"scheduler:api-only","queueName":"visit-safety-no-checkout","queueJobId":"visit-safety-no-checkout:2030-01-01T00:05:00.000Z","ownerId":"scheduler-a","skippedReason":"not_scheduler_role"}
+{"service":"lifenest-worker","event":"scheduler.lease_claimed","level":"info","checkedAt":"2026-06-07T01:55:24.439Z","workerJobId":"protected-transaction-timeouts:2030-01-01T00:01:00.000Z","schedulerLeaseId":"scheduler:protected-transaction-timeouts:2030-01-01T00:01:00.000Z","correlationId":"protected-transaction-timeouts:2030-01-01T00:01:00.000Z","resource":"scheduler:protected-transaction-timeouts:2030-01-01T00:01:00.000Z","queueName":"protected-transaction-timeouts","queueJobId":"protected-transaction-timeouts:2030-01-01T00:01:00.000Z","jobId":"protected-transaction-timeouts:2030-01-01T00:01:00.000Z","ownerId":"scheduler-a","leaseUntil":"2026-06-07T01:56:24.438Z"}
+{"service":"lifenest-worker","event":"scheduler.lease_contention","level":"warn","checkedAt":"2026-06-07T01:55:24.446Z","schedulerLeaseId":"scheduler:protected-transaction-timeouts:2030-01-01T00:01:00.000Z","correlationId":"scheduler:protected-transaction-timeouts:2030-01-01T00:01:00.000Z","resource":"scheduler:protected-transaction-timeouts:2030-01-01T00:01:00.000Z","queueName":"protected-transaction-timeouts","queueJobId":"protected-transaction-timeouts:2030-01-01T00:01:00.000Z","ownerId":"scheduler-b","holderOwnerId":"scheduler-a","leaseUntil":"2026-06-07T01:56:24.438Z","skippedReason":"lease_held"}
+✔ scheduler owner skips enqueue when runtime role cannot schedule (15.24ms)
+✔ scheduler lease owner enqueues once and contenders skip the same run slot (11.2969ms)
+✔ scheduler enqueue failure releases the lease for fast failover (4.3572ms)
+✔ storage provider flow supports required production asset types with local direct upload (1304.3784ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\src\modules\auth\auth.module.js:42
+        throw new Error('JWT_SECRET is required before serving authenticated API traffic.');
+        ^
+
+Error: JWT_SECRET is required before serving authenticated API traffic.
+    at resolveJwtSecret (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\src\modules\auth\auth.module.js:42:15)
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\src\modules\auth\auth.module.js:28:25)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at Module._load (node:internal/modules/cjs/loader:1300:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\tipping-appreciation.spec.js (13901.874ms)
+C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23
+const authLogger = new common_1.Logger('AuthGuard');
+                   ^
+
+TypeError: common_1.Logger is not a constructor
+    at Object.<anonymous> (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\node_modules\@nestjs\passport\dist\auth.guard.js:23:20)
+    at Module._compile (node:internal/modules/cjs/loader:1761:14)
+    at Object..js (node:internal/modules/cjs/loader:1893:10)
+    at Module.load (node:internal/modules/cjs/loader:1481:32)
+    at node:internal/modules/cjs/loader:1300:12
+    at Module.loadWithNestCommonStub [as _load] (C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\wallet-persistence-readback.spec.js:23:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1504:12)
+    at require (node:internal/modules/helpers:152:16)
+
+Node.js v24.13.0
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\wallet-persistence-readback.spec.js (4491.9238ms)
+ℹ tests 91
+ℹ suites 0
+ℹ pass 75
+ℹ fail 16
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 56256.0589
+
+✖ failing tests:
+
+test at .tmp\api-direct-tests\test\auth.trust-centric.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\auth.trust-centric.spec.js (7650.7849ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\consultation-continuity.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\consultation-continuity.spec.js (8390.711ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\consultations.triage-specialist.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\consultations.triage-specialist.spec.js (8089.4309ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\discovery-core.marketplace.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\discovery-core.marketplace.spec.js (6462.869ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\healthcare-marketplace-ops.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\healthcare-marketplace-ops.spec.js (6515.8917ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\healthcare-marketplace.controllers.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\healthcare-marketplace.controllers.spec.js (5510.4499ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\healthcare-marketplace.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\healthcare-marketplace.spec.js (5360.4089ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\medical-search.provider-discovery.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\medical-search.provider-discovery.spec.js (5186.7497ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\moderation.creator-upload.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\moderation.creator-upload.spec.js (3785.1493ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\nestreel.contract.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\nestreel.contract.spec.js (7342.1653ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\nestreel.feed-reliability.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\nestreel.feed-reliability.spec.js (7194.1328ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\operational-outbox.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\operational-outbox.spec.js (4908.9412ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\payment-webhook-inbox.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\payment-webhook-inbox.spec.js (4424.8671ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\rooms.healthcare-continuity.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\rooms.healthcare-continuity.spec.js (3937.6004ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\tipping-appreciation.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\tipping-appreciation.spec.js (13901.874ms)
+  'test failed'
+
+test at .tmp\api-direct-tests\test\wallet-persistence-readback.spec.js:1:1
+✖ C:\Users\ayomc\Desktop\LifeNest\LifeNestOmegaMerged\.tmp\api-direct-tests\test\wallet-persistence-readback.spec.js (4491.9238ms)
+  'test failed'

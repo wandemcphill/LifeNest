@@ -15,7 +15,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: GlobalSearchShell(repository: repository),
       ),
     );
@@ -70,7 +70,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: GlobalSearchShell(repository: repository),
       ),
     );
@@ -129,7 +129,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: GlobalSearchShell(
           repository: repository,
           initialQuery: const MarketplaceDiscoveryQuery(
@@ -252,7 +252,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: GlobalSearchShell(repository: repository),
         onGenerateRoute: (settings) {
           openedRoutes.add(settings.name);
@@ -301,7 +301,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: GlobalSearchShell(repository: repository),
       ),
     );
@@ -369,7 +369,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: LifeNestTheme.build(),
+          theme: LifeNestTheme.light(),
           home: GlobalSearchShell(
             repository: repository,
             initialQuery: testCase.query,
@@ -387,7 +387,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: const GlobalSearchShell(),
       ),
     );
@@ -409,7 +409,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: GlobalSearchShell(repository: repository),
       ),
     );

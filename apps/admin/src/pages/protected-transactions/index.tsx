@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   AdminApiError,
   fetchEscrowDisputes,
+  fetchEscrowReconciliationReports,
   fetchProtectedTransactions,
+  fetchVisitSafetyLogs,
+  fetchVisitSafetySessions,
 } from '../../lib/admin-api';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
 import {
   ProtectedTransactionMonitor,
-  defaultProtectedTransactionMonitorData,
   emptyProtectedTransactionMonitorData,
   mapTrustCoreProtectedTransactionReads,
   type ProtectedTransactionLoadState,
@@ -44,11 +46,47 @@ export default function ProtectedTransactionsPage() {
     }));
 
     try {
-      const [transactions, disputes] = await Promise.all([
+      const [transactions, disputes, reconciliationRead, visitSafetySessionsRead, visitSafetyLogsRead] = await Promise.all([
         authorizedRequest((token) => fetchProtectedTransactions(token)),
         authorizedRequest((token) => fetchEscrowDisputes(token)),
+        readOptionalProtectedSource(
+          () => authorizedRequest((token) => fetchEscrowReconciliationReports(token)),
+          {
+            name: 'Reconciliation visibility',
+            liveDetail: (count) => `${count} reconciliation reports`,
+            emptyState: 'derived',
+            emptyDetail: 'Derived from live escrow rows because no reconciliation reports were returned.',
+            unsupportedDetail: 'Protected reconciliation read endpoint is not available in this backend.',
+          },
+        ),
+        readOptionalProtectedSource(
+          () => authorizedRequest((token) => fetchVisitSafetySessions(token)),
+          {
+            name: 'Visit safety sessions',
+            liveDetail: (count) => `${count} redacted safety sessions`,
+            emptyState: 'live',
+            emptyDetail: '0 redacted safety sessions returned for this admin session.',
+            unsupportedDetail: 'Visit safety sessions endpoint is not available in this backend.',
+          },
+        ),
+        readOptionalProtectedSource(
+          () => authorizedRequest((token) => fetchVisitSafetyLogs(token)),
+          {
+            name: 'Visit safety logs',
+            liveDetail: (count) => `${count} safety log rows`,
+            emptyState: 'live',
+            emptyDetail: '0 safety log rows returned for this admin session.',
+            unsupportedDetail: 'Visit safety logs endpoint is not available in this backend.',
+          },
+        ),
       ]);
-      const data = mapTrustCoreProtectedTransactionReads({ transactions, disputes });
+      const data = mapTrustCoreProtectedTransactionReads({
+        transactions,
+        disputes,
+        reconciliation: reconciliationRead.rows,
+        visitSafetySessions: visitSafetySessionsRead.rows,
+        visitSafetyLogs: visitSafetyLogsRead.rows,
+      });
       const loadedAt = new Date().toISOString();
 
       setReadState({
@@ -67,9 +105,13 @@ export default function ProtectedTransactionsPage() {
             detail: `${disputes.length} dispute rows`,
           },
           {
-            name: 'Reconciliation visibility',
-            state: 'derived',
-            detail: 'Derived from live escrow rows; protected reconciliation has no read endpoint yet.',
+            ...reconciliationRead.source,
+          },
+          {
+            ...visitSafetySessionsRead.source,
+          },
+          {
+            ...visitSafetyLogsRead.source,
           },
         ],
       });
@@ -83,17 +125,17 @@ export default function ProtectedTransactionsPage() {
 
       setReadState({
         status: 'error',
-        data: isPermissionFailure ? emptyProtectedTransactionMonitorData : defaultProtectedTransactionMonitorData,
+        data: emptyProtectedTransactionMonitorData,
         loadedAt: new Date().toISOString(),
         message,
-        usingFallback: !isPermissionFailure,
+        usingFallback: false,
         sources: [
           {
             name: 'Protected transaction reads',
-            state: isPermissionFailure ? 'error' : 'fallback',
+            state: 'error',
             detail: isPermissionFailure
               ? 'Live reads blocked by admin authentication or permissions.'
-              : 'Showing redacted fallback snapshot because live reads failed.',
+              : 'Live reads failed; no synthetic protected transaction rows are shown.',
           },
         ],
       });
@@ -119,4 +161,53 @@ export default function ProtectedTransactionsPage() {
 
 function hasMonitorRows(data: ProtectedTransactionMonitorData) {
   return Object.values(data).some((rows) => rows.length > 0);
+}
+
+type OptionalProtectedSourceOptions = {
+  name: string;
+  liveDetail: (count: number) => string;
+  emptyState: TrustCoreReadSource['state'];
+  emptyDetail: string;
+  unsupportedDetail: string;
+};
+
+async function readOptionalProtectedSource<T>(
+  request: () => Promise<T[]>,
+  options: OptionalProtectedSourceOptions,
+): Promise<{ rows: T[]; source: TrustCoreReadSource }> {
+  try {
+    const rows = await request();
+
+    return {
+      rows,
+      source: {
+        name: options.name,
+        state: rows.length > 0 ? 'live' : options.emptyState,
+        detail: rows.length > 0 ? options.liveDetail(rows.length) : options.emptyDetail,
+      },
+    };
+  } catch (error) {
+    const unsupported = error instanceof AdminApiError && (error.status === 404 || error.status === 405);
+
+    return {
+      rows: [],
+      source: {
+        name: options.name,
+        state: unsupported ? 'unsupported' : 'error',
+        detail: unsupported ? options.unsupportedDetail : protectedSourceErrorMessage(error),
+      },
+    };
+  }
+}
+
+function protectedSourceErrorMessage(error: unknown) {
+  if (error instanceof AdminApiError) {
+    return error.status ? `${error.status}: ${error.message}` : error.message;
+  }
+
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return 'Live optional source read failed.';
 }

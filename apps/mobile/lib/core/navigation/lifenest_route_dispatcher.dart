@@ -2,22 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
 
 import '../../features/awareness/ui/awareness_blood_shell.dart';
+import '../../features/auth/auth.dart';
 import '../../features/consultations/consultations.dart';
+import '../../features/consultations/screens/consultation_room_screen.dart';
 import '../../features/discovery/data/marketplace_discovery_repository.dart';
 import '../../features/health_ai/health_ai.dart';
 import '../../features/home/ui/home_feed_shell.dart';
 import '../../features/creator_studio/screens/creator_studio_screen.dart';
 import '../../features/health_vault/health_vault.dart';
+import '../../features/hospitals/screens/hospital_directory_screen.dart';
 import '../../features/medical/medical.dart';
+import '../../features/route_depth/screens/route_depth_screen.dart';
 import '../../features/notifications/data/notifications_repository.dart';
 import '../../features/notifications/notification_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/route_previews/route_previews.dart';
 import '../../features/search/ui/global_search_shell.dart';
+import '../../features/settings/settings.dart';
 import '../../features/wave3/ui/community_learning_shells.dart';
 import '../../features/wave4/ui/commerce_creator_shells.dart';
-import '../../features/wave6/ui/operations_profile_shells.dart';
+import '../../features/wave5/ui/healthcare_shells.dart';
 import '../../navigation/app_shell.dart';
 import '../providers/lifenest_providers.dart';
 import '../widgets/lifenest_primitives.dart';
@@ -95,8 +100,11 @@ class LifeNestRouteDispatcher {
     LifeNestUiRouteRegistry.searchOverlayScreenId,
     'S011',
     'S013',
+    'S019',
+    'S021',
     'S017',
     'S018',
+    'S020',
     'S022',
     'S025',
     'S027',
@@ -110,6 +118,18 @@ class LifeNestRouteDispatcher {
     'S052',
     'S054',
     'S055',
+    'S056',
+    'S060',
+    'S061',
+    'S062',
+    'S063',
+    'S064',
+    'S065',
+    'S066',
+    'S067',
+    'S068',
+    'S071',
+    'S074',
     'S075',
     'S076',
     'S077',
@@ -118,6 +138,89 @@ class LifeNestRouteDispatcher {
     'S083',
     'S084',
     'S085',
+    'S079',
+  };
+
+  static const _launchConcreteSurfaceScreenIds = <String>{
+    'S001',
+  };
+
+  static const _profileConcreteSurfaceScreenIds = <String>{
+    'S007',
+  };
+
+  static const _authConcreteSurfaceScreenIds = <String>{
+    'S002',
+    'S003',
+    'S004',
+    'S005',
+    'S006',
+  };
+
+  static const _discoveryConcreteSurfaceScreenIds = <String>{
+    'S014',
+    'S015',
+    'S016',
+    'S023',
+    'S024',
+    'S026',
+  };
+
+  static const _walletConcreteSurfaceScreenIds = <String>{
+    'S046',
+    'S047',
+    'S048',
+    'S049',
+    'S050',
+    'S053',
+  };
+
+  static const _liveSupportConcreteSurfaceScreenIds = <String>{
+    'S029',
+    'S030',
+    'S032',
+    'S034',
+    'S035',
+    'S036',
+    'S037',
+    'S039',
+    'S040',
+    'S041',
+  };
+
+  static const _commerceConcreteSurfaceScreenIds = <String>{
+    'S043',
+    'S044',
+    'S057',
+    'S058',
+    'S059',
+  };
+
+  static const _policyReviewConcreteSurfaceScreenIds = <String>{
+    'S008',
+    'S019',
+    'S021',
+    'S056',
+    'S069',
+    'S070',
+    'S072',
+    'S073',
+  };
+
+  static const _clinicalReviewConcreteSurfaceScreenIds = <String>{
+    'S068',
+  };
+
+  static const _settingsConcreteSurfaceScreenIds = <String>{
+    'S078',
+  };
+
+  static const _messagesConcreteSurfaceScreenIds = <String>{
+    'S080',
+  };
+
+  static const _adminConcreteSurfaceScreenIds = <String>{
+    'S074',
   };
 
   const LifeNestRouteDispatcher._();
@@ -239,7 +342,20 @@ class LifeNestRouteDispatcher {
 
     final route = resolution.route;
     if (route.effectiveStatus != LifeNestUiRouteStatus.scaffolded) {
-      return true;
+      return !(
+        _launchConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _profileConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _authConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _discoveryConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _walletConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _liveSupportConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _commerceConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _policyReviewConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _clinicalReviewConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _settingsConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _messagesConcreteSurfaceScreenIds.contains(route.screenId) ||
+        _adminConcreteSurfaceScreenIds.contains(route.screenId)
+      );
     }
 
     return !_concreteSurfaceScreenIds.contains(route.screenId);
@@ -259,8 +375,138 @@ class LifeNestRouteDispatcher {
         userId: dependencies?.notificationUserId,
       ),
       'S013' => const HomeFeedShell(activeDistrict: DistrictRegistry.vively),
+      'S002' => LifeNestAuthFlowScreen(
+        mode: LifeNestAuthFlowMode.welcome,
+        controller:
+            dependencies?.authSessionController ??
+            _defaultRouteDependencies.authSessionController!,
+      ),
+      'S003' => LifeNestAuthFlowScreen(
+        mode: LifeNestAuthFlowMode.signIn,
+        controller:
+            dependencies?.authSessionController ??
+            _defaultRouteDependencies.authSessionController!,
+      ),
+      'S004' => LifeNestAuthFlowScreen(
+        mode: LifeNestAuthFlowMode.createAccount,
+        controller:
+            dependencies?.authSessionController ??
+            _defaultRouteDependencies.authSessionController!,
+      ),
+      'S005' => LifeNestAuthFlowScreen(
+        mode: LifeNestAuthFlowMode.verifyContact,
+        controller:
+            dependencies?.authSessionController ??
+            _defaultRouteDependencies.authSessionController!,
+      ),
+      'S006' => LifeNestAuthFlowScreen(
+        mode: LifeNestAuthFlowMode.passwordRecovery,
+        controller:
+            dependencies?.authSessionController ??
+            _defaultRouteDependencies.authSessionController!,
+      ),
+      'S001' => LifeNestRouteDepthScreen(
+        mode: LifeNestRouteDepthMode.launch,
+        route: route,
+        routeLocation: routeLocation,
+      ),
+      'S007' => LifeNestRouteDepthScreen(
+        mode: LifeNestRouteDepthMode.profile,
+        route: route,
+        routeLocation: routeLocation,
+      ),
+      'S008' => LifeNestRouteDepthScreen(
+        mode: LifeNestRouteDepthMode.policyReview,
+        route: route,
+        routeLocation: routeLocation,
+      ),
+      'S014' || 'S015' || 'S016' || 'S023' || 'S024' || 'S026' =>
+        LifeNestRouteDepthScreen(
+          mode: LifeNestRouteDepthMode.discovery,
+          route: route,
+          routeLocation: routeLocation,
+        ),
+      'S046' || 'S047' || 'S048' || 'S049' || 'S050' || 'S053' =>
+        LifeNestRouteDepthScreen(
+          mode: LifeNestRouteDepthMode.wallet,
+          route: route,
+          routeLocation: routeLocation,
+        ),
+      'S029' ||
+      'S030' ||
+      'S032' ||
+      'S034' ||
+      'S035' ||
+      'S036' ||
+      'S037' ||
+      'S039' ||
+      'S040' ||
+      'S041' => LifeNestRouteDepthScreen(
+        mode: LifeNestRouteDepthMode.liveSupport,
+        route: route,
+        routeLocation: routeLocation,
+      ),
+      'S043' || 'S044' || 'S057' || 'S058' || 'S059' => LifeNestRouteDepthScreen(
+        mode: LifeNestRouteDepthMode.commerce,
+        route: route,
+        routeLocation: routeLocation,
+      ),
+      'S074' => LifeNestRouteDepthScreen(
+        mode: LifeNestRouteDepthMode.admin,
+        route: route,
+        routeLocation: routeLocation,
+      ),
+      'S019' || 'S021' || 'S056' || 'S069' || 'S070' || 'S072' || 'S073' =>
+        LifeNestRouteDepthScreen(
+          mode: LifeNestRouteDepthMode.policyReview,
+          route: route,
+          routeLocation: routeLocation,
+        ),
+      'S068' => LifeNestRouteDepthScreen(
+        mode: LifeNestRouteDepthMode.clinicalReview,
+        route: route,
+        routeLocation: routeLocation,
+      ),
+      'S080' => LifeNestRouteDepthScreen(
+        mode: LifeNestRouteDepthMode.messages,
+        route: route,
+        routeLocation: routeLocation,
+      ),
+      'S020' || 'S060' || 'S066' => const Wave5HealthcareShell(),
       'S017' || 'S018' || 'S022' => Wave3CommunityLearningShell.districtHomes(
         selectedDistrictToken: _districtTokenForRoute(route),
+      ),
+      'S061' => HealthcareProviderMarketplaceScreen(
+        repository: dependencies?.healthcareProviderMarketplaceRepository,
+        professionalId: _routeParameter(
+              route.path,
+              routeLocation,
+              'professionalId',
+            ) ??
+            dependencies?.healthcareProviderProfessionalId ??
+            'professional:demo',
+      ),
+      'S062' => LiveConsultationBookingScreen(
+        consultationRepository:
+            dependencies?.consultationBookingRepository ??
+            _defaultRouteDependencies.consultationBookingRepository!,
+        protectedTransactionsRepository:
+            dependencies?.protectedTransactionsRepository ??
+            _defaultRouteDependencies.protectedTransactionsRepository!,
+      ),
+      'S063' || 'S064' || 'S065' => ConsultationRoomScreen(
+        consultationId: _routeParameter(
+          route.path,
+          routeLocation,
+          'consultationId',
+        ),
+      ),
+      'S067' => const HospitalDirectoryScreen(),
+      'S071' => ProfessionalReviewTriageScreen(
+        query: ProfessionalReviewTriageQuery.fromLocation(
+          routeLocation ?? professionalReviewTriageRoutePath,
+        ),
+        repository: dependencies?.professionalReviewTriageRepository,
       ),
       'S025' => const ProfileScreen(),
       'S042' => const CreatorStudioScreen(),
@@ -273,7 +519,18 @@ class LifeNestRouteDispatcher {
       'S027' || 'S028' || 'S031' => const Wave3CommunityLearningShell.rooms(),
       'S033' => const Wave3CommunityLearningShell.supportGroups(),
       'S038' => const Wave3CommunityLearningShell.rooms(),
-      'S077' => const Wave6OperationsProfileShell(),
+      'S077' => LifeNestSettingsScreen(
+        controller:
+            dependencies?.authSessionController ??
+            _defaultRouteDependencies.authSessionController!,
+        mode: LifeNestSettingsMode.home,
+      ),
+      'S078' => LifeNestSettingsScreen(
+        controller:
+            dependencies?.authSessionController ??
+            _defaultRouteDependencies.authSessionController!,
+        mode: LifeNestSettingsMode.privacyConsent,
+      ),
       'S081' => ProtectedCheckoutScreen(
         repository: dependencies?.protectedTransactionsRepository,
       ),
@@ -304,6 +561,7 @@ class LifeNestRouteDispatcher {
       'S085' => VisitSafetyScreen(
         repository: dependencies?.protectedTransactionsRepository,
       ),
+      'S079' => const GuardianAccessContractShell(),
       _ => null,
     };
   }
@@ -443,6 +701,8 @@ class LifeNestRouteDependencies {
     healthcareProviderMarketplaceRepository,
     ProfessionalReviewTriageRepository? professionalReviewTriageRepository,
     ProtectedTransactionsRepository? protectedTransactionsRepository,
+    ConsultationBookingRepository? consultationBookingRepository,
+    LifeNestAuthSessionController? authSessionController,
     this.notificationUserId = 'demo-user',
     this.healthcareProviderProfessionalId = 'professional:demo',
   }) : _providers = providers,
@@ -451,9 +711,12 @@ class LifeNestRouteDependencies {
        _reportInterpretationRepository = reportInterpretationRepository,
        _medicalProviderDiscoveryRepository = medicalProviderDiscoveryRepository,
        _healthcareProviderMarketplaceRepository =
-           healthcareProviderMarketplaceRepository,
-       _professionalReviewTriageRepository = professionalReviewTriageRepository,
-       _protectedTransactionsRepository = protectedTransactionsRepository;
+            healthcareProviderMarketplaceRepository,
+       _professionalReviewTriageRepository =
+            professionalReviewTriageRepository,
+       _protectedTransactionsRepository = protectedTransactionsRepository,
+       _consultationBookingRepository = consultationBookingRepository,
+       _authSessionController = authSessionController;
 
   factory LifeNestRouteDependencies.fromProviders(
     LifeNestProviders providers, {
@@ -474,6 +737,8 @@ class LifeNestRouteDependencies {
   _healthcareProviderMarketplaceRepository;
   final ProfessionalReviewTriageRepository? _professionalReviewTriageRepository;
   final ProtectedTransactionsRepository? _protectedTransactionsRepository;
+  final ConsultationBookingRepository? _consultationBookingRepository;
+  final LifeNestAuthSessionController? _authSessionController;
   final String notificationUserId;
   final String healthcareProviderProfessionalId;
 
@@ -564,6 +829,34 @@ class LifeNestRouteDependencies {
     return providers.read(providers.professionalReviewTriageRepository);
   }
 
+  ConsultationBookingRepository? get consultationBookingRepository {
+    final repository = _consultationBookingRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.consultationBookingRepository);
+  }
+
+  LifeNestAuthSessionController? get authSessionController {
+    final controller = _authSessionController;
+    if (controller != null) {
+      return controller;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.authSessionController);
+  }
+
   ProtectedTransactionsRepository? get protectedTransactionsRepository {
     final repository = _protectedTransactionsRepository;
     if (repository != null) {
@@ -608,6 +901,8 @@ class LifeNestRouteDependencies {
       ProtectedTransactionsRepository repository => LifeNestRouteDependencies(
         protectedTransactionsRepository: repository,
       ),
+      LifeNestAuthSessionController controller =>
+        LifeNestRouteDependencies(authSessionController: controller),
       _ => null,
     };
   }

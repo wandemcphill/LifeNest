@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   crypto: ^3.0.6
+  google_fonts: ^6.1.0
   lifenest_design_system:
     path: ../../packages/design-system
   socket_io_client: ^3.1.4

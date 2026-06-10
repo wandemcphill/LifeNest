@@ -8,6 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { canManageSecurity } from '../../common/auth/roles';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ReplayProcessingQueue } from '../../queues/replay-processing.queue';
 import { ConsultationService } from '../consultations/consultation.service';
@@ -287,8 +288,12 @@ export class RoomService {
         orderBy: [{ status: 'asc' }, { scheduledAt: 'asc' }, { updatedAt: 'desc' }],
       });
 
+      const scopedRooms = rooms
+        .map((room) => this.toRoomRecord(room))
+        .filter((room) => this.canAccessRoomRecord(room, actor));
+
       return Promise.all(
-        rooms.map((room) => this.toHealthcareRoomResponse(room, actor)),
+        scopedRooms.map((room) => this.toHealthcareRoomResponse(room, actor)),
       );
     });
 
@@ -297,15 +302,20 @@ export class RoomService {
     }
 
     return Promise.all(
-      Array.from(this.fallbackRooms.values()).map((room) =>
-        this.toHealthcareRoomResponse(room, actor),
-      ),
+      Array.from(this.fallbackRooms.values())
+        .filter((room) => this.canAccessRoomRecord(room, actor))
+        .map((room) => this.toHealthcareRoomResponse(room, actor)),
     );
   }
 
   async getRoom(roomId: string, actor: any = {}) {
     const room = await this.loadRoom(roomId);
-    this.assertRoomAccess(room, this.actorId(actor), actor?.role);
+    this.assertRoomAccess(
+      room,
+      this.actorId(actor),
+      undefined,
+      this.actorAuthRole(actor),
+    );
     return this.toHealthcareRoomResponse(room, actor);
   }
 
@@ -1197,6 +1207,8 @@ export class RoomService {
       );
     }
 
+    this.assertLinkedConsultationLifecycleAllowed(room, input.toLifecycle);
+
     const durable = await this.tryPrisma(async (client) => {
       const updated = await client.room.update({
         where: { id: room.id },
@@ -1233,7 +1245,9 @@ export class RoomService {
       });
 
       this.durableVersions.set(updated.id, updated.healthcareLifecycleEvents?.length || currentVersion + 1);
-      return this.toRoomRecord(updated);
+      const record = this.toRoomRecord(updated);
+      this.syncLinkedConsultationLifecycle(record);
+      return record;
     });
 
     if (durable) {
@@ -1265,6 +1279,7 @@ export class RoomService {
         ? nowIso()
         : fallback.endedAt;
     fallback.updatedAt = nowIso();
+    this.syncLinkedConsultationLifecycle(fallback);
     return fallback;
   }
 
@@ -1325,17 +1340,72 @@ export class RoomService {
       throw new ForbiddenException('Recording consent has not been granted.');
     }
 
-    const consultationId = normaliseText(data.consultationId);
+    const consultationId = normaliseText(room.consultationId ?? data.consultationId);
     if (consultationId && this.consultations) {
       const booking = this.consultations.getConsultation(consultationId);
+      if (!booking) {
+        throw new ForbiddenException('Linked consultation booking was not found.');
+      }
+
       if (
-        booking &&
         participant.userId !== booking.patientId &&
         participant.userId !== booking.professionalId &&
         participant.role !== 'clinical_moderator'
       ) {
         throw new ForbiddenException('You do not have access to this consultation room.');
       }
+
+      if (booking.status === 'cancelled') {
+        throw new ForbiddenException('This consultation has been cancelled.');
+      }
+
+      if (booking.paymentStatus !== 'paid' && participant.role !== 'clinical_moderator') {
+        throw new ForbiddenException('Consultation payment must be confirmed before room entry.');
+      }
+    }
+  }
+
+  private assertLinkedConsultationLifecycleAllowed(
+    room: HealthcareRoomRecord,
+    toLifecycle: HealthcareRoomLifecycle,
+  ) {
+    if (room.healthcareType !== 'consultation' || !room.consultationId || !this.consultations) {
+      return;
+    }
+
+    const booking = this.consultations.getConsultation(room.consultationId);
+    if (!booking) {
+      throw new ForbiddenException('Linked consultation booking was not found.');
+    }
+
+    if (booking.status === 'cancelled') {
+      throw new ForbiddenException('This consultation has been cancelled.');
+    }
+
+    if (toLifecycle === 'active' && booking.paymentStatus !== 'paid') {
+      throw new ForbiddenException('Consultation payment must be confirmed before going live.');
+    }
+  }
+
+  private syncLinkedConsultationLifecycle(room: HealthcareRoomRecord) {
+    if (room.healthcareType !== 'consultation' || !room.consultationId || !this.consultations) {
+      return;
+    }
+
+    const booking = this.consultations.getConsultation(room.consultationId);
+    if (!booking) {
+      return;
+    }
+
+    if (
+      room.healthcareLifecycle === 'active' &&
+      (booking.status === 'booked' || booking.status === 'confirmed')
+    ) {
+      this.consultations.startConsultation(room.consultationId);
+    }
+
+    if (room.healthcareLifecycle === 'ended' && booking.status === 'live') {
+      this.consultations.completeConsultation(room.consultationId);
     }
   }
 
@@ -1829,9 +1899,38 @@ export class RoomService {
     return participant;
   }
 
-  private assertRoomAccess(room: HealthcareRoomRecord, userId?: string, requestedRole?: unknown) {
-    if (!userId) {
+  private canAccessRoomRecord(room: HealthcareRoomRecord, actor: any = {}) {
+    if (canManageSecurity(this.actorAuthRole(actor))) {
+      return true;
+    }
+
+    const actorId = this.actorId(actor);
+    if (!actorId) {
+      return false;
+    }
+
+    return Boolean(
+      room.hostId === actorId ||
+        room.patientId === actorId ||
+        room.providerId === actorId ||
+        room.participants.some(
+          (participant) => participant.userId === actorId && !participant.removedAt,
+        ),
+    );
+  }
+
+  private assertRoomAccess(
+    room: HealthcareRoomRecord,
+    userId?: string,
+    requestedRole?: unknown,
+    actorRole?: unknown,
+  ) {
+    if (canManageSecurity(actorRole)) {
       return;
+    }
+
+    if (!userId) {
+      throw new ForbiddenException('Room access requires a signed-in participant.');
     }
 
     this.requireHealthcareParticipant(room, userId, requestedRole);
@@ -1850,6 +1949,10 @@ export class RoomService {
     return normaliseText(
       data?.currentUser?.id ?? data?.actorId ?? data?.userId ?? data?.uid ?? data?.participantId,
     );
+  }
+
+  private actorAuthRole(data: any) {
+    return data?.currentUser?.role ?? data?.authRole;
   }
 
   private assertNoDirectLifecycleMutation(data: any = {}) {

@@ -11,11 +11,11 @@ class HospitalDirectoryScreen extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         children: const [
           ListTile(
-            title: Text('Maternity service placeholder'),
+            title: Text('Maternity services'),
             subtitle: Text('Pricing hidden pending clinical review'),
           ),
           ListTile(
-            title: Text('General care placeholder'),
+            title: Text('General care services'),
             subtitle: Text('Service details hidden pending clinical review'),
           ),
         ],

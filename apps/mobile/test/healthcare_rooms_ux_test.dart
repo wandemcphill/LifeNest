@@ -27,7 +27,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: Scaffold(
           body: SafeArea(
             child: SingleChildScrollView(
@@ -53,7 +53,7 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(theme: LifeNestTheme.build(), home: child),
+      MaterialApp(theme: LifeNestTheme.light(), home: child),
     );
     await tester.pump();
   }

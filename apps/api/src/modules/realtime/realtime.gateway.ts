@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
@@ -12,6 +12,7 @@ import {
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import {
+  canManageSecurity,
   normalizeAuthRole,
   type AuthRole,
 } from '../../common/auth/roles';
@@ -69,15 +70,19 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   ) {
     const currentUser = await this.resolveSocketUser(client);
     client.join(this.userRoom(currentUser.id));
+    const roomIds = await this.authorizedRoomIds(
+      currentUser,
+      this.sanitizedRoomIds(data?.roomIds),
+    );
 
-    for (const roomId of this.sanitizedRoomIds(data?.roomIds)) {
+    for (const roomId of roomIds) {
       client.join(this.roomRoom(roomId));
     }
 
     return {
       event: 'realtime:subscribed',
       userId: currentUser.id,
-      roomIds: this.sanitizedRoomIds(data?.roomIds),
+      roomIds,
       serverTime: new Date().toISOString(),
     };
   }
@@ -89,11 +94,15 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   ) {
     const currentUser = await this.resolveSocketUser(client);
     client.join(this.userRoom(currentUser.id));
+    const roomIds = await this.authorizedRoomIds(
+      currentUser,
+      this.sanitizedRoomIds(data?.roomIds),
+    );
 
     const query: RealtimeRecoveryQuery = {
       userId: currentUser.id,
-      roomIds: this.sanitizedRoomIds(data?.roomIds),
-      domains: this.sanitizedDomains(data?.domains),
+      roomIds,
+      domains: this.authorizedDomains(currentUser, this.sanitizedDomains(data?.domains)),
       sinceSequence: this.optionalNumber(data?.sinceSequence ?? data?.lastSequence),
       lastEventId: this.optionalString(data?.lastEventId),
       limit: this.optionalNumber(data?.limit),
@@ -146,8 +155,17 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
 
   private async resolveSocketUser(client: Socket): Promise<RequestUser> {
     const cachedUser = client?.data?.currentUser as RequestUser | undefined;
-    if (cachedUser?.id) {
-      return cachedUser;
+    if (cachedUser?.id && cachedUser.sessionId) {
+      const currentUser = await this.loadActiveSocketUser(
+        cachedUser.id,
+        cachedUser.sessionId,
+        cachedUser.deviceId,
+      );
+      client.data = {
+        ...(client.data || {}),
+        currentUser,
+      };
+      return currentUser;
     }
 
     const token = this.socketToken(client);
@@ -166,9 +184,26 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       throw new UnauthorizedException('Realtime session is missing.');
     }
 
+    const currentUser = await this.loadActiveSocketUser(
+      payload.sub,
+      payload.sid,
+      payload.did,
+    );
+    client.data = {
+      ...(client.data || {}),
+      currentUser,
+    };
+    return currentUser;
+  }
+
+  private async loadActiveSocketUser(
+    userId: string,
+    sessionId: string,
+    deviceId?: string,
+  ): Promise<RequestUser> {
     const [user, session] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: payload.sub } }),
-      this.prisma.refreshToken.findUnique({ where: { id: payload.sid } }),
+      this.prisma.user.findUnique({ where: { id: userId } }),
+      this.prisma.refreshToken.findUnique({ where: { id: sessionId } }),
     ]);
 
     if (
@@ -181,12 +216,12 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       throw new UnauthorizedException('Realtime session is no longer active.');
     }
 
-    if (payload.did) {
+    if (deviceId) {
       const deviceSession = await this.prisma.deviceSession.findUnique({
         where: {
           userId_deviceId: {
             userId: user.id,
-            deviceId: payload.did,
+            deviceId,
           },
         },
       });
@@ -196,19 +231,65 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       }
     }
 
-    const currentUser: RequestUser = {
+    return {
       id: user.id,
       email: user.email,
       role: (normalizeAuthRole(user.role) ?? 'user') as AuthRole,
       verified: Boolean(user.isVerified),
-      sessionId: payload.sid,
-      deviceId: payload.did,
+      sessionId,
+      deviceId,
     };
-    client.data = {
-      ...(client.data || {}),
-      currentUser,
-    };
-    return currentUser;
+  }
+
+  private async authorizedRoomIds(
+    currentUser: RequestUser,
+    requestedRoomIds: readonly string[],
+  ): Promise<readonly string[]> {
+    if (!requestedRoomIds.length) {
+      return [];
+    }
+
+    if (canManageSecurity(currentUser.role)) {
+      return requestedRoomIds;
+    }
+
+    const uniqueRoomIds = [...new Set(requestedRoomIds)];
+    const rows = await this.prisma.room.findMany({
+      where: {
+        id: { in: uniqueRoomIds },
+        healthcareType: { in: ['consultation', 'support'] },
+        creatorLiveEnabled: false,
+        healthcareParticipants: {
+          some: {
+            userId: currentUser.id,
+            removedAt: null,
+          },
+        },
+      },
+      select: { id: true },
+    });
+    const allowed = new Set(rows.map((row) => row.id));
+
+    if (allowed.size !== uniqueRoomIds.length) {
+      throw new ForbiddenException('Realtime room subscriptions require room participation.');
+    }
+
+    return requestedRoomIds.filter((roomId) => allowed.has(roomId));
+  }
+
+  private authorizedDomains(
+    currentUser: RequestUser,
+    requestedDomains: readonly string[],
+  ): readonly string[] {
+    if (!requestedDomains.length) {
+      return [];
+    }
+
+    if (canManageSecurity(currentUser.role)) {
+      return requestedDomains;
+    }
+
+    throw new ForbiddenException('Realtime domain recovery requires operational privileges.');
   }
 
   private socketToken(client: Socket) {

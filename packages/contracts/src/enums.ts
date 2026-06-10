@@ -91,6 +91,8 @@ export const PAYMENT_STATUSES = [
   'paid',
   'failed',
   'abandoned',
+  'refunded',
+  'reversed',
 ] as const;
 
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];

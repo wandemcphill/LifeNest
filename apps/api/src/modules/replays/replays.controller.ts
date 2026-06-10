@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
+import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
+import { canManageSecurity } from '../../common/auth/roles';
 import { ReplayProcessingQueue } from '../../queues/replay-processing.queue';
 import { ReplayService } from './replay.service';
 import { ReplayProcessingWorker } from './workers/replay-processing.worker';
@@ -12,32 +14,40 @@ export class ReplaysController {
   ) {}
 
   @Get()
-  list(@Query('roomId') roomId?: string) {
-    return this.replays.listReplays(roomId);
+  list(@Query('roomId') roomId?: string, @CurrentUser() currentUser?: RequestUser) {
+    return this.replays.listReplays(roomId, { currentUser });
   }
 
   @Post()
-  save(@Body() body: any) {
-    return this.replays.saveReplay(body);
+  save(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    return this.replays.saveReplay(body, { currentUser });
   }
 
   @Post(':id/process')
-  process(@Param('id') id: string) {
-    return this.replays.processReplay(id);
+  process(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    return this.replays.processReplay(id, undefined, { currentUser });
   }
 
   @Post(':id/archive')
-  archive(@Param('id') id: string) {
-    return this.replays.archiveReplay(id);
+  archive(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    return this.replays.archiveReplay(id, undefined, { currentUser });
   }
 
   @Post(':id/worker-process')
-  workerProcess(@Param('id') id: string) {
+  workerProcess(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    this.assertReplayOperator(currentUser);
     return this.worker.processReplay(id);
   }
 
   @Get('jobs')
-  jobs() {
+  jobs(@CurrentUser() currentUser?: RequestUser) {
+    this.assertReplayOperator(currentUser);
     return this.queue.listReplayJobs();
+  }
+
+  private assertReplayOperator(currentUser?: RequestUser) {
+    if (!currentUser || !canManageSecurity(currentUser.role)) {
+      throw new ForbiddenException('Replay operations require security access.');
+    }
   }
 }

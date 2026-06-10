@@ -65,6 +65,62 @@ export class StorageController {
     });
   }
 
+  @Get('playback-url')
+  getPlaybackUrl(@Query() query: any, @CurrentUser() currentUser?: RequestUser) {
+    return this.storage.getPlaybackUrl({
+      assetId: query.assetId,
+      ownerId: currentUser?.id ?? query.ownerId,
+      bucket: query.bucket,
+      objectKey: query.objectKey,
+      expiresInSeconds: query.expiresInSeconds
+        ? Number(query.expiresInSeconds)
+        : undefined,
+    });
+  }
+
+  @Post('scan')
+  runScan(@Body() body: any) {
+    return this.storage.runScan({
+      assetId: body.assetId,
+      bucket: body.bucket,
+      objectKey: body.objectKey,
+      scanner: body.scanner,
+      clean: body.clean,
+      reason: body.reason,
+    });
+  }
+
+  @Post('transcode')
+  persistTranscodeManifest(@Body() body: any) {
+    return this.storage.persistTranscodeManifest({
+      assetId: body.assetId,
+      bucket: body.bucket,
+      objectKey: body.objectKey,
+      qualities: body.qualities,
+      moderationStatus: body.moderationStatus,
+    });
+  }
+
+  @Post('quarantine')
+  quarantineAsset(@Body() body: any) {
+    return this.storage.quarantineAsset({
+      assetId: body.assetId,
+      bucket: body.bucket,
+      objectKey: body.objectKey,
+      reason: body.reason,
+    });
+  }
+
+  @Post('delete')
+  deleteAsset(@Body() body: any) {
+    return this.storage.deleteAsset({
+      assetId: body.assetId,
+      bucket: body.bucket,
+      objectKey: body.objectKey,
+      reason: body.reason,
+    });
+  }
+
   @Public()
   @Put('local/upload/:token')
   async uploadLocalObject(@Param('token') token: string, @Req() request: any) {

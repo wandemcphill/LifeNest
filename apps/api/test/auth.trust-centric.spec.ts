@@ -1,3 +1,4 @@
+import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
@@ -43,6 +44,14 @@ class TestJwtService {
 }
 
 const nestCommonStub = {
+  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
+  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
+  mixin: <T>(cls: T): T => cls,
+
+  Global: () => () => undefined,
+  Inject: () => () => undefined,
+  Module: () => () => undefined,
+  SetMetadata: () => () => undefined,
   BadRequestException: TestBadRequestException,
   ConflictException: TestConflictException,
   Injectable: () => () => undefined,
@@ -55,17 +64,22 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
+const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
+
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStub;
+    return nestCommonStubProxy;
   }
 
   if (request === '@nestjs/jwt') {
-    return { JwtService: TestJwtService };
+    return {
+      JwtModule: { register: () => ({}) },
+      JwtService: TestJwtService,
+    };
   }
 
   if (request.endsWith('common/security/secret-hashing')) {
@@ -239,18 +253,9 @@ class TestAuthPrisma {
       return this.clone(this.refreshTokens.get(id));
     },
     findMany: async (args: any = {}) => {
-      const rows = Array.from(this.refreshTokens.values()).filter((row) => {
-        if (args.where?.userId && row.userId !== args.where.userId) {
-          return false;
-        }
-        if (args.where?.revokedAt === null && row.revokedAt !== null) {
-          return false;
-        }
-        if (args.where?.deviceId && row.deviceId !== args.where.deviceId) {
-          return false;
-        }
-        return true;
-      });
+      const rows = Array.from(this.refreshTokens.values()).filter((row) =>
+        this.matchesRefreshTokenWhere(row, args.where || {}),
+      );
       return rows.map((row) => this.clone(row));
     },
     update: async (args: any) => {
@@ -265,13 +270,7 @@ class TestAuthPrisma {
     updateMany: async (args: any) => {
       let count = 0;
       for (const [id, row] of this.refreshTokens.entries()) {
-        if (args.where?.userId && row.userId !== args.where.userId) {
-          continue;
-        }
-        if (args.where?.revokedAt === null && row.revokedAt !== null) {
-          continue;
-        }
-        if (args.where?.deviceId && row.deviceId !== args.where.deviceId) {
+        if (!this.matchesRefreshTokenWhere(row, args.where || {})) {
           continue;
         }
         this.refreshTokens.set(id, { ...row, ...args.data });
@@ -280,6 +279,41 @@ class TestAuthPrisma {
       return { count };
     },
   };
+
+  private matchesRefreshTokenWhere(row: Row, where: any): boolean {
+    if (!where) {
+      return true;
+    }
+    if (where.id) {
+      if (typeof where.id === 'string' && row.id !== where.id) {
+        return false;
+      }
+      if (where.id?.in && !where.id.in.includes(row.id)) {
+        return false;
+      }
+    }
+    if (where.userId && row.userId !== where.userId) {
+      return false;
+    }
+    if (where.revokedAt === null && row.revokedAt !== null) {
+      return false;
+    }
+    if (where.rotatedTo === null && row.rotatedTo !== null) {
+      return false;
+    }
+    if (where.deviceId && row.deviceId !== where.deviceId) {
+      return false;
+    }
+    if (where.expiresAt?.gte && row.expiresAt < where.expiresAt.gte) {
+      return false;
+    }
+    if (Array.isArray(where.OR) && where.OR.length > 0) {
+      return where.OR.some((condition: any) =>
+        this.matchesRefreshTokenWhere(row, condition),
+      );
+    }
+    return true;
+  }
 
   readonly deviceSession = {
     upsert: async (args: any) => {
@@ -564,6 +598,78 @@ test('returning trusted devices keep healthcare continuity low-friction', async 
   assert.equal(response.session.suspiciousScore, 0);
   assert.equal(response.trustedDevice.trustState, 'trusted');
   assert.equal(prisma.loginAttempts.at(-1)?.success, true);
+});
+
+test('refresh rotation rejects replay and revokes the replacement session family', async () => {
+  const { auth, prisma } = createAuthHarness();
+  const initial = await auth.register(baselineRegisterInput);
+
+  const rotated = await auth.refresh(initial.refreshToken, baselineRegisterInput.device);
+
+  assert.notEqual(rotated.refreshToken, initial.refreshToken);
+  assert.equal(prisma.refreshTokens.get(initial.session.id)?.rotatedTo, rotated.session.id);
+  assert.equal(prisma.refreshTokens.get(initial.session.id)?.revokedAt instanceof Date, true);
+  assert.equal(prisma.refreshTokens.get(rotated.session.id)?.revokedAt, null);
+
+  await assert.rejects(
+    auth.refresh(initial.refreshToken, baselineRegisterInput.device),
+    /already been used/,
+  );
+
+  assert.equal(prisma.refreshTokens.get(rotated.session.id)?.revokedAt instanceof Date, true);
+  assert.equal(
+    prisma.deviceSessions.get(`${initial.user.id}:${baselineRegisterInput.device.deviceId}`)?.revokedAt instanceof Date,
+    true,
+  );
+});
+
+test('refresh rotation is atomic with a single active winner under concurrent attempts', async () => {
+  const { auth, prisma } = createAuthHarness();
+  const initial = await auth.register(baselineRegisterInput);
+
+  const attempts = await Promise.allSettled([
+    auth.refresh(initial.refreshToken, baselineRegisterInput.device),
+    auth.refresh(initial.refreshToken, baselineRegisterInput.device),
+  ]);
+
+  const fulfilled = attempts.filter(
+    (attempt): attempt is PromiseFulfilledResult<Awaited<ReturnType<typeof auth.refresh>>> =>
+      attempt.status === 'fulfilled',
+  );
+  const rejected = attempts.filter(
+    (attempt): attempt is PromiseRejectedResult => attempt.status === 'rejected',
+  );
+
+  assert.equal(fulfilled.length, 1);
+  assert.equal(rejected.length, 1);
+  assert.match(String(rejected[0].reason?.message ?? rejected[0].reason), /already been claimed/);
+
+  const winningSessionId = fulfilled[0].value.session.id;
+  assert.equal(prisma.refreshTokens.get(initial.session.id)?.rotatedTo, winningSessionId);
+  assert.equal(prisma.refreshTokens.get(initial.session.id)?.revokedAt instanceof Date, true);
+  assert.equal(prisma.refreshTokens.get(winningSessionId)?.revokedAt, null);
+});
+
+test('active session validation rejects revoked device sessions for realtime reuse', async () => {
+  const { auth, prisma } = createAuthHarness();
+  const initial = await auth.register(baselineRegisterInput);
+  const deviceId = baselineRegisterInput.device.deviceId;
+  const deviceKey = `${initial.user.id}:${deviceId}`;
+  const existingDevice = prisma.deviceSessions.get(deviceKey);
+  prisma.deviceSessions.set(deviceKey, {
+    ...existingDevice,
+    revokedAt: new Date(),
+  });
+
+  const validation = await auth.validateActiveSession({
+    userId: initial.user.id,
+    sessionId: initial.session.id,
+    deviceId,
+  });
+
+  assert.equal(validation.active, false);
+  assert.equal(validation.reason, 'device_session_revoked');
+  assert.equal(await auth.validateUser(initial.user.id, initial.session.id, deviceId), null);
 });
 
 test('password recovery requires two custom answers plus PIN and revokes old sessions', async () => {

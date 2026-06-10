@@ -1,252 +1,167 @@
 # NestReel Media Upload Readiness
 
-Date: 2026-06-01  
-Thread: F - Reels Media Upload Readiness Without Runtime Wiring  
-Status: blueprint and isolated candidate artifacts only
+Date: 2026-06-07
+Thread: Stage 5 Worker D - Real media pipeline implementation
+Status: deterministic local media pipeline with playback denial gates
 
 ## Scope Boundary
 
-This report prepares LifeNest for real reels media infrastructure without wiring runtime code. Thread F did not edit NestReel runtime services, controllers, rankers, Prisma schema, migrations, Flutter feed runtime, storage modules, media modules, or payment/escrow systems.
+This report tracks the current source contract for NestReel-adjacent media upload readiness. It does not certify a full production media launch, live object-storage credentials, CDN policy, mobile upload UX, or broad end-to-end runtime execution. Full builds and broad tests remain coordinated by the main thread.
 
-Writable outputs created by this thread:
+Stage 3 Worker D touched only the source gate and stale documentation surfaces:
 
+- `scripts/check-stage3-launch-readiness.mjs`
+- `package.json`
 - `docs/nestreel/media-upload-readiness.md`
-- `artifacts/nestreel/media-upload/gap-map.json`
-- `artifacts/nestreel/media-upload/candidate-types.ts`
-
-## Read-Only Inspection
-
-Thread F inspected these existing surfaces:
-
-- `apps/api/src/modules/storage/storage.service.ts`
-- `apps/api/src/modules/media/media.service.ts`
-- `apps/api/src/modules/media/workers/transcoding.worker.ts`
-- `apps/api/src/modules/transcoding/transcoding.service.ts`
-- `apps/api/src/modules/redis/queue-contracts.ts`
-- `apps/api/src/modules/moderation/moderation.service.ts`
-- `apps/api/src/modules/nestreel/nestreel.service.ts`
-- `apps/api/src/database/prisma/schema.prisma`
-- `.env.example`
 - `docs/MEDIA_STORAGE_HARDENING.md`
-- `infrastructure/bullmq/topology.yml`
-- `infrastructure/bullmq/README.md`
-- mobile creator-upload moderation models and repository
 
-## What Exists
+## Current Source State
 
-### Storage Policy
+### Storage Provider Baseline
 
-`StorageService` exposes a media upload policy with:
+`StorageService` now exposes provider-backed upload/download intent surfaces rather than a purely unconfigured policy shell.
 
-- provider labels: `cloudflare_r2` and `s3_compatible`
-- allowed MIME types: MP4, QuickTime, JPEG, PNG, PDF
-- max bytes and duration from media environment variables
-- private and public bucket names
-- object key prefix
-- signed URL TTL policy
-- required checksum header policy
-- scan and moderation requirement flags
+Current source evidence:
 
-This is policy and adapter shape only. The active provider adapter is `UnconfiguredObjectStorageProvider`.
+- `StorageAsset` exists in `apps/api/src/database/prisma/schema.prisma`.
+- `StorageService.requestUploadUrl()` creates a metadata record and signed upload intent.
+- `StorageService.completeUpload()` verifies owner binding and marks an issued asset as uploaded.
+- `StorageService.getDownloadUrl()` issues a signed download intent for an existing asset.
+- `LocalStorageProvider` supports HMAC-signed local upload/download URLs and direct local object writes.
+- `R2StorageProvider` and `S3StorageProvider` produce SigV4 signed URLs when configured and expose server-side SigV4 object PUT/GET/DELETE for worker media execution.
+- Providers report `writesObjects: true` through `providerInterface()`.
 
-### R2/S3 Integration
+The source supports these asset types:
 
-R2/S3 integration does not currently exist as a runtime object writer.
+- `avatar`
+- `consultation_attachment`
+- `credential_document`
+- `chat_attachment`
+- `nestreel_video`
+- `nestreel_thumbnail`
+- `room_recording`
 
-Evidence:
-
-- `.env.example` declares object storage variables.
-- `StorageService` can describe a future provider interface.
-- `StorageService.createSignedUrlIntent()` returns `provider_not_configured`, `url: undefined`, and `writesObjects: false`.
-- No Cloudflare R2, AWS S3, or generic S3-compatible SDK client is wired for object put, head, get, delete, multipart upload, lifecycle tagging, or URL signing.
+The storage policy still requires checksum, MIME, scan, moderation, visibility, and owner metadata. That policy is necessary but not sufficient for public NestReel publishing.
 
 ### Upload Lifecycle
 
-There is no durable NestReel media upload lifecycle today.
+There is now a generic `StorageAsset` metadata lifecycle:
 
-Required states for future reels media:
-
-| State | Current status |
+| State | Current source status |
 | --- | --- |
-| `pending` | Partially represented in placeholder policy and queue payloads. Not persisted as reels media state. |
-| `scanned` | Not represented for reels. |
-| `approved` | NestReel has content moderation status, but not a media asset approval state. |
-| `quarantined` | Exists in clinical attachment governance concepts, not in reels media. |
-| `deleted` | Not represented for reels media assets. |
+| `upload_url_issued` | Created by `requestUploadUrl()` with owner, bucket, object key, provider, checksum, MIME type, scan state, and moderation state. |
+| `uploaded` | Set by `completeUpload()` after owner validation and local-object existence validation when the local provider is active. |
+| `ready` | Promoted by the scan/transcode/manifest path once scan passes and moderation is approved or not required. |
 
-Creator upload moderation is currently metadata-only. The backend rejects real media fields such as `mediaUrl`, `objectKey`, `sha256`, `mimeType`, `durationSeconds`, `buffer`, and `base64`. Mobile models represent media upload as `not_requested` or `deferred_until_review`. This is the correct fail-closed behavior until real storage and scan wiring exist.
+Current public NestReel media gates:
+
+- Deterministic local scan execution moves assets through `scan_pending`, `scan_clean`, `scan_failed`, and `quarantined`.
+- Transcode execution writes deterministic local renditions and persists a JSON manifest before playback is allowed.
+- Playback URL policy denies private, incomplete, quarantined, deleted, failed-scan, rejected-moderation, and manifest-unready assets.
+- Delete/quarantine physically deletes local source, manifest, and rendition objects; R2/S3 providers execute signed server-side deletes when configured and fall back to durable tombstones plus API denial if provider execution fails.
+- Feed exposure now suppresses `mediaUrl` unless the durable NestReel row carries asset id, manifest object key, `ready` pipeline state, clean/passed scan, approved/not-required moderation, manifest readiness, object-write proof, and publication timestamp. The source now includes a guarded creator publication transaction and `POST /nestreel/reels/:id/media/publish`; live CDN revocation, provider certification, and broader creator UX still need production validation.
 
 ### Transcoding
 
-Transcoding exists only as a placeholder contract.
+The media queue source has moved past the old stale queue wording. Current source behavior:
 
-What exists:
+- `MediaService.processReplayUpload()` returns `resultType: 'queued'` with `status: 'queued'`, queue metadata, payload validation, idempotency, metrics, and DLQ descriptors.
+- `MediaService.transcodingPolicy()` reports `processorMode: 'deterministic-local-media-pipeline'`, `scanRequired: true`, `moderationRequired: true`, and output qualities `240p`, `480p`, and `720p`.
+- `TranscodingWorker.process()` validates `MediaTranscodingPayload`, executes scan, writes deterministic local renditions, and persists a local media pipeline manifest.
+- `createMediaTranscodingProcessor()` uses the same storage execution path and returns completed execution metadata with `manifestPersisted: true`, `objectsWritten: true`, `scanStatus: 'clean'` on clean input, and `pipelineStatus: 'manifest_ready'` until moderation can promote to `ready`.
 
-- `MediaTranscodingPayload` in queue contracts.
-- `media-transcoding` queue topology and worker surface.
-- `MediaService.processReplayUpload()` returning `queued_placeholder`.
-- `TranscodingWorker.process()` validating payloads and returning `validated_placeholder`.
-- `MediaService.transcodingPolicy()` reserving output qualities `240p`, `480p`, and `720p`.
+The deterministic local manifest proves dev/test object writes and manifest persistence. Mocked provider tests cover R2/S3 SigV4 PUT/GET/DELETE request construction, but this does not certify production codec fidelity, thumbnail extraction, CDN cache revocation, or live R2/S3 credentials and bucket policy.
 
-What does not exist:
+### Stage 4 Enforcement
 
-- media file reads
-- transcoder invocation
-- output object writes
-- thumbnail generation
-- playback manifest persistence
-- ready/failed state mutation on a durable media record
+`StorageService.getDownloadUrl()` now blocks signed download/playback URLs unless a durable `StorageAsset` record exists and its state permits access. Source enforcement now denies:
 
-### CDN And Signed URLs
+- unknown bucket/object downloads with no asset metadata;
+- private asset requests without owner auth or with owner mismatch;
+- `upload_url_issued` assets;
+- `quarantined` or `deleted` assets;
+- failed/quarantined scan states;
+- rejected/quarantined moderation states;
+- public assets that are not `ready` with passed/clean/not-required scan and approved/not-required moderation.
 
-Signed URL policy exists. Signed URLs do not.
+This is an API access-denial gate with provider deletion where configured. It is not yet real CDN revocation, and failed non-local provider deletion is still represented as a durable tombstone.
 
-Current behavior:
+## Media Readiness Truth Table
 
-- Upload/download URL operations are named.
-- TTL and max TTL are named.
-- Required checksum headers are named.
-- Private/public bucket behavior is named.
-- The provider returns no usable URL because it is intentionally unconfigured.
+| Path | Real now? | Current source behavior | Launch status |
+| --- | --- | --- | --- |
+| Upload URL creation | Yes | Provider-backed signed upload intents | Usable intake baseline |
+| Local object write/read | Yes | HMAC local provider writes/reads bytes | Dev/test only |
+| R2/S3 object write | Yes in source | Server-side SigV4 write/read/delete methods plus signed client intents | Needs live credential and bucket-policy validation |
+| Storage metadata | Yes | `StorageAsset` records issued/uploaded states | Usable baseline |
+| Unknown object playback denial | Yes | No synthetic asset metadata for bucket/object miss | Enforced |
+| Quarantine/delete playback denial | Yes | Download URL blocks quarantined/deleted/rejected/failed states | Enforced in API source |
+| Public ready playback gate | Yes | Public URL requires `ready` plus clean scan and approved moderation | Enforced in API source |
+| Malware/abuse scan execution | Partial | Deterministic local scan with clean/quarantine outcomes | Needs production scanner/provider |
+| Moderation readiness bridge | Partial | Playback and NestReel `mediaUrl` exposure require approved/not-required moderation | Source publication transaction exists; live CDN/provider certification still needed |
+| Codec transcode execution | Partial | Deterministic local rendition generation | Needs production codec validation |
+| Rendition object writes | Yes in source | Local and S3-compatible providers write rendition objects | Needs R2/S3 runtime certification |
+| Manifest persistence | Yes in source | JSON manifest object and `StorageAsset.metadata.manifest` | Needs production storage certification |
+| CDN/playback token policy | Partial | API playback URL denies non-ready assets | Needs CDN revocation integration |
+| Provider object quarantine/delete | Partial | Local physical delete and S3-compatible signed delete are wired; failed provider execution tombstones | Needs live R2/S3/CDN certification |
 
-Missing behavior:
+### NestReel Runtime Boundary
 
-- upload URL endpoint
-- playback URL endpoint
-- manifest URL signing
-- thumbnail URL signing
-- CDN host or token policy
-- URL revocation/revalidation
-- public playback promotion after moderation
+NestReel runtime can expose an optional `mediaUrl`, feed/ranking fields, and public moderation summaries. `mediaUrl` is now hidden unless durable media publication fields prove the asset is ready. NestReel still does not own a dedicated `ReelsMediaAsset` model, public playback manifest lifecycle, scan audit, or CDN URL lifecycle, but it now does own a guarded source-level media publication transaction.
 
-### NestReel Runtime Shape
+Future media attachment must preserve the existing public safety gates:
 
-NestReel runtime currently stores and returns an optional `mediaUrl` plus feed/ranking/moderation fields. It does not own a durable media asset table, object key, checksum, scan result, transcoding manifest, CDN URL, or media lifecycle event log.
+- Do not publish a reel from upload intent alone.
+- Do not publish a reel from scan success alone.
+- Do not publish a reel from moderation approval alone.
+- Do not publish a reel from transcoding success alone.
+- Do not expose object keys, raw provider errors, scan internals, moderation case ids, or reviewer metadata through public NestReel responses.
 
-The NestReel ranker and moderation summary correctly gate public feed visibility based on moderation, misinformation risk, health-claim review, creator verification, educational value, and duration. Future media upload wiring must not bypass those gates.
+## Notification And Moderation Processor Boundary
 
-## Gap Map Summary
+Stage 3 does not wire notification or moderation providers. The standalone queue processors for `push-notifications` and `moderation-events` may remain validation-only only when the source explicitly bounds them:
 
-The detailed machine-readable gap map is in:
+- The processor entry must call the shared bounded helper.
+- Payloads must be validated before any result is returned.
+- The result type must remain `validated_placeholder`.
+- The note must say the delivery/model provider is not wired yet.
+- The processor entry must not claim real delivery, reviewed, or escalated outcomes through local stubs.
 
-- `artifacts/nestreel/media-upload/gap-map.json`
+The Stage 3 gate enforces this boundary so production-looking local stubs cannot silently become the BullMQ delivery path.
 
-Highest-priority gaps:
+## Remaining Production Certification Gaps
 
-1. Durable `ReelsMediaAsset` model and lifecycle events.
-2. Real object storage provider adapter.
-3. Authenticated signed upload intent route.
-4. Checksum, MIME, size, and duration verification after upload.
-5. Malware/abuse scanning worker.
-6. Media moderation bridge from review outcome to media lifecycle state.
-7. Real transcoding worker and manifest persistence.
-8. CDN/signed playback URL policy.
-9. Deletion/quarantine enforcement across object storage, feed visibility, and URLs.
+The following remain outside the Stage 5 source gate for real NestReel media:
 
-## LifeNest-Safe Blueprint
+1. Dedicated `ReelsMediaAsset` ownership model or confirmed use of `StorageAsset` as the canonical media asset.
+2. Live certification of the creator publication transaction, including CDN revocation behavior, provider write/delete verification, and end-to-end creator UX.
+3. Production malware/abuse scanner certification beyond the deterministic local clean/quarantine path.
+4. Moderation bridge tying review outcomes to media asset readiness.
+5. Production transcode provider validation and thumbnail extraction.
+6. CDN playback token/cache revocation integration.
+7. Live provider deletion/quarantine certification for R2/S3 plus feed visibility revocation.
+8. Mobile creator upload UI, retry, progress, and signed URL refresh behavior.
+9. Operational runbooks and alerts for scan/transcode/provider backlog.
 
-Recommended future flow:
+## Source Gate
 
-1. Creator submits metadata only through the current moderation surface.
-2. Moderation returns `defer_media_upload` until metadata passes the required human, medical, or safety review.
-3. After Thread A defines backend ownership, a new post-review upload intent route creates a private upload intent.
-4. The upload intent returns a provider-backed signed upload URL only when object storage is configured.
-5. The client uploads directly to private object storage with required checksum headers.
-6. Backend or worker verifies object existence, checksum, MIME, size, duration, and owner binding.
-7. Scan worker updates media from `pending` to `scanned` or `quarantined`.
-8. Moderation bridge updates media to `approved` only when scan is clean and content review clears.
-9. Transcoding worker reads approved private input, writes private variants and thumbnails, and persists a manifest.
-10. NestReel can attach only an approved, clean, ready media asset to a public feed item.
-11. Playback uses short-lived signed URLs or CDN tokens and revalidates media state.
-12. Quarantine or deletion immediately blocks playback URL issuance and detaches feed visibility.
+Run the Stage 3 source-only gate with:
 
-Fail-closed rules:
+```bash
+npm run check:stage3:source
+```
 
-- Upload intent alone must not publish a reel.
-- Scan success alone must not publish a reel.
-- Moderation approval alone must not publish a reel without clean scan and ready manifest.
-- Transcoding success alone must not publish a reel without clean scan and moderation approval.
-- Public URLs must not expose object keys, raw provider errors, scan details, or moderation case ids.
+The gate verifies:
 
-## Candidate Types
+- No stale queued-placeholder token remains in source/docs.
+- Media readiness docs describe the current provider-backed and deterministic local media pipeline contract.
+- `push-notifications` and `moderation-events` processors are either real non-placeholder processors or explicitly bounded validation-only processors.
 
-Candidate TypeScript interfaces are in:
+This gate is intentionally source-only. It does not run full builds, broad tests, Docker, Flutter, Prisma generation, Redis, or provider integrations.
 
-- `artifacts/nestreel/media-upload/candidate-types.ts`
+Stage 4 focused checks used for this source update:
 
-They are intentionally isolated and not imported by runtime code. They describe:
-
-- `ReelsMediaLifecycleState`
-- `ReelsMediaUploadIntentCandidate`
-- `ReelsMediaAssetCandidate`
-- `ReelsMediaTranscodeManifestCandidate`
-- `ReelsSignedUrlCandidate`
-- lifecycle transition candidates
-- a publication gate requiring approved lifecycle, clean scan, approved moderation, and ready transcoding
-
-## What Can Be Wired After Thread A/B
-
-Thread A should own backend contract and persistence decisions before any runtime wiring:
-
-- durable reels media model
-- upload intent API
-- signed URL provider contract
-- lifecycle transitions and role permissions
-- media scan and moderation bridge
-- media-to-NestReel attachment rules
-- playback URL freshness and revalidation contract
-
-Thread B should wait for Thread A contracts before mobile implementation:
-
-- creator upload UI
-- upload progress and retry state
-- signed URL refresh
-- playback URL refresh
-- offline behavior
-- media error surfaces
-
-## Exact Future Files Requiring Ownership
-
-Future implementation will need coordinated ownership of:
-
-- `apps/api/src/modules/storage/storage.service.ts`
-- `apps/api/src/modules/media/media.service.ts`
-- `apps/api/src/modules/media/workers/transcoding.worker.ts`
-- `apps/api/src/modules/redis/queue-contracts.ts`
-- `apps/api/src/modules/moderation/moderation.service.ts`
-- `apps/api/src/modules/moderation/moderation.controller.ts`
-- `apps/api/src/modules/nestreel/nestreel.service.ts`
-- `apps/api/src/modules/nestreel/nestreel.controller.ts`
-- `apps/api/src/modules/nestreel/nestreel.module.ts`
-- `apps/api/src/database/prisma/schema.prisma`
-- `apps/api/src/database/prisma/migrations/*`
-- `apps/mobile/lib/features/creator_studio/*`
-- `apps/mobile/lib/features/feed/*`
-- `.env.example`
-- `infrastructure/bullmq/topology.yml`
-- `infrastructure/docker/*`
-- `docs/MEDIA_STORAGE_HARDENING.md`
-
-Thread F intentionally did not edit those files.
-
-## Handoff For Thread A
-
-Thread A should decide:
-
-1. Canonical `ReelsMediaAsset` persistence shape.
-2. Whether metadata review must complete before upload intent creation. Thread F recommends yes.
-3. Canonical lifecycle transitions for `pending`, `scanned`, `approved`, `quarantined`, and `deleted`.
-4. Which roles can quarantine, delete, restore, or issue playback URLs.
-5. Whether media scan and moderation outcomes are separate tables, lifecycle events, or fields on a media asset.
-6. How signed URL freshness appears in API contracts without leaking object keys.
-7. How NestReel feed items reference approved media without changing ranking or moderation gates.
-
-## Validation Notes
-
-This thread should be validated with:
-
-- JSON parsing for `gap-map.json`.
-- TypeScript syntax check for `candidate-types.ts`.
-- Existing hardening guard, because it already checks media policy placeholders.
-- NestReel static guard, because this work must not wire artifact files into runtime.
-
+```bash
+npm exec -- tsc --pretty false --target ES2022 --module CommonJS --moduleResolution Node --experimentalDecorators true --emitDecoratorMetadata true --esModuleInterop true --skipLibCheck true --types node --rootDir apps/api --outDir .tmp/stage5-media-test apps/api/test/storage.provider.spec.ts apps/api/test/queue-domain-jobs.spec.ts
+node --test .tmp/stage5-media-test/test/storage.provider.spec.js .tmp/stage5-media-test/test/queue-domain-jobs.spec.js
+```

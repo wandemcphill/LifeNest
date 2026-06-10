@@ -12,13 +12,15 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: NotificationScreen()));
 
     expect(find.text('Notifications'), findsOneWidget);
-    expect(find.text('Dr. Funke Okafor is LIVE'), findsOneWidget);
-    expect(find.text('Hormonal Balance Masterclass'), findsOneWidget);
+    expect(find.text('Notification inbox unavailable'), findsOneWidget);
     expect(
-      find.text('You received NGN 5,000 through appreciation'),
+      find.text(
+        'Connect to your LifeNest account to refresh durable in-app notifications.',
+      ),
       findsOneWidget,
     );
-    expect(find.text('Wallet update'), findsOneWidget);
+    expect(find.text('Dr. Funke Okafor is LIVE'), findsNothing);
+    expect(find.text('Wallet update'), findsNothing);
   });
 
   testWidgets('surfaces pacing, quiet hours, safety, and creator tags', (
@@ -89,6 +91,7 @@ void main() {
     expect(find.text('1 deferred'), findsOneWidget);
     expect(find.text('1 safety visible'), findsOneWidget);
     expect(find.text('1 creator actions'), findsOneWidget);
+    expect(find.text('Unread'), findsNWidgets(3));
 
     expect(find.text('Support thread reply'), findsOneWidget);
     expect(find.text('Deferred'), findsOneWidget);
@@ -106,6 +109,45 @@ void main() {
 
     expect(find.text('Creator activity'), findsOneWidget);
     expect(find.text('Creator appreciation'), findsOneWidget);
+  });
+
+  testWidgets('marks the durable inbox read and refreshes visible state', (
+    tester,
+  ) async {
+    final repository = _FakeNotificationsRepository(
+      notifications: <LifeNestNotification>[
+        LifeNestNotification.fromJson(
+          _notificationJson(id: 'notification-1', title: 'First update'),
+        ),
+      ],
+      afterMarkAllRead: <LifeNestNotification>[
+        LifeNestNotification.fromJson(
+          _notificationJson(
+            id: 'notification-1',
+            title: 'First update',
+            status: 'read',
+            state: 'read',
+          ),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NotificationScreen(repository: repository, userId: 'user-1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unread'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Mark all notifications read'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(repository.lastMarkAllReadUserId, 'user-1');
+    expect(find.text('Read'), findsOneWidget);
+    expect(find.text('Unread'), findsNothing);
   });
 }
 
@@ -125,6 +167,7 @@ Map<String, Object?> _notificationJson({
   String? deferUntil,
   String? overrideReason,
   String status = 'queued',
+  String state = 'unread',
 }) {
   return <String, Object?>{
     'id': id,
@@ -151,17 +194,24 @@ Map<String, Object?> _notificationJson({
       if (overrideReason != null) 'overrideReason': overrideReason,
     },
     'status': status,
+    'state': state,
     'createdAt': '2026-05-28T10:00:00.000Z',
     if (deferred && deferUntil != null) 'scheduledFor': deferUntil,
   };
 }
 
 class _FakeNotificationsRepository extends NotificationsRepository {
-  _FakeNotificationsRepository({required this.notifications})
-    : super(ApiClient(baseUri: Uri.parse('http://localhost/api')));
+  _FakeNotificationsRepository({
+    required List<LifeNestNotification> notifications,
+    List<LifeNestNotification>? afterMarkAllRead,
+  }) : notifications = notifications,
+       afterMarkAllRead = afterMarkAllRead,
+       super(ApiClient(baseUri: Uri.parse('http://localhost/api')));
 
-  final List<LifeNestNotification> notifications;
+  List<LifeNestNotification> notifications;
+  final List<LifeNestNotification>? afterMarkAllRead;
   String? lastUserId;
+  String? lastMarkAllReadUserId;
 
   @override
   Future<List<LifeNestNotification>> listNotifications({
@@ -171,5 +221,13 @@ class _FakeNotificationsRepository extends NotificationsRepository {
     lastUserId = userId;
 
     return notifications;
+  }
+
+  @override
+  Future<int> markAllRead({String? userId}) async {
+    lastMarkAllReadUserId = userId;
+    notifications = afterMarkAllRead ?? notifications;
+
+    return notifications.length;
   }
 }

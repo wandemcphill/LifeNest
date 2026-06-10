@@ -16,6 +16,8 @@
     "check:hardening": "node scripts/check-production-hardening.mjs",
     "check:mobile-contract-parity": "node scripts/check-mobile-contract-parity.mjs",
     "check:phase1": "node scripts/check-phase1-acceptance.mjs",
+    "check:stage1:source": "node scripts/run-stage1-source-gate.mjs",
+    "check:stage3:source": "node scripts/check-stage3-launch-readiness.mjs",
     "check:infra": "node scripts/check-infra-config.mjs",
     "check:env": "node scripts/check-env-inventory.mjs",
     "check:runtime-env": "node scripts/check-runtime-env-examples.mjs",

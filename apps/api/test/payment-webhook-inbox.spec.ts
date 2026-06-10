@@ -1,8 +1,17 @@
+import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
 
 const nestCommonStub = {
+  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
+  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
+  mixin: <T>(cls: T): T => cls,
+
+  Global: () => () => undefined,
+  Inject: () => () => undefined,
+  Module: () => () => undefined,
+  SetMetadata: () => () => undefined,
   Injectable: () => () => undefined,
   Optional: () => () => undefined,
 };
@@ -11,13 +20,15 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
+const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
+
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStub;
+    return nestCommonStubProxy;
   }
 
   return originalLoad(request, parent, isMain);

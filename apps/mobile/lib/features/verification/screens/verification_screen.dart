@@ -6,7 +6,7 @@ class VerificationScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Verification placeholder')),
+      appBar: AppBar(title: const Text('Verification review')),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(

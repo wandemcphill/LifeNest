@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { canManageSecurity } from '../../common/auth/roles';
 import { ReplayProcessingQueue } from '../../queues/replay-processing.queue';
 import {
   LEGACY_REPLAY_READY_EVENT,
@@ -28,6 +29,19 @@ interface ReplayRecord {
   archivedAt?: string;
 }
 
+interface ReplayAccessContext {
+  readonly currentUser?: {
+    readonly id?: string;
+    readonly role?: string;
+  };
+  readonly actorId?: string;
+  readonly userId?: string;
+  readonly creatorId?: string;
+  readonly actorRole?: string;
+  readonly role?: string;
+  readonly trustedRoomAccess?: boolean;
+}
+
 const BASE_TIME_MS = Date.UTC(2026, 0, 1, 3, 0, 0);
 const TIP_PROVIDERS = ['korapay', 'paystack'] as const;
 
@@ -47,19 +61,24 @@ export class ReplayService {
 
   constructor(private readonly replayQueue: ReplayProcessingQueue) {}
 
-  listReplays(roomId?: string) {
+  listReplays(roomId?: string, actor?: ReplayAccessContext) {
+    this.assertReplayCollectionAccess(roomId, actor);
     return Array.from(this.replays.values())
       .filter((replay) => !roomId || replay.roomId === roomId)
+      .filter((replay) => this.canAccessReplay(replay, actor, roomId))
       .map((replay) => this.toReplayResponse(replay));
   }
 
-  getReplay(replayId: string) {
-    return this.toReplayResponse(this.requireReplay(replayId));
+  getReplay(replayId: string, actor?: ReplayAccessContext) {
+    const replay = this.requireReplay(replayId);
+    this.assertReplayAccess(replay, actor);
+    return this.toReplayResponse(replay);
   }
 
-  saveReplay(data: any = {}) {
+  saveReplay(data: any = {}, actor?: ReplayAccessContext) {
+    this.assertReplayWriteAccess(data.roomId, actor);
     const roomId = data.roomId || 'room-001';
-    const creatorId = data.creatorId || 'creator-vively-001';
+    const creatorId = this.actorId(actor) || data.creatorId || 'creator-vively-001';
     const replayId = `replay-${pad(++this.replaySequence)}`;
     const createdAt = timestamp(++this.timeSequence);
     const job = this.replayQueue.addReplayJob(replayId, {
@@ -92,8 +111,9 @@ export class ReplayService {
     return this.toReplayResponse(replay);
   }
 
-  processReplay(replayId: string, roomId?: string) {
+  processReplay(replayId: string, roomId?: string, actor?: ReplayAccessContext) {
     const replay = this.requireReplay(replayId, roomId);
+    this.assertReplayAccess(replay, actor, roomId);
 
     this.replayQueue.startReplayJob(replay.jobId);
     replay.status = 'processing';
@@ -124,10 +144,11 @@ export class ReplayService {
     return this.toReplayResponse(replay);
   }
 
-  archiveReplay(replayId?: string, roomId?: string) {
+  archiveReplay(replayId?: string, roomId?: string, actor?: ReplayAccessContext) {
     const replay = replayId
       ? this.requireReplay(replayId, roomId)
       : this.getLatestReplayOrCreate();
+    this.assertReplayAccess(replay, actor, roomId);
 
     replay.status = 'archived';
     replay.event = REPLAY_EVENTS.ARCHIVED;
@@ -162,6 +183,81 @@ export class ReplayService {
     }
 
     return replay;
+  }
+
+  private assertReplayCollectionAccess(roomId?: string, actor?: ReplayAccessContext) {
+    if (!actor) {
+      return;
+    }
+
+    if (canManageSecurity(this.actorRole(actor))) {
+      return;
+    }
+
+    if (roomId && actor.trustedRoomAccess) {
+      return;
+    }
+
+    if (!this.actorId(actor)) {
+      throw new ForbiddenException('Replay access requires a signed-in room participant.');
+    }
+  }
+
+  private assertReplayWriteAccess(roomId?: string, actor?: ReplayAccessContext) {
+    if (!actor) {
+      return;
+    }
+
+    if (canManageSecurity(this.actorRole(actor))) {
+      return;
+    }
+
+    if (roomId && actor.trustedRoomAccess && this.actorId(actor)) {
+      return;
+    }
+
+    throw new ForbiddenException('Replay writes require room participant access.');
+  }
+
+  private assertReplayAccess(
+    replay: ReplayRecord,
+    actor?: ReplayAccessContext,
+    roomId?: string,
+  ) {
+    if (this.canAccessReplay(replay, actor, roomId)) {
+      return;
+    }
+
+    throw new ForbiddenException('You do not have access to this replay.');
+  }
+
+  private canAccessReplay(
+    replay: ReplayRecord,
+    actor?: ReplayAccessContext,
+    roomId?: string,
+  ) {
+    if (!actor) {
+      return true;
+    }
+
+    if (canManageSecurity(this.actorRole(actor))) {
+      return true;
+    }
+
+    if (roomId && actor.trustedRoomAccess && replay.roomId === roomId) {
+      return true;
+    }
+
+    const actorId = this.actorId(actor);
+    return Boolean(actorId && replay.creatorId === actorId);
+  }
+
+  private actorId(actor?: ReplayAccessContext) {
+    return `${actor?.currentUser?.id || actor?.actorId || actor?.userId || actor?.creatorId || ''}`.trim();
+  }
+
+  private actorRole(actor?: ReplayAccessContext) {
+    return actor?.currentUser?.role || actor?.actorRole || actor?.role;
   }
 
   private toReplayResponse(replay: ReplayRecord) {

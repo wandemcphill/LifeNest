@@ -1,4 +1,5 @@
 import '../../features/awareness/data/awareness_repository.dart';
+import '../../features/auth/auth.dart';
 import '../../features/consultations/consultations.dart';
 import '../../features/discovery/data/marketplace_discovery_repository.dart';
 import '../../features/health_ai/health_ai.dart';
@@ -9,6 +10,7 @@ import '../../features/live/data/support_group_repository.dart';
 import '../../features/medical/medical.dart';
 import '../../features/notifications/data/notifications_repository.dart';
 import '../../features/feed/data/nestreel_repository.dart';
+import '../../features/payments/data/payment_repository.dart';
 import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/search/data/search_repository.dart';
 import '../../features/wallet/data/wallet_repository.dart';
@@ -115,19 +117,46 @@ class LifeNestProvider<T> {
 class LifeNestProviders {
   final LifeNestServiceConfig config;
 
+  late final LifeNestProvider<LifeNestAuthSessionStore> authSessionStore =
+      LifeNestProvider<LifeNestAuthSessionStore>(
+        MemoryLifeNestAuthSessionStore.new,
+      );
+
   late final LifeNestProvider<ApiClient> apiClient =
       LifeNestProvider<ApiClient>(
         () => ApiClient(
           baseUri: config.restBaseUri,
           defaultHeaders: config.defaultHeaders,
+          accessTokenProvider: () async {
+            final session = await authSessionStore.read().read();
+            return session?.accessToken;
+          },
+          sessionRefreshHandler: _refreshSession,
         ),
       );
+
+  late final LifeNestProvider<LifeNestAuthRepository> authRepository =
+      LifeNestProvider<LifeNestAuthRepository>(
+        () => LifeNestAuthRepository(apiClient.read()),
+      );
+
+  late final LifeNestProvider<LifeNestAuthSessionController>
+  authSessionController = LifeNestProvider<LifeNestAuthSessionController>(
+    () => LifeNestAuthSessionController(
+      repository: authRepository.read(),
+      sessionStore: authSessionStore.read(),
+    ),
+  );
 
   late final LifeNestProvider<LifeNestWebSocketClient> websocketClient =
       LifeNestProvider<LifeNestWebSocketClient>(
         () => LifeNestWebSocketClient(
           uri: config.realtimeUri,
           socketPath: config.realtimePath,
+          accessTokenProvider: () async {
+            final session = await authSessionStore.read().read();
+            return session?.accessToken;
+          },
         ),
       );
 
@@ -212,6 +241,17 @@ class LifeNestProviders {
         () => ProtectedTransactionsRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<PaymentRepository> paymentRepository =
+      LifeNestProvider<PaymentRepository>(
+        () => PaymentRepository(apiClient.read()),
+      );
+
+  late final LifeNestProvider<ConsultationBookingRepository>
+  consultationBookingRepository =
+      LifeNestProvider<ConsultationBookingRepository>(
+        () => ConsultationBookingRepository(apiClient.read()),
+      );
+
   LifeNestProviders({required this.config});
 
   factory LifeNestProviders.fromEnvironment() {
@@ -227,7 +267,10 @@ class LifeNestProviders {
   }
 
   void reset() {
+    authSessionStore.reset();
     apiClient.reset();
+    authRepository.reset();
+    authSessionController.reset();
     websocketClient.reset();
     walletRepository.reset();
     searchRepository.reset();
@@ -244,6 +287,38 @@ class LifeNestProviders {
     reportInterpretationRepository.reset();
     notificationsRepository.reset();
     protectedTransactionsRepository.reset();
+    paymentRepository.reset();
+    consultationBookingRepository.reset();
+  }
+
+  Future<void> connectRealtimeSession() async {
+    await websocketClient.read().connect();
+  }
+
+  Future<void> clearRealtimeSession() async {
+    await websocketClient.read().close();
+  }
+
+  Future<bool> _refreshSession() async {
+    final store = authSessionStore.read();
+    final current = await store.read();
+    if (current == null || current.refreshToken.isEmpty) {
+      return false;
+    }
+
+    final refreshClient = ApiClient(
+      baseUri: config.restBaseUri,
+      defaultHeaders: config.defaultHeaders,
+    );
+    try {
+      final refreshed = await LifeNestAuthRepository(
+        refreshClient,
+      ).refresh(refreshToken: current.refreshToken);
+      await store.write(refreshed);
+      return true;
+    } finally {
+      refreshClient.close();
+    }
   }
 }
 

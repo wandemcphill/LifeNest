@@ -22,7 +22,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: wrapInScaffold ? Scaffold(body: child) : child,
       ),
     );

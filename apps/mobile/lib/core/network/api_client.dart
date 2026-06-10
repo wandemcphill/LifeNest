@@ -1,18 +1,28 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
+typedef AccessTokenProvider = FutureOr<String?> Function();
+typedef SessionRefreshHandler = FutureOr<bool> Function();
 
 class ApiClient {
   final Uri baseUri;
   final Map<String, String> defaultHeaders;
   final Duration defaultTimeout;
   final HttpClient _httpClient;
+  final AccessTokenProvider? _accessTokenProvider;
+  final SessionRefreshHandler? _sessionRefreshHandler;
 
   ApiClient({
     required this.baseUri,
     this.defaultHeaders = const {},
     this.defaultTimeout = const Duration(seconds: 20),
     HttpClient? httpClient,
-  }) : _httpClient = httpClient ?? HttpClient();
+    AccessTokenProvider? accessTokenProvider,
+    SessionRefreshHandler? sessionRefreshHandler,
+  }) : _httpClient = httpClient ?? HttpClient(),
+       _accessTokenProvider = accessTokenProvider,
+       _sessionRefreshHandler = sessionRefreshHandler;
 
   factory ApiClient.withBearerToken({
     required Uri baseUri,
@@ -22,9 +32,7 @@ class ApiClient {
   }) {
     return ApiClient(
       baseUri: baseUri,
-      defaultHeaders: {
-        HttpHeaders.authorizationHeader: 'Bearer $accessToken',
-      },
+      defaultHeaders: {HttpHeaders.authorizationHeader: 'Bearer $accessToken'},
       defaultTimeout: defaultTimeout,
       httpClient: httpClient,
     );
@@ -121,6 +129,42 @@ class ApiClient {
     Map<String, String>? headers,
     Duration? timeout,
   }) async {
+    var didRefresh = false;
+
+    while (true) {
+      try {
+        return await _send(
+          method,
+          path,
+          body: body,
+          queryParameters: queryParameters,
+          headers: headers,
+          timeout: timeout,
+        );
+      } on ApiRequestException catch (error) {
+        if (error.response.statusCode != HttpStatus.unauthorized ||
+            didRefresh ||
+            _sessionRefreshHandler == null) {
+          rethrow;
+        }
+
+        didRefresh = true;
+        final refreshed = await Future<bool>.value(_sessionRefreshHandler());
+        if (!refreshed) {
+          rethrow;
+        }
+      }
+    }
+  }
+
+  Future<ApiResponse> _send(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, Object?>? queryParameters,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) async {
     final effectiveTimeout = timeout ?? defaultTimeout;
     final uri = _buildUri(path, queryParameters);
     final request = await _httpClient
@@ -131,6 +175,10 @@ class ApiClient {
       ...defaultHeaders,
       if (headers != null) ...headers,
     };
+    final accessToken = await _currentAccessToken();
+    if (accessToken != null && accessToken.isNotEmpty) {
+      mergedHeaders[HttpHeaders.authorizationHeader] = 'Bearer $accessToken';
+    }
 
     for (final entry in mergedHeaders.entries) {
       request.headers.set(entry.key, entry.value);
@@ -156,6 +204,14 @@ class ApiClient {
     }
 
     return apiResponse;
+  }
+
+  Future<String?> _currentAccessToken() async {
+    final provider = _accessTokenProvider;
+    if (provider == null) {
+      return null;
+    }
+    return Future<String?>.value(provider());
   }
 
   void close({bool force = false}) {

@@ -10,8 +10,20 @@ writing to a database.
 From the repository root:
 
 ```sh
+npm run prisma:generate
 npm run check:prisma:dev
 ```
+
+For the Stage 1 source-level gate, use the bundled sequence:
+
+```sh
+npm run check:stage1:source
+```
+
+That command runs Prisma Client generation before readiness and then checks
+contracts, mobile contract parity, Phase 1 acceptance, production hardening, and
+feature smoke coverage. It intentionally excludes external-service checks such
+as Docker, Render, dependency probes, and Flutter CLI probes.
 
 Use the strict gate when a worker needs missing generated client, migration, or
 seed artifacts to fail acceptance:
@@ -19,6 +31,18 @@ seed artifacts to fail acceptance:
 ```sh
 npm run check:prisma:dev:strict
 ```
+
+For the Stage 2 data/contract lane, run the source-only readiness check:
+
+```sh
+node scripts/check-data-contract-readiness.mjs
+```
+
+That check does not generate Prisma Client, run migrations, build apps, or hit
+external services. It verifies high-risk API contract enum parity for payments
+and verification, confirms Prisma enum coverage for normalized storage values,
+and keeps the default Prisma seed no-write until reviewed local seed data is
+approved.
 
 ## Local Prerequisites
 

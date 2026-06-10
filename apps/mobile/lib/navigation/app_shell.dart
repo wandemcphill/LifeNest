@@ -18,10 +18,12 @@ class AppShell extends StatefulWidget {
     super.key,
     LifeNestProviders? providers,
     this.notificationUserId = 'demo-user',
+    this.onSignedOut,
   }) : _providersOverride = providers;
 
   final LifeNestProviders? _providersOverride;
   final String notificationUserId;
+  final VoidCallback? onSignedOut;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -78,6 +80,88 @@ class _AppShellState extends State<AppShell> {
       ),
     );
     await _refreshUnreadNotifications();
+  }
+
+  Future<void> _openAccountMenu() async {
+    final controller = _providers.read(_providers.authSessionController);
+    final session = await controller.sessionStore.read();
+    if (!mounted) {
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LifeNestStatePanel.locked(
+                    icon: Icons.person_outline_rounded,
+                    title: 'Account',
+                    body: session == null
+                        ? 'No active session is stored locally.'
+                        : '${session.user.fullName} is signed in locally.',
+                  ),
+                  const SizedBox(height: 12),
+                if (session != null) ...[
+                  LifeNestSurfaceCard(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            session.user.fullName,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(session.user.email),
+                          Text('Role: ${session.user.role}'),
+                          Text('Trust state: ${session.user.trustState}'),
+                        ],
+                      ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                FilledButton.tonalIcon(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    Navigator.of(context).pushNamed('/settings');
+                  },
+                  icon: const Icon(Icons.settings_outlined),
+                  label: const Text('Open settings'),
+                ),
+                const SizedBox(height: 8),
+                FilledButton.tonalIcon(
+                  onPressed: () async {
+                    Navigator.of(sheetContext).pop();
+                    await _providers.clearRealtimeSession();
+                    await controller.logout();
+                    widget.onSignedOut?.call();
+                  },
+                    icon: const Icon(Icons.logout_rounded),
+                    label: const Text('Sign out'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    child: const Text('Close'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _refreshUnreadNotifications() async {
@@ -213,6 +297,7 @@ class _AppShellState extends State<AppShell> {
       onCartPressed: () {
         Navigator.of(context).pushNamed('/cart');
       },
+      onAccountPressed: _openAccountMenu,
       unreadNotifications: _unreadNotifications,
       cartItemCount: _activeDistrict.id == DistrictRegistry.nextGen.id
           ? 0

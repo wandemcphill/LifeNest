@@ -4,6 +4,10 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { normalizeAuthRole } from '../../common/auth/roles';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
+import {
+  isDeviceSessionActive,
+  isRefreshSessionActiveForUser,
+} from './session-revocation';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -21,17 +25,27 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     const [user, session] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: payload.sub } }),
+      this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        include: {
+          guardianAccessAsGuardian: {
+            where: {
+              status: 'active',
+              scope: 'sensitive_healthcare',
+            },
+            select: {
+              dependentId: true,
+              expiresAt: true,
+              revokedAt: true,
+              status: true,
+            },
+          },
+        },
+      }),
       this.prisma.refreshToken.findUnique({ where: { id: payload.sid } }),
     ]);
 
-    if (
-      !user ||
-      !session ||
-      session.userId !== user.id ||
-      session.revokedAt ||
-      session.expiresAt.getTime() < Date.now()
-    ) {
+    if (!user || !isRefreshSessionActiveForUser(session, user.id)) {
       throw new UnauthorizedException('JWT session is no longer active.');
     }
 
@@ -45,10 +59,20 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         },
       });
 
-      if (!deviceSession || deviceSession.revokedAt) {
+      if (!isDeviceSessionActive(deviceSession)) {
         throw new UnauthorizedException('Device session is no longer active.');
       }
     }
+
+    const now = Date.now();
+    const activeDependentIds =
+      user.guardianAccessAsGuardian
+        ?.filter(
+          (grant) =>
+            !grant.revokedAt &&
+            (!grant.expiresAt || grant.expiresAt.getTime() > now),
+        )
+        .map((grant) => grant.dependentId) ?? [];
 
     return {
       id: user.id,
@@ -57,6 +81,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       verified: Boolean(user.isVerified),
       sessionId: payload.sid,
       deviceId: payload.did,
+      isMinor: Boolean(user.isMinor),
+      guardianId: user.guardianId ?? undefined,
+      guardianAccessStatus: activeDependentIds.length > 0 ? 'active' : undefined,
+      dependentIds: activeDependentIds,
     };
   }
 }

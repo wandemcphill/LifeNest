@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/router';
 import {
   applyModerationCaseAction,
   fetchModerationCases,
@@ -15,6 +16,14 @@ type ModerationVisibilityState = 'ok' | 'watch' | 'hold' | 'blocked';
 type ModerationPriority = 'standard' | 'elevated' | 'urgent';
 
 type StatusFilter = 'all' | ModerationCaseStatus;
+
+type QueuePreset = {
+  label: string;
+  description: string;
+  value: StatusFilter;
+  highlight: string;
+  detail: string;
+};
 
 type ModerationSignal = {
   state: ModerationVisibilityState;
@@ -60,6 +69,30 @@ const statusFilters: Array<{ label: string; value: StatusFilter }> = [
   { label: 'Dismissed', value: 'dismissed' },
 ];
 
+const queuePresets: QueuePreset[] = [
+  {
+    label: 'Medical review',
+    description: 'Prescription, lab, and health-claim escalations routed to clinician review.',
+    value: 'medical_escalated',
+    highlight: 'Clinical safety',
+    detail: 'Keeps medical content in a dedicated review queue until disposition is recorded.',
+  },
+  {
+    label: 'Crisis handoff',
+    description: 'Crisis-response cases that need acknowledgement, assignment, and closeout.',
+    value: 'crisis_escalated',
+    highlight: 'Safety response',
+    detail: 'Surfaces urgent handoffs so the escalation path does not get lost in the general queue.',
+  },
+  {
+    label: 'Media quarantine',
+    description: 'Scan-failed or quarantined uploads waiting for quarantine, retry, or delete actions.',
+    value: 'in_review',
+    highlight: 'Media pipeline',
+    detail: 'Helps the review team separate media holds from the broader trust-and-safety queue.',
+  },
+];
+
 const statusLabel: Record<ModerationCaseStatus, string> = {
   open: 'Open',
   in_review: 'In review',
@@ -69,6 +102,23 @@ const statusLabel: Record<ModerationCaseStatus, string> = {
   resolved: 'Resolved',
   dismissed: 'Dismissed',
 };
+
+const moderationStatuses = new Set<ModerationCaseStatus>([
+  'open',
+  'in_review',
+  'escalated',
+  'crisis_escalated',
+  'medical_escalated',
+  'resolved',
+  'dismissed',
+]);
+
+function statusFilterFromQuery(value: string | string[] | undefined): StatusFilter {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw && moderationStatuses.has(raw as ModerationCaseStatus)
+    ? (raw as ModerationCaseStatus)
+    : 'all';
+}
 
 const actionLabel: Record<ModerationCaseAction, string> = {
   approve: 'Approve',
@@ -247,9 +297,14 @@ function ActionButton({
 }
 
 export default function ModerationDashboard() {
+  const router = useRouter();
   const { authorizedRequest } = useAdminAuth();
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() =>
+    statusFilterFromQuery(router.query.status),
+  );
   const [cases, setCases] = useState<ModerationCaseRecord[]>([]);
+  const [lastLoadedAt, setLastLoadedAt] = useState<string>();
+  const [lastLoadedFilter, setLastLoadedFilter] = useState<StatusFilter>();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string>();
@@ -261,11 +316,25 @@ export default function ModerationDashboard() {
   }>();
 
   useEffect(() => {
+    if (!router.isReady) {
+      return;
+    }
+
+    const nextStatus = statusFilterFromQuery(router.query.status);
+    setStatusFilter((currentStatus) =>
+      currentStatus === nextStatus ? currentStatus : nextStatus,
+    );
+  }, [router.isReady, router.query.status]);
+
+  useEffect(() => {
     const controller = new AbortController();
     let active = true;
 
     setLoading(true);
     setLoadError(undefined);
+    setCases([]);
+    setLastLoadedAt(undefined);
+    setLastLoadedFilter(undefined);
 
     authorizedRequest((token) =>
       fetchModerationCases({
@@ -277,10 +346,15 @@ export default function ModerationDashboard() {
       .then((nextCases) => {
         if (active) {
           setCases(nextCases);
+          setLastLoadedAt(new Date().toISOString());
+          setLastLoadedFilter(statusFilter);
         }
       })
       .catch((error) => {
         if (active && !isAbortError(error)) {
+          setCases([]);
+          setLastLoadedAt(undefined);
+          setLastLoadedFilter(undefined);
           setLoadError(messageFromError(error));
         }
       })
@@ -300,6 +374,19 @@ export default function ModerationDashboard() {
   const claimReviewCount = moderationItems.filter((item) => item.claim.state !== 'ok').length;
   const amplificationLockedCount = moderationItems.filter((item) => !item.amplification.allowed).length;
   const misinformationWatchCount = moderationItems.filter((item) => item.misinformation.state !== 'ok').length;
+  const medicalQueueCount = moderationItems.filter((item) => item.status === 'medical_escalated').length;
+  const crisisQueueCount = moderationItems.filter((item) => item.status === 'crisis_escalated').length;
+  const quarantineQueueCount = moderationItems.filter(
+    (item) => item.status === 'in_review' && !item.amplification.allowed,
+  ).length;
+
+  function selectStatusFilter(nextFilter: StatusFilter) {
+    setStatusFilter(nextFilter);
+    const query = nextFilter === 'all' ? {} : { status: nextFilter };
+    void router.replace({ pathname: router.pathname, query }, undefined, {
+      shallow: true,
+    });
+  }
 
   async function refreshCases() {
     setRefreshing(true);
@@ -314,6 +401,8 @@ export default function ModerationDashboard() {
       );
 
       setCases(nextCases);
+      setLastLoadedAt(new Date().toISOString());
+      setLastLoadedFilter(statusFilter);
     } catch (error) {
       setLoadError(messageFromError(error));
     } finally {
@@ -322,13 +411,24 @@ export default function ModerationDashboard() {
   }
 
   async function handleAction(id: string, action: ModerationCaseAction) {
+    const caseRecord = cases.find((currentCase) => currentCase.id === id);
+
+    if (!caseRecord) {
+      setActionError('Moderation case is no longer visible in the current live queue. Refresh before acting.');
+      return;
+    }
+
     setActionInFlight({ id, action });
     setActionError(undefined);
     setActionNotice(undefined);
 
     try {
       const updated = await authorizedRequest((token) =>
-        applyModerationCaseAction(id, action, { accessToken: token }),
+        applyModerationCaseAction(id, action, {
+          accessToken: token,
+          expectedVersion: typeof caseRecord.version === 'number' ? caseRecord.version : undefined,
+          idempotencyKey: moderationActionIdempotencyKey(caseRecord, action),
+        }),
       );
 
       setCases((currentCases) => {
@@ -416,6 +516,78 @@ export default function ModerationDashboard() {
         </div>
       </header>
 
+      <section
+        aria-label="Launch-critical queue presets"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gap: 12,
+          marginBottom: 16,
+        }}
+      >
+        {queuePresets.map((preset) => {
+          const selected = statusFilter === preset.value;
+          const count =
+            preset.value === 'medical_escalated'
+              ? medicalQueueCount
+              : preset.value === 'crisis_escalated'
+                ? crisisQueueCount
+                : quarantineQueueCount;
+
+          return (
+            <button
+              key={preset.value}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => selectStatusFilter(preset.value)}
+              style={{
+                textAlign: 'left',
+                padding: 16,
+                border: selected ? '1px solid #5E7E5D' : '1px solid #DDE3DA',
+                borderRadius: 8,
+                background: selected ? '#EEF7EC' : '#FFFFFF',
+                color: '#1F2923',
+                cursor: 'pointer',
+                boxShadow: selected ? '0 0 0 1px rgba(94, 126, 93, 0.08)' : '0 1px 2px rgba(22, 33, 27, 0.04)',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  marginBottom: 10,
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ color: '#637065', fontSize: 12, fontWeight: 800 }}>{preset.highlight}</div>
+                  <div style={{ marginTop: 4, fontSize: 18, fontWeight: 800 }}>{preset.label}</div>
+                </div>
+                <div
+                  style={{
+                    minWidth: 46,
+                    padding: '4px 8px',
+                    borderRadius: 999,
+                    background: '#F3F6F2',
+                    color: '#344139',
+                    fontSize: 13,
+                    fontWeight: 800,
+                    textAlign: 'center',
+                  }}
+                >
+                  {count}
+                </div>
+              </div>
+              <p style={{ margin: 0, color: '#5D665F', fontSize: 13, lineHeight: 1.45 }}>{preset.description}</p>
+              <p style={{ margin: '10px 0 0', color: '#3D4A42', fontSize: 12, lineHeight: 1.45 }}>
+                {preset.detail}
+              </p>
+            </button>
+          );
+        })}
+      </section>
+
       <div
         style={{
           display: 'flex',
@@ -441,7 +613,7 @@ export default function ModerationDashboard() {
               <button
                 key={filter.value}
                 type="button"
-                onClick={() => setStatusFilter(filter.value)}
+                onClick={() => selectStatusFilter(filter.value)}
                 style={{
                   minHeight: 34,
                   padding: '7px 10px',
@@ -479,9 +651,15 @@ export default function ModerationDashboard() {
         </button>
       </div>
 
-      {loadError ? (
-        <Alert tone="error" message={loadError} />
-      ) : null}
+      <LiveReadStatus
+        loading={loading}
+        refreshing={refreshing}
+        error={loadError}
+        loadedAt={lastLoadedAt}
+        loadedFilter={lastLoadedFilter}
+        selectedFilter={statusFilter}
+        rowCount={moderationItems.length}
+      />
       {actionError ? (
         <Alert tone="error" message={actionError} />
       ) : null}
@@ -497,6 +675,13 @@ export default function ModerationDashboard() {
       >
         {loading && !moderationItems.length ? (
           <StatePanel title="Loading live moderation cases" detail="Reading the protected moderation queue." />
+        ) : null}
+
+        {!loading && loadError && !moderationItems.length ? (
+          <StatePanel
+            title="Live moderation read failed"
+            detail="No cached moderation rows are displayed for this filter. Retry after checking the ops incident feed."
+          />
         ) : null}
 
         {!loading && !loadError && !moderationItems.length ? (
@@ -698,6 +883,66 @@ function Alert({ tone, message }: { tone: 'error' | 'success'; message: string }
       }}
     >
       {message}
+    </div>
+  );
+}
+
+function LiveReadStatus({
+  loading,
+  refreshing,
+  error,
+  loadedAt,
+  loadedFilter,
+  selectedFilter,
+  rowCount,
+}: {
+  loading: boolean;
+  refreshing: boolean;
+  error?: string;
+  loadedAt?: string;
+  loadedFilter?: StatusFilter;
+  selectedFilter: StatusFilter;
+  rowCount: number;
+}) {
+  const hasError = Boolean(error);
+  const selectedLabel = filterLabelFor(selectedFilter);
+  const loadedLabel = loadedFilter ? filterLabelFor(loadedFilter) : selectedLabel;
+  const tone = hasError
+    ? { background: '#FCE8E8', border: '#EDB8B8', color: '#991B1B' }
+    : loading || refreshing
+      ? { background: '#EEF4FB', border: '#C7D8EA', color: '#1E4B7A' }
+      : { background: '#EAF6EE', border: '#BFDCC8', color: '#166534' };
+  const title = loading
+    ? 'Loading live moderation cases'
+    : hasError
+      ? 'Live moderation read failed'
+      : refreshing
+        ? 'Refreshing live moderation cases'
+        : 'Live moderation read loaded';
+  const detail = liveReadDetail({
+    error,
+    loadedAt,
+    loadedLabel,
+    rowCount,
+    selectedLabel,
+  });
+
+  return (
+    <div
+      role={hasError ? 'alert' : 'status'}
+      style={{
+        marginBottom: 14,
+        padding: '12px 14px',
+        border: `1px solid ${tone.border}`,
+        borderRadius: 8,
+        background: tone.background,
+        color: tone.color,
+        fontSize: 14,
+        lineHeight: 1.45,
+      }}
+    >
+      <strong style={{ display: 'block' }}>{title}</strong>
+      <span>{detail}</span>
     </div>
   );
 }
@@ -1029,6 +1274,68 @@ function formatRelativeTime(value: string) {
   const days = Math.floor(hours / 24);
 
   return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
+function formatDateTime(value: string) {
+  const timestamp = Date.parse(value);
+
+  if (Number.isNaN(timestamp)) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(timestamp);
+}
+
+function filterLabelFor(value: StatusFilter) {
+  return statusFilters.find((filter) => filter.value === value)?.label ?? formatToken(value);
+}
+
+function liveReadDetail({
+  error,
+  loadedAt,
+  loadedLabel,
+  rowCount,
+  selectedLabel,
+}: {
+  error?: string;
+  loadedAt?: string;
+  loadedLabel: string;
+  rowCount: number;
+  selectedLabel: string;
+}) {
+  if (error) {
+    if (rowCount > 0 && loadedAt) {
+      return `Showing ${rowCount} case${rowCount === 1 ? '' : 's'} from the last successful ${loadedLabel} read at ${formatDateTime(
+        loadedAt,
+      )}. Latest ${selectedLabel} read failed: ${error}`;
+    }
+
+    return `No cached rows are displayed for ${selectedLabel}. ${error}`;
+  }
+
+  if (!loadedAt) {
+    return `Reading ${selectedLabel} from the protected moderation API.`;
+  }
+
+  return `${rowCount} case${rowCount === 1 ? '' : 's'} loaded for ${loadedLabel} at ${formatDateTime(
+    loadedAt,
+  )}.`;
+}
+
+function moderationActionIdempotencyKey(
+  caseRecord: ModerationCaseRecord,
+  action: ModerationCaseAction,
+) {
+  const version = typeof caseRecord.version === 'number' ? `v${caseRecord.version}` : safeKeyPart(caseRecord.updatedAt);
+
+  return ['admin-moderation', safeKeyPart(caseRecord.id), version, action].join(':');
+}
+
+function safeKeyPart(value: string) {
+  return value.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'unknown';
 }
 
 function formatToken(value: string) {

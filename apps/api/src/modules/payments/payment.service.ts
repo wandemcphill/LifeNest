@@ -6,6 +6,7 @@ import {
 } from '../../common/observability/runtime-logger';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { ConsultationService } from '../consultations/consultation.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
 import { RealtimeEventService } from '../realtime';
 import {
@@ -333,6 +334,7 @@ export class PaymentService implements OnModuleInit {
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly outbox?: OperationalOutboxService,
     @Optional() private readonly realtime?: RealtimeEventService,
+    @Optional() private readonly consultations?: ConsultationService,
   ) {}
 
   async onModuleInit() {
@@ -1762,6 +1764,8 @@ export class PaymentService implements OnModuleInit {
       return resolvedSettlement;
     }
 
+    this.syncDirectConsultationPayment(transaction);
+
     if (transaction.purpose === 'wallet_topup') {
       const accountId =
         transaction.recipientId ||
@@ -1863,6 +1867,8 @@ export class PaymentService implements OnModuleInit {
       return reversal;
     }
 
+    this.syncDirectConsultationPayment(transaction);
+
     if (transaction.purpose === 'wallet_topup') {
       const accountId =
         transaction.recipientId ||
@@ -1950,6 +1956,28 @@ export class PaymentService implements OnModuleInit {
 
   private isSettlementPurpose(purpose: PaymentPurpose): purpose is Exclude<PaymentPurpose, 'wallet_topup' | 'other'> {
     return ['order', 'consultation', 'subscription', 'room_rental', 'tip'].includes(purpose);
+  }
+
+  private syncDirectConsultationPayment(transaction: PaymentTransaction): void {
+    if (!this.consultations || transaction.purpose !== 'consultation') {
+      return;
+    }
+
+    const consultationId =
+      this.metadataString(transaction.metadata?.consultationId) ||
+      this.metadataString(transaction.metadata?.entityId);
+    if (!consultationId) {
+      return;
+    }
+
+    if (transaction.status === 'paid') {
+      this.consultations.markConsultationPaid(consultationId);
+      return;
+    }
+
+    if (transaction.status === 'refunded' || transaction.status === 'reversed') {
+      this.consultations.markConsultationRefunded(consultationId);
+    }
   }
 
   private toWalletAccountType(recipientType: PaymentRecipientType): WalletAccountType {

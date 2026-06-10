@@ -21,15 +21,17 @@ class HomeFeedShell extends StatelessWidget {
       district: DistrictRegistry.vively,
       icon: Icons.play_circle_outline_rounded,
       kind: 'Video',
+      routePath: '/consultations',
       accessibilityStates: ['muted by default', 'captions ready'],
       stateBadges: ['Muted', 'Captions'],
     ),
     _FeedItem(
       title: 'Ask a practitioner: hydration basics',
-      meta: 'Reviewed article - Placeholder medical review state',
+      meta: 'Reviewed article - clinical review pending',
       district: DistrictRegistry.medSphere,
       icon: Icons.article_outlined,
       kind: 'Article',
+      routePath: '/consultations/book',
       reviewRequired: true,
       accessibilityStates: ['review gated'],
     ),
@@ -39,15 +41,17 @@ class HomeFeedShell extends StatelessWidget {
       district: DistrictRegistry.fitCircle,
       icon: Icons.fitness_center_rounded,
       kind: 'Course',
+      routePath: '/districts/fitcircle',
       accessibilityStates: ['reduced-motion static preview'],
       stateBadges: ['Static'],
     ),
     _FeedItem(
       title: 'HerbalNest safety notes',
-      meta: 'Ingredient disclosure - Regulatory placeholder',
+      meta: 'Ingredient disclosure - regulatory review pending',
       district: DistrictRegistry.herbalNest,
       icon: Icons.eco_outlined,
       kind: 'Guide',
+      routePath: '/districts/herbalnest',
       reviewRequired: true,
       accessibilityStates: ['review gated'],
     ),
@@ -60,6 +64,7 @@ class HomeFeedShell extends StatelessWidget {
       icon: Icons.live_tv_outlined,
       district: DistrictRegistry.vively,
       status: 'Upcoming',
+      routePath: '/rooms',
       accessibilityStates: ['live room preview'],
     ),
     _CompactItem(
@@ -68,6 +73,7 @@ class HomeFeedShell extends StatelessWidget {
       icon: Icons.groups_2_outlined,
       district: DistrictRegistry.fitCircle,
       status: 'Live',
+      routePath: '/rooms',
       accessibilityStates: ['live room', 'captions available'],
     ),
     _CompactItem(
@@ -75,7 +81,8 @@ class HomeFeedShell extends StatelessWidget {
       subtitle: 'Review-gated professional room',
       icon: Icons.health_and_safety_outlined,
       district: DistrictRegistry.medSphere,
-      status: 'Placeholder',
+      status: 'Review pending',
+      routePath: '/consultations',
       accessibilityStates: ['guest preview', 'review gated'],
     ),
   ];
@@ -87,14 +94,16 @@ class HomeFeedShell extends StatelessWidget {
       icon: Icons.favorite_border_rounded,
       district: DistrictRegistry.vively,
       status: 'Member',
+      routePath: '/support/groups',
     ),
     _CompactItem(
       title: 'Study and sleep',
-      subtitle: 'NextGen review-gated placeholder',
+      subtitle: 'NextGen review-gated preview',
       icon: Icons.nightlight_outlined,
       district: DistrictRegistry.nextGen,
       status: 'Locked',
       locked: true,
+      routePath: '/districts/nextgen',
       accessibilityStates: ['locked guest preview'],
     ),
     _CompactItem(
@@ -103,6 +112,7 @@ class HomeFeedShell extends StatelessWidget {
       icon: Icons.directions_run_rounded,
       district: DistrictRegistry.fitCircle,
       status: 'Open',
+      routePath: '/districts/fitcircle',
     ),
   ];
 
@@ -113,6 +123,7 @@ class HomeFeedShell extends StatelessWidget {
       icon: Icons.menu_book_outlined,
       district: DistrictRegistry.vively,
       status: 'Continue',
+      routePath: '/health-vault',
     ),
     _CompactItem(
       title: 'Movement foundations',
@@ -120,6 +131,7 @@ class HomeFeedShell extends StatelessWidget {
       icon: Icons.ondemand_video_outlined,
       district: DistrictRegistry.fitCircle,
       status: 'Preview',
+      routePath: '/districts/fitcircle',
     ),
     _CompactItem(
       title: 'Creator room hosting',
@@ -127,6 +139,7 @@ class HomeFeedShell extends StatelessWidget {
       icon: Icons.workspace_premium_outlined,
       district: DistrictRegistry.thriveMen,
       status: 'Saved',
+      routePath: '/creator/studio',
       accessibilityStates: ['commerce appreciation setup'],
     ),
   ];
@@ -137,18 +150,21 @@ class HomeFeedShell extends StatelessWidget {
       subtitle: 'LifeNest creator',
       district: DistrictRegistry.vively,
       verifiedLabel: 'Creator',
+      routePath: '/creator/studio',
     ),
     _CreatorItem(
       name: 'Dr. Sola Preview',
       subtitle: 'MedSphere placeholder',
       district: DistrictRegistry.medSphere,
       verifiedLabel: 'Practitioner',
+      routePath: '/consultations',
     ),
     _CreatorItem(
       name: 'FitCircle Studio',
       subtitle: 'Workout programs',
       district: DistrictRegistry.fitCircle,
       verifiedLabel: 'Creator',
+      routePath: '/creator/studio',
     ),
   ];
 
@@ -415,7 +431,7 @@ class _FeedCard extends StatelessWidget {
       container: true,
       label: item.semanticLabel,
       child: LifeNestSurfaceCard(
-        onTap: () {},
+        onTap: () => _openRoute(context, item.routePath),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -519,7 +535,7 @@ class _CompactPreviewCard extends StatelessWidget {
         width: 238,
         child: LifeNestSurfaceCard(
           backgroundColor: item.locked ? const Color(0xFFF4F4F5) : null,
-          onTap: item.locked ? null : () {},
+          onTap: item.locked ? null : () => _openRoute(context, item.routePath),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -530,7 +546,15 @@ class _CompactPreviewCard extends StatelessWidget {
                     color: item.locked ? Colors.black45 : districtColor,
                   ),
                   const Spacer(),
-                  LifeNestStatusBadge(label: item.status, color: districtColor),
+                  Flexible(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: LifeNestStatusBadge(label: item.status, color: districtColor),
+                      ),
+                    ),
+                  ),
                 ],
               ),
               const Spacer(),
@@ -641,30 +665,31 @@ class _CreatorMiniCard extends StatelessWidget {
     return SizedBox(
       width: 220,
       child: LifeNestSurfaceCard(
+        onTap: () => _openRoute(context, creator.routePath),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: districtColor,
-                  foregroundColor: Colors.white,
-                  child: Text(creator.name.characters.first),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: LifeNestVerifiedBadge(
-                        label: creator.verifiedLabel,
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: districtColor,
+                    foregroundColor: Colors.white,
+                    child: Text(creator.name.characters.first),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: LifeNestVerifiedBadge(
+                          label: creator.verifiedLabel,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
             const Spacer(),
             Text(
               creator.name,
@@ -765,6 +790,7 @@ class _FeedItem {
   final LifeNestDistrict district;
   final IconData icon;
   final String kind;
+  final String? routePath;
   final bool reviewRequired;
   final List<String> accessibilityStates;
   final List<String> stateBadges;
@@ -775,6 +801,7 @@ class _FeedItem {
     required this.district,
     required this.icon,
     required this.kind,
+    this.routePath,
     this.reviewRequired = false,
     this.accessibilityStates = const [],
     this.stateBadges = const [],
@@ -796,6 +823,7 @@ class _CompactItem {
   final IconData icon;
   final LifeNestDistrict district;
   final String status;
+  final String? routePath;
   final bool locked;
   final List<String> accessibilityStates;
 
@@ -805,6 +833,7 @@ class _CompactItem {
     required this.icon,
     required this.district,
     required this.status,
+    this.routePath,
     this.locked = false,
     this.accessibilityStates = const [],
   });
@@ -826,11 +855,21 @@ class _CreatorItem {
   final String subtitle;
   final LifeNestDistrict district;
   final String verifiedLabel;
+  final String? routePath;
 
   const _CreatorItem({
     required this.name,
     required this.subtitle,
     required this.district,
     required this.verifiedLabel,
+    this.routePath,
   });
+}
+
+void _openRoute(BuildContext context, String? routePath) {
+  if (routePath == null || routePath.isEmpty) {
+    return;
+  }
+
+  Navigator.of(context).pushNamed(routePath);
 }

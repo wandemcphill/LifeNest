@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/storage/storage_repository.dart';
 import '../../../core/widgets/lifenest_primitives.dart';
 import '../data/creator_upload_moderation_repository.dart';
 import '../models/creator_upload_moderation.dart';
@@ -13,6 +15,14 @@ enum _CreatorUploadSubmissionState {
   moderatorReviewQueued,
   medicalReviewRequired,
   safetyEscalated,
+}
+
+enum _CreatorUploadMediaState {
+  idle,
+  ready,
+  uploading,
+  uploaded,
+  failed,
 }
 
 class CreatorStudioScreen extends StatefulWidget {
@@ -27,13 +37,21 @@ class CreatorStudioScreen extends StatefulWidget {
 class _CreatorStudioScreenState extends State<CreatorStudioScreen> {
   late final TextEditingController _titleController;
   late final TextEditingController _captionController;
+  late final TextEditingController _creatorIdController;
+  late final TextEditingController _mediaPathController;
 
   _CreatorUploadSubmissionState _submissionState =
       _CreatorUploadSubmissionState.draft;
+  _CreatorUploadMediaState _mediaState = _CreatorUploadMediaState.idle;
   bool _declaresHealthClaim = false;
   String _category = 'General wellness';
   String? _submissionId;
   CreatorUploadModerationSubmission? _moderationSubmission;
+  StorageUploadProgress? _mediaUploadProgress;
+  StorageUploadResult? _mediaUploadResult;
+  StorageUploadCancelToken? _mediaUploadCancelToken;
+  String? _mediaUploadMessage;
+  String? _mediaUploadError;
   List<String> _reviewReasons = const [
     'Metadata has not been submitted',
     'Media upload is not requested',
@@ -46,12 +64,16 @@ class _CreatorStudioScreenState extends State<CreatorStudioScreen> {
     _captionController = TextEditingController(
       text: 'A gentle creator note for grounding before a live room.',
     );
+    _creatorIdController = TextEditingController(text: 'creator-preview-001');
+    _mediaPathController = TextEditingController();
   }
 
   @override
   void dispose() {
     _titleController.dispose();
     _captionController.dispose();
+    _creatorIdController.dispose();
+    _mediaPathController.dispose();
     super.dispose();
   }
 
@@ -115,6 +137,152 @@ class _CreatorStudioScreenState extends State<CreatorStudioScreen> {
     }
 
     _applyLocalFallback(title: title, caption: caption);
+  }
+
+  Future<void> _uploadNestReelVideo() async {
+    final repository = widget.moderationRepository;
+    if (repository == null) {
+      setState(() {
+        _mediaState = _CreatorUploadMediaState.failed;
+        _mediaUploadError =
+            'Connect a moderation repository before uploading creator media.';
+        _mediaUploadMessage = null;
+      });
+      return;
+    }
+
+    final creatorId = _creatorIdController.text.trim();
+    final mediaPath = _mediaPathController.text.trim();
+    if (creatorId.isEmpty || mediaPath.isEmpty) {
+      setState(() {
+        _mediaState = _CreatorUploadMediaState.failed;
+        _mediaUploadError = creatorId.isEmpty
+            ? 'Add a creator id before uploading.'
+            : 'Add a local media path before uploading.';
+        _mediaUploadMessage = null;
+      });
+      return;
+    }
+
+    final file = File(mediaPath);
+    if (!await file.exists()) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _mediaState = _CreatorUploadMediaState.failed;
+        _mediaUploadError = 'The selected media file was not found.';
+        _mediaUploadMessage = 'Retrying will request a fresh signed URL.';
+      });
+      return;
+    }
+
+    final cancelToken = StorageUploadCancelToken();
+    setState(() {
+      _mediaUploadCancelToken = cancelToken;
+      _mediaState = _CreatorUploadMediaState.uploading;
+      _mediaUploadProgress = const StorageUploadProgress(
+        bytesSent: 0,
+        totalBytes: 1,
+      );
+      _mediaUploadError = null;
+      _mediaUploadMessage = 'Requesting a fresh signed URL before upload.';
+      _mediaUploadResult = null;
+    });
+
+    try {
+      final upload = await repository.uploadNestReelVideo(
+        creatorId: creatorId,
+        file: await StorageUploadFile.fromFile(file),
+        submissionId: _submissionId,
+        cancelToken: cancelToken,
+        onProgress: (progress) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _mediaUploadProgress = progress;
+            _mediaUploadMessage =
+                'Uploading ${_formatBytes(progress.bytesSent)} of ${_formatBytes(progress.totalBytes)}.';
+          });
+        },
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _mediaState = _CreatorUploadMediaState.uploaded;
+        _mediaUploadProgress = const StorageUploadProgress(
+          bytesSent: 1,
+          totalBytes: 1,
+        );
+        _mediaUploadResult = upload;
+        _mediaUploadError = null;
+        _mediaUploadMessage =
+            'Upload complete. The signed URL was refreshed by this attempt.';
+      });
+    } on StorageUploadUrlExpiredException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _mediaState = _CreatorUploadMediaState.failed;
+        _mediaUploadError =
+            'The upload URL expired before completion. Retry to refresh it.';
+        _mediaUploadMessage = error.cause?.toString();
+      });
+    } on StorageUploadException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _mediaState = _CreatorUploadMediaState.failed;
+        _mediaUploadError = error.message;
+        _mediaUploadMessage = error.cause?.toString();
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _mediaState = _CreatorUploadMediaState.failed;
+        _mediaUploadError = 'Upload failed unexpectedly.';
+        _mediaUploadMessage = error.toString();
+      });
+    } finally {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _mediaUploadCancelToken = null;
+      });
+    }
+  }
+
+  void _cancelMediaUpload() {
+    _mediaUploadCancelToken?.cancel();
+    setState(() {
+      _mediaUploadMessage = 'Upload cancelled. Retry will refresh the signed URL.';
+      _mediaState = _CreatorUploadMediaState.failed;
+    });
+  }
+
+  Future<void> _retryMediaUpload() => _uploadNestReelVideo();
+
+  String _formatBytes(int value) {
+    if (value < 1024) {
+      return '$value B';
+    }
+
+    final kb = value / 1024;
+    if (kb < 1024) {
+      return '${kb.toStringAsFixed(kb >= 10 ? 0 : 1)} KB';
+    }
+
+    final mb = kb / 1024;
+    return '${mb.toStringAsFixed(mb >= 10 ? 0 : 1)} MB';
   }
 
   void _applyModerationSubmission(
@@ -341,6 +509,22 @@ class _CreatorStudioScreenState extends State<CreatorStudioScreen> {
               ],
               const SizedBox(height: 16),
               _ReviewTimeline(state: _submissionState),
+              const SizedBox(height: 16),
+              _MediaHandoffPanel(
+                creatorIdController: _creatorIdController,
+                mediaPathController: _mediaPathController,
+                mediaState: _mediaState,
+                uploadProgress: _mediaUploadProgress,
+                uploadResult: _mediaUploadResult,
+                uploadError: _mediaUploadError,
+                uploadMessage: _mediaUploadMessage,
+                isUploading: _mediaState == _CreatorUploadMediaState.uploading,
+                canRetry: _mediaState == _CreatorUploadMediaState.failed ||
+                    _mediaState == _CreatorUploadMediaState.uploaded,
+                onUpload: _uploadNestReelVideo,
+                onRetry: _retryMediaUpload,
+                onCancel: _cancelMediaUpload,
+              ),
             ],
           );
         },
@@ -719,6 +903,233 @@ class _ReviewTimeline extends StatelessWidget {
             body: 'No amplification',
             icon: Icons.lock_outline_rounded,
             status: state._stepStatus(3),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MediaHandoffPanel extends StatelessWidget {
+  final TextEditingController creatorIdController;
+  final TextEditingController mediaPathController;
+  final _CreatorUploadMediaState mediaState;
+  final StorageUploadProgress? uploadProgress;
+  final StorageUploadResult? uploadResult;
+  final String? uploadError;
+  final String? uploadMessage;
+  final bool isUploading;
+  final bool canRetry;
+  final VoidCallback onUpload;
+  final VoidCallback onRetry;
+  final VoidCallback onCancel;
+
+  const _MediaHandoffPanel({
+    required this.creatorIdController,
+    required this.mediaPathController,
+    required this.mediaState,
+    required this.uploadProgress,
+    required this.uploadResult,
+    required this.uploadError,
+    required this.uploadMessage,
+    required this.isUploading,
+    required this.canRetry,
+    required this.onUpload,
+    required this.onRetry,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final progress = uploadProgress?.fraction ?? 0;
+    final hasProgress = mediaState == _CreatorUploadMediaState.uploading;
+
+    return LifeNestSurfaceCard(
+      backgroundColor: const Color(0xFFF8FAFC),
+      borderColor: const Color(0xFFCBD5E1),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.cloud_upload_outlined, color: Color(0xFF0F766E)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Media handoff',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              LifeNestStatusBadge(
+                label: switch (mediaState) {
+                  _CreatorUploadMediaState.idle => 'Idle',
+                  _CreatorUploadMediaState.ready => 'Ready',
+                  _CreatorUploadMediaState.uploading => 'Uploading',
+                  _CreatorUploadMediaState.uploaded => 'Uploaded',
+                  _CreatorUploadMediaState.failed => 'Needs retry',
+                },
+                icon: switch (mediaState) {
+                  _CreatorUploadMediaState.idle => Icons.do_not_disturb_alt_outlined,
+                  _CreatorUploadMediaState.ready => Icons.check_circle_outline_rounded,
+                  _CreatorUploadMediaState.uploading => Icons.sync_rounded,
+                  _CreatorUploadMediaState.uploaded => Icons.verified_outlined,
+                  _CreatorUploadMediaState.failed => Icons.refresh_rounded,
+                },
+                color: switch (mediaState) {
+                  _CreatorUploadMediaState.idle => const Color(0xFF71717A),
+                  _CreatorUploadMediaState.ready => const Color(0xFF0F766E),
+                  _CreatorUploadMediaState.uploading => const Color(0xFF1A5F7A),
+                  _CreatorUploadMediaState.uploaded => const Color(0xFF166534),
+                  _CreatorUploadMediaState.failed => const Color(0xFFB45309),
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Upload a local NestReel video path here. Retry uses a fresh signed URL, so expired URLs can be refreshed without losing the draft context.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('creator-upload-creator-id-field'),
+            controller: creatorIdController,
+            decoration: const InputDecoration(
+              labelText: 'Creator ID',
+              prefixIcon: Icon(Icons.badge_outlined),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('creator-upload-media-path-field'),
+            controller: mediaPathController,
+            decoration: const InputDecoration(
+              labelText: 'Local media path',
+              prefixIcon: Icon(Icons.movie_outlined),
+              hintText: r'C:\media\reel-preview.mp4',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (hasProgress) ...[
+            LinearProgressIndicator(value: progress),
+            const SizedBox(height: 8),
+          ],
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              LifeNestButton(
+                key: const ValueKey('creator-upload-media-button'),
+                label: isUploading ? 'Uploading' : 'Upload video',
+                icon: isUploading ? Icons.sync_rounded : Icons.cloud_upload_outlined,
+                loading: isUploading,
+                onPressed: isUploading ? null : onUpload,
+              ),
+              LifeNestButton(
+                key: const ValueKey('creator-upload-media-retry-button'),
+                label: 'Retry upload',
+                icon: Icons.refresh_rounded,
+                tone: LifeNestButtonTone.quiet,
+                onPressed: canRetry && !isUploading ? onRetry : null,
+              ),
+              LifeNestButton(
+                key: const ValueKey('creator-upload-media-cancel-button'),
+                label: 'Cancel',
+                icon: Icons.close_rounded,
+                tone: LifeNestButtonTone.danger,
+                onPressed: isUploading ? onCancel : null,
+              ),
+            ],
+          ),
+          if (uploadError != null) ...[
+            const SizedBox(height: 12),
+            _InlineNotice(
+              icon: Icons.error_outline_rounded,
+              tone: const Color(0xFFB45309),
+              title: 'Upload needs attention',
+              body: uploadError!,
+            ),
+          ],
+          if (uploadMessage != null) ...[
+            const SizedBox(height: 12),
+            _InlineNotice(
+              icon: Icons.info_outline_rounded,
+              tone: const Color(0xFF1A5F7A),
+              title: 'Upload progress',
+              body: uploadMessage!,
+            ),
+          ],
+          if (uploadResult != null) ...[
+            const SizedBox(height: 12),
+            _InlineNotice(
+              icon: Icons.verified_outlined,
+              tone: const Color(0xFF166534),
+              title: 'Upload completed',
+              body:
+                  'Asset ${uploadResult!.asset.id} is ready for moderation handoff and publication.',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InlineNotice extends StatelessWidget {
+  final IconData icon;
+  final Color tone;
+  final String title;
+  final String body;
+
+  const _InlineNotice({
+    required this.icon,
+    required this.tone,
+    required this.title,
+    required this.body,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tone.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: tone.withValues(alpha: 0.26)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: tone),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  body,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

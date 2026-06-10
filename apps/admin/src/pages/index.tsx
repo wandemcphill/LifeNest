@@ -1,61 +1,200 @@
 import Link from 'next/link';
 
-const cards = [
+type AdminReadiness = 'live' | 'static' | 'not_wired';
+
+const readinessCopy: Record<
+  AdminReadiness,
+  {
+    label: string;
+    detail: string;
+    tone: {
+      background: string;
+      border: string;
+      color: string;
+    };
+  }
+> = {
+  live: {
+    label: 'Live admin tool',
+    detail: 'Connected to an existing admin route.',
+    tone: {
+      background: '#EAF6EE',
+      border: '#BFDCC8',
+      color: '#166534',
+    },
+  },
+  static: {
+    label: 'Static module',
+    detail: 'Code exists, but this dashboard does not expose a production workflow.',
+    tone: {
+      background: '#FFF7D6',
+      border: '#E8D58D',
+      color: '#745706',
+    },
+  },
+  not_wired: {
+    label: 'Not wired',
+    detail: 'No production admin route or backend integration is exposed here yet.',
+    tone: {
+      background: '#F3F4F6',
+      border: '#D1D5DB',
+      color: '#4B5563',
+    },
+  },
+};
+
+const cards: Array<{
+  title: string;
+  href?: string;
+  metric: string;
+  detail: string;
+  readiness: AdminReadiness;
+}> = [
   {
     title: 'Protected Transactions',
     href: '/protected-transactions',
     metric: 'TrustCore',
     detail: 'Escrow monitoring, disputes, evidence hooks, safety logs, and visibility review.',
+    readiness: 'live',
   },
   {
     title: 'Moderation Queue',
     href: '/moderation',
     metric: 'Trust and safety',
     detail: 'Review content claims, amplification holds, and misinformation signals.',
+    readiness: 'live',
+  },
+  {
+    title: 'Clinician Review Queue',
+    href: '/moderation?status=medical_escalated',
+    metric: 'Clinical safety',
+    detail: 'Prescription, lab result, medical output, and health-claim reviews routed through moderation cases.',
+    readiness: 'live',
+  },
+  {
+    title: 'Crisis Handoff Queue',
+    href: '/moderation?status=crisis_escalated',
+    metric: 'Safety response',
+    detail: 'Crisis handoff cases with assignment, acknowledgement, escalation, and resolution visibility.',
+    readiness: 'live',
+  },
+  {
+    title: 'Media Quarantine',
+    href: '/moderation?status=in_review',
+    metric: 'Media pipeline',
+    detail: 'Quarantined or scan-failed uploads stay visible for review before playback or distribution.',
+    readiness: 'live',
+  },
+  {
+    title: 'Ops Observability',
+    href: '/observability',
+    metric: 'Launch readiness',
+    detail: 'Live incident snapshots, queue metrics, correlation coverage, and operational health reads.',
+    readiness: 'live',
   },
   {
     title: 'Pending Verifications',
-    href: '#',
+    href: '/verifications',
     metric: 'Identity',
     detail: 'Provider and patient verification checks waiting for review.',
+    readiness: 'live',
   },
   {
     title: 'Revenue',
-    href: '#',
+    href: '/revenue',
     metric: 'Finance',
     detail: 'Static snapshot for marketplace activity and admin finance review.',
+    readiness: 'live',
   },
   {
     title: 'Active Rooms',
-    href: '#',
+    href: '/rooms',
     metric: 'Community',
     detail: 'Room health, host activity, and support moderation visibility.',
+    readiness: 'live',
   },
   {
     title: 'Support Escalations',
-    href: '#',
+    href: '/support-escalations',
     metric: 'Ops',
     detail: 'Cases that need staff review before user-facing updates.',
+    readiness: 'live',
+  },
+  {
+    title: 'Reports',
+    href: '/reports',
+    metric: 'Safety review',
+    detail: 'Resolved report actions and moderation follow-through in one place.',
+    readiness: 'live',
   },
   {
     title: 'Visit Safety',
     href: '/protected-transactions',
     metric: 'Safety',
     detail: 'Redacted home-visit signals connected to protected payouts.',
+    readiness: 'live',
   },
   {
     title: 'Escrow Disputes',
     href: '/protected-transactions',
     metric: 'Escrow',
     detail: 'Release locks, evidence requests, and dispute action queues.',
+    readiness: 'live',
   },
   {
     title: 'Hospitals',
-    href: '#',
+    href: '/hospitals',
     metric: 'Provider network',
     detail: 'Static hospital onboarding and partner operations area.',
+    readiness: 'live',
   },
 ];
+
+function CardContent({ card }: { card: (typeof cards)[number] }) {
+  const readiness = readinessCopy[card.readiness];
+
+  return (
+    <>
+      <div style={{ color: '#637065', fontSize: 12, fontWeight: 800 }}>{card.metric}</div>
+      <h2 style={{ margin: '10px 0 0', color: '#17211B', fontSize: 19, lineHeight: 1.25 }}>
+        {card.title}
+      </h2>
+      <p style={{ margin: '10px 0 0', color: '#5D665F', fontSize: 13, lineHeight: 1.45 }}>
+        {card.detail}
+      </p>
+      <div
+        title={readiness.detail}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          marginTop: 16,
+          minHeight: 24,
+          padding: '3px 8px',
+          border: `1px solid ${readiness.tone.border}`,
+          borderRadius: 999,
+          background: readiness.tone.background,
+          color: readiness.tone.color,
+          fontSize: 12,
+          fontWeight: 800,
+        }}
+      >
+        {readiness.label}
+      </div>
+    </>
+  );
+}
+
+const cardStyle = {
+  display: 'block',
+  minHeight: 172,
+  padding: 18,
+  border: '1px solid #DDE3DA',
+  borderRadius: 8,
+  background: 'white',
+  color: '#1F2923',
+  textDecoration: 'none',
+  boxShadow: '0 1px 2px rgba(22, 33, 27, 0.05)',
+};
 
 export default function Dashboard() {
   return (
@@ -96,24 +235,10 @@ export default function Dashboard() {
             Operations Dashboard
           </h1>
         </div>
-        <Link
-          href="/protected-transactions"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            minHeight: 38,
-            padding: '8px 12px',
-            border: '1px solid #B9C8B8',
-            borderRadius: 6,
-            background: '#FFFFFF',
-            color: '#223027',
-            fontSize: 13,
-            fontWeight: 800,
-            textDecoration: 'none',
-          }}
-        >
-          Open TrustCore
-        </Link>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <HeaderLink href="/observability">Open Observability</HeaderLink>
+          <HeaderLink href="/protected-transactions">Open TrustCore</HeaderLink>
+        </div>
       </header>
 
       <section
@@ -124,31 +249,40 @@ export default function Dashboard() {
         }}
       >
         {cards.map((card) => (
-          <Link
-            key={card.title}
-            href={card.href}
-            style={{
-              display: 'block',
-              minHeight: 148,
-              padding: 18,
-              border: '1px solid #DDE3DA',
-              borderRadius: 8,
-              background: 'white',
-              color: '#1F2923',
-              textDecoration: 'none',
-              boxShadow: '0 1px 2px rgba(22, 33, 27, 0.05)',
-            }}
-          >
-            <div style={{ color: '#637065', fontSize: 12, fontWeight: 800 }}>{card.metric}</div>
-            <h2 style={{ margin: '10px 0 0', color: '#17211B', fontSize: 19, lineHeight: 1.25 }}>
-              {card.title}
-            </h2>
-            <p style={{ margin: '10px 0 0', color: '#5D665F', fontSize: 13, lineHeight: 1.45 }}>
-              {card.detail}
-            </p>
-          </Link>
+          card.href ? (
+            <Link key={card.title} href={card.href} style={cardStyle}>
+              <CardContent card={card} />
+            </Link>
+          ) : (
+            <article key={card.title} style={cardStyle} aria-disabled="true">
+              <CardContent card={card} />
+            </article>
+          )
         ))}
       </section>
     </main>
+  );
+}
+
+function HeaderLink({ href, children }: { href: string; children: string }) {
+  return (
+    <Link
+      href={href}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        minHeight: 38,
+        padding: '8px 12px',
+        border: '1px solid #B9C8B8',
+        borderRadius: 6,
+        background: '#FFFFFF',
+        color: '#223027',
+        fontSize: 13,
+        fontWeight: 800,
+        textDecoration: 'none',
+      }}
+    >
+      {children}
+    </Link>
   );
 }

@@ -3,11 +3,14 @@ import { CurrentUser, type RequestUser } from '../../common/auth/current-user.de
 import { canManageSecurity } from '../../common/auth/roles';
 import { ProtectedAction } from '../../common/decorators/protected-action.decorator';
 import { PilotFreezeCheck } from '../healthcare-marketplace-ops/healthcare-pilot-freeze.decorator';
+import { isGuardianAccessStatus } from './clinical-lifecycle';
 import { ConsultationService } from './consultation.service';
 import type {
   ConsultationBooking,
   ConsultationClinicalAttachmentRecord,
+  ConsultationCrisisHandoffRecord,
   ConsultationLabTestOrder,
+  LabTestOrderLifecycleUpdateInput,
   ConsultationPrescription,
 } from './consultation.service';
 
@@ -31,8 +34,12 @@ export class ConsultationsController {
   }
 
   @Get()
-  list(@Query('patientId') patientId?: string) {
-    return this.consultations.listConsultations(patientId);
+  list(
+    @Query('patientId') patientId?: string,
+    @Query('professionalId') professionalId?: string,
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    return this.listConsultationsForActor(patientId, professionalId, currentUser);
   }
 
   @Get('availability')
@@ -60,7 +67,11 @@ export class ConsultationsController {
 
   @Get('holds')
   listSlotHolds(@Query('patientId') patientId?: string, @CurrentUser() currentUser?: RequestUser) {
-    return this.consultations.listSlotHolds(this.patientIdForRead(patientId, currentUser));
+    const scopedPatientId = this.patientIdForRead(patientId, currentUser);
+    if (!currentUser && !scopedPatientId) {
+      throw new ForbiddenException('Consultation hold access requires a patient scope.');
+    }
+    return this.consultations.listSlotHolds(scopedPatientId);
   }
 
   @Post('holds/:holdId/release')
@@ -98,7 +109,14 @@ export class ConsultationsController {
       patientId,
       professionalId,
     });
-    return continuity;
+    return {
+      ...continuity,
+      labTestOrders: this.labOrdersForActor(
+        continuity.labTestOrders,
+        currentUser,
+        context,
+      ),
+    };
   }
 
   @Post(':id/intake')
@@ -158,6 +176,83 @@ export class ConsultationsController {
       booking,
     });
     return timeline;
+  }
+
+  @Get(':id/crisis-handoffs')
+  async listCrisisHandoffs(
+    @Param('id') id: string,
+    @CurrentUser() currentUser?: RequestUser,
+    @Query() query: any = {},
+  ) {
+    const context = this.accessContext('GET /consultations/:id/crisis-handoffs', query);
+    const booking = await this.assertCanAccessClinicalConsultation(id, currentUser, context);
+    const handoffs = this.consultations.listCrisisHandoffs(booking.patientId, id);
+    await this.recordAccessLineage({
+      currentUser,
+      action: 'crisis_handoff_read',
+      context,
+      booking,
+    });
+    return handoffs;
+  }
+
+  @Post(':id/crisis-handoffs')
+  @ProtectedAction({ purpose: 'crisis_handoff_create' })
+  async createCrisisHandoff(
+    @Param('id') id: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const context = this.accessContext('POST /consultations/:id/crisis-handoffs', body);
+    const booking = await this.assertCanAccessClinicalConsultation(id, currentUser, context);
+    const handoff = await this.consultations.createCrisisHandoffDurable({
+      ...body,
+      consultationId: id,
+      patientId: booking.patientId,
+      professionalId: booking.professionalId,
+      actorId: body?.actorId || currentUser?.id,
+      actorRole: body?.actorRole || currentUser?.role,
+      sourceType: body?.sourceType || 'manual',
+      severity: body?.severity || 'review_required',
+    });
+    await this.recordAccessLineage({
+      currentUser,
+      action: 'crisis_handoff_create',
+      context,
+      booking,
+      metadata: { handoffId: handoff.id, status: handoff.status },
+    });
+    return handoff;
+  }
+
+  @Post('crisis-handoffs/:handoffId/status')
+  @ProtectedAction({ purpose: 'crisis_handoff_status' })
+  async updateCrisisHandoffStatus(
+    @Param('handoffId') handoffId: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const context = this.accessContext('POST /consultations/crisis-handoffs/:handoffId/status', body);
+    const handoff = this.requireCrisisHandoff(handoffId);
+    await this.assertCanManageCrisisHandoff(handoff, currentUser, context);
+    const updated = await this.consultations.updateCrisisHandoffStatusDurable(
+      handoffId,
+      {
+        ...body,
+        actorId: body?.actorId || currentUser?.id,
+        actorRole: body?.actorRole || currentUser?.role,
+      },
+    );
+    await this.recordAccessLineage({
+      currentUser,
+      action: 'crisis_handoff_status_write',
+      context,
+      consultationId: updated.consultationId,
+      patientId: updated.patientId,
+      professionalId: updated.professionalId,
+      metadata: { handoffId: updated.id, status: updated.status },
+    });
+    return updated;
   }
 
   @Post(':id/notes')
@@ -358,39 +453,103 @@ export class ConsultationsController {
   }
 
   @Get(':id')
-  get(@Param('id') id: string) {
-    return this.consultations.getConsultation(id);
+  async get(
+    @Param('id') id: string,
+    @CurrentUser() currentUser?: RequestUser,
+    @Query() query: any = {},
+  ) {
+    return this.assertCanAccessLegacyConsultation(
+      id,
+      currentUser,
+      this.accessContext('GET /consultations/:id', query),
+    );
   }
 
   @Post(':id/confirm')
-  confirm(@Param('id') id: string) {
+  async confirm(
+    @Param('id') id: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    await this.assertCanManageLegacyConsultationLifecycle(
+      id,
+      currentUser,
+      this.accessContext('POST /consultations/:id/confirm', body),
+    );
     return this.consultations.confirmConsultation(id);
   }
 
   @Post(':id/pay')
-  markPaid(@Param('id') id: string) {
+  async markPaid(
+    @Param('id') id: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    await this.assertCanAccessLegacyConsultation(
+      id,
+      currentUser,
+      this.accessContext('POST /consultations/:id/pay', body),
+    );
     return this.consultations.markConsultationPaid(id);
   }
 
   @Post(':id/start')
   @ProtectedAction({ purpose: 'consultation_start' })
-  start(@Param('id') id: string) {
+  async start(
+    @Param('id') id: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    await this.assertCanManageLegacyConsultationLifecycle(
+      id,
+      currentUser,
+      this.accessContext('POST /consultations/:id/start', body),
+    );
     return this.consultations.startConsultation(id);
   }
 
   @Post(':id/complete')
   @ProtectedAction({ purpose: 'consultation_complete' })
-  complete(@Param('id') id: string) {
+  async complete(
+    @Param('id') id: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    await this.assertCanManageLegacyConsultationLifecycle(
+      id,
+      currentUser,
+      this.accessContext('POST /consultations/:id/complete', body),
+    );
     return this.consultations.completeConsultation(id);
   }
 
   @Post(':id/cancel')
-  cancel(@Param('id') id: string, @Body('reason') reason?: string) {
+  async cancel(
+    @Param('id') id: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    await this.assertCanAccessLegacyConsultation(
+      id,
+      currentUser,
+      this.accessContext('POST /consultations/:id/cancel', body),
+    );
+    const reason = typeof body === 'string' ? body : body?.reason;
     return this.consultations.cancelConsultation(id, reason);
   }
 
   @Post(':id/reschedule')
-  reschedule(@Param('id') id: string, @Body('scheduledFor') scheduledFor: string) {
+  async reschedule(
+    @Param('id') id: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    await this.assertCanAccessLegacyConsultation(
+      id,
+      currentUser,
+      this.accessContext('POST /consultations/:id/reschedule', body),
+    );
+    const scheduledFor = typeof body === 'string' ? body : body?.scheduledFor;
     return this.consultations.rescheduleConsultation(id, scheduledFor);
   }
 
@@ -466,6 +625,225 @@ export class ConsultationsController {
     return updated;
   }
 
+  @Post('prescriptions/:prescriptionId/review-request')
+  @ProtectedAction({ purpose: 'prescription_review_request' })
+  async requestPrescriptionReview(
+    @Param('prescriptionId') prescriptionId: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const context = this.accessContext(
+      'POST /consultations/prescriptions/:prescriptionId/review-request',
+      body,
+    );
+    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
+    const updated = await this.consultations.requestPrescriptionReviewDurable(prescriptionId, {
+      ...body,
+      actorId: body?.actorId || currentUser?.id,
+      actorRole: body?.actorRole || currentUser?.role,
+    });
+    await this.recordPrescriptionLifecycleAccess(
+      currentUser,
+      context,
+      prescription,
+      'prescription_review_request',
+    );
+    return updated;
+  }
+
+  @Post('prescriptions/:prescriptionId/clinician-review')
+  @ProtectedAction({ purpose: 'prescription_clinician_review' })
+  async beginPrescriptionClinicianReview(
+    @Param('prescriptionId') prescriptionId: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const context = this.accessContext(
+      'POST /consultations/prescriptions/:prescriptionId/clinician-review',
+      body,
+    );
+    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
+    const updated = await this.consultations.beginPrescriptionClinicianReviewDurable(prescriptionId, {
+      ...body,
+      actorId: body?.actorId || currentUser?.id,
+      actorRole: body?.actorRole || currentUser?.role,
+      reviewerId: body?.reviewerId || currentUser?.id,
+      reviewerRole: body?.reviewerRole || currentUser?.role,
+    });
+    await this.recordPrescriptionLifecycleAccess(
+      currentUser,
+      context,
+      prescription,
+      'prescription_clinician_review',
+    );
+    return updated;
+  }
+
+  @Post('prescriptions/:prescriptionId/approve')
+  @ProtectedAction({ purpose: 'prescription_approve' })
+  async approvePrescription(
+    @Param('prescriptionId') prescriptionId: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const context = this.accessContext(
+      'POST /consultations/prescriptions/:prescriptionId/approve',
+      body,
+    );
+    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
+    const updated = await this.consultations.approvePrescriptionDurable(prescriptionId, {
+      ...body,
+      actorId: body?.actorId || currentUser?.id,
+      actorRole: body?.actorRole || currentUser?.role,
+      reviewerId: body?.reviewerId || currentUser?.id,
+      reviewerRole: body?.reviewerRole || currentUser?.role,
+    });
+    await this.recordPrescriptionLifecycleAccess(
+      currentUser,
+      context,
+      prescription,
+      'prescription_approve',
+    );
+    return updated;
+  }
+
+  @Post('prescriptions/:prescriptionId/reject')
+  @ProtectedAction({ purpose: 'prescription_reject' })
+  async rejectPrescription(
+    @Param('prescriptionId') prescriptionId: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const context = this.accessContext(
+      'POST /consultations/prescriptions/:prescriptionId/reject',
+      body,
+    );
+    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
+    const updated = await this.consultations.rejectPrescriptionDurable(prescriptionId, {
+      ...body,
+      actorId: body?.actorId || currentUser?.id,
+      actorRole: body?.actorRole || currentUser?.role,
+      reviewerId: body?.reviewerId || currentUser?.id,
+      reviewerRole: body?.reviewerRole || currentUser?.role,
+    });
+    await this.recordPrescriptionLifecycleAccess(
+      currentUser,
+      context,
+      prescription,
+      'prescription_reject',
+    );
+    return updated;
+  }
+
+  @Post('prescriptions/:prescriptionId/request-revision')
+  @ProtectedAction({ purpose: 'prescription_revision_request' })
+  async requestPrescriptionRevision(
+    @Param('prescriptionId') prescriptionId: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const context = this.accessContext(
+      'POST /consultations/prescriptions/:prescriptionId/request-revision',
+      body,
+    );
+    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
+    const updated = await this.consultations.requestPrescriptionRevisionDurable(prescriptionId, {
+      ...body,
+      actorId: body?.actorId || currentUser?.id,
+      actorRole: body?.actorRole || currentUser?.role,
+      reviewerId: body?.reviewerId || currentUser?.id,
+      reviewerRole: body?.reviewerRole || currentUser?.role,
+    });
+    await this.recordPrescriptionLifecycleAccess(
+      currentUser,
+      context,
+      prescription,
+      'prescription_revision_request',
+    );
+    return updated;
+  }
+
+  @Post('prescriptions/:prescriptionId/issue')
+  @ProtectedAction({ purpose: 'prescription_issue_approved' })
+  async issueApprovedPrescription(
+    @Param('prescriptionId') prescriptionId: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const context = this.accessContext(
+      'POST /consultations/prescriptions/:prescriptionId/issue',
+      body,
+    );
+    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
+    const updated = await this.consultations.issueApprovedPrescriptionDurable(prescriptionId, {
+      ...body,
+      actorId: body?.actorId || currentUser?.id,
+      actorRole: body?.actorRole || currentUser?.role,
+    });
+    await this.recordPrescriptionLifecycleAccess(
+      currentUser,
+      context,
+      prescription,
+      'prescription_issue_approved',
+    );
+    return updated;
+  }
+
+  @Post('prescriptions/:prescriptionId/send-to-pharmacy')
+  @ProtectedAction({ purpose: 'prescription_send_to_pharmacy' })
+  async sendPrescriptionToPharmacy(
+    @Param('prescriptionId') prescriptionId: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const context = this.accessContext(
+      'POST /consultations/prescriptions/:prescriptionId/send-to-pharmacy',
+      body,
+    );
+    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
+    const updated = await this.consultations.sendPrescriptionToPharmacyDurable(prescriptionId, {
+      ...body,
+      actorId: body?.actorId || currentUser?.id,
+      actorRole: body?.actorRole || currentUser?.role,
+      reviewerId: body?.reviewerId || currentUser?.id,
+      reviewerRole: body?.reviewerRole || currentUser?.role,
+      accessReason: body?.accessReason || context.accessReason,
+    });
+    await this.recordPrescriptionLifecycleAccess(
+      currentUser,
+      context,
+      prescription,
+      'prescription_send_to_pharmacy',
+    );
+    return updated;
+  }
+
+  @Post('prescriptions/:prescriptionId/dispense')
+  @ProtectedAction({ purpose: 'prescription_dispense' })
+  async markPrescriptionDispensed(
+    @Param('prescriptionId') prescriptionId: string,
+    @Body() body: any = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const context = this.accessContext(
+      'POST /consultations/prescriptions/:prescriptionId/dispense',
+      body,
+    );
+    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
+    const updated = await this.consultations.markPrescriptionDispensedDurable(prescriptionId, {
+      ...body,
+      actorId: body?.actorId || currentUser?.id,
+      actorRole: body?.actorRole || currentUser?.role,
+    });
+    await this.recordPrescriptionLifecycleAccess(
+      currentUser,
+      context,
+      prescription,
+      'prescription_dispense',
+    );
+    return updated;
+  }
+
   @Post(':id/tests')
   @ProtectedAction({ purpose: 'lab_test_order' })
   async orderLabTests(
@@ -475,7 +853,11 @@ export class ConsultationsController {
   ) {
     const context = this.accessContext('POST /consultations/:id/tests', body);
     const booking = await this.assertCanWriteClinicalProviderAction(id, currentUser, context);
-    const order = await this.consultations.orderLabTestsDurable(id, body);
+    const order = await this.consultations.orderLabTestsDurable(id, {
+      ...body,
+      actorId: body?.actorId || currentUser?.id,
+      actorRole: body?.actorRole || currentUser?.role,
+    });
     await this.recordAccessLineage({
       currentUser,
       action: 'lab_order_write',
@@ -500,7 +882,7 @@ export class ConsultationsController {
       context,
       booking,
     });
-    return orders;
+    return this.labOrdersForActor(orders, currentUser, context);
   }
 
   @Post('tests/:orderId/status')
@@ -511,7 +893,20 @@ export class ConsultationsController {
   ) {
     const context = this.accessContext('POST /consultations/tests/:orderId/status', body);
     const order = await this.assertCanManageLabTestOrder(orderId, currentUser, context);
-    const updated = await this.consultations.updateLabTestOrderStatusDurable(orderId, body.status, body.reason);
+    const update: LabTestOrderLifecycleUpdateInput =
+      typeof body === 'string'
+        ? { status: body as LabTestOrderLifecycleUpdateInput['status'] }
+        : {
+            ...body,
+            actorId: body?.actorId || currentUser?.id,
+            actorRole: body?.actorRole || currentUser?.role,
+            reviewedById: body?.reviewedById || currentUser?.id,
+            reviewedByRole: body?.reviewedByRole || currentUser?.role,
+          };
+    const updated = await this.consultations.updateLabTestOrderStatusDurable(
+      orderId,
+      update,
+    );
     await this.recordAccessLineage({
       currentUser,
       action: 'lab_order_status_write',
@@ -537,7 +932,23 @@ export class ConsultationsController {
       return patientId;
     }
 
-    return canManageSecurity(currentUser.role) ? patientId || currentUser.id : currentUser.id;
+    if (canManageSecurity(currentUser.role)) {
+      return patientId || currentUser.id;
+    }
+
+    if (patientId && patientId !== currentUser.id) {
+      if (this.canActForDependent(currentUser, patientId)) {
+        return patientId;
+      }
+      if (this.hasGuardianScope(currentUser)) {
+        throw new ForbiddenException('Guardian access is limited to active dependent grants.');
+      }
+      this.assertMinorHasGuardianForSensitiveHealthcare(currentUser);
+      return currentUser.id;
+    }
+
+    this.assertMinorHasGuardianForSensitiveHealthcare(currentUser);
+    return currentUser.id;
   }
 
   private patientIdForRead(patientId?: string, currentUser?: RequestUser) {
@@ -545,7 +956,56 @@ export class ConsultationsController {
       return patientId;
     }
 
-    return canManageSecurity(currentUser.role) ? patientId : currentUser.id;
+    if (canManageSecurity(currentUser.role)) {
+      return patientId;
+    }
+    if (!patientId || patientId === currentUser.id) {
+      return currentUser.id;
+    }
+    if (this.canActForDependent(currentUser, patientId)) {
+      return patientId;
+    }
+    if (this.hasGuardianScope(currentUser)) {
+      throw new ForbiddenException('Guardian access is limited to active dependent grants.');
+    }
+    return currentUser.id;
+  }
+
+  private listConsultationsForActor(
+    patientId?: string,
+    professionalId?: string,
+    currentUser?: RequestUser,
+  ) {
+    if (!currentUser) {
+      throw new ForbiddenException('Consultation access requires a signed-in participant.');
+    }
+
+    const isAdmin = canManageSecurity(currentUser.role);
+    if (
+      patientId &&
+      !isAdmin &&
+      patientId !== currentUser.id &&
+      this.hasGuardianScope(currentUser) &&
+      !this.canActForDependent(currentUser, patientId)
+    ) {
+      throw new ForbiddenException('Guardian access is limited to active dependent grants.');
+    }
+    const bookings = this.consultations.listConsultations(isAdmin ? patientId : undefined);
+
+    return bookings.filter((booking) => {
+      if (patientId && booking.patientId !== patientId) {
+        return false;
+      }
+      if (professionalId && booking.professionalId !== professionalId) {
+        return false;
+      }
+      return (
+        isAdmin ||
+        booking.patientId === currentUser.id ||
+        booking.professionalId === currentUser.id ||
+        this.canActForDependent(currentUser, booking.patientId)
+      );
+    });
   }
 
   private assertCanManageHold(holdId: string, currentUser?: RequestUser) {
@@ -554,7 +1014,10 @@ export class ConsultationsController {
     }
 
     const hold = this.consultations.getSlotHold(holdId);
-    if (hold.patientId !== currentUser.id) {
+    if (
+      hold.patientId !== currentUser.id &&
+      !this.canActForDependent(currentUser, hold.patientId)
+    ) {
       throw new ForbiddenException('You do not have access to this consultation hold.');
     }
   }
@@ -576,6 +1039,7 @@ export class ConsultationsController {
     }
     if (
       currentUser.id === patientId ||
+      this.canActForDependent(currentUser, patientId) ||
       (professionalId && currentUser.id === professionalId) ||
       this.hasOperationalClinicalAccess(currentUser, context) ||
       (context.emergencyOverride &&
@@ -597,6 +1061,38 @@ export class ConsultationsController {
     });
   }
 
+  private labOrdersForActor(
+    orders: ReadonlyArray<ConsultationLabTestOrder>,
+    currentUser?: RequestUser,
+    context: ClinicalAccessRequestContext = { source: 'unknown' },
+  ): ReadonlyArray<ConsultationLabTestOrder> {
+    return orders.map((order) => {
+      if (
+        currentUser &&
+        (currentUser.id === order.professionalId ||
+          this.hasOperationalClinicalAccess(currentUser, context) ||
+          order.status === 'released_to_patient')
+      ) {
+        return order;
+      }
+
+      const {
+        resultMetadata,
+        resultSummary,
+        reviewLineage,
+        statusHistory,
+        metadata,
+        ...safeOrder
+      } = order;
+      void resultMetadata;
+      void resultSummary;
+      void reviewLineage;
+      void statusHistory;
+      void metadata;
+      return safeOrder;
+    });
+  }
+
   private async assertCanAccessClinicalConsultation(
     consultationId: string,
     currentUser?: RequestUser,
@@ -613,6 +1109,7 @@ export class ConsultationsController {
     }
     if (
       currentUser.id === booking.patientId ||
+      this.canActForDependent(currentUser, booking.patientId) ||
       currentUser.id === booking.professionalId ||
       this.hasOperationalClinicalAccess(currentUser, context) ||
       (context.emergencyOverride &&
@@ -634,12 +1131,80 @@ export class ConsultationsController {
     });
   }
 
+  private async assertCanAccessLegacyConsultation(
+    consultationId: string,
+    currentUser?: RequestUser,
+    context: ClinicalAccessRequestContext = { source: 'unknown' },
+  ): Promise<ConsultationBooking> {
+    const booking = this.requireClinicalConsultation(consultationId);
+    if (!currentUser) {
+      return this.denyClinicalAccess('Consultation access requires a signed-in participant.', {
+        currentUser,
+        action: 'legacy_consultation_access',
+        context,
+        booking,
+      });
+    }
+    if (
+      currentUser.id === booking.patientId ||
+      this.canActForDependent(currentUser, booking.patientId) ||
+      currentUser.id === booking.professionalId ||
+      canManageSecurity(currentUser.role) ||
+      (context.emergencyOverride &&
+        this.consultations.hasActiveEmergencyClinicalAccess({
+          actorId: currentUser.id,
+          consultationId,
+          patientId: booking.patientId,
+          professionalId: booking.professionalId,
+        }))
+    ) {
+      return booking;
+    }
+
+    return this.denyClinicalAccess('You do not have access to this consultation.', {
+      currentUser,
+      action: 'legacy_consultation_access',
+      context,
+      booking,
+    });
+  }
+
+  private async assertCanManageLegacyConsultationLifecycle(
+    consultationId: string,
+    currentUser?: RequestUser,
+    context: ClinicalAccessRequestContext = { source: 'unknown' },
+  ): Promise<ConsultationBooking> {
+    const booking = this.requireClinicalConsultation(consultationId);
+    if (!currentUser) {
+      return this.denyClinicalAccess('Consultation lifecycle access requires a signed-in provider.', {
+        currentUser,
+        action: 'legacy_consultation_lifecycle',
+        context,
+        booking,
+      });
+    }
+    if (currentUser.id === booking.professionalId || canManageSecurity(currentUser.role)) {
+      return booking;
+    }
+
+    return this.denyClinicalAccess('Only the consultation provider can change this consultation lifecycle.', {
+      currentUser,
+      action: 'legacy_consultation_lifecycle',
+      context,
+      booking,
+    });
+  }
+
   private async assertCanWriteClinicalIntake(
     consultationId: string,
     currentUser?: RequestUser,
     context: ClinicalAccessRequestContext = { source: 'unknown' },
   ): Promise<ConsultationBooking> {
-    return this.assertCanAccessClinicalConsultation(consultationId, currentUser, context);
+    const booking = await this.assertCanAccessClinicalConsultation(consultationId, currentUser, context);
+    if (currentUser?.id === booking.patientId) {
+      this.assertMinorHasGuardianForSensitiveHealthcare(currentUser);
+    }
+    return booking;
   }
 
   private async assertCanWriteClinicalProviderAction(
@@ -791,6 +1356,50 @@ export class ConsultationsController {
     return attachment;
   }
 
+  private requireCrisisHandoff(
+    handoffId: string,
+  ): ConsultationCrisisHandoffRecord {
+    const handoff = this.consultations.getCrisisHandoff(handoffId);
+    if (!handoff) {
+      throw new ForbiddenException('Crisis handoff is not available.');
+    }
+    return handoff;
+  }
+
+  private async assertCanManageCrisisHandoff(
+    handoff: ConsultationCrisisHandoffRecord,
+    currentUser?: RequestUser,
+    context: ClinicalAccessRequestContext = { source: 'unknown' },
+  ): Promise<void> {
+    if (!currentUser) {
+      await this.denyClinicalAccess('Crisis handoff access requires a signed-in clinical responder.', {
+        currentUser,
+        action: 'crisis_handoff_status_write',
+        context,
+        consultationId: handoff.consultationId,
+        patientId: handoff.patientId,
+        professionalId: handoff.professionalId,
+      });
+    }
+
+    if (
+      currentUser.id === handoff.professionalId ||
+      currentUser.id === handoff.assignedToId ||
+      this.hasOperationalClinicalAccess(currentUser, context)
+    ) {
+      return;
+    }
+
+    await this.denyClinicalAccess('Only the assigned responder, consultation provider, or operational clinical reviewer can update crisis handoffs.', {
+      currentUser,
+      action: 'crisis_handoff_status_write',
+      context,
+      consultationId: handoff.consultationId,
+      patientId: handoff.patientId,
+      professionalId: handoff.professionalId,
+    });
+  }
+
   private async assertCanAccessClinicalAttachmentObject(
     attachmentId: string,
     currentUser?: RequestUser,
@@ -840,7 +1449,11 @@ export class ConsultationsController {
         patientId,
       });
     }
-    if (currentUser.id === patientId || this.hasOperationalClinicalAccess(currentUser, context)) {
+    if (
+      currentUser.id === patientId ||
+      this.canActForDependent(currentUser, patientId) ||
+      this.hasOperationalClinicalAccess(currentUser, context)
+    ) {
       return;
     }
 
@@ -883,6 +1496,56 @@ export class ConsultationsController {
         canManageSecurity(currentUser.role) &&
         context.accessReason,
     );
+  }
+
+  private async recordPrescriptionLifecycleAccess(
+    currentUser: RequestUser | undefined,
+    context: ClinicalAccessRequestContext,
+    prescription: ConsultationPrescription,
+    action: string,
+  ) {
+    await this.recordAccessLineage({
+      currentUser,
+      action,
+      context,
+      patientId: prescription.patientId,
+      professionalId: prescription.professionalId,
+      consultationId: prescription.consultationId,
+      metadata: { prescriptionId: prescription.id },
+    });
+  }
+
+  private canActForDependent(
+    currentUser: RequestUser | undefined,
+    patientId: string | undefined,
+  ): boolean {
+    if (!currentUser || !patientId) {
+      return false;
+    }
+
+    const status = currentUser.guardianAccessStatus;
+    return Boolean(
+      isGuardianAccessStatus(status) &&
+        status === 'active' &&
+        currentUser.dependentIds?.includes(patientId),
+    );
+  }
+
+  private hasGuardianScope(currentUser: RequestUser | undefined): boolean {
+    return Boolean(
+      currentUser &&
+        (currentUser.guardianAccessStatus ||
+          currentUser.dependentIds?.length ||
+          currentUser.guardianId),
+    );
+  }
+
+  private assertMinorHasGuardianForSensitiveHealthcare(
+    currentUser: RequestUser,
+  ): void {
+    if (currentUser.isMinor && !currentUser.guardianId) {
+      throw new ForbiddenException('Minor healthcare actions require an active guardian linkage.');
+    }
   }
 
   private async recordAccessLineage(input: {

@@ -623,6 +623,10 @@ model User {
   prescriptionsAsProfessional Prescription[]          @relation("ProfessionalPrescriptions")
   orderedMedicalTests         MedicalTest[]           @relation("OrderedMedicalTests")
   patientMedicalTests         MedicalTest[]           @relation("PatientMedicalTests")
+  crisisHandoffsAsPatient     CrisisHandoff[]         @relation("CrisisHandoffPatient")
+  crisisHandoffsAsResponder   CrisisHandoff[]         @relation("CrisisHandoffResponder")
+  guardianAccessAsGuardian    GuardianAccessGrant[]   @relation("GuardianAccessGuardian")
+  guardianAccessAsDependent   GuardianAccessGrant[]   @relation("GuardianAccessDependent")
   medicalEntities             MedicalEntity[]
   submittedVerifications      VerificationRequest[]   @relation("SubmittedVerifications")
   reviewedVerifications       VerificationRequest[]   @relation("ReviewedVerifications")
@@ -1450,6 +1454,19 @@ model StorageAsset {
   status           String   @default("uploaded")
   scanStatus       String   @default("required")
   moderationStatus String   @default("pending")
+  pipelineStatus   String   @default("uploaded")
+  objectWrittenAt  DateTime?
+  scanStartedAt    DateTime?
+  scanCompletedAt  DateTime?
+  scanProvider     String?
+  transcodeStartedAt DateTime?
+  transcodeCompletedAt DateTime?
+  playbackManifest Json?
+  playbackPolicy   Json?
+  cdnUrl           String?
+  quarantinedAt    DateTime?
+  deletedAt        DateTime?
+  deleteConfirmedAt DateTime?
   metadata         Json?
   completedAt      DateTime?
   createdAt        DateTime @default(now())
@@ -1460,6 +1477,9 @@ model StorageAsset {
   @@index([sha256])
   @@index([status, updatedAt])
   @@index([scanStatus, moderationStatus])
+  @@index([pipelineStatus, updatedAt])
+  @@index([quarantinedAt])
+  @@index([deletedAt])
 }
 
 model ReplayCourse {
@@ -1786,6 +1806,14 @@ model Prescription {
   precautions    Json?
   refillPolicy   Json?
   pharmacyFulfillment Json?
+  reviewStatus   String       @default("pending")
+  reviewMetadata Json?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  approvedAt     DateTime?
+  sentToPharmacyAt DateTime?
+  dispensedAt    DateTime?
+  rejectedReason String?
   parentPrescriptionId String?
   revision       Int          @default(1)
   cancelledReason String?
@@ -1800,6 +1828,8 @@ model Prescription {
   @@index([consultationId])
   @@index([patientId])
   @@index([professionalId, createdAt])
+  @@index([status, reviewStatus])
+  @@index([pharmacyId, status])
   @@index([parentPrescriptionId])
   @@index([consultationId, idempotencyKey])
 }
@@ -1820,6 +1850,13 @@ model MedicalTest {
   diagnosis      String?
   notes          String?
   cancelledReason String?
+  resultMetadata Json?
+  reviewStatus   String       @default("pending")
+  reviewedById   String?
+  reviewedAt     DateTime?
+  releasedAt     DateTime?
+  abnormalFlag   Boolean      @default(false)
+  escalationState String?
   metadata       Json?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
@@ -1827,7 +1864,63 @@ model MedicalTest {
   @@index([consultationId])
   @@index([patientId])
   @@index([labId])
+  @@index([status, reviewStatus])
+  @@index([abnormalFlag, escalationState])
   @@index([orderGroupId])
+}
+
+model CrisisHandoff {
+  id               String    @id @default(uuid())
+  patientId        String
+  patient          User      @relation("CrisisHandoffPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  consultationId   String?
+  sourceType       String
+  sourceId         String?
+  status           String    @default("detected")
+  severity         String    @default("review_required")
+  detectedSignals  Json?
+  handoffMetadata  Json?
+  assignedToId     String?
+  assignedTo       User?     @relation("CrisisHandoffResponder", fields: [assignedToId], references: [id], onDelete: SetNull)
+  assignedAt       DateTime?
+  acknowledgedAt   DateTime?
+  escalatedAt      DateTime?
+  resolvedAt       DateTime?
+  dismissedAt      DateTime?
+  createdById      String?
+  createdByRole    String?
+  resolutionNotes  String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([patientId, status])
+  @@index([consultationId])
+  @@index([assignedToId, status])
+  @@index([status, severity, createdAt])
+}
+
+model GuardianAccessGrant {
+  id              String    @id @default(uuid())
+  guardianId      String
+  guardian        User      @relation("GuardianAccessGuardian", fields: [guardianId], references: [id], onDelete: Cascade)
+  dependentId     String
+  dependent       User      @relation("GuardianAccessDependent", fields: [dependentId], references: [id], onDelete: Cascade)
+  status          String    @default("pending")
+  scope           String    @default("sensitive_healthcare")
+  consentMetadata Json?
+  requestedById   String?
+  approvedById    String?
+  startsAt        DateTime  @default(now())
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  reason          String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([guardianId, dependentId, scope])
+  @@index([dependentId, status])
+  @@index([guardianId, status])
+  @@index([status, expiresAt])
 }
 
 model ConsultationClinicalIntake {
@@ -2738,6 +2831,14 @@ model NestReel {
   tags                            String[]
   thumbnailTone                   String
   mediaUrl                        String?
+  mediaAssetId                    String?
+  mediaManifestObjectKey          String?
+  mediaPipelineStatus             String?
+  mediaScanStatus                 String?
+  mediaModerationStatus           String?
+  mediaManifestReady              Boolean                  @default(false)
+  mediaObjectsWritten             Boolean                  @default(false)
+  mediaPublishedAt                DateTime?
   aiConfidence                    Float                    @default(0)
   professionalEscalationAvailable Boolean                  @default(true)
   trustScore                      Float                    @default(0)
@@ -2759,6 +2860,7 @@ model NestReel {
 
   @@index([category, moderationStatus])
   @@index([creatorId])
+  @@index([mediaAssetId])
   @@index([alternativeFor])
   @@index([depthParentId])
 }

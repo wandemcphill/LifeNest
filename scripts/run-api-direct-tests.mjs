@@ -119,6 +119,7 @@ const result = spawnSync(process.execPath, ['--test', ...compiledTests], {
   cwd: root,
   env: {
     ...process.env,
+    JWT_SECRET: process.env.JWT_SECRET ?? 'api-direct-test-jwt-secret',
     NODE_PATH: nodePath,
   },
   stdio: 'inherit',

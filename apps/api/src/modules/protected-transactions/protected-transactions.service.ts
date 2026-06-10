@@ -12,6 +12,10 @@ import { AuditService } from '../audit/audit.service';
 import { NotificationService } from '../notifications/notification.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
 import { PaymentRecipientType, PaymentService, PaymentTransaction } from '../payments/payment.service';
+import {
+  ConsultationService,
+  type ConsultationProtectedCheckoutMetadata,
+} from '../consultations/consultation.service';
 import { HealthcarePilotOperationsService } from '../healthcare-marketplace-ops/healthcare-pilot-operations.service';
 import { SecurityService } from '../security/security.service';
 import { StorageService } from '../storage/storage.service';
@@ -268,6 +272,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly outbox?: OperationalOutboxService,
     @Optional() private readonly pilot?: HealthcarePilotOperationsService,
+    @Optional() private readonly consultations?: ConsultationService,
   ) {
     this.policies.set(this.policyKey('platform', 'default'), {
       scope: 'platform',
@@ -478,6 +483,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     if (stored.paymentReference) {
       this.transactionsByPaymentReference.set(stored.paymentReference, stored.id);
     }
+    this.syncConsultationProtectedCheckout(stored);
     void this.persistTransaction(stored).catch(() => undefined);
     void this.emitLifecycle('protected_checkout.created', stored, buyerId);
 
@@ -579,6 +585,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
       },
     });
     this.snapshotTrustSignals(funded, 'funded');
+    this.syncConsultationPaid(funded);
     await this.emitLifecycle('protected_checkout.funded_held', funded);
     void this.persistTransaction(funded).catch(() => undefined);
 
@@ -694,6 +701,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
       },
     });
     this.snapshotTrustSignals(refunded, 'refunded');
+    this.syncConsultationRefunded(refunded);
     this.emitLifecycle('protected_checkout.refunded', refunded);
     void this.persistTransaction(refunded).catch(() => undefined);
 
@@ -1671,6 +1679,63 @@ export class ProtectedTransactionsService implements OnModuleInit {
         .filter((signal) => signal.entityType === entityType && signal.entityId === entityId)
         .map((signal) => Object.freeze({ ...signal })),
     );
+  }
+
+  private syncConsultationProtectedCheckout(escrow: ProtectedTransactionRecord): void {
+    if (!this.consultations || !this.isConsultationEscrow(escrow)) {
+      return;
+    }
+
+    this.consultations.attachProtectedCheckoutMetadata(
+      escrow.entityId,
+      this.consultationProtectedCheckoutMetadata(escrow),
+    );
+  }
+
+  private syncConsultationPaid(escrow: ProtectedTransactionRecord): void {
+    if (!this.consultations || !this.isConsultationEscrow(escrow)) {
+      return;
+    }
+
+    this.consultations.attachProtectedCheckoutMetadata(
+      escrow.entityId,
+      this.consultationProtectedCheckoutMetadata(escrow),
+    );
+    this.consultations.markConsultationPaid(escrow.entityId);
+  }
+
+  private syncConsultationRefunded(escrow: ProtectedTransactionRecord): void {
+    if (!this.consultations || !this.isConsultationEscrow(escrow)) {
+      return;
+    }
+
+    this.consultations.attachProtectedCheckoutMetadata(
+      escrow.entityId,
+      this.consultationProtectedCheckoutMetadata(escrow),
+    );
+    this.consultations.markConsultationRefunded(escrow.entityId);
+  }
+
+  private isConsultationEscrow(escrow: ProtectedTransactionRecord): boolean {
+    return escrow.entityType === 'consultation';
+  }
+
+  private consultationProtectedCheckoutMetadata(
+    escrow: ProtectedTransactionRecord,
+  ): ConsultationProtectedCheckoutMetadata {
+    return Object.freeze({
+      protectedTransactionId: escrow.id,
+      protectedReference: escrow.protectedReference,
+      paymentReference: escrow.paymentReference,
+      status: escrow.status,
+      protectionMode: escrow.protectionMode,
+      protectedCheckoutSelected: escrow.protectionMode !== 'direct',
+      escrowFeeAmount: escrow.escrowFeeAmount,
+      totalPaymentAmount: escrow.totalPaymentAmount,
+      entityType: 'consultation' as const,
+      entityId: escrow.entityId,
+      context: escrow.metadata ? Object.freeze({ ...escrow.metadata }) : undefined,
+    });
   }
 
   private resolveMode(input: ProtectedTransactionQuoteInput): TransactionProtectionMode {

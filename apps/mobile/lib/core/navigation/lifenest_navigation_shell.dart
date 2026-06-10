@@ -49,6 +49,7 @@ class LifeNestNavigationShell extends StatelessWidget {
   final VoidCallback? onNotificationsPressed;
   final VoidCallback? onCartPressed;
   final VoidCallback? onSafetyPressed;
+  final VoidCallback? onAccountPressed;
   final bool isOffline;
   final int unreadNotifications;
   final int cartItemCount;
@@ -65,6 +66,7 @@ class LifeNestNavigationShell extends StatelessWidget {
     this.onNotificationsPressed,
     this.onCartPressed,
     this.onSafetyPressed,
+    this.onAccountPressed,
     this.isOffline = false,
     this.unreadNotifications = 0,
     this.cartItemCount = 0,
@@ -110,6 +112,7 @@ class LifeNestNavigationShell extends StatelessWidget {
                           onNotificationsPressed: onNotificationsPressed,
                           onCartPressed: onCartPressed,
                           onSafetyPressed: onSafetyPressed,
+                          onAccountPressed: onAccountPressed,
                           unreadNotifications: unreadNotifications,
                           cartItemCount: cartItemCount,
                           showCart: showCart,
@@ -133,6 +136,7 @@ class LifeNestNavigationShell extends StatelessWidget {
                   onNotificationsPressed: onNotificationsPressed,
                   onCartPressed: onCartPressed,
                   onSafetyPressed: onSafetyPressed,
+                  onAccountPressed: onAccountPressed,
                   unreadNotifications: unreadNotifications,
                   cartItemCount: cartItemCount,
                   showCart: showCart,
@@ -162,6 +166,7 @@ class LifeNestShellTopBar extends StatelessWidget {
   final VoidCallback? onNotificationsPressed;
   final VoidCallback? onCartPressed;
   final VoidCallback? onSafetyPressed;
+  final VoidCallback? onAccountPressed;
   final int unreadNotifications;
   final int cartItemCount;
   final bool showCart;
@@ -175,6 +180,7 @@ class LifeNestShellTopBar extends StatelessWidget {
     this.onNotificationsPressed,
     this.onCartPressed,
     this.onSafetyPressed,
+    this.onAccountPressed,
     this.unreadNotifications = 0,
     this.cartItemCount = 0,
     this.showCart = true,
@@ -262,6 +268,11 @@ class LifeNestShellTopBar extends StatelessWidget {
                 onPressed: onCartPressed,
               ),
             if (showSafety) _SafetySlot(onPressed: onSafetyPressed),
+            _IconSlot(
+              tooltip: 'Account',
+              icon: Icons.person_outline_rounded,
+              onPressed: onAccountPressed,
+            ),
           ],
         ),
       ),

@@ -1075,6 +1075,33 @@ export function createEscrowReconciliationReport(token: string) {
   );
 }
 
+export function fetchEscrowReconciliationReports(token: string) {
+  return adminApiRequest<EscrowReconciliationReportDto[]>(
+    API_ENDPOINTS.protectedTransactions.reconciliation,
+    {
+      token,
+    },
+  );
+}
+
+export function fetchVisitSafetySessions(token: string, status?: string) {
+  return adminApiRequest<unknown[]>(API_ENDPOINTS.visitSafety.sessions, {
+    token,
+    query: { status },
+  });
+}
+
+export function fetchVisitSafetyLogs(token: string, sessionId?: string) {
+  return adminApiRequest<unknown[]>(
+    sessionId
+      ? pathWithParams(API_ENDPOINTS.visitSafety.sessionLogs, { id: sessionId })
+      : API_ENDPOINTS.visitSafety.logs,
+    {
+      token,
+    },
+  );
+}
+
 export function pathWithParams(template: string, params: AdminApiPathParams): string {
   return template.replace(/:([A-Za-z0-9_]+)/g, (match, key: string) => {
     const value = params[key];

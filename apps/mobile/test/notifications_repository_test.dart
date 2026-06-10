@@ -8,41 +8,40 @@ void main() {
   group('NotificationsRepository', () {
     test('maps notification pacing and creator action metadata', () async {
       final apiClient = _FakeApiClient(
-        getBody: <String, Object?>{
-          'notifications': <Map<String, Object?>>[
-            _notificationJson(
-              id: 'notification-deferred',
-              title: 'Support thread reply',
-              body: 'A peer replied in your circle.',
-              tags: const <String>['support'],
-              deferred: true,
-              deferUntil: '2026-05-29T06:00:00.000Z',
-              quietHoursActive: true,
-              quietHoursTimezone: 'Africa/Lagos',
-            ),
-            _notificationJson(
-              id: 'notification-safety',
-              type: 'moderation_alert',
-              title: 'Safety review',
-              priority: 'urgent',
-              tags: const <String>['moderation', 'medical_safety'],
-              safetyCritical: true,
-              quietHoursActive: true,
-              deferPolicy: 'defer_unless_safety_critical',
-              overrideReason: 'safety_critical',
-            ),
-            _notificationJson(
-              id: 'notification-creator-tip',
-              type: 'creator_action',
-              title: 'Creator activity',
-              tags: const <String>['creator_action', 'creator_tip'],
-              metadata: const <String, Object?>{
-                'action': 'tip',
-                'reelId': 'reel-1',
-              },
-            ),
-          ],
-        },
+        getBody: <Map<String, Object?>>[
+          _notificationJson(
+            id: 'notification-deferred',
+            title: 'Support thread reply',
+            body: 'A peer replied in your circle.',
+            tags: const <String>['support'],
+            deferred: true,
+            deferUntil: '2026-05-29T06:00:00.000Z',
+            quietHoursActive: true,
+            quietHoursTimezone: 'Africa/Lagos',
+          ),
+          _notificationJson(
+            id: 'notification-safety',
+            type: 'moderation_alert',
+            title: 'Safety review',
+            priority: 'urgent',
+            tags: const <String>['moderation', 'medical_safety'],
+            safetyCritical: true,
+            quietHoursActive: true,
+            deferPolicy: 'defer_unless_safety_critical',
+            overrideReason: 'safety_critical',
+          ),
+          _notificationJson(
+            id: 'notification-creator-tip',
+            type: 'creator_action',
+            title: 'Creator activity',
+            tags: const <String>['creator_action', 'creator_tip'],
+            metadata: const <String, Object?>{
+              'action': 'tip',
+              'reelId': 'reel-1',
+            },
+          ),
+          _notificationJson(id: 'notification-archived', state: 'archived'),
+        ],
       );
       final repository = NotificationsRepository(apiClient);
 
@@ -60,6 +59,7 @@ void main() {
 
       final deferred = notifications[0];
       expect(deferred.priority, NotificationPriority.normal);
+      expect(deferred.state, NotificationState.unread);
       expect(deferred.isDeferred, isTrue);
       expect(deferred.pacing.deferUntil, '2026-05-29T06:00:00.000Z');
       expect(deferred.pacing.quietHours.active, isTrue);
@@ -74,6 +74,23 @@ void main() {
       expect(creator.creatorActionTag, 'creator_tip');
       expect(creator.creatorActionLabel, 'Creator appreciation');
       expect(creator.metadata, containsPair('action', 'tip'));
+      expect(
+        notifications.map((notification) => notification.id),
+        isNot(contains('notification-archived')),
+      );
+    });
+
+    test('posts mark-all-read and returns updated count', () async {
+      final apiClient = _FakeApiClient(
+        postBody: const <String, Object?>{'userId': 'user-1', 'updated': 2},
+      );
+      final repository = NotificationsRepository(apiClient);
+
+      final updated = await repository.markAllRead(userId: ' user-1 ');
+
+      expect(apiClient.lastPostPath, LifeNestApiEndpoints.notificationReadAll);
+      expect(apiClient.lastPostBody, <String, Object?>{'userId': 'user-1'});
+      expect(updated, 2);
     });
 
     test('posts notification status transitions with bounded bodies', () async {
@@ -120,6 +137,7 @@ Map<String, Object?> _notificationJson({
   String? deferUntil,
   String? overrideReason,
   String status = 'queued',
+  String state = 'unread',
   Map<String, Object?>? metadata,
   String? failureReason,
 }) {
@@ -148,6 +166,7 @@ Map<String, Object?> _notificationJson({
       if (overrideReason != null) 'overrideReason': overrideReason,
     },
     'status': status,
+    'state': state,
     if (metadata != null) 'metadata': metadata,
     'createdAt': '2026-05-28T10:00:00.000Z',
     if (deferred && deferUntil != null) 'scheduledFor': deferUntil,

@@ -14,7 +14,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: const Wave5HealthcareShell(),
       ),
     );

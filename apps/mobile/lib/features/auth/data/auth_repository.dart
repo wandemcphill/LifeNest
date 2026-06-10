@@ -12,7 +12,7 @@ class LifeNestAuthRepository {
       LifeNestApiEndpoints.authRegister,
       body: request.toJson(),
     );
-    return LifeNestAuthSession.fromJson(ApiJson.map(response.body));
+    return LifeNestAuthSession.fromJson(_authPayload(response.body));
   }
 
   Future<LifeNestAuthSession> login(LifeNestLoginRequest request) async {
@@ -20,7 +20,7 @@ class LifeNestAuthRepository {
       LifeNestApiEndpoints.authLogin,
       body: request.toJson(),
     );
-    return LifeNestAuthSession.fromJson(ApiJson.map(response.body));
+    return LifeNestAuthSession.fromJson(_authPayload(response.body));
   }
 
   Future<LifeNestAuthSession> refresh({
@@ -34,7 +34,7 @@ class LifeNestAuthRepository {
         if (device != null) 'device': device.toJson(),
       },
     );
-    return LifeNestAuthSession.fromJson(ApiJson.map(response.body));
+    return LifeNestAuthSession.fromJson(_authPayload(response.body));
   }
 
   Future<void> logout(String refreshToken) async {
@@ -59,7 +59,7 @@ class LifeNestAuthRepository {
       LifeNestApiEndpoints.authRecoveryComplete,
       body: request.toJson(),
     );
-    return LifeNestAuthSession.fromJson(ApiJson.map(response.body));
+    return LifeNestAuthSession.fromJson(_authPayload(response.body));
   }
 
   Future<LifeNestPinVerification> verifyPin({
@@ -79,10 +79,7 @@ class LifeNestAuthRepository {
   }) async {
     final response = await client.post(
       LifeNestApiEndpoints.authBiometricPreference,
-      body: {
-        'enabled': enabled,
-        if (device != null) 'device': device.toJson(),
-      },
+      body: {'enabled': enabled, if (device != null) 'device': device.toJson()},
     );
     return ApiJson.map(response.body);
   }
@@ -91,9 +88,9 @@ class LifeNestAuthRepository {
     final response = await client.get(LifeNestApiEndpoints.authTrustedDevices);
     final body = response.body;
     final rows = body is Iterable ? body : ApiJson.map(body)['devices'];
-    return ApiJson.mapList(rows)
-        .map(LifeNestTrustedDevice.fromJson)
-        .toList(growable: false);
+    return ApiJson.mapList(
+      rows,
+    ).map(LifeNestTrustedDevice.fromJson).toList(growable: false);
   }
 
   Future<void> revokeTrustedDevice(String trustedDeviceId) async {
@@ -110,8 +107,9 @@ class LifeNestAuthRepository {
       LifeNestApiEndpoints.authRecoveryCredentials,
       body: {
         'securityPin': pin,
-        'recoveryQuestions':
-            recoveryQuestions.map((question) => question.toJson()).toList(),
+        'recoveryQuestions': recoveryQuestions
+            .map((question) => question.toJson())
+            .toList(),
       },
     );
   }
@@ -143,8 +141,9 @@ class LifeNestRegisterRequest {
       'phoneNumber': phoneNumber,
       'pin': pin,
       if (fullName != null) 'fullName': fullName,
-      'recoveryQuestions':
-          recoveryQuestions.map((question) => question.toJson()).toList(),
+      'recoveryQuestions': recoveryQuestions
+          .map((question) => question.toJson())
+          .toList(),
       if (device != null) 'device': device!.toJson(),
     };
   }
@@ -323,7 +322,7 @@ class LifeNestAuthUser {
       id: ApiJson.stringValue(json['id']),
       email: ApiJson.stringValue(json['email']),
       phoneNumber: ApiJson.optionalString(json['phoneNumber']),
-      fullName: ApiJson.stringValue(json['fullName']),
+      fullName: ApiJson.stringValue(json['fullName'] ?? json['displayName']),
       role: ApiJson.stringValue(json['role'], 'user'),
       verified: ApiJson.boolValue(json['verified']),
       trustState: ApiJson.stringValue(json['trustState'], 'continuity_active'),
@@ -331,6 +330,11 @@ class LifeNestAuthUser {
       verificationStatus: ApiJson.optionalString(json['verificationStatus']),
     );
   }
+}
+
+Map<String, Object?> _authPayload(Object? body) {
+  final json = ApiJson.map(body);
+  return ApiJson.optionalMap(json['data']) ?? json;
 }
 
 class LifeNestRefreshSession {
@@ -415,9 +419,9 @@ class LifeNestRecoveryChallenge {
     return LifeNestRecoveryChallenge(
       email: ApiJson.stringValue(json['email']),
       expiresAt: ApiJson.stringValue(json['expiresAt']),
-      questions: ApiJson.mapList(json['questions'])
-          .map(LifeNestRecoveryQuestionPrompt.fromJson)
-          .toList(growable: false),
+      questions: ApiJson.mapList(
+        json['questions'],
+      ).map(LifeNestRecoveryQuestionPrompt.fromJson).toList(growable: false),
     );
   }
 }

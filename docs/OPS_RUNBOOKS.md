@@ -141,6 +141,18 @@ Use this checklist for `no_checkout`, `suspicious`, or `escalated` visit-safety 
 - Close the operational alert only after an admin note records outcome, actor, timestamp, and whether follow-up is required.
 - Keep visit-safety review separate from clinical, emergency-service, or legal claims unless those policies have explicit approval.
 
+## Admin Observability Launch Checks
+
+Use this before launch cutover or incident drills for admin protected-transaction and moderation surfaces.
+
+- Treat the admin dashboard readiness chips as navigation/readiness hints only; static modules are not launch evidence.
+- Protected Transactions must show live protected transaction and dispute reads before operator action. If optional reconciliation or visit-safety chips show `error`, keep release/visit-safety decisions in manual review until the source is recovered or the incident is accepted by ops.
+- A `derived` reconciliation chip means the page derived reconciliation rows from live escrow rows because no reconciliation report rows were returned. Confirm `GET /api/ops/observability/metrics` before using derived rows for finance closeout.
+- Do not act from synthetic protected-transaction rows. A failed live read should show empty panels and a retry path, not fallback escrow data.
+- Moderation Queue actions must include the case version and an idempotency key. If the API reports a stale version, refresh the queue and re-review the updated case before acting.
+- If a moderation filter read fails, do not use rows from a different filter as current queue state. Retry the live read and compare with `GET /api/ops/observability/incidents/moderation_backlog` for critical cases.
+- Record source chip states, last successful live-read time, operator, action ID, and incident snapshot ID when closing launch-readiness findings.
+
 ## Migration And Application Checklist
 
 Use this checklist before applying Prisma/database changes in any shared environment.

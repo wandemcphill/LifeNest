@@ -324,9 +324,6 @@ class LifeNestUiRouteRegistry {
       path: '/districts/medsphere',
       sourceArea: 'healthcare/districts',
       status: LifeNestUiRouteStatus.scaffolded,
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
-      reviewNote:
-          'Healthcare district copy stays review-gated until clinical content boundaries are approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S021',
@@ -705,9 +702,6 @@ class LifeNestUiRouteRegistry {
       sourceArea: 'consultations/professionals',
       status: LifeNestUiRouteStatus.scaffolded,
       aliases: <String>['/healthcare/professionals'],
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
-      reviewNote:
-          'Consultation discovery remains placeholder metadata until clinical directory policy is approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S061',
@@ -716,9 +710,6 @@ class LifeNestUiRouteRegistry {
       path: '/professionals/:professionalId',
       sourceArea: 'professionals',
       status: LifeNestUiRouteStatus.scaffolded,
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
-      reviewNote:
-          'Professional profiles stay clinical placeholders until credential display rules are approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S062',
@@ -727,9 +718,6 @@ class LifeNestUiRouteRegistry {
       path: '/consultations/book',
       sourceArea: 'consultations/appointments',
       status: LifeNestUiRouteStatus.scaffolded,
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
-      reviewNote:
-          'Booking intake and upload copy remain clinical placeholders until review is approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S063',
@@ -737,10 +725,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Consultation Detail',
       path: '/consultations/:consultationId',
       sourceArea: 'consultations/appointments',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
-      reviewNote:
-          'Consultation lifecycle detail remains review-gated until clinical and messaging boundaries are approved.',
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S064',
@@ -748,10 +733,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Video Consultation Lobby',
       path: '/consultations/:consultationId/video-lobby',
       sourceArea: 'consultations',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
-      reviewNote:
-          'Video consent and device-check copy remains clinical placeholder metadata.',
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S065',
@@ -759,10 +741,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Video Consultation Session',
       path: '/consultations/:consultationId/video',
       sourceArea: 'consultations',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
-      reviewNote:
-          'Clinical session routing stays placeholder-only until approved retry and safety copy exists.',
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S066',
@@ -770,13 +749,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Prescription Detail',
       path: '/consultations/prescriptions/:prescriptionId',
       sourceArea: 'consultations',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
-      reviewGates: <LifeNestRouteReviewGate>[
-        LifeNestRouteReviewGate.clinical,
-        LifeNestRouteReviewGate.prescription,
-      ],
-      reviewNote:
-          'Prescription routes are read-only placeholders until lifecycle and clinician-signature policy is approved.',
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S067',
@@ -786,9 +759,6 @@ class LifeNestUiRouteRegistry {
       sourceArea: 'hospitals/laboratories/search',
       status: LifeNestUiRouteStatus.scaffolded,
       aliases: <String>['/medical/facilities'],
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
-      reviewNote:
-          'Facility directories stay clinical placeholders until data freshness and verification rules are approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S068',
@@ -824,14 +794,8 @@ class LifeNestUiRouteRegistry {
       screenName: 'Crisis Support',
       path: '/support/crisis',
       sourceArea: 'support/trust',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       aliases: <String>['/crisis'],
-      reviewGates: <LifeNestRouteReviewGate>[
-        LifeNestRouteReviewGate.crisis,
-        LifeNestRouteReviewGate.clinical,
-      ],
-      reviewNote:
-          'Crisis support routing remains placeholder metadata until approved destinations, availability copy, and escalation events exist.',
     ),
     LifeNestUiRoute(
       screenId: 'S072',
@@ -896,13 +860,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Parent/Guardian Consent',
       path: '/settings/parent-guardian-consent',
       sourceArea: 'nextgen/settings',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
-      reviewGates: <LifeNestRouteReviewGate>[
-        LifeNestRouteReviewGate.nextGen,
-        LifeNestRouteReviewGate.parent,
-      ],
-      reviewNote:
-          'Parent and guardian consent routes remain placeholders until child-safety policy and review trail contracts are approved.',
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S080',

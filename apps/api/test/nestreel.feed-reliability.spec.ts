@@ -1,3 +1,4 @@
+import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
@@ -16,7 +17,36 @@ class TestNotFoundException extends Error {
   }
 }
 
+class TestUnauthorizedException extends Error {
+  constructor(message?: string) {
+    super(message);
+    this.name = 'UnauthorizedException';
+  }
+}
+
+class TestForbiddenException extends Error {
+  constructor(message?: string) {
+    super(message);
+    this.name = 'ForbiddenException';
+  }
+}
+
+class TestServiceUnavailableException extends Error {
+  constructor(message?: string) {
+    super(message);
+    this.name = 'ServiceUnavailableException';
+  }
+}
+
 const nestCommonStub = {
+  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
+  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
+  mixin: <T>(cls: T): T => cls,
+
+  Global: () => () => undefined,
+  Inject: () => () => undefined,
+  Module: () => () => undefined,
+  SetMetadata: () => () => undefined,
   BadRequestException: TestBadRequestException,
   Body: () => () => undefined,
   Controller: () => () => undefined,
@@ -30,11 +60,17 @@ const nestCommonStub = {
   Param: () => () => undefined,
   Post: () => () => undefined,
   Query: () => () => undefined,
+  ServiceUnavailableException: TestServiceUnavailableException,
+  UnauthorizedException: TestUnauthorizedException,
+  ForbiddenException: TestForbiddenException,
+  UseGuards: () => () => undefined,
 };
 const moduleWithLoad = Module as typeof Module & {
   _load(request: string, parent: NodeModule | null, isMain: boolean): unknown;
 };
 const originalLoad = moduleWithLoad._load;
+
+const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
 
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
@@ -42,7 +78,14 @@ moduleWithLoad._load = function loadWithNestCommonStub(
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStub;
+    return nestCommonStubProxy;
+  }
+
+  if (request === '@nestjs/passport') {
+    return {
+      AuthGuard: () => class TestAuthGuard {},
+      PassportStrategy: () => class TestPassportStrategy {},
+    };
   }
 
   return originalLoad(request, parent, isMain);
@@ -785,5 +828,197 @@ test('getFeed excludes health-claim reels that lack professional escalation', as
         !item.moderation.healthClaimReviewRequired ||
         item.professionalEscalationAvailable,
     ),
+  );
+});
+
+test('getFeed exposes persisted mediaUrl only after media publication gates pass', async () => {
+  const readyUrl = 'https://cdn.lifenest.test/reels/ready/manifest.m3u8';
+  const { service } = createNestReelWithRows([
+    prismaReelRow({
+      id: 'media-url-without-readiness',
+      category: 'medsphere',
+      healthClaimReviewRequired: false,
+      mediaUrl: 'https://cdn.lifenest.test/reels/unready/manifest.m3u8',
+    }),
+    prismaReelRow({
+      id: 'media-url-ready',
+      category: 'medsphere',
+      healthClaimReviewRequired: false,
+      mediaUrl: readyUrl,
+      mediaAssetId: 'asset-ready',
+      mediaManifestObjectKey: 'media/public/asset-ready/manifest.json',
+      mediaPipelineStatus: 'ready',
+      mediaScanStatus: 'clean',
+      mediaModerationStatus: 'approved',
+      mediaManifestReady: true,
+      mediaObjectsWritten: true,
+      mediaPublishedAt: new Date('2026-06-08T12:00:00.000Z'),
+    }),
+  ]);
+
+  const feed = await service.getFeed({ category: 'medsphere', limit: 20 });
+  const unready = feed.items.find((item) => item.id === 'media-url-without-readiness');
+  const ready = feed.items.find((item) => item.id === 'media-url-ready');
+
+  assert.ok(unready);
+  assert.equal(unready.mediaUrl, undefined);
+  assert.ok(ready);
+  assert.equal(ready.mediaUrl, readyUrl);
+  assertNoForbiddenPublicFields(feed);
+});
+
+test('publishMediaAsset persists only for the reel creator after storage readiness checks pass', async () => {
+  const readyUrl = 'https://cdn.lifenest.test/reels/creator-ready/manifest.m3u8';
+  const { prisma, rows } = createNestReelPrismaHarness([
+    prismaReelRow({
+      id: 'media-publish-ready',
+      category: 'medsphere',
+      healthClaimReviewRequired: false,
+    }),
+  ]);
+  const storageCalls: Array<Record<string, unknown>> = [];
+  const storage = {
+    async getReadyPublicMediaAssetForOwner(input: Record<string, unknown>) {
+      storageCalls.push(input);
+      return {
+        id: 'asset-ready',
+        assetType: 'nestreel_video',
+        ownerId: 'creator-safe-001',
+        provider: 'r2',
+        bucket: 'media-public',
+        objectKey: 'media/public/asset-ready/source.mp4',
+        visibility: 'public',
+        sha256: 'ready-sha256',
+        mimeType: 'video/mp4',
+        status: 'ready',
+        scanStatus: 'clean',
+        moderationStatus: 'approved',
+        metadata: {
+          pipelineStatus: 'ready',
+          manifest: {
+            manifestKind: 'local_media_pipeline_manifest',
+            sourceObjectKey: 'media/public/asset-ready/source.mp4',
+            manifestObjectKey: 'media/public/asset-ready/manifest.json',
+            sha256: 'ready-sha256',
+            visibility: 'public',
+            persisted: true,
+            objectsWritten: true,
+            publicPlaybackAllowed: true,
+            renditions: [],
+          },
+        },
+      };
+    },
+  };
+  const service = new NestReelService(
+    {
+      async recordVisibilityAction() {
+        throw new Error('publishMediaAsset should not call NestPulse.');
+      },
+    } as never,
+    prisma as never,
+    undefined,
+    storage as never,
+  );
+
+  const result = await service.publishMediaAsset(
+    'media-publish-ready',
+    {
+      assetId: 'asset-ready',
+      mediaUrl: readyUrl,
+    },
+    {
+      id: 'creator-safe-001',
+      email: 'creator@example.com',
+      role: 'creator',
+      verified: true,
+    },
+  );
+
+  assert.equal(storageCalls.length, 1);
+  assert.deepEqual(storageCalls[0], {
+    assetId: 'asset-ready',
+    ownerId: 'creator-safe-001',
+    allowedAssetTypes: ['nestreel_video'],
+  });
+  assert.equal(result.reelId, 'media-publish-ready');
+  assert.equal(result.assetId, 'asset-ready');
+  assert.equal(result.item.mediaUrl, readyUrl);
+  assert.equal(result.item.visibility.ordering, 'healthcare_safety_ranked');
+  assert.equal(rows[0].mediaAssetId, 'asset-ready');
+  assert.equal(rows[0].mediaManifestObjectKey, 'media/public/asset-ready/manifest.json');
+  assert.equal(
+    new Date(rows[0].mediaPublishedAt as string | Date).toISOString(),
+    result.publishedAt,
+  );
+  assertNoForbiddenPublicFields(result);
+});
+
+test('publishMediaAsset rejects non-creators even when storage readiness checks pass', async () => {
+  const { prisma } = createNestReelPrismaHarness([
+    prismaReelRow({
+      id: 'media-publish-forbidden',
+      category: 'medsphere',
+      healthClaimReviewRequired: false,
+    }),
+  ]);
+  const service = new NestReelService(
+    {
+      async recordVisibilityAction() {
+        throw new Error('publishMediaAsset should not call NestPulse.');
+      },
+    } as never,
+    prisma as never,
+    undefined,
+    {
+      async getReadyPublicMediaAssetForOwner() {
+        return {
+          id: 'asset-ready',
+          assetType: 'nestreel_video',
+          ownerId: 'creator-safe-001',
+          provider: 'r2',
+          bucket: 'media-public',
+          objectKey: 'media/public/asset-ready/source.mp4',
+          visibility: 'public',
+          sha256: 'ready-sha256',
+          mimeType: 'video/mp4',
+          status: 'ready',
+          scanStatus: 'clean',
+          moderationStatus: 'approved',
+          metadata: {
+            pipelineStatus: 'ready',
+            manifest: {
+              manifestKind: 'local_media_pipeline_manifest',
+              sourceObjectKey: 'media/public/asset-ready/source.mp4',
+              manifestObjectKey: 'media/public/asset-ready/manifest.json',
+              sha256: 'ready-sha256',
+              visibility: 'public',
+              persisted: true,
+              objectsWritten: true,
+              publicPlaybackAllowed: true,
+              renditions: [],
+            },
+          },
+        };
+      },
+    } as never,
+  );
+
+  await assert.rejects(
+    () =>
+      service.publishMediaAsset(
+        'media-publish-forbidden',
+        {
+          assetId: 'asset-ready',
+          mediaUrl: 'https://cdn.lifenest.test/reels/creator-ready/manifest.m3u8',
+        },
+        {
+          id: 'other-user',
+          email: 'other@example.com',
+          role: 'user',
+          verified: true,
+        },
+      ),
+    TestForbiddenException,
   );
 });

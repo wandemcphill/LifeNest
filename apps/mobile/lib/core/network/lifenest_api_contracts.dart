@@ -824,6 +824,9 @@ class LifeNestApiEndpoints {
     return '${LifeNestApiRoutes.notifications}/${_segment(id)}/read';
   }
 
+  static const notificationReadAll =
+      '${LifeNestApiRoutes.notifications}/read-all';
+
   static String notificationFailed(String id) {
     return '${LifeNestApiRoutes.notifications}/${_segment(id)}/failed';
   }

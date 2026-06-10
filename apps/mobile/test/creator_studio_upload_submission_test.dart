@@ -134,6 +134,38 @@ void main() {
     expect(find.text('Media upload deferred'), findsOneWidget);
     expect(find.text('Amplification locked'), findsWidgets);
   });
+
+  testWidgets(
+    'creator media handoff surfaces retry-safe guidance when repository wiring is missing',
+    (tester) async {
+      await pumpCreatorStudio(tester);
+      await tester.drag(
+        find.byKey(const ValueKey('creator-studio-scroll')),
+        const Offset(0, -1200),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.enterText(
+        find.byKey(const ValueKey('creator-upload-creator-id-field')),
+        'creator-preview-001',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('creator-upload-media-path-field')),
+        r'C:\media\reel-preview.mp4',
+      );
+
+      await tester.tap(find.byKey(const ValueKey('creator-upload-media-button')));
+      await tester.pump();
+
+      expect(
+        find.text(
+          'Connect a moderation repository before uploading creator media.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Retry upload'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+    },
+  );
 }
 
 class _FailingCreatorUploadModerationRepository

@@ -34,7 +34,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: HealthVaultShell(
           initialSnapshot: initialSnapshot ?? HealthVaultSnapshot.demo(),
           repository: repository,
@@ -339,7 +339,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.build(),
+        theme: LifeNestTheme.light(),
         home: HealthVaultShell(
           initialSnapshot: _healthVaultSnapshot(title: 'Initial fallback reel'),
           repository: _FlakyHealthVaultRepository.seededOffline(
