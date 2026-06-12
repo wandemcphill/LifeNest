@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { useState } from 'react';
+import { MockDataBanner } from '../../components/MockDataBanner';
 import { hospitalApprovals, type HospitalApprovalStatus } from '../../modules/hospitals/hospital-approvals';
 
 type HospitalApproval = (typeof hospitalApprovals)[number];
@@ -24,6 +25,8 @@ export default function HospitalsPage() {
           Dashboard
         </Link>
       </header>
+
+      <MockDataBanner detail="The hospital onboarding queue is seeded with sample partners and is not connected to provider records." />
 
       <section style={summaryStyle}>
         <Metric label="Hospitals" value={String(hospitals.length)} />

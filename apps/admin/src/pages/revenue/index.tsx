@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { MockDataBanner } from '../../components/MockDataBanner';
 import { platformRevenue } from '../../modules/finance/platform-revenue';
 
 export default function RevenuePage() {
@@ -16,6 +17,8 @@ export default function RevenuePage() {
           Dashboard
         </Link>
       </header>
+
+      <MockDataBanner detail="Revenue, payout, and commission figures are static placeholders, not derived from the wallet ledger." />
 
       <section style={gridStyle}>
         <Metric label="Monthly revenue" value={money(platformRevenue.monthlyRevenue)} />

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { MockDataBanner } from '../../components/MockDataBanner';
 import { pendingProfessionals } from '../../modules/verifications/verification-review';
 import type { VerificationReviewStatus } from '../../modules/verifications/verification-review';
 
@@ -27,6 +28,8 @@ export default function VerificationsPage() {
           Dashboard
         </Link>
       </header>
+
+      <MockDataBanner detail="This review queue is seeded with sample professionals and is not wired to the verification backend. The live verification API exists but is not used by this page." />
 
       <section style={summaryStyle}>
         <Metric label="Pending reviews" value={String(pendingCount)} />

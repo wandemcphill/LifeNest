@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { MockDataBanner } from '../../components/MockDataBanner';
 import { ReportsService } from '../../modules/reports/reports.service';
 
 type ReportItem = {
@@ -41,6 +42,8 @@ export default function ReportsPage() {
           Dashboard
         </Link>
       </header>
+
+      <MockDataBanner detail="This report queue is seeded with sample cases and is not connected to the moderation backend." />
 
       <section style={summaryStyle}>
         <Metric label="Open" value={String(openCount)} />

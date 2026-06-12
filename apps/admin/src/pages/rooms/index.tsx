@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { useState, type Dispatch, type SetStateAction } from 'react';
+import { MockDataBanner } from '../../components/MockDataBanner';
 import { liveRooms } from '../../modules/rooms/live-rooms';
 import type { LiveRoomStatus } from '../../modules/rooms/live-rooms';
 
@@ -20,6 +21,8 @@ export default function RoomsPage() {
           Dashboard
         </Link>
       </header>
+
+      <MockDataBanner detail="Room counts, participants, and live status are sample data, not real-time room telemetry." />
 
       <section style={summaryStyle}>
         <Metric label="Rooms" value={String(rooms.length)} />

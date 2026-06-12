@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { useState } from 'react';
+import { MockDataBanner } from '../../components/MockDataBanner';
 import { EscalationSystem, type EscalationCase, type EscalationLevel, type EscalationStatus } from '../../modules/support/escalation-system';
 
 const escalationSystem = new EscalationSystem();
@@ -33,6 +34,8 @@ export default function SupportEscalationsPage() {
           Dashboard
         </Link>
       </header>
+
+      <MockDataBanner detail="This escalation queue is sample data and is not connected to the live support system." />
 
       <section style={summaryStyle}>
         <Metric label="Open" value={String(cases.filter((item) => item.status === 'open').length)} />
