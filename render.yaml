@@ -97,12 +97,20 @@ envVarGroups:
       - key: DIRECT_URL
         sync: false
 
+      # ---- Currency ----
+      - key: PAYMENT_CURRENCY
+        value: NGN
+      - key: DEFAULT_CURRENCY
+        value: NGN
+
       # ---- Payments: Paystack ----
       - key: PAYSTACK_SECRET_KEY
         sync: false
       - key: PAYSTACK_PUBLIC_KEY
         sync: false
       - key: PAYSTACK_WEBHOOK_SECRET
+        sync: false
+      - key: PAYSTACK_ENCRYPTION_KEY
         sync: false
       - key: PAYSTACK_BASE_URL
         value: https://api.paystack.co
@@ -114,10 +122,24 @@ envVarGroups:
         sync: false
       - key: KORAPAY_WEBHOOK_SECRET
         sync: false
+      - key: KORAPAY_ENCRYPTION_KEY
+        sync: false
       - key: KORA_SECRET_KEY
         sync: false
       - key: KORAPAY_BASE_URL
         value: https://api.korapay.com
+      - key: KORAPAY_ENABLED
+        value: "true"
+      - key: KORAPAY_MODE
+        value: live
+      - key: KORAPAY_CALLBACK_URL
+        sync: false
+      - key: KORAPAY_WEBHOOK_URL
+        sync: false
+      - key: KORAPAY_PAYMENT_LINK_URL
+        sync: false
+      - key: KORAPAY_PAYMENT_LINK_ENABLED
+        value: "true"
 
       # ---- Payment operational tuning ----
       - key: PAYMENT_WEBHOOK_INBOX_LEASE_MS
@@ -267,7 +289,7 @@ envVarGroups:
       - key: REALTIME_SCOPE_EVENT_LIMIT
         value: "1000"
 
-      # ---- Feature flags ----
+      # ---- Feature flags: core ----
       - key: LIFENEST_PRISMA_READINESS_CHECK
         value: "true"
       - key: ENABLE_SCHEDULER
@@ -278,6 +300,44 @@ envVarGroups:
         value: "true"
       - key: LIFENEST_ALLOW_LOCAL_LEASES
         value: "false"
+
+      # ---- Feature flags: wallet & payments ----
+      - key: WALLET_ENABLED
+        value: "true"
+      - key: WALLET_TOPUP_ENABLED
+        value: "true"
+      - key: MANUAL_TOPUP_ENABLED
+        value: "true"
+      - key: WITHDRAWALS_ENABLED
+        value: "true"
+      - key: RECEIPTS_ENABLED
+        value: "true"
+      - key: LEDGER_ENABLED
+        value: "true"
+      - key: ADMIN_MANUAL_PAYMENT_REVIEW_ENABLED
+        value: "true"
+      - key: PAYMENT_IDEMPOTENCY_ENABLED
+        value: "true"
+      - key: WEBHOOK_IDEMPOTENCY_ENABLED
+        value: "true"
+      - key: PAYMENT_VERIFY_BEFORE_CREDIT
+        value: "true"
+      - key: ESCROW_CREATE_ONLY_AFTER_VERIFIED_PAYMENT
+        value: "true"
+      - key: WALLET_CREDIT_PENDING_TOPUPS
+        value: "false"
+      - key: ACTIVATE_PLAN_ENTITLEMENT_ONLY_AFTER_PAYMENT
+        value: "true"
+      - key: ACTIVATE_SLOT_ENTITLEMENT_ONLY_AFTER_PAYMENT
+        value: "true"
+
+      # ---- Feature flags: withdrawals ----
+      - key: WITHDRAWAL_REQUIRES_KYC
+        value: "true"
+      - key: WITHDRAWAL_REQUIRES_ADMIN_REVIEW
+        value: "true"
+      - key: WITHDRAWAL_LOCK_FUNDS_ON_REQUEST
+        value: "true"
 
 services:
   # ---- Render Redis (Free) ----
