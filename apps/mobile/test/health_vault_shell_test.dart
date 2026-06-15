@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_mobile/core/network/api_client.dart';
 import 'package:lifenest_mobile/core/theme.dart';
+import 'package:lifenest_mobile/core/widgets/lifenest_primitives.dart';
 import 'package:lifenest_mobile/features/health_ai/health_ai.dart';
 import 'package:lifenest_mobile/features/health_vault/health_vault.dart';
 
@@ -144,8 +145,8 @@ void main() {
       await tester.tap(find.text('Reports'));
       await tester.pumpAndSettle();
 
-      final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Interpret with AI'),
+      final button = tester.widget<LifeNestButton>(
+        find.widgetWithText(LifeNestButton, 'Interpret with AI'),
       );
       expect(button.onPressed, isNull);
       expect(openedRoute, isNull);
@@ -299,6 +300,7 @@ void main() {
 
     expect(find.text('Vault data hydrated'), findsOneWidget);
     expect(find.text('Live data cached'), findsOneWidget);
+    await scrollUntilTextVisible(tester, 'Repository saved reel');
     expect(find.text('Repository saved reel'), findsOneWidget);
     expect(find.text('Blood pressure signs worth checking'), findsNothing);
   });

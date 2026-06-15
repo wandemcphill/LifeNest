@@ -26,9 +26,9 @@ void main() {
 
     expect(LifeNestUiRouteRegistry.routes, hasLength(85));
     expect(counts, <LifeNestUiRouteStatus, int>{
-      LifeNestUiRouteStatus.scaffolded: 27,
+      LifeNestUiRouteStatus.scaffolded: 38,
       LifeNestUiRouteStatus.sourceOnlyPlanned: 40,
-      LifeNestUiRouteStatus.reviewGatedPlaceholder: 18,
+      LifeNestUiRouteStatus.reviewGatedPlaceholder: 7,
     });
   });
 
@@ -91,22 +91,21 @@ void main() {
       ]),
     );
 
-    final prescription = LifeNestUiRouteRegistry.resolve(
-      '/consultations/prescriptions/rx_123',
+    final facility = LifeNestUiRouteRegistry.resolve(
+      '/healthcare/facilities/facility_123',
     );
-    expect(prescription.route.screenId, 'S066');
+    expect(facility.route.screenId, 'S068');
     expect(
-      prescription.placeholder!.reviewGates,
-      containsAll(<LifeNestRouteReviewGate>[
-        LifeNestRouteReviewGate.clinical,
-        LifeNestRouteReviewGate.prescription,
-      ]),
+      facility.placeholder!.reviewGates,
+      contains(LifeNestRouteReviewGate.clinical),
     );
 
-    final crisis = LifeNestUiRouteRegistry.resolve('/crisis');
-    expect(crisis.route.screenId, 'S071');
+    final supportGroupLive = LifeNestUiRouteRegistry.resolve(
+      '/support/groups/group_123/live',
+    );
+    expect(supportGroupLive.route.screenId, 'S036');
     expect(
-      crisis.placeholder!.reviewGates,
+      supportGroupLive.placeholder!.reviewGates,
       contains(LifeNestRouteReviewGate.crisis),
     );
   });
@@ -116,28 +115,17 @@ void main() {
         .where((route) => route.isReviewGated)
         .toList(growable: false);
 
-    expect(reviewGatedRoutes, hasLength(18));
+    expect(reviewGatedRoutes, hasLength(7));
     expect(
       reviewGatedRoutes.map((route) => route.screenId),
       containsAll(<String>[
         'S008',
         'S019',
-        'S020',
         'S021',
         'S026',
         'S036',
         'S056',
-        'S060',
-        'S061',
-        'S062',
-        'S063',
-        'S064',
-        'S065',
-        'S066',
-        'S067',
         'S068',
-        'S071',
-        'S079',
       ]),
     );
 

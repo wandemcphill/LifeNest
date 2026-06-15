@@ -11,7 +11,7 @@ import type { RequestUser } from '../../common/auth/current-user.decorator';
 import { canManageSecurity } from '../../common/auth/roles';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { NestPulseService } from '../nestpulse/nestpulse.service';
-import { RealtimeEventService } from '../realtime';
+import { RealtimeEventService } from '../realtime/realtime-event.service';
 import {
   type MediaPipelineManifest,
   StorageService,

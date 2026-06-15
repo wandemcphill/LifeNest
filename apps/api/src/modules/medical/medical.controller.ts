@@ -13,7 +13,7 @@ import type { ProfessionalMarketplaceProfileInput } from '../professionals/healt
 import type { ProfessionalRecord } from '../professionals/professional.service';
 import { ProfessionalService, ProfessionalVerificationState } from '../professionals/professional.service';
 import type { SearchFilters, SearchRankingContext } from '../search/search.service';
-import { RealtimeEventService } from '../realtime';
+import { RealtimeEventService } from '../realtime/realtime-event.service';
 import { type MedicalProviderDiscoveryContext, MedicalSearchService } from './medical-search.service';
 
 @Controller('medical')

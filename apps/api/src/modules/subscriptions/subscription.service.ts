@@ -2,10 +2,17 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { normalizeAuthRole } from '../../common/auth/roles';
+import {
+  InMemorySubscriptionDurableStore,
+  type SubscriptionDurableStore,
+} from './subscription-durable-store';
+import { SUBSCRIPTION_DURABLE_STORE } from './subscription-durable-store.token';
 
 export type SubscriptionStatus = 'pending_payment' | 'active' | 'cancelled' | 'expired';
 export type SubscriptionPlanType = 'creator_membership' | 'replay_course' | 'storefront';
@@ -70,13 +77,29 @@ export interface CheckAccessInput {
 
 @Injectable()
 export class SubscriptionService {
-  private readonly subscriptions = new Map<string, SubscriptionRecord>();
+  /**
+   * Durable persistence authority for subscription rows. When no store is bound
+   * (single-process / tests with no shared store) the service owns a private
+   * in-memory store, preserving the prior single-instance behaviour. When a
+   * shared store is bound (production Prisma table, or a shared in-memory store
+   * across instances in a test) subscriptions survive restart and are visible
+   * across every API instance.
+   */
+  private readonly store: SubscriptionDurableStore;
+
+  constructor(
+    @Optional()
+    @Inject(SUBSCRIPTION_DURABLE_STORE)
+    store?: SubscriptionDurableStore,
+  ) {
+    this.store = store ?? new InMemorySubscriptionDurableStore();
+  }
 
   /**
    * Create a subscription. A non-admin actor may only subscribe as themselves;
    * the trusted JWT identity overrides/validates any client-supplied `userId`.
    */
-  subscribe(input: SubscribeInput, actor: SubscriptionActor): SubscriptionRecord {
+  async subscribe(input: SubscribeInput, actor: SubscriptionActor): Promise<SubscriptionRecord> {
     const principal = this.assertActor(actor);
     const request: SubscribeInput = { ...(input || {}) };
 
@@ -129,8 +152,7 @@ export class SubscriptionService {
       renewsAt: request.tier === 'course' ? undefined : this.addDays(startedAt, 30),
     };
 
-    this.subscriptions.set(subscription.id, subscription);
-    return this.cloneSubscription(subscription);
+    return this.store.create(subscription);
   }
 
   /**
@@ -140,51 +162,55 @@ export class SubscriptionService {
    * - otherwise: pinned to the actor's own subscriptions (`userId = actor.id`).
    * Any explicit cross-user request by a non-admin is rejected.
    */
-  listSubscriptions(
+  async listSubscriptions(
     filter: SubscriptionListFilter = {},
     actor: SubscriptionActor,
-  ): SubscriptionRecord[] {
+  ): Promise<SubscriptionRecord[]> {
     const principal = this.assertActor(actor);
     const scoped = this.resolveListScope(filter, principal);
 
-    return Array.from(this.subscriptions.values())
-      .filter((subscription) => !scoped.userId || subscription.userId === scoped.userId)
-      .filter((subscription) => !scoped.creatorId || subscription.creatorId === scoped.creatorId)
-      .filter((subscription) => !scoped.status || subscription.status === scoped.status)
-      .map((subscription) => this.cloneSubscription(subscription));
+    return this.store.list({
+      userId: scoped.userId,
+      creatorId: scoped.creatorId,
+      status: scoped.status,
+    });
   }
 
   /**
    * Cancel a subscription. Only the owner or an admin may cancel it.
    */
-  cancelSubscription(subscriptionId: string, actor: SubscriptionActor) {
+  async cancelSubscription(subscriptionId: string, actor: SubscriptionActor) {
     const principal = this.assertActor(actor);
-    const subscription = this.requireSubscription(subscriptionId);
+    const subscription = await this.requireSubscription(subscriptionId);
 
     if (!this.isAdmin(principal) && subscription.userId !== principal.id) {
       throw new ForbiddenException('You can only cancel your own subscriptions.');
     }
 
     if (subscription.status === 'cancelled') {
-      return this.cloneSubscription(subscription);
+      return subscription;
     }
 
-    const updated: SubscriptionRecord = {
-      ...subscription,
+    const updated = await this.store.update(subscriptionId, {
       status: 'cancelled',
       accessGranted: false,
       cancelledAt: new Date().toISOString(),
-    };
+    });
 
-    this.subscriptions.set(subscriptionId, updated);
-    return this.cloneSubscription(updated);
+    // The row existed a moment ago; if the store lost it between read and write,
+    // surface that rather than returning a stale copy.
+    if (!updated) {
+      throw new NotFoundException('Subscription was not found.');
+    }
+
+    return updated;
   }
 
   /**
    * Check entitlement. A non-admin actor may only check their own access; the
    * trusted JWT identity overrides/validates any client-supplied `userId`.
    */
-  checkAccess(input: CheckAccessInput, actor: SubscriptionActor) {
+  async checkAccess(input: CheckAccessInput, actor: SubscriptionActor) {
     const principal = this.assertActor(actor);
     const request: CheckAccessInput = { ...(input || {}) };
 
@@ -195,10 +221,12 @@ export class SubscriptionService {
       request.userId = principal.id;
     }
 
-    const subscription = Array.from(this.subscriptions.values()).find((candidate) => {
+    const candidates = await this.store.list({
+      userId: request.userId,
+      status: 'active',
+    });
+    const subscription = candidates.find((candidate) => {
       return (
-        candidate.userId === request.userId &&
-        candidate.status === 'active' &&
         (!request.creatorId || candidate.creatorId === request.creatorId) &&
         (!request.replayCourseId || candidate.replayCourseId === request.replayCourseId) &&
         (!request.storefrontId || candidate.storefrontId === request.storefrontId)
@@ -218,7 +246,7 @@ export class SubscriptionService {
    * Creator revenue analytics. A non-admin actor may only see revenue for their
    * own creator account; an admin may query any creator (or all when omitted).
    */
-  revenueSummary(creatorId: string | undefined, actor: SubscriptionActor) {
+  async revenueSummary(creatorId: string | undefined, actor: SubscriptionActor) {
     const principal = this.assertActor(actor);
     let scopedCreatorId = creatorId;
 
@@ -229,10 +257,10 @@ export class SubscriptionService {
       scopedCreatorId = principal.id;
     }
 
-    const activeSubscriptions = Array.from(this.subscriptions.values())
-      .filter((subscription) => !scopedCreatorId || subscription.creatorId === scopedCreatorId)
-      .filter((subscription) => subscription.status === 'active')
-      .map((subscription) => this.cloneSubscription(subscription));
+    const activeSubscriptions = await this.store.list({
+      creatorId: scopedCreatorId,
+      status: 'active',
+    });
 
     return {
       creatorId: scopedCreatorId,
@@ -306,8 +334,8 @@ export class SubscriptionService {
     return 'creator_membership';
   }
 
-  private requireSubscription(subscriptionId: string) {
-    const subscription = this.subscriptions.get(subscriptionId);
+  private async requireSubscription(subscriptionId: string): Promise<SubscriptionRecord> {
+    const subscription = await this.store.findById(subscriptionId);
 
     if (!subscription) {
       throw new NotFoundException('Subscription was not found.');
@@ -326,9 +354,5 @@ export class SubscriptionService {
 
   private roundMoney(amount: number) {
     return Math.round(amount * 100) / 100;
-  }
-
-  private cloneSubscription(subscription: SubscriptionRecord): SubscriptionRecord {
-    return { ...subscription };
   }
 }

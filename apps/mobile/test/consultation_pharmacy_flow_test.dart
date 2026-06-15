@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lifenest_design_system/lifenest_design_system.dart';
+import 'package:lifenest_design_system/lifenest_design_system.dart' hide LifeNestTheme;
 
 import 'package:lifenest_mobile/core/theme.dart';
+import 'package:lifenest_mobile/core/widgets/lifenest_primitives.dart';
 import 'package:lifenest_mobile/features/consultations/consultation_booking_screen.dart';
 import 'package:lifenest_mobile/features/pharmacy/prescription_screen.dart';
 
@@ -43,8 +44,9 @@ void main() {
       await tester.tap(find.byIcon(Icons.videocam_rounded).first);
       await tester.pumpAndSettle();
 
-      // Step 2: Confirm
-      expect(find.text('Confirm booking'), findsOneWidget);
+      // Step 2: Confirm — "Confirm booking" appears as both the step heading
+      // and the action button label, so assert presence rather than a single hit.
+      expect(find.text('Confirm booking'), findsWidgets);
       expect(find.text('₦5,000'), findsOneWidget);
     });
   });

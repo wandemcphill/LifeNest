@@ -7,9 +7,11 @@ import {
   runtimeDependencySummary,
   validateRuntimeEnvironment,
 } from './common/runtime/runtime-env';
+import { emitFatalAlert, installGlobalCrashHandlers } from './common/observability/alerting';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
+  installGlobalCrashHandlers('lifenest-api');
   process.env.LIFENEST_QUEUE_RUNTIME_ROLE ??= 'api';
   const runtime = validateRuntimeEnvironment({ service: 'api' });
   const port = Number(process.env.PORT ?? 3000);
@@ -78,9 +80,11 @@ function resolveCorsOrigins() {
 }
 
 bootstrap().catch((error) => {
-  logRuntimeEvent('api.startup_failed', {
+  void emitFatalAlert({
     service: 'lifenest-api',
-    error: error.message,
-  }, 'error');
-  process.exit(1);
+    event: 'api.startup_failed',
+    error,
+  }).finally(() => {
+    process.exit(1);
+  });
 });

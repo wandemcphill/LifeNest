@@ -13,7 +13,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { ReplayProcessingQueue } from '../../queues/replay-processing.queue';
 import { ConsultationService } from '../consultations/consultation.service';
 import { LiveKitTokenService } from '../livekit/services/livekit-token.service';
-import { RealtimeEventService } from '../realtime';
+import { RealtimeEventService } from '../realtime/realtime-event.service';
 import { ReplayService } from '../replays/replay.service';
 
 const CONTRACT_EVENTS = {

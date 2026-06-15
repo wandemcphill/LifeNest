@@ -89,9 +89,9 @@ void main() {
       contains(LifeNestRouteReviewGate.nextGen),
     );
 
-    final parentConsent = LifeNestUiRouteRegistry.resolve(
-      '/settings/parent-guardian-consent',
-    );
+    // The NextGen home is the canonical parent+nextGen guarded route in the
+    // current registry.
+    final parentConsent = LifeNestUiRouteRegistry.resolve('/districts/nextgen');
     expect(parentConsent.isReviewGated, isTrue);
     expect(
       parentConsent.placeholder!.reviewGates,

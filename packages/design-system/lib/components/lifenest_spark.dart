@@ -34,10 +34,26 @@ class _LifeNestSparkState extends State<LifeNestSpark>
   @override
   void initState() {
     super.initState();
+    // NOTE: MediaQuery (and any other InheritedWidget) must NOT be accessed
+    // here — dependencies cannot be registered during initState. Animation
+    // setup is deferred to didChangeDependencies, which runs immediately
+    // after initState and whenever the reduce-motion setting changes.
     _controller = AnimationController(
       vsync: this,
       duration: LifeNestMotion.breathe,
     );
+    // Safe defaults so build() never reads an uninitialized animation if it
+    // somehow runs before didChangeDependencies.
+    _scale = const AlwaysStoppedAnimation(1.0);
+    _opacity = const AlwaysStoppedAnimation(1.0);
+    _rayRotation = const AlwaysStoppedAnimation(0.0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Re-run on every dependency change so toggling reduce-motion is honored.
+    _controller.reset();
     _setupAnimations();
   }
 

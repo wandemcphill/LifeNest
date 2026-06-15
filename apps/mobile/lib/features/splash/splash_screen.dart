@@ -42,7 +42,7 @@ class _LifeNestSplashScreenState extends State<LifeNestSplashScreen>
     _controller.forward().then((_) {
       Future.delayed(const Duration(milliseconds: 800), () {
         if (mounted) {
-          onComplete?.call();
+          widget.onComplete?.call();
         }
       });
     });

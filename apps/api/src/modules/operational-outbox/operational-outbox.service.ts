@@ -7,7 +7,7 @@ import {
   mergeCorrelationIds,
 } from '../../common/observability/runtime-logger';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { RealtimeEventService } from '../realtime';
+import { RealtimeEventService } from '../realtime/realtime-event.service';
 
 export type OperationalOutboxStatus = 'pending' | 'processing' | 'processed' | 'failed';
 

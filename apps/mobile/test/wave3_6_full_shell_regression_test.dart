@@ -128,15 +128,15 @@ void main() {
       expect(find.byType(Wave5HealthcareShell), findsOneWidget);
       expect(find.text('Wave 5 Healthcare'), findsOneWidget);
       expect(find.text('Healthcare Search'), findsOneWidget);
-      expect(find.text('Regulatory and clinical review gate'), findsOneWidget);
+      expect(find.text('Clinical lifecycle contracts active'), findsOneWidget);
 
-      await scrollUntilText(tester, 'Prescriptions Placeholder');
-      expect(find.text('Prescription workflow locked'), findsOneWidget);
+      await scrollUntilText(tester, 'Prescription Lifecycle');
+      expect(find.text('Clinician review required'), findsOneWidget);
 
-      await scrollUntilText(tester, 'Preview States', delta: 820);
+      await scrollUntilText(tester, 'Operational States', delta: 820);
       expect(find.text('Directory unavailable'), findsOneWidget);
-      expect(find.text('Offline preview'), findsOneWidget);
-      expect(find.text('Minor-care intake locked'), findsOneWidget);
+      expect(find.text('Offline snapshot'), findsOneWidget);
+      expect(find.text('Minor-care guardian access'), findsOneWidget);
 
       await scrollUntilText(tester, 'Urgent safety copy', delta: 540);
       expect(find.text('Urgent safety copy'), findsOneWidget);

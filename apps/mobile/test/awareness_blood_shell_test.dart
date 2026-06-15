@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_mobile/core/network/api_client.dart';
+import 'package:lifenest_mobile/core/widgets/lifenest_primitives.dart';
 import 'package:lifenest_mobile/features/awareness/data/awareness_repository.dart';
 import 'package:lifenest_mobile/features/awareness/ui/awareness_blood_shell.dart';
 
@@ -59,7 +60,7 @@ void main() {
     expect(find.text('Pledge as available donor'), findsOneWidget);
 
     final pledgeButton = find.widgetWithText(
-      FilledButton,
+      LifeNestButton,
       'Pledge as available donor',
     );
     await tester.drag(mainScroll(), const Offset(0, -260));

@@ -22,12 +22,18 @@ export class HealthController {
 
   @Get('ready')
   async ready() {
-    const checks = {
-      postgres: await this.checkPostgres(),
-      prismaMigrations: await this.checkPrismaMigrations(),
-      redis: await this.checkRedis(),
-      bullmq: await this.checkBullMq(),
-    };
+    // Each dependency probe is bounded so a hung TCP connection (Postgres or
+    // Redis outage) can never make /api/ready hang. A timed-out probe is
+    // treated as 'unavailable' which fails the readiness gate closed. All
+    // probes run in parallel, so worst-case latency is one timeout (2s),
+    // comfortably inside the 5s readiness SLA.
+    const [postgres, prismaMigrations, redis, bullmq] = await Promise.all([
+      this.withTimeout(this.checkPostgres()),
+      this.withTimeout(this.checkPrismaMigrations()),
+      this.withTimeout(this.checkRedis()),
+      this.withTimeout(this.checkBullMq()),
+    ]);
+    const checks = { postgres, prismaMigrations, redis, bullmq };
     const healthy = Object.values(checks).every((status) => status === 'healthy' || status === 'skipped');
     const body = {
       status: healthy ? 'ready' : 'degraded',
@@ -46,6 +52,26 @@ export class HealthController {
   @Get('readiness')
   readyAlias() {
     return this.ready();
+  }
+
+  private async withTimeout(
+    probe: Promise<string>,
+    timeoutMs = 2000,
+  ): Promise<string> {
+    let timer: NodeJS.Timeout | undefined;
+    const guard = new Promise<string>((resolve) => {
+      timer = setTimeout(() => resolve('unavailable'), timeoutMs);
+      timer.unref?.();
+    });
+    try {
+      return await Promise.race([probe, guard]);
+    } catch {
+      return 'unavailable';
+    } finally {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    }
   }
 
   private async checkPostgres() {

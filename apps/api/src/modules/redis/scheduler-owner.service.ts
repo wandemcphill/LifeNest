@@ -6,9 +6,9 @@ import {
 } from './queue-contracts';
 import {
   type DistributedLeaseClaim,
-  type DistributedLeaseService,
+  DistributedLeaseService,
 } from './distributed-lease.service';
-import type { QueueRegistryService } from './queue-registry.service';
+import { QueueRegistryService } from './queue-registry.service';
 import { logRuntimeEvent } from '../../common/observability/runtime-logger';
 
 export interface ScheduledJobClaimInput {

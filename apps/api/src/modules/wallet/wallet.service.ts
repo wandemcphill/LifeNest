@@ -1,5 +1,5 @@
 import type { OnModuleInit } from '@nestjs/common';
-import { Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
 import {
   compactCorrelation,
@@ -10,7 +10,11 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { HealthcarePilotOperationsService } from '../healthcare-marketplace-ops/healthcare-pilot-operations.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
-import { RealtimeEventService } from '../realtime';
+import { RealtimeEventService } from '../realtime/realtime-event.service';
+import {
+  WALLET_DURABLE_BALANCE_STORE,
+  type WalletDurableBalanceStore,
+} from './wallet-durable-balance-store.token';
 
 export type WalletAccountType =
   | 'customer'
@@ -291,7 +295,92 @@ export class WalletService implements OnModuleInit {
     @Optional() private readonly outbox?: OperationalOutboxService,
     @Optional() private readonly pilot?: HealthcarePilotOperationsService,
     @Optional() private readonly realtime?: RealtimeEventService,
+    @Optional()
+    @Inject(WALLET_DURABLE_BALANCE_STORE)
+    private readonly durableStore?: WalletDurableBalanceStore,
   ) {}
+
+  /**
+   * True when a durable, cross-instance balance authority is configured. In this
+   * mode the balance DECISION is owned by the durable store (serialized + CAS),
+   * not by the per-process in-memory Map, making wallet writes multi-instance safe.
+   */
+  private get durableAuthoritative(): boolean {
+    return Boolean(this.durableStore);
+  }
+
+  private durableWalletKey(
+    accountId: string,
+    accountType: WalletAccountType,
+    currency: string,
+  ): string {
+    return `${accountId}::${accountType}::${this.normalizeCurrency(currency)}`;
+  }
+
+  /**
+   * Append a ledger entry whose balance is decided by the durable authority when
+   * one is configured. When the durable store rejects a debit for insufficient
+   * funds, `applied` is false and no in-memory entry is created. Without a store
+   * this is exactly the legacy single-instance in-memory append.
+   */
+  private async appendDurable(input: {
+    readonly accountId: string;
+    readonly accountType: WalletAccountType;
+    readonly direction: WalletLedgerDirection;
+    readonly amount: number;
+    readonly currency: string;
+    readonly reference: string;
+    readonly reason: WalletLedgerReason;
+    readonly metadata?: Record<string, unknown>;
+  }): Promise<{
+    readonly entry?: WalletLedgerEntry;
+    readonly applied: boolean;
+    readonly replayed: boolean;
+    readonly balanceAfter: number;
+    readonly reason?: 'insufficient_funds';
+  }> {
+    const normalized = {
+      ...input,
+      amount: this.roundMoney(input.amount),
+      currency: this.normalizeCurrency(input.currency),
+      reference: this.normalizeReference(input.reference),
+    };
+
+    if (!this.durableStore) {
+      const entry = this.appendEntry(normalized, { persist: false });
+      return { entry, applied: true, replayed: false, balanceAfter: entry.balanceAfter };
+    }
+
+    const businessKey = this.walletLedgerBusinessKey(normalized);
+    const mutation = await this.durableStore.applyMutation({
+      walletKey: this.durableWalletKey(
+        normalized.accountId,
+        normalized.accountType,
+        normalized.currency,
+      ),
+      accountId: normalized.accountId,
+      accountType: normalized.accountType,
+      currency: normalized.currency,
+      direction: normalized.direction,
+      amount: normalized.amount,
+      businessKey,
+    });
+
+    if (!mutation.applied) {
+      return {
+        applied: false,
+        replayed: mutation.replayed,
+        balanceAfter: mutation.balanceAfter,
+        reason: mutation.reason,
+      };
+    }
+
+    const entry = this.appendEntry(normalized, {
+      persist: false,
+      overrideBalanceAfter: mutation.balanceAfter,
+    });
+    return { entry, applied: true, replayed: mutation.replayed, balanceAfter: mutation.balanceAfter };
+  }
 
   async onModuleInit() {
     await this.hydrateFromPrisma().catch(() => undefined);
@@ -348,7 +437,7 @@ export class WalletService implements OnModuleInit {
       split: '40/60',
     };
 
-    const platformEntry = this.appendEntry({
+    const platformEntry = (await this.appendDurable({
       accountId: PLATFORM_ACCOUNT_ID,
       accountType: 'platform',
       direction: 'credit',
@@ -357,9 +446,9 @@ export class WalletService implements OnModuleInit {
       reference,
       reason: 'payment_split',
       metadata,
-    }, { persist: false });
+    })).entry!;
 
-    const recipientEntry = this.appendEntry({
+    const recipientEntry = (await this.appendDurable({
       accountId: input.recipientId,
       accountType: input.recipientType,
       direction: 'credit',
@@ -368,7 +457,7 @@ export class WalletService implements OnModuleInit {
       reference,
       reason: 'payment_split',
       metadata,
-    }, { persist: false });
+    })).entry!;
 
     const result = Object.freeze({
       ...settlement,
@@ -516,7 +605,8 @@ export class WalletService implements OnModuleInit {
       return this.cloneEntry(existing);
     }
 
-    const entry = this.appendEntry(entryInput, { persist: false });
+    const credited = await this.appendDurable(entryInput);
+    const entry = credited.entry!;
 
     await this.persistLedgerEntry(entry, entry.accountType);
     this.auditWalletAction('wallet.credit.recorded', input.actorId || this.actorFromMetadata(metadata), 'wallet_ledger_entry', entry.id, {
@@ -577,7 +667,11 @@ export class WalletService implements OnModuleInit {
       return this.cloneEntry(existing);
     }
 
-    const entry = this.appendEntry(entryInput, { persist: false });
+    const debited = await this.appendDurable(entryInput);
+    if (!debited.applied) {
+      throw new Error('Wallet ledger cannot create a negative available balance');
+    }
+    const entry = debited.entry!;
 
     await this.persistLedgerEntry(entry, entry.accountType);
     this.auditWalletAction('wallet.debit.recorded', input.actorId || this.actorFromMetadata(metadata), 'wallet_ledger_entry', entry.id, {
@@ -900,9 +994,42 @@ export class WalletService implements OnModuleInit {
       return this.clonePayout(existing);
     }
 
-    const balance = this.getBalanceRecord(accountId, accountType, currency);
+    const withdrawalInput = {
+      accountId,
+      accountType,
+      direction: 'debit' as const,
+      amount,
+      currency,
+      reference,
+      reason: 'withdrawal' as const,
+      metadata: {
+        ...(input.metadata || {}),
+        payoutStatus: 'requested',
+      },
+    };
 
-    if (balance.availableBalance < amount) {
+    // Authoritative, serialized debit reservation. With a durable store this is a
+    // cross-instance atomic check-and-debit (no stale-balance authorization); the
+    // legacy path keeps the single-instance in-memory pre-check.
+    let ledgerEntry!: WalletLedgerEntry;
+    let rejectionBalance: number | undefined;
+    if (this.durableStore) {
+      const reserved = await this.appendDurable(withdrawalInput);
+      if (reserved.applied) {
+        ledgerEntry = reserved.entry!;
+      } else {
+        rejectionBalance = reserved.balanceAfter;
+      }
+    } else {
+      const balance = this.getBalanceRecord(accountId, accountType, currency);
+      if (balance.availableBalance < amount) {
+        rejectionBalance = balance.availableBalance;
+      } else {
+        ledgerEntry = this.appendEntry(withdrawalInput, { persist: false });
+      }
+    }
+
+    if (rejectionBalance !== undefined) {
       logRuntimeEvent({
         level: 'warn',
         event: 'wallet.payout.rejected',
@@ -914,7 +1041,7 @@ export class WalletService implements OnModuleInit {
           currency,
           reference,
           reason: 'insufficient_funds',
-          availableBalance: balance.availableBalance,
+          availableBalance: rejectionBalance,
         },
       });
       this.auditWalletAction('wallet.payout.rejected', input.actorId || this.actorFromMetadata(input.metadata), 'wallet_payout', reference, {
@@ -924,7 +1051,7 @@ export class WalletService implements OnModuleInit {
         currency,
         reference,
         reason: 'insufficient_funds',
-        availableBalance: balance.availableBalance,
+        availableBalance: rejectionBalance,
       });
       return Object.freeze({
         success: false as const,
@@ -933,24 +1060,10 @@ export class WalletService implements OnModuleInit {
         currency,
         status: 'rejected' as const,
         reason: 'insufficient_funds' as const,
-        availableBalance: balance.availableBalance,
+        availableBalance: rejectionBalance,
         reference,
       });
     }
-
-    const ledgerEntry = this.appendEntry({
-      accountId,
-      accountType,
-      direction: 'debit',
-      amount,
-      currency,
-      reference,
-      reason: 'withdrawal',
-      metadata: {
-        ...(input.metadata || {}),
-        payoutStatus: 'requested',
-      },
-    }, { persist: false });
     const now = new Date().toISOString();
     const payout = Object.freeze({
       id: this.createId('payout'),
@@ -1307,7 +1420,7 @@ export class WalletService implements OnModuleInit {
     readonly reference: string;
     readonly reason: WalletLedgerReason;
     readonly metadata?: Record<string, unknown>;
-  }, options: { readonly persist?: boolean } = {}): WalletLedgerEntry {
+  }, options: { readonly persist?: boolean; readonly overrideBalanceAfter?: number } = {}): WalletLedgerEntry {
     this.assertLedgerIntegrity();
     this.assertPositiveAmount(input.amount);
 
@@ -1323,16 +1436,24 @@ export class WalletService implements OnModuleInit {
       return this.cloneEntry(existing);
     }
 
-    const currentBalance = this.getBalanceRecord(
-      normalizedInput.accountId,
-      normalizedInput.accountType,
-      normalizedInput.currency,
-    );
-    const balanceAfter = this.roundMoney(
-      normalizedInput.direction === 'credit'
-        ? currentBalance.availableBalance + normalizedInput.amount
-        : currentBalance.availableBalance - normalizedInput.amount,
-    );
+    // When a durable balance authority decided the balance, trust its value: the
+    // store already enforced sufficiency/non-negativity under a serialized,
+    // cross-instance critical section. Otherwise compute from the local cache.
+    const balanceAfter = options.overrideBalanceAfter !== undefined
+      ? this.roundMoney(options.overrideBalanceAfter)
+      : this.roundMoney(
+          normalizedInput.direction === 'credit'
+            ? this.getBalanceRecord(
+                normalizedInput.accountId,
+                normalizedInput.accountType,
+                normalizedInput.currency,
+              ).availableBalance + normalizedInput.amount
+            : this.getBalanceRecord(
+                normalizedInput.accountId,
+                normalizedInput.accountType,
+                normalizedInput.currency,
+              ).availableBalance - normalizedInput.amount,
+        );
 
     if (balanceAfter < 0) {
       throw new Error('Wallet ledger cannot create a negative available balance');
@@ -1603,14 +1724,21 @@ export class WalletService implements OnModuleInit {
         entry.direction === 'credit' ? priorBalance + entry.amount : priorBalance - entry.amount,
       );
 
-      if (expectedBalance < 0) {
-        failures.push(`entry ${entry.id} replays to a negative balance`);
-      }
+      // Under a durable cross-instance authority each process holds only the
+      // entries it wrote, so per-entry balanceAfter reflects the GLOBAL durable
+      // balance rather than this process's partial replay. Balance integrity is
+      // then owned by the durable store + reconcileLedgerBalances; here we keep
+      // only the tamper-evident hash-chain/sequence checks above.
+      if (!this.durableAuthoritative) {
+        if (expectedBalance < 0) {
+          failures.push(`entry ${entry.id} replays to a negative balance`);
+        }
 
-      if (entry.balanceAfter !== expectedBalance) {
-        failures.push(
-          `entry ${entry.id} balanceAfter ${entry.balanceAfter} does not match replayed ${expectedBalance}`,
-        );
+        if (entry.balanceAfter !== expectedBalance) {
+          failures.push(
+            `entry ${entry.id} balanceAfter ${entry.balanceAfter} does not match replayed ${expectedBalance}`,
+          );
+        }
       }
 
       replayedBalances.set(balanceKey, expectedBalance);

@@ -8,7 +8,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ConsultationService } from '../consultations/consultation.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
-import { RealtimeEventService } from '../realtime';
+import { RealtimeEventService } from '../realtime/realtime-event.service';
 import {
   WalletAccountType,
   WalletLedgerEntry,

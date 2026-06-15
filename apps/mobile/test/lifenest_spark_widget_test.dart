@@ -23,7 +23,13 @@ void main() {
       );
 
       expect(find.byType(LifeNestSpark), findsOneWidget);
-      expect(find.byType(CustomPaint), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(LifeNestSpark),
+          matching: find.byType(CustomPaint),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('renders thinking state', (WidgetTester tester) async {
@@ -44,10 +50,17 @@ void main() {
       );
 
       expect(find.byType(LifeNestSpark), findsOneWidget);
-      expect(find.byType(CustomPaint), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(LifeNestSpark),
+          matching: find.byType(CustomPaint),
+        ),
+        findsOneWidget,
+      );
 
-      // Advance animation
-      await tester.pumpAndSettle();
+      // Thinking state repeats indefinitely, so pumpAndSettle would never
+      // settle. Advance a bounded amount to exercise the animation instead.
+      await tester.pump(const Duration(milliseconds: 100));
     });
 
     testWidgets('renders celebrate state', (WidgetTester tester) async {
@@ -91,7 +104,13 @@ void main() {
       );
 
       expect(find.byType(LifeNestSpark), findsOneWidget);
-      expect(find.byType(CustomPaint), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(LifeNestSpark),
+          matching: find.byType(CustomPaint),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('respects reduce-motion', (WidgetTester tester) async {
