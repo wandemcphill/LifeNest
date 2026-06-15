@@ -17,16 +17,41 @@
 envVarGroups:
   - name: lifenest-prod-shared
     envVars:
+      # ---- Runtime identity ----
       - key: NODE_ENV
         value: production
       - key: LIFENEST_RUNTIME_ENV_VALIDATION
         value: production
+      - key: LIFENEST_INSTANCE_ID
+        value: lifenest-api
+      - key: RENDER_INSTANCE_ID
+        value: "replace-me"
+
+      # ---- Queue / BullMQ ----
       - key: BULLMQ_PREFIX
         value: lifenest-prod
+      - key: BULLMQ_ATTEMPTS
+        value: "3"
+      - key: BULLMQ_BACKOFF_DELAY_MS
+        value: "5000"
+      - key: BULLMQ_REMOVE_COMPLETE_COUNT
+        value: "100"
+      - key: BULLMQ_REMOVE_COMPLETE_AGE_SECONDS
+        value: "86400"
+      - key: BULLMQ_REMOVE_FAIL_COUNT
+        value: "500"
+      - key: BULLMQ_REMOVE_FAIL_AGE_SECONDS
+        value: "604800"
+      - key: BULLMQ_DEAD_LETTER_RETENTION_DAYS
+        value: "30"
+
+      # ---- Rate limiting ----
       - key: LIFENEST_RATE_LIMIT_PREFIX
         value: lifenest:prod:rate
       - key: AUTH_RATE_LIMIT_BACKEND
         value: redis
+
+      # ---- Authentication: Argon2 / bcrypt ----
       - key: AUTH_ARGON2_MEMORY_COST
         value: "19456"
       - key: AUTH_ARGON2_TIME_COST
@@ -39,16 +64,28 @@ envVarGroups:
         value: "600000"
       - key: PIN_FRESHNESS_MS
         value: "300000"
+
+      # ---- CORS / origins ----
       - key: CORS_ORIGINS
         value: https://lifenest-api.onrender.com
       - key: ALLOWED_ORIGINS
         value: https://lifenest-api.onrender.com
+      - key: PUBLIC_API_BASE_URL
+        value: https://lifenest-api.onrender.com
+      - key: API_PUBLIC_URL
+        value: https://lifenest-api.onrender.com
+      - key: PAYMENT_WEBHOOK_BASE_URL
+        value: https://lifenest-api.onrender.com
+
+      # ---- JWT ----
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRES_IN
         value: 15m
       - key: REFRESH_TOKEN_EXPIRES_IN_DAYS
         value: "30"
+
+      # ---- Encryption ----
       - key: ENCRYPTION_KEY_ID
         value: prod-v1
       - key: ENCRYPTION_KEY
@@ -60,19 +97,37 @@ envVarGroups:
       - key: DIRECT_URL
         sync: false
 
-      # ---- Payments ----
+      # ---- Payments: Paystack ----
       - key: PAYSTACK_SECRET_KEY
         sync: false
       - key: PAYSTACK_PUBLIC_KEY
         sync: false
       - key: PAYSTACK_WEBHOOK_SECRET
         sync: false
+      - key: PAYSTACK_BASE_URL
+        value: https://api.paystack.co
+
+      # ---- Payments: Korapay ----
       - key: KORAPAY_SECRET_KEY
         sync: false
       - key: KORAPAY_PUBLIC_KEY
         sync: false
       - key: KORAPAY_WEBHOOK_SECRET
         sync: false
+      - key: KORA_SECRET_KEY
+        sync: false
+      - key: KORAPAY_BASE_URL
+        value: https://api.korapay.com
+
+      # ---- Payment operational tuning ----
+      - key: PAYMENT_WEBHOOK_INBOX_LEASE_MS
+        value: "30000"
+      - key: ESCROW_FEE_TIERS_JSON
+        value: "replace-me"
+      - key: ESCROW_RELEASE_ATTEMPT_HYDRATE_LIMIT
+        value: "100"
+      - key: ESCROW_STALE_RELEASE_PENDING_MINUTES
+        value: "1440"
 
       # ---- Realtime: LiveKit Cloud ----
       - key: LIVEKIT_WS_URL
@@ -85,6 +140,8 @@ envVarGroups:
         sync: false
       - key: LIFENEST_RTC_TOKEN_TTL_SECONDS
         value: "600"
+      - key: LIFENEST_ROOMS_REQUIRE_DURABLE_STORAGE
+        value: "true"
 
       # ---- Object storage: Cloudflare R2 ----
       - key: STORAGE_PROVIDER
@@ -121,10 +178,106 @@ envVarGroups:
         value: "7200"
       - key: MEDIA_ALLOWED_MIME_TYPES
         value: video/mp4,video/quicktime,image/jpeg,image/png,application/pdf
+      - key: MEDIA_TRANSCODING_CONCURRENCY
+        value: "2"
 
-      # ---- Operational alerting ----
+      # ---- Notifications: Firebase / FCM ----
+      - key: FCM_SERVER_KEY
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
+      - key: PUSH_NOTIFICATIONS_CONCURRENCY
+        value: "4"
+
+      # ---- Email: SMTP ----
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        value: "replace-me"
+
+      # ---- SMS: Termii / Twilio ----
+      - key: TERMII_API_KEY
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_PHONE_NUMBER
+        value: "replace-me"
+
+      # ---- Monitoring / alerting ----
       - key: ALERT_WEBHOOK_URL
         sync: false
+      - key: ALERT_WEBHOOK_TIMEOUT_MS
+        value: "5000"
+      - key: SENTRY_DSN
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+
+      # ---- Healthcare marketplace tuning ----
+      - key: HEALTHCARE_MARKETPLACE_OPS_CONCURRENCY
+        value: "4"
+      - key: HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS
+        value: "5000"
+
+      # ---- Visit safety ----
+      - key: VISIT_SAFETY_MAX_DURATION_SECONDS
+        value: "7200"
+      - key: VISIT_SAFETY_MIN_DURATION_SECONDS
+        value: "60"
+      - key: VISIT_SAFETY_ABSOLUTE_NO_CHECKOUT_SECONDS
+        value: "10800"
+      - key: VISIT_SAFETY_NO_CHECKOUT_GRACE_SECONDS
+        value: "300"
+      - key: VISIT_SAFETY_NO_CHECKOUT_CONCURRENCY
+        value: "4"
+      - key: VISIT_SAFETY_NO_CHECKOUT_QUEUE_INTERVAL_MS
+        value: "60000"
+      - key: VISIT_SAFETY_HYDRATE_SESSION_LIMIT
+        value: "500"
+      - key: VISIT_SAFETY_HYDRATE_LOG_LIMIT
+        value: "1000"
+
+      # ---- Protected transaction timeouts ----
+      - key: PROTECTED_TRANSACTION_TIMEOUTS_CONCURRENCY
+        value: "4"
+      - key: PROTECTED_TRANSACTION_TIMEOUTS_QUEUE_INTERVAL_MS
+        value: "30000"
+
+      # ---- Moderation ----
+      - key: MODERATION_EVENTS_CONCURRENCY
+        value: "4"
+
+      # ---- Outbox / replay ----
+      - key: OPERATIONAL_OUTBOX_AUTORUN
+        value: "true"
+      - key: REPLAY_PROCESSING_CONCURRENCY
+        value: "4"
+      - key: REALTIME_SCOPE_EVENT_LIMIT
+        value: "1000"
+
+      # ---- Feature flags ----
+      - key: LIFENEST_PRISMA_READINESS_CHECK
+        value: "true"
+      - key: ENABLE_SCHEDULER
+        value: "true"
+      - key: ENABLE_WORKER
+        value: "true"
+      - key: ENABLE_NOTIFICATIONS
+        value: "true"
+      - key: LIFENEST_ALLOW_LOCAL_LEASES
+        value: "false"
 
 services:
   # ---- Render Redis (Free) ----
@@ -153,8 +306,14 @@ services:
         value: "10000"
       - key: LIFENEST_QUEUE_RUNTIME_ROLE
         value: api
+      - key: QUEUE_RUNTIME_ROLE
+        value: api
+      - key: QUEUE_ROLE
+        value: api
       - key: LIFENEST_INSTANCE_ID
         value: lifenest-api
+      - key: WEB_CONCURRENCY_INSTANCE
+        value: "1"
       - key: REDIS_URL
         fromService:
           name: lifenest-redis
@@ -180,8 +339,16 @@ services:
         value: "3001"
       - key: LIFENEST_QUEUE_RUNTIME_ROLE
         value: worker,scheduler
+      - key: QUEUE_RUNTIME_ROLE
+        value: worker,scheduler
+      - key: QUEUE_ROLE
+        value: worker
       - key: LIFENEST_INSTANCE_ID
         value: lifenest-worker
+      - key: LIFENEST_LEASE_OWNER_ID
+        value: lifenest-worker
+      - key: LIFENEST_ALLOW_LOCAL_LEASES
+        value: "false"
       - key: REDIS_URL
         fromService:
           name: lifenest-redis
