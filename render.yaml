@@ -284,7 +284,7 @@ services:
   - type: redis
     name: lifenest-redis
     plan: free
-    region: ohio
+    region: frankfurt
     maxmemoryPolicy: noeviction
     ipAllowList: []
 
@@ -293,7 +293,7 @@ services:
     name: lifenest-api
     runtime: node
     plan: starter
-    region: ohio
+    region: frankfurt
     autoDeploy: true
     buildCommand: npm run render:build:api
     preDeployCommand: npm run render:predeploy:prisma
@@ -325,7 +325,7 @@ services:
     name: lifenest-worker
     runtime: node
     plan: starter
-    region: ohio
+    region: frankfurt
     autoDeploy: true
     buildCommand: npm run render:build:api
     preDeployCommand: npm run render:predeploy:prisma
