@@ -2,22 +2,22 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_json.dart';
 import '../../../core/network/lifenest_api_contracts.dart';
 
-class GiftCurrencies {
+class BoostCurrencies {
   static const ngn = 'NGN';
   static const coins = 'COINS';
 
-  const GiftCurrencies._();
+  const BoostCurrencies._();
 }
 
-class GiftSurfaces {
+class BoostSurfaces {
   static const livestream = 'LIVESTREAM';
   static const room = 'ROOM';
   static const replay = 'REPLAY';
 
-  const GiftSurfaces._();
+  const BoostSurfaces._();
 }
 
-/// Data layer for live-room monetization + moderation: gifts, coin tips, NGN
+/// Data layer for live-room monetization + moderation: boosts, coin tips, NGN
 /// appreciation, raise-hand / stage queue, role transitions, audience mode,
 /// private conversations, and moderation actions.
 class LiveRoomControlsRepository {
@@ -27,34 +27,34 @@ class LiveRoomControlsRepository {
 
   // ── Monetization ──────────────────────────────────────────────────────────
 
-  Future<GiftSendResult> sendGift({
+  Future<BoostSendResult> sendBoost({
     required String recipientId,
     required String roomId,
     required num amount,
-    String currency = GiftCurrencies.coins,
-    String surface = GiftSurfaces.livestream,
-    String? giftType,
+    String currency = BoostCurrencies.coins,
+    String surface = BoostSurfaces.livestream,
+    String? boostType,
     String? reference,
   }) async {
     final response = await _apiClient.post(
-      LifeNestApiEndpoints.livestreamGifts,
+      LifeNestApiEndpoints.livestreamBoosts,
       body: {
         'recipientId': recipientId,
         'roomId': roomId,
         'amount': amount,
         'currency': currency,
         'surface': surface,
-        if (giftType != null) 'giftType': giftType,
+        if (boostType != null) 'boostType': boostType,
         if (reference != null) 'reference': reference,
       },
     );
-    return GiftSendResult.fromJson(ApiJson.map(response.body));
+    return BoostSendResult.fromJson(ApiJson.map(response.body));
   }
 
   Future<void> sendCoinTip({
     required String recipientId,
     required int coins,
-    String targetType = GiftSurfaces.livestream,
+    String targetType = BoostSurfaces.livestream,
     String? contentId,
     String? idempotencyKey,
   }) async {
@@ -167,8 +167,8 @@ class LiveRoomControlsRepository {
   }
 }
 
-class GiftSendResult {
-  const GiftSendResult({
+class BoostSendResult {
+  const BoostSendResult({
     required this.reference,
     required this.surface,
     required this.currency,
@@ -184,11 +184,11 @@ class GiftSendResult {
   final double creatorShare;
   final double platformShare;
 
-  factory GiftSendResult.fromJson(Map<String, Object?> json) {
-    return GiftSendResult(
+  factory BoostSendResult.fromJson(Map<String, Object?> json) {
+    return BoostSendResult(
       reference: ApiJson.stringValue(json['reference']),
-      surface: ApiJson.stringValue(json['surface'], GiftSurfaces.livestream),
-      currency: ApiJson.stringValue(json['currency'], GiftCurrencies.coins),
+      surface: ApiJson.stringValue(json['surface'], BoostSurfaces.livestream),
+      currency: ApiJson.stringValue(json['currency'], BoostCurrencies.coins),
       amount: ApiJson.doubleValue(json['amount']),
       creatorShare: ApiJson.doubleValue(json['creatorShare']),
       platformShare: ApiJson.doubleValue(json['platformShare']),

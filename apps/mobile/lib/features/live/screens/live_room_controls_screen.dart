@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/live_room_controls_repository.dart';
 
 /// Host + audience control panel for a live room: raise hand, stage queue
-/// approve/decline, promote/demote, audience-only, gifting, and moderation.
+/// approve/decline, promote/demote, audience-only, boosting, and moderation.
 class LiveRoomControlsScreen extends StatefulWidget {
   const LiveRoomControlsScreen({
     super.key,
@@ -68,21 +68,21 @@ class _LiveRoomControlsScreenState extends State<LiveRoomControlsScreen> {
 
   String get _target => _targetUser.text.trim();
 
-  Future<void> _openGiftSheet() async {
-    final result = await showModalBottomSheet<_GiftChoice>(
+  Future<void> _openBoostSheet() async {
+    final result = await showModalBottomSheet<_BoostChoice>(
       context: context,
-      builder: (_) => const _GiftSheet(),
+      builder: (_) => const _BoostSheet(),
     );
     if (result == null || !mounted) {
       return;
     }
-    await _run('Gift sent', () async {
-      await widget.repository.sendGift(
+    await _run('Boost sent', () async {
+      await widget.repository.sendBoost(
         recipientId: widget.hostId,
         roomId: widget.roomId,
         amount: result.amount,
         currency: result.currency,
-        surface: GiftSurfaces.room,
+        surface: BoostSurfaces.room,
       );
     });
     await _refreshQueue();
@@ -115,9 +115,9 @@ class _LiveRoomControlsScreenState extends State<LiveRoomControlsScreen> {
                   label: const Text('Raise hand'),
                 ),
                 FilledButton.icon(
-                  onPressed: _openGiftSheet,
+                  onPressed: _openBoostSheet,
                   icon: const Icon(Icons.card_giftcard_outlined),
-                  label: const Text('Send gift'),
+                  label: const Text('Send boost'),
                 ),
               ],
             ),
@@ -199,21 +199,21 @@ class _LiveRoomControlsScreenState extends State<LiveRoomControlsScreen> {
   }
 }
 
-class _GiftChoice {
-  const _GiftChoice(this.amount, this.currency);
+class _BoostChoice {
+  const _BoostChoice(this.amount, this.currency);
   final num amount;
   final String currency;
 }
 
-class _GiftSheet extends StatefulWidget {
-  const _GiftSheet();
+class _BoostSheet extends StatefulWidget {
+  const _BoostSheet();
 
   @override
-  State<_GiftSheet> createState() => _GiftSheetState();
+  State<_BoostSheet> createState() => _BoostSheetState();
 }
 
-class _GiftSheetState extends State<_GiftSheet> {
-  String _currency = GiftCurrencies.coins;
+class _BoostSheetState extends State<_BoostSheet> {
+  String _currency = BoostCurrencies.coins;
   num _amount = 100;
 
   @override
@@ -225,12 +225,12 @@ class _GiftSheetState extends State<_GiftSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Send a gift', style: theme.textTheme.titleMedium),
+          Text('Send a boost', style: theme.textTheme.titleMedium),
           const SizedBox(height: 12),
           SegmentedButton<String>(
             segments: const [
-              ButtonSegment(value: GiftCurrencies.coins, label: Text('Coins')),
-              ButtonSegment(value: GiftCurrencies.ngn, label: Text('NGN')),
+              ButtonSegment(value: BoostCurrencies.coins, label: Text('Coins')),
+              ButtonSegment(value: BoostCurrencies.ngn, label: Text('NGN')),
             ],
             selected: {_currency},
             onSelectionChanged: (s) => setState(() => _currency = s.first),
@@ -250,8 +250,8 @@ class _GiftSheetState extends State<_GiftSheet> {
           const SizedBox(height: 16),
           FilledButton(
             onPressed: () =>
-                Navigator.of(context).pop(_GiftChoice(_amount, _currency)),
-            child: const Text('Send gift'),
+                Navigator.of(context).pop(_BoostChoice(_amount, _currency)),
+            child: const Text('Send boost'),
           ),
         ],
       ),

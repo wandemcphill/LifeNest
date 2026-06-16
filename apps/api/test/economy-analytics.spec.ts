@@ -34,13 +34,13 @@ function prismaStub() {
         return where?.recipientId ? all.filter((t) => t.recipientId === where.recipientId) : all;
       },
     },
-    livestreamGift: {
+    livestreamBoost: {
       findMany: async ({ where }: any) => {
         const all = [
           { recipientId: 'creator-1', currency: 'NGN', creatorShare: 600, platformShare: 400 },
           { recipientId: 'creator-1', currency: 'COINS', creatorShare: 300, platformShare: 200 },
         ];
-        return where?.recipientId ? all.filter((g) => g.recipientId === where.recipientId) : all;
+        return where?.recipientId ? all.filter((b) => b.recipientId === where.recipientId) : all;
       },
     },
     subscription: {
@@ -81,14 +81,14 @@ function prismaStub() {
   };
 }
 
-test('creator dashboard aggregates tips, gifts, subscriptions, withdrawals, coins, top content', async () => {
+test('creator dashboard aggregates tips, boosts, subscriptions, withdrawals, coins, top content', async () => {
   const service = new EconomyAnalyticsService(prismaStub() as any);
   const d = await service.creatorDashboard('creator-1');
 
   assert.equal(d.tips.count, 3);
   assert.equal(d.tips.amount, 1050);
-  assert.equal(d.gifts.ngn, 600);
-  assert.equal(d.gifts.coins, 300);
+  assert.equal(d.boosts.ngn, 600);
+  assert.equal(d.boosts.coins, 300);
   assert.equal(d.subscriptionEarnings, 600);
   assert.equal(d.withdrawals, 1000); // failed payout excluded
   assert.equal(d.coinsEarned, 300); // only tip_received credits
@@ -101,7 +101,7 @@ test('platform dashboard aggregates revenue, provider volume, refunds, payouts',
   const service = new EconomyAnalyticsService(prismaStub() as any);
   const d = await service.platformDashboard();
 
-  // tips platformFee (400+200+100+600) + gift NGN platformShare 400 + sub platformAmount 400
+  // tips platformFee (400+200+100+600) + boost NGN platformShare 400 + sub platformAmount 400
   assert.equal(d.platformRevenue, 400 + 200 + 100 + 600 + 400 + 400);
   const paystack = d.providerVolume.find((p) => p.provider === 'paystack')!;
   assert.equal(paystack.count, 2);
@@ -124,7 +124,7 @@ test('creator dashboard honours the daily time range (excludes older rows)', asy
         { recipientId: 'creator-1', creatorAmount: 999, platformFee: 1, contentType: 'REEL', contentId: 'r', createdAt: old },
       ],
     },
-    livestreamGift: { findMany: async () => [] },
+    livestreamBoost: { findMany: async () => [] },
     subscription: { findMany: async () => [] },
     payout: { findMany: async () => [] },
     paymentTransaction: { findMany: async () => [] },

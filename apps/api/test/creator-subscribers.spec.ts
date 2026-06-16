@@ -56,7 +56,7 @@ test('creator can revoke a subscriber access; a different creator cannot', async
   assert.equal(await subs.hasActiveCreatorSubscription('fan-1', CREATOR.id), false);
 });
 
-test('gifting room access via invite grant lets the user join an invite-only room', async () => {
+test('granting room access via invite lets the user join an invite-only room', async () => {
   const access = new RoomAccessService();
   const room = { roomId: 'room-9', hostId: CREATOR.id, accessType: 'INVITE_ONLY' as const };
 

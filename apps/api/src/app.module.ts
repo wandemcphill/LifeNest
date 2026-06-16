@@ -28,7 +28,7 @@ import { ModerationModule } from './modules/moderation/moderation.module';
 import { NestPulseModule } from './modules/nestpulse/nestpulse.module';
 import { NestReelModule } from './modules/nestreel/nestreel.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
-import { LivestreamGiftsModule } from './modules/livestream-gifts/livestream-gifts.module';
+import { LivestreamBoostsModule } from './modules/livestream-boosts/livestream-boosts.module';
 import { AdminEconomyModule } from './modules/admin-economy/admin-economy.module';
 import { TreasuryModule } from './modules/treasury/treasury.module';
 import { CreatorSubscribersModule } from './modules/creator-subscribers/creator-subscribers.module';
@@ -90,7 +90,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     NotificationsModule,
     NestPulseModule,
     NestReelModule,
-    LivestreamGiftsModule,
+    LivestreamBoostsModule,
     AdminEconomyModule,
     TreasuryModule,
     CreatorSubscribersModule,

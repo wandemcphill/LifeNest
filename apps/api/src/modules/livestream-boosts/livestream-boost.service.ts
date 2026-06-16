@@ -9,57 +9,57 @@ import { TipCommissionConfig } from '../tipping/tip-commission.config';
 
 export const PLATFORM_FEES_ACCOUNT = 'platform:fees';
 
-export type GiftCurrency = 'NGN' | 'COINS';
+export type BoostCurrency = 'NGN' | 'COINS';
 
 /**
- * The live surface a gift is sent on. Each maps to a polymorphic tip target type
- * so coin gifts settle against the authoritative coin ledger with the right
+ * The live surface a boost is sent on. Each maps to a polymorphic tip target type
+ * so coin boosts settle against the authoritative coin ledger with the right
  * provenance: a live audio/video stream, an interactive room, or a replay (VOD).
  */
-export type GiftSurface = 'LIVESTREAM' | 'ROOM' | 'REPLAY';
+export type BoostSurface = 'LIVESTREAM' | 'ROOM' | 'REPLAY';
 
-const SURFACE_TARGET_TYPE: Record<GiftSurface, 'LIVESTREAM' | 'ROOM' | 'REPLAY'> = {
+const SURFACE_TARGET_TYPE: Record<BoostSurface, 'LIVESTREAM' | 'ROOM' | 'REPLAY'> = {
   LIVESTREAM: 'LIVESTREAM',
   ROOM: 'ROOM',
   REPLAY: 'REPLAY',
 };
 
-export interface SendGiftInput {
+export interface SendBoostInput {
   readonly senderId: string;
   readonly recipientId: string;
   readonly roomId: string;
-  readonly currency: GiftCurrency;
+  readonly currency: BoostCurrency;
   readonly amount: number;
-  readonly giftType?: string;
+  readonly boostType?: string;
   readonly reference?: string;
   readonly senderAccountType?: 'customer' | 'creator' | 'professional';
   /** Defaults to LIVESTREAM for backwards compatibility. */
-  readonly surface?: GiftSurface;
+  readonly surface?: BoostSurface;
 }
 
-export interface GiftReceipt {
+export interface BoostReceipt {
   readonly reference: string;
   readonly roomId: string;
-  readonly surface: GiftSurface;
+  readonly surface: BoostSurface;
   readonly senderId: string;
   readonly recipientId: string;
-  readonly currency: GiftCurrency;
+  readonly currency: BoostCurrency;
   readonly amount: number;
   readonly creatorShare: number;
   readonly platformShare: number;
-  readonly giftType?: string;
+  readonly boostType?: string;
 }
 
 /**
- * Phase 12 — livestream gifting. Coin gifts route through the authoritative
- * {@link CoinTippingService}; NGN gifts split the wallet (creator share +
- * platform commission via {@link TipCommissionConfig}). Every gift is persisted
+ * Phase 12 — livestream boosting. Coin boosts route through the authoritative
+ * {@link CoinTippingService}; NGN boosts split the wallet (creator share +
+ * platform commission via {@link TipCommissionConfig}). Every boost is persisted
  * for creator analytics, reflected in wallet history (the ledger movements), and
  * surfaced to the creator as a notification.
  */
 @Injectable()
-export class LivestreamGiftService {
-  private readonly gifts: GiftReceipt[] = [];
+export class LivestreamBoostService {
+  private readonly boosts: BoostReceipt[] = [];
   private readonly seen = new Set<string>();
 
   constructor(
@@ -71,25 +71,25 @@ export class LivestreamGiftService {
     @Optional() private readonly prisma?: PrismaService,
   ) {}
 
-  async sendGift(input: SendGiftInput): Promise<GiftReceipt> {
+  async sendBoost(input: SendBoostInput): Promise<BoostReceipt> {
     if (!input.senderId || !input.recipientId) {
-      throw new Error('Gifts require a sender and recipient');
+      throw new Error('Boosts require a sender and recipient');
     }
     if (input.senderId === input.recipientId) {
-      throw new Error('You cannot gift yourself');
+      throw new Error('You cannot boost yourself');
     }
     if (!input.roomId) {
-      throw new Error('Livestream gifts require a roomId');
+      throw new Error('Livestream boosts require a roomId');
     }
     if (!(input.amount > 0)) {
-      throw new Error('Gift amount must be positive');
+      throw new Error('Boost amount must be positive');
     }
 
-    const surface: GiftSurface = input.surface ?? 'LIVESTREAM';
+    const surface: BoostSurface = input.surface ?? 'LIVESTREAM';
     const targetType = SURFACE_TARGET_TYPE[surface];
-    const reference = `gift:${input.reference?.trim() || randomUUID()}`;
+    const reference = `boost:${input.reference?.trim() || randomUUID()}`;
     if (this.seen.has(reference)) {
-      return this.gifts.find((g) => g.reference === reference)!;
+      return this.boosts.find((b) => b.reference === reference)!;
     }
 
     let creatorShare: number;
@@ -117,7 +117,7 @@ export class LivestreamGiftService {
         amount: input.amount,
         reference: `${reference}:debit`,
         reason: 'adjustment',
-        metadata: { kind: 'livestream_gift', roomId: input.roomId },
+        metadata: { kind: 'livestream_boost', roomId: input.roomId },
       });
       if (creatorShare > 0) {
         await this.wallet.recordCredit({
@@ -126,7 +126,7 @@ export class LivestreamGiftService {
           amount: creatorShare,
           reference: `${reference}:creator`,
           reason: 'payment_split',
-          metadata: { kind: 'livestream_gift', roomId: input.roomId, senderId: input.senderId },
+          metadata: { kind: 'livestream_boost', roomId: input.roomId, senderId: input.senderId },
         });
       }
       if (platformShare > 0) {
@@ -136,14 +136,14 @@ export class LivestreamGiftService {
           amount: platformShare,
           reference: `${reference}:platform`,
           reason: 'payment_split',
-          metadata: { kind: 'livestream_gift', roomId: input.roomId },
+          metadata: { kind: 'livestream_boost', roomId: input.roomId },
         });
       }
     } else {
-      throw new Error('Unsupported gift currency');
+      throw new Error('Unsupported boost currency');
     }
 
-    const receipt: GiftReceipt = Object.freeze({
+    const receipt: BoostReceipt = Object.freeze({
       reference,
       roomId: input.roomId,
       surface,
@@ -153,39 +153,39 @@ export class LivestreamGiftService {
       amount: input.amount,
       creatorShare,
       platformShare,
-      giftType: input.giftType,
+      boostType: input.boostType,
     });
     this.seen.add(reference);
-    this.gifts.push(receipt);
+    this.boosts.push(receipt);
     await this.persist(receipt);
     await this.notify(receipt);
     this.audit?.log({
       actorId: input.senderId,
-      action: 'livestream.gift.sent',
-      entityType: 'livestream_gift',
+      action: 'livestream.boost.sent',
+      entityType: 'livestream_boost',
       entityId: reference,
       metadata: { ...receipt },
     });
     return receipt;
   }
 
-  listRoomGifts(roomId: string): GiftReceipt[] {
-    return this.gifts.filter((g) => g.roomId === roomId);
+  listRoomBoosts(roomId: string): BoostReceipt[] {
+    return this.boosts.filter((b) => b.roomId === roomId);
   }
 
-  creatorGiftTotals(creatorId: string): { count: number; ngn: number; coins: number } {
-    const received = this.gifts.filter((g) => g.recipientId === creatorId);
+  creatorBoostTotals(creatorId: string): { count: number; ngn: number; coins: number } {
+    const received = this.boosts.filter((b) => b.recipientId === creatorId);
     return {
       count: received.length,
-      ngn: received.filter((g) => g.currency === 'NGN').reduce((sum, g) => sum + g.creatorShare, 0),
-      coins: received.filter((g) => g.currency === 'COINS').reduce((sum, g) => sum + g.creatorShare, 0),
+      ngn: received.filter((b) => b.currency === 'NGN').reduce((sum, b) => sum + b.creatorShare, 0),
+      coins: received.filter((b) => b.currency === 'COINS').reduce((sum, b) => sum + b.creatorShare, 0),
     };
   }
 
-  private async persist(receipt: GiftReceipt): Promise<void> {
+  private async persist(receipt: BoostReceipt): Promise<void> {
     const client: any = this.prisma;
-    if (client?.livestreamGift?.create) {
-      await client.livestreamGift
+    if (client?.livestreamBoost?.create) {
+      await client.livestreamBoost
         .create({
           data: {
             id: randomUUID(),
@@ -196,7 +196,7 @@ export class LivestreamGiftService {
             amount: receipt.amount,
             creatorShare: receipt.creatorShare,
             platformShare: receipt.platformShare,
-            giftType: receipt.giftType ?? null,
+            boostType: receipt.boostType ?? null,
             reference: receipt.reference,
             metadata: { surface: receipt.surface },
           },
@@ -205,15 +205,15 @@ export class LivestreamGiftService {
     }
   }
 
-  private async notify(receipt: GiftReceipt): Promise<void> {
+  private async notify(receipt: BoostReceipt): Promise<void> {
     if (!this.notifications) {
       return;
     }
     await this.notifications
       .enqueueDurable({
         userId: receipt.recipientId,
-        title: 'You received a livestream gift',
-        body: `You received a ${receipt.currency === 'COINS' ? `${receipt.amount} coin` : `₦${receipt.amount}`} gift.`,
+        title: 'You received a livestream boost',
+        body: `You received a ${receipt.currency === 'COINS' ? `${receipt.amount} coin` : `₦${receipt.amount}`} boost.`,
         dedupeKey: `${receipt.reference}:received`,
         payload: { ...receipt },
       })

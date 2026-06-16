@@ -38,14 +38,14 @@ const { WalletService } = require('../src/modules/wallet/wallet.service') as typ
 const { CoinLedgerService } = require('../src/modules/coins/coin-ledger.service') as typeof import('../src/modules/coins/coin-ledger.service');
 const { CoinTippingService } = require('../src/modules/coins/coin-tipping.service') as typeof import('../src/modules/coins/coin-tipping.service');
 const { TipCommissionConfig } = require('../src/modules/tipping/tip-commission.config') as typeof import('../src/modules/tipping/tip-commission.config');
-const { LivestreamGiftService } = require('../src/modules/livestream-gifts/livestream-gift.service') as typeof import('../src/modules/livestream-gifts/livestream-gift.service');
+const { LivestreamBoostService } = require('../src/modules/livestream-boosts/livestream-boost.service') as typeof import('../src/modules/livestream-boosts/livestream-boost.service');
 
 async function setup() {
   const wallet = new WalletService();
   const coinLedger = new CoinLedgerService();
   const coinTips = new CoinTippingService(coinLedger, new TipCommissionConfig(40));
   const notes: any[] = [];
-  const service = new LivestreamGiftService(
+  const service = new LivestreamBoostService(
     wallet,
     coinTips,
     new TipCommissionConfig(40),
@@ -55,17 +55,17 @@ async function setup() {
   return { wallet, coinLedger, service, notes };
 }
 
-test('NGN gift splits creator share + platform commission via wallet', async () => {
+test('NGN boost splits creator share + platform commission via wallet', async () => {
   const { wallet, service } = await setup();
   await wallet.recordCredit({ accountId: 'fan-1', accountType: 'customer', amount: 10000, reference: 'seed' });
 
-  const receipt = await service.sendGift({
+  const receipt = await service.sendBoost({
     senderId: 'fan-1',
     recipientId: 'creator-1',
     roomId: 'live-1',
     currency: 'NGN',
     amount: 1000,
-    giftType: 'rose',
+    boostType: 'rose',
   });
 
   assert.equal(receipt.platformShare, 400);
@@ -75,11 +75,11 @@ test('NGN gift splits creator share + platform commission via wallet', async () 
   assert.equal(wallet.getWallet('platform:fees', 'platform').availableBalance, 400);
 });
 
-test('coin gift routes through the coin ledger with creator share + platform cut', async () => {
+test('coin boost routes through the coin ledger with creator share + platform cut', async () => {
   const { coinLedger, service } = await setup();
   await coinLedger.credit({ userId: 'fan-1', amount: 1000, reason: 'purchase', idempotencyKey: 'seed-coins' });
 
-  const receipt = await service.sendGift({
+  const receipt = await service.sendBoost({
     senderId: 'fan-1',
     recipientId: 'creator-1',
     roomId: 'live-1',
@@ -94,40 +94,40 @@ test('coin gift routes through the coin ledger with creator share + platform cut
   assert.equal(coinLedger.getBalance('creator-1').balance, 300);
 });
 
-test('gift appears in analytics totals and notifies the creator', async () => {
+test('boost appears in analytics totals and notifies the creator', async () => {
   const { wallet, service, notes } = await setup();
   await wallet.recordCredit({ accountId: 'fan-1', accountType: 'customer', amount: 5000, reference: 'seed' });
-  await service.sendGift({ senderId: 'fan-1', recipientId: 'creator-1', roomId: 'live-1', currency: 'NGN', amount: 1000 });
+  await service.sendBoost({ senderId: 'fan-1', recipientId: 'creator-1', roomId: 'live-1', currency: 'NGN', amount: 1000 });
 
-  assert.equal(service.listRoomGifts('live-1').length, 1);
-  const totals = service.creatorGiftTotals('creator-1');
+  assert.equal(service.listRoomBoosts('live-1').length, 1);
+  const totals = service.creatorBoostTotals('creator-1');
   assert.equal(totals.count, 1);
   assert.equal(totals.ngn, 600);
   assert.equal(notes.length, 1);
   assert.equal(notes[0].userId, 'creator-1');
 });
 
-test('insufficient NGN balance blocks the gift', async () => {
+test('insufficient NGN balance blocks the boost', async () => {
   const { wallet, service } = await setup();
   await wallet.recordCredit({ accountId: 'fan-1', accountType: 'customer', amount: 100, reference: 'seed' });
   await assert.rejects(
-    service.sendGift({ senderId: 'fan-1', recipientId: 'creator-1', roomId: 'live-1', currency: 'NGN', amount: 1000 }),
+    service.sendBoost({ senderId: 'fan-1', recipientId: 'creator-1', roomId: 'live-1', currency: 'NGN', amount: 1000 }),
     /negative available balance/,
   );
 });
 
-test('self-gift is rejected', async () => {
+test('self-boost is rejected', async () => {
   const { service } = await setup();
   await assert.rejects(
-    service.sendGift({ senderId: 'a', recipientId: 'a', roomId: 'live-1', currency: 'NGN', amount: 100 }),
-    /gift yourself/,
+    service.sendBoost({ senderId: 'a', recipientId: 'a', roomId: 'live-1', currency: 'NGN', amount: 100 }),
+    /boost yourself/,
   );
 });
 
 test('defaults the surface to LIVESTREAM when unspecified', async () => {
   const { wallet, service } = await setup();
   await wallet.recordCredit({ accountId: 'fan-1', accountType: 'customer', amount: 5000, reference: 'seed' });
-  const receipt = await service.sendGift({
+  const receipt = await service.sendBoost({
     senderId: 'fan-1',
     recipientId: 'creator-1',
     roomId: 'live-1',
@@ -137,11 +137,11 @@ test('defaults the surface to LIVESTREAM when unspecified', async () => {
   assert.equal(receipt.surface, 'LIVESTREAM');
 });
 
-test('coin gift in a ROOM settles with creator share + platform cut', async () => {
+test('coin boost in a ROOM settles with creator share + platform cut', async () => {
   const { coinLedger, service } = await setup();
   await coinLedger.credit({ userId: 'fan-1', amount: 1000, reason: 'purchase', idempotencyKey: 'seed-coins' });
 
-  const receipt = await service.sendGift({
+  const receipt = await service.sendBoost({
     senderId: 'fan-1',
     recipientId: 'creator-1',
     roomId: 'room-42',
@@ -158,11 +158,11 @@ test('coin gift in a ROOM settles with creator share + platform cut', async () =
   assert.equal(coinLedger.getBalance('creator-1').balance, 300);
 });
 
-test('NGN tip during a REPLAY splits creator share + platform commission', async () => {
+test('NGN boost during a REPLAY splits creator share + platform commission', async () => {
   const { wallet, service } = await setup();
   await wallet.recordCredit({ accountId: 'fan-1', accountType: 'customer', amount: 10000, reference: 'seed' });
 
-  const receipt = await service.sendGift({
+  const receipt = await service.sendBoost({
     senderId: 'fan-1',
     recipientId: 'creator-1',
     roomId: 'replay-7',

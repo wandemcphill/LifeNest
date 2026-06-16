@@ -344,7 +344,7 @@ class LifeNestApiEndpoints {
   static const coinConversionQuote = '/coins/conversions/quote';
   static const coinTips = '/coins/tips';
 
-  static const livestreamGifts = '/livestream-gifts';
+  static const livestreamBoosts = '/livestream-boosts';
   static const tippingAppreciationsEndpoint = '/tipping/appreciations';
 
   static const adminEconomy = '/admin/economy';

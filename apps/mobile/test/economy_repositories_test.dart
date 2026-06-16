@@ -14,7 +14,7 @@ void main() {
         'range': 'weekly',
         'revenue': 1500,
         'tips': {'count': 3, 'amount': 1050},
-        'gifts': {'ngn': 600, 'coins': 300},
+        'boosts': {'ngn': 600, 'coins': 300},
         'subscriptionEarnings': 600,
         'roomEarnings': 200,
         'withdrawals': 1000,
@@ -28,7 +28,7 @@ void main() {
     expect(api.lastGetQuery?['range'], 'weekly');
     expect(data.range, 'weekly');
     expect(data.tipCount, 3);
-    expect(data.giftNgn, 600);
+    expect(data.boostNgn, 600);
     expect(data.coinsEarned, 300);
   });
 
@@ -96,10 +96,10 @@ void main() {
     expect(grant.granted, 'purchase');
   });
 
-  test('live room gift posts surface + currency and parses shares', () async {
+  test('live room boost posts surface + currency and parses shares', () async {
     final api = _FakeApiClient(
       postBody: {
-        'reference': 'gift:abc',
+        'reference': 'boost:abc',
         'surface': 'ROOM',
         'currency': 'COINS',
         'amount': 500,
@@ -108,14 +108,14 @@ void main() {
       },
     );
     final repo = LiveRoomControlsRepository(api);
-    final result = await repo.sendGift(
+    final result = await repo.sendBoost(
       recipientId: 'creator-1',
       roomId: 'room-1',
       amount: 500,
-      currency: GiftCurrencies.coins,
-      surface: GiftSurfaces.room,
+      currency: BoostCurrencies.coins,
+      surface: BoostSurfaces.room,
     );
-    expect(api.lastPostPath, LifeNestApiEndpoints.livestreamGifts);
+    expect(api.lastPostPath, LifeNestApiEndpoints.livestreamBoosts);
     expect(api.lastPostBody?['surface'], 'ROOM');
     expect(api.lastPostBody?['currency'], 'COINS');
     expect(result.creatorShare, 300);

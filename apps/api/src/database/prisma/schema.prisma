@@ -1531,10 +1531,10 @@ model RoomModerationAction {
   @@index([roomId, action, active])
 }
 
-// Phase 12: gifts sent during a livestream. Currency is 'NGN' or 'COINS';
+// Phase 12: boosts sent during a livestream. Currency is 'NGN' or 'COINS';
 // amounts are stored uniformly (coins are whole numbers). The creator share and
 // platform commission are recorded for analytics, wallet history, and receipts.
-model LivestreamGift {
+model LivestreamBoost {
   id            String   @id @default(uuid())
   roomId        String
   senderId      String
@@ -1543,7 +1543,7 @@ model LivestreamGift {
   amount        Decimal  @db.Decimal(20, 2)
   creatorShare  Decimal  @db.Decimal(20, 2)
   platformShare Decimal  @db.Decimal(20, 2)
-  giftType      String?
+  boostType     String?
   reference     String   @unique
   metadata      Json?
   createdAt     DateTime @default(now())

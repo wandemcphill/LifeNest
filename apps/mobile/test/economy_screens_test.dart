@@ -20,7 +20,7 @@ void main() {
           'range': 'lifetime',
           'revenue': 1500,
           'tips': {'count': 3, 'amount': 1050},
-          'gifts': {'ngn': 600, 'coins': 300},
+          'boosts': {'ngn': 600, 'coins': 300},
           'subscriptionEarnings': 600,
           'roomEarnings': 200,
           'withdrawals': 1000,

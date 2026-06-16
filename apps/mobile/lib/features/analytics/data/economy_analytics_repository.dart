@@ -45,8 +45,8 @@ class CreatorDashboardData {
     required this.revenue,
     required this.tipCount,
     required this.tipAmount,
-    required this.giftNgn,
-    required this.giftCoins,
+    required this.boostNgn,
+    required this.boostCoins,
     required this.roomEarnings,
     required this.subscriptionEarnings,
     required this.withdrawals,
@@ -57,8 +57,8 @@ class CreatorDashboardData {
   final double revenue;
   final int tipCount;
   final double tipAmount;
-  final double giftNgn;
-  final double giftCoins;
+  final double boostNgn;
+  final double boostCoins;
   final double roomEarnings;
   final double subscriptionEarnings;
   final double withdrawals;
@@ -66,14 +66,14 @@ class CreatorDashboardData {
 
   factory CreatorDashboardData.fromJson(Map<String, Object?> json) {
     final tips = ApiJson.optionalMap(json['tips']) ?? const {};
-    final gifts = ApiJson.optionalMap(json['gifts']) ?? const {};
+    final boosts = ApiJson.optionalMap(json['boosts']) ?? const {};
     return CreatorDashboardData(
       range: ApiJson.stringValue(json['range'], AnalyticsRanges.lifetime),
       revenue: ApiJson.doubleValue(json['revenue']),
       tipCount: ApiJson.intValue(tips['count']),
       tipAmount: ApiJson.doubleValue(tips['amount']),
-      giftNgn: ApiJson.doubleValue(gifts['ngn']),
-      giftCoins: ApiJson.doubleValue(gifts['coins']),
+      boostNgn: ApiJson.doubleValue(boosts['ngn']),
+      boostCoins: ApiJson.doubleValue(boosts['coins']),
       roomEarnings: ApiJson.doubleValue(json['roomEarnings']),
       subscriptionEarnings: ApiJson.doubleValue(json['subscriptionEarnings']),
       withdrawals: ApiJson.doubleValue(json['withdrawals']),

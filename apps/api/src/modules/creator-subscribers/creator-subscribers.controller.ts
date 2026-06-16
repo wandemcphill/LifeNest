@@ -8,7 +8,7 @@ import { SubscriptionService } from '../subscriptions/subscription.service';
 
 /**
  * Creator-facing subscriber management. A creator may list/search their active
- * subscribers, gift complimentary room access (via RoomAccessService invite
+ * subscribers, grant complimentary room access (via RoomAccessService invite
  * grants), and revoke a subscriber's access (via SubscriptionService).
  */
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -33,15 +33,15 @@ export class CreatorSubscribersController {
     };
   }
 
-  @Post('gift')
-  async gift(@Body() body: any, @CurrentUser() user: RequestUser) {
+  @Post('grant')
+  async grant(@Body() body: any, @CurrentUser() user: RequestUser) {
     await this.roomAccess.grantInvite({
       roomId: body?.roomId,
       userId: body?.userId,
       invitedBy: user.id as string,
       expiresAt: body?.expiresAt ? new Date(body.expiresAt) : undefined,
     });
-    return { gifted: true, roomId: body?.roomId, userId: body?.userId };
+    return { granted: true, roomId: body?.roomId, userId: body?.userId };
   }
 
   @Delete(':id')

@@ -16,7 +16,7 @@ export interface CreatorDashboard {
   range: AnalyticsRange;
   revenue: number;
   tips: { count: number; amount: number };
-  gifts: { count: number; ngn: number; coins: number };
+  boosts: { count: number; ngn: number; coins: number };
   roomEarnings: number;
   subscriptionEarnings: number;
   withdrawals: number;
@@ -40,7 +40,7 @@ const num = (value: unknown): number => {
 
 /**
  * Phase 14 — creator & platform economy dashboards. All figures are computed from
- * DURABLE rows (Tip, LivestreamGift, Subscription, Payout, PaymentTransaction,
+ * DURABLE rows (Tip, LivestreamBoost, Subscription, Payout, PaymentTransaction,
  * CoinWallet/CoinLedgerEntry) — no in-memory analytics store. When Prisma is
  * unavailable the dashboards return zeroed structures rather than fabricated data.
  */
@@ -55,7 +55,7 @@ export class EconomyAnalyticsService {
       range,
       revenue: 0,
       tips: { count: 0, amount: 0 },
-      gifts: { count: 0, ngn: 0, coins: 0 },
+      boosts: { count: 0, ngn: 0, coins: 0 },
       roomEarnings: 0,
       subscriptionEarnings: 0,
       withdrawals: 0,
@@ -67,28 +67,28 @@ export class EconomyAnalyticsService {
     }
 
     const since = this.sinceFor(range);
-    const [tipsRaw, giftsRaw, subscriptionsRaw, payoutsRaw, coinWallet] = await Promise.all([
+    const [tipsRaw, boostsRaw, subscriptionsRaw, payoutsRaw, coinWallet] = await Promise.all([
       client.tip?.findMany?.({ where: this.withSince({ recipientId: creatorId }, since) }) ?? [],
-      client.livestreamGift?.findMany?.({ where: this.withSince({ recipientId: creatorId }, since) }) ?? [],
+      client.livestreamBoost?.findMany?.({ where: this.withSince({ recipientId: creatorId }, since) }) ?? [],
       client.subscription?.findMany?.({ where: { creatorId } }) ?? [],
       client.payout?.findMany?.({ where: this.withSince({ userId: creatorId }, since) }) ?? [],
       client.coinWallet?.findUnique?.({ where: { userId: creatorId }, include: { entries: true } }) ?? null,
     ]);
 
     const tips = this.inRange(tipsRaw, since, 'createdAt');
-    const gifts = this.inRange(giftsRaw, since, 'createdAt');
+    const boosts = this.inRange(boostsRaw, since, 'createdAt');
     const subscriptions = this.inRange(subscriptionsRaw, since, 'startedAt');
     const payouts = this.inRange(payoutsRaw, since, 'createdAt');
     const coinEntries = this.inRange(coinWallet?.entries ?? [], since, 'createdAt');
 
     const tipAmount = tips.reduce((s: number, t: any) => s + num(t.creatorAmount), 0);
-    const giftNgn = gifts
-      .filter((g: any) => g.currency === 'NGN')
-      .reduce((s: number, g: any) => s + num(g.creatorShare), 0);
-    const giftCoins = gifts
-      .filter((g: any) => g.currency === 'COINS')
-      .reduce((s: number, g: any) => s + num(g.creatorShare), 0);
-    const roomEarnings = gifts.reduce((s: number, g: any) => (g.currency === 'NGN' ? s + num(g.creatorShare) : s), 0);
+    const boostNgn = boosts
+      .filter((b: any) => b.currency === 'NGN')
+      .reduce((s: number, b: any) => s + num(b.creatorShare), 0);
+    const boostCoins = boosts
+      .filter((b: any) => b.currency === 'COINS')
+      .reduce((s: number, b: any) => s + num(b.creatorShare), 0);
+    const roomEarnings = boosts.reduce((s: number, b: any) => (b.currency === 'NGN' ? s + num(b.creatorShare) : s), 0);
     const subscriptionEarnings = subscriptions
       .filter((sub: any) => sub.status === 'active' || sub.accessGranted)
       .reduce((s: number, sub: any) => s + num(sub.creatorAmount), 0);
@@ -102,9 +102,9 @@ export class EconomyAnalyticsService {
     return {
       creatorId,
       range,
-      revenue: this.round(tipAmount + giftNgn + subscriptionEarnings),
+      revenue: this.round(tipAmount + boostNgn + subscriptionEarnings),
       tips: { count: tips.length, amount: this.round(tipAmount) },
-      gifts: { count: gifts.length, ngn: this.round(giftNgn), coins: this.round(giftCoins) },
+      boosts: { count: boosts.length, ngn: this.round(boostNgn), coins: this.round(boostCoins) },
       roomEarnings: this.round(roomEarnings),
       subscriptionEarnings: this.round(subscriptionEarnings),
       withdrawals: this.round(withdrawals),
@@ -128,23 +128,23 @@ export class EconomyAnalyticsService {
     }
 
     const since = this.sinceFor(range);
-    const [tipsRaw, giftsRaw, subscriptionsRaw, transactionsRaw, payoutsRaw] = await Promise.all([
+    const [tipsRaw, boostsRaw, subscriptionsRaw, transactionsRaw, payoutsRaw] = await Promise.all([
       client.tip?.findMany?.({ where: this.withSince({}, since) }) ?? [],
-      client.livestreamGift?.findMany?.({ where: this.withSince({}, since) }) ?? [],
+      client.livestreamBoost?.findMany?.({ where: this.withSince({}, since) }) ?? [],
       client.subscription?.findMany?.({}) ?? [],
       client.paymentTransaction?.findMany?.({ where: this.withSince({}, since) }) ?? [],
       client.payout?.findMany?.({ where: this.withSince({}, since) }) ?? [],
     ]);
 
     const tips = this.inRange(tipsRaw, since, 'createdAt');
-    const gifts = this.inRange(giftsRaw, since, 'createdAt');
+    const boosts = this.inRange(boostsRaw, since, 'createdAt');
     const subscriptions = this.inRange(subscriptionsRaw, since, 'startedAt');
     const transactions = this.inRange(transactionsRaw, since, 'createdAt');
     const payouts = this.inRange(payoutsRaw, since, 'createdAt');
 
     const platformRevenue =
       tips.reduce((s: number, t: any) => s + num(t.platformFee), 0) +
-      gifts.filter((g: any) => g.currency === 'NGN').reduce((s: number, g: any) => s + num(g.platformShare), 0) +
+      boosts.filter((b: any) => b.currency === 'NGN').reduce((s: number, b: any) => s + num(b.platformShare), 0) +
       subscriptions.reduce((s: number, sub: any) => s + num(sub.platformAmount), 0);
 
     const providerVolumeMap = new Map<string, { count: number; amount: number }>();

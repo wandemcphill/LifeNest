@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/economy_analytics_repository.dart';
 
-/// Creator earnings dashboard: revenue, tips, gifts, subscriptions, room
+/// Creator earnings dashboard: revenue, tips, boosts, subscriptions, room
 /// earnings, withdrawals and coins, across daily/weekly/monthly/lifetime ranges.
 class CreatorDashboardScreen extends StatefulWidget {
   const CreatorDashboardScreen({super.key, required this.repository});
@@ -86,8 +86,8 @@ class _CreatorDashboardScreenState extends State<CreatorDashboardScreen> {
                       children: [
                         _MetricTile('Revenue', 'NGN ${data!.revenue.toStringAsFixed(2)}'),
                         _MetricTile('Tips', '${data.tipCount} · NGN ${data.tipAmount.toStringAsFixed(2)}'),
-                        _MetricTile('Gifts (NGN)', 'NGN ${data.giftNgn.toStringAsFixed(2)}'),
-                        _MetricTile('Gifts (coins)', '${data.giftCoins.toStringAsFixed(0)} coins'),
+                        _MetricTile('Boosts (NGN)', 'NGN ${data.boostNgn.toStringAsFixed(2)}'),
+                        _MetricTile('Boosts (coins)', '${data.boostCoins.toStringAsFixed(0)} coins'),
                         _MetricTile('Subscriptions', 'NGN ${data.subscriptionEarnings.toStringAsFixed(2)}'),
                         _MetricTile('Room earnings', 'NGN ${data.roomEarnings.toStringAsFixed(2)}'),
                         _MetricTile('Coins earned', '${data.coinsEarned.toStringAsFixed(0)} coins'),

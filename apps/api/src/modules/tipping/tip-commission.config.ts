@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 /**
- * Admin-configurable tip/gift platform commission, replacing the previously
+ * Admin-configurable tip platform commission, replacing the previously
  * hardcoded 40%. Seeded from TIP_COMMISSION_PERCENT; the admin economy panel
  * (Phase 13) overrides at runtime via setPercent().
  */

@@ -4,13 +4,13 @@ import { CoinsModule } from '../coins/coins.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { TippingModule } from '../tipping/tipping.module';
 import { WalletModule } from '../wallet/wallet.module';
-import { LivestreamGiftService } from './livestream-gift.service';
-import { LivestreamGiftsController } from './livestream-gifts.controller';
+import { LivestreamBoostService } from './livestream-boost.service';
+import { LivestreamBoostsController } from './livestream-boosts.controller';
 
 @Module({
   imports: [WalletModule, CoinsModule, TippingModule, NotificationsModule, AuditModule],
-  controllers: [LivestreamGiftsController],
-  providers: [LivestreamGiftService],
-  exports: [LivestreamGiftService],
+  controllers: [LivestreamBoostsController],
+  providers: [LivestreamBoostService],
+  exports: [LivestreamBoostService],
 })
-export class LivestreamGiftsModule {}
+export class LivestreamBoostsModule {}
