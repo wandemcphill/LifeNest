@@ -1,0 +1,96 @@
+import { createNestCommonStub } from './helpers/nest-common-stub';
+import assert from 'node:assert/strict';
+import Module = require('node:module');
+import test from 'node:test';
+
+const moduleWithLoad = Module as typeof Module & {
+  _load(request: string, parent: NodeModule | null, isMain: boolean): unknown;
+};
+const originalLoad = moduleWithLoad._load;
+const nestCommonStubProxy = createNestCommonStub({});
+
+moduleWithLoad._load = function loadWithStubs(request: string, parent: NodeModule | null, isMain: boolean) {
+  if (request === '@nestjs/common') {
+    return nestCommonStubProxy;
+  }
+  if (request.includes('common/prisma/prisma.service')) {
+    return { PrismaService: class PrismaService {} };
+  }
+  if (request.includes('audit/audit.service')) {
+    return { AuditService: class AuditService {} };
+  }
+  if (request.includes('subscriptions/subscription.service')) {
+    return { SubscriptionService: class SubscriptionService {} };
+  }
+  return originalLoad(request, parent, isMain);
+};
+
+const { RoomAccessService } = require('../src/modules/rooms/room-access.service') as typeof import('../src/modules/rooms/room-access.service');
+
+const HOST = 'host-1';
+const FAN = 'fan-1';
+
+function room(accessType: any) {
+  return { roomId: 'room-1', hostId: HOST, accessType };
+}
+
+test('FREE rooms allow anyone', async () => {
+  const svc = new RoomAccessService();
+  const d = await svc.checkAccess(room('FREE'), { userId: FAN });
+  assert.equal(d.allowed, true);
+  assert.equal(d.reason, 'free');
+});
+
+test('host and admin always allowed regardless of access type', async () => {
+  const svc = new RoomAccessService();
+  assert.equal((await svc.checkAccess(room('INVITE_ONLY'), { userId: HOST })).reason, 'host');
+  assert.equal((await svc.checkAccess(room('ONE_TIME'), { userId: FAN, isAdmin: true })).reason, 'admin');
+});
+
+test('SUBSCRIPTION rooms gate on active creator subscription', async () => {
+  const subs = {
+    hasActiveCreatorSubscription: async (userId: string, creatorId: string) =>
+      userId === FAN && creatorId === HOST,
+  } as any;
+  const svc = new RoomAccessService(undefined, subs);
+
+  assert.equal((await svc.checkAccess(room('SUBSCRIPTION'), { userId: FAN })).allowed, true);
+  const denied = await svc.checkAccess(room('SUBSCRIPTION'), { userId: 'other' });
+  assert.equal(denied.allowed, false);
+  assert.equal(denied.reason, 'subscription_required');
+});
+
+test('ONE_TIME rooms require a purchase grant', async () => {
+  const svc = new RoomAccessService();
+  const before = await svc.checkAccess(room('ONE_TIME'), { userId: FAN });
+  assert.equal(before.allowed, false);
+  assert.equal(before.reason, 'purchase_required');
+
+  await svc.grantPurchase({ roomId: 'room-1', userId: FAN, reference: 'pay-1', amountNgn: 500 });
+  const after = await svc.checkAccess(room('ONE_TIME'), { userId: FAN });
+  assert.equal(after.allowed, true);
+  assert.equal(after.reason, 'grant_active');
+});
+
+test('INVITE_ONLY rooms require an invite, revocable', async () => {
+  const svc = new RoomAccessService();
+  assert.equal((await svc.checkAccess(room('INVITE_ONLY'), { userId: FAN })).allowed, false);
+
+  await svc.grantInvite({ roomId: 'room-1', userId: FAN, invitedBy: HOST });
+  assert.equal((await svc.checkAccess(room('INVITE_ONLY'), { userId: FAN })).allowed, true);
+
+  await svc.revokeGrant('room-1', FAN, 'invite');
+  assert.equal((await svc.checkAccess(room('INVITE_ONLY'), { userId: FAN })).allowed, false);
+});
+
+test('assertCanJoin throws for denied access', async () => {
+  const svc = new RoomAccessService();
+  await assert.rejects(svc.assertCanJoin(room('INVITE_ONLY'), { userId: FAN }), /invite-only/);
+});
+
+test('a purchase grant for one room does not unlock another', async () => {
+  const svc = new RoomAccessService();
+  await svc.grantPurchase({ roomId: 'room-1', userId: FAN });
+  const other = await svc.checkAccess({ roomId: 'room-2', hostId: HOST, accessType: 'ONE_TIME' }, { userId: FAN });
+  assert.equal(other.allowed, false);
+});

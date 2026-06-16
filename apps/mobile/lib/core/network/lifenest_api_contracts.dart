@@ -334,6 +334,75 @@ class LifeNestApiEndpoints {
       '${LifeNestApiRoutes.payments}/reconciliation-reports';
   static const paymentSplitPreview =
       '${LifeNestApiRoutes.payments}/split-preview';
+  static const paymentPayoutsExecute =
+      '${LifeNestApiRoutes.payments}/payouts/execute';
+
+  static const coinPackages = '/coins/packages';
+  static const coinBalance = '/coins/balance';
+  static const coinPurchases = '/coins/purchases';
+  static const coinConversions = '/coins/conversions';
+  static const coinConversionQuote = '/coins/conversions/quote';
+  static const coinTips = '/coins/tips';
+
+  static const livestreamGifts = '/livestream-gifts';
+  static const tippingAppreciationsEndpoint = '/tipping/appreciations';
+
+  static const adminEconomy = '/admin/economy';
+  static const adminTreasury = '/admin/treasury';
+  static const analyticsEconomyCreator = '/analytics/economy/creator';
+  static const analyticsEconomyPlatform = '/analytics/economy/platform';
+
+  static String roomStageRaiseHand(String roomId) {
+    return '${room(roomId)}/stage/raise-hand';
+  }
+
+  static String roomStageQueue(String roomId) {
+    return '${room(roomId)}/stage/requests';
+  }
+
+  static String roomStageApprove(String roomId, String requestId) {
+    return '${room(roomId)}/stage/requests/${_segment(requestId)}/approve';
+  }
+
+  static String roomStageDecline(String roomId, String requestId) {
+    return '${room(roomId)}/stage/requests/${_segment(requestId)}/decline';
+  }
+
+  static String roomStagePromote(String roomId) {
+    return '${room(roomId)}/stage/promote';
+  }
+
+  static String roomStageDemote(String roomId) {
+    return '${room(roomId)}/stage/demote';
+  }
+
+  static String roomStageAudienceOnly(String roomId) {
+    return '${room(roomId)}/stage/audience-only';
+  }
+
+  static String roomStagePrivateConversationStart(String roomId) {
+    return '${room(roomId)}/stage/private-conversation/start';
+  }
+
+  static String roomStagePrivateConversationEnd(String roomId) {
+    return '${room(roomId)}/stage/private-conversation/end';
+  }
+
+  static String roomModerationState(String roomId) {
+    return '${room(roomId)}/moderation';
+  }
+
+  static String roomModerationAction(String roomId, String action) {
+    return '${room(roomId)}/moderation/${_segment(action)}';
+  }
+
+  static String roomAccessPurchaseEndpoint(String roomId) {
+    return '${room(roomId)}/access/purchase';
+  }
+
+  static String roomAccessTypesEndpoint(String roomId) {
+    return '${room(roomId)}/access/types';
+  }
 
   static const protectedTransactionQuote =
       '${LifeNestApiRoutes.protectedTransactions}/quote';

@@ -212,20 +212,42 @@ test('invalid store, storefront, merchant, or user recipients are rejected', asy
   assert.equal(db.tips.length, 0);
 });
 
-test('peer-room appreciation requests are rejected', async () => {
+test('room appreciation is accepted when the moderation snapshot is safe', async () => {
+  const db = new FakePrisma();
+  const service = new TippingService(db as any);
+
+  const result = await service.sendAppreciation({
+    ...validCommand('10000000-0000-4000-8000-000000000007'),
+    contextType: 'room',
+    contentType: undefined,
+    contentId: undefined,
+    roomId: 'room-1',
+    contentSafety: { moderationState: 'approved', misinformationRisk: 0 },
+  });
+
+  assert.equal(result.status, 'accepted');
+  assert.equal(result.accepted, true);
+  assert.equal(db.tips.length, 1);
+  assert.equal(db.tips[0].metadata?.targetType, 'ROOM');
+});
+
+test('room appreciation is blocked when the content snapshot is unsafe', async () => {
   const db = new FakePrisma();
   const service = new TippingService(db as any);
 
   await assertAppreciationFailure(
     () =>
       service.sendAppreciation({
-        ...validCommand('10000000-0000-4000-8000-000000000007'),
-        contextType: 'peer_room',
+        ...validCommand('10000000-0000-4000-8000-000000000017'),
+        contextType: 'room',
+        contentType: undefined,
+        contentId: undefined,
         roomId: 'room-1',
+        contentSafety: { moderationState: 'flagged', unsafe: true },
       }),
     422,
     'safety_blocked',
-    /Peer-to-peer room appreciation is not supported/,
+    /isn't available/,
   );
   assert.equal(db.tips.length, 0);
 });

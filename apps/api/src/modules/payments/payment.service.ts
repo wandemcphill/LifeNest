@@ -19,6 +19,11 @@ import {
 } from '../wallet/wallet.service';
 import { KorapayProvider } from './providers/korapay.provider';
 import { PaystackProvider } from './providers/paystack.provider';
+import {
+  PaymentProviderRegistry,
+  type ProviderStatusSnapshot,
+  type ProviderToggleConfig,
+} from './providers/provider-registry';
 
 export type PaymentProviderName = 'paystack' | 'korapay';
 
@@ -29,6 +34,7 @@ export type PaymentPurpose =
   | 'room_rental'
   | 'tip'
   | 'wallet_topup'
+  | 'coin_purchase'
   | 'other';
 
 export type PaymentRecipientType =
@@ -174,6 +180,16 @@ export type ProtectedPaymentReversalHandler = (
   transaction: PaymentTransaction,
   reversalStatus: Extract<PaymentStatus, 'refunded' | 'reversed'>,
 ) => Promise<PaymentReversalAccountingResult | undefined>;
+
+/** Fulfillment hook for `coin_purchase` transactions (credits the CoinWallet). */
+export type CoinPurchaseSettlementHandler = (
+  transaction: PaymentTransaction,
+) => Promise<Record<string, unknown> | undefined>;
+
+export type CoinPurchaseReversalHandler = (
+  transaction: PaymentTransaction,
+  reversalStatus: Extract<PaymentStatus, 'refunded' | 'reversed'>,
+) => Promise<Record<string, unknown> | undefined>;
 
 export interface WebhookReceiptIdempotencyStatus {
   readonly provider: PaymentProviderName;
@@ -322,11 +338,14 @@ const WEBHOOK_INBOX_LEASE_MS = Number(process.env.PAYMENT_WEBHOOK_INBOX_LEASE_MS
 export class PaymentService implements OnModuleInit {
   private readonly paystackProvider = new PaystackProvider();
   private readonly korapayProvider = new KorapayProvider();
+  private readonly providerRegistry: PaymentProviderRegistry;
   private readonly transactions = new Map<string, PaymentTransaction>();
   private readonly webhookReceipts = new Map<string, WebhookReceipt>();
   private readonly reconciliationReports = new Map<string, PaymentReconciliationReport>();
   private protectedSettlementHandler?: ProtectedPaymentSettlementHandler;
   private protectedReversalHandler?: ProtectedPaymentReversalHandler;
+  private coinPurchaseSettlementHandler?: CoinPurchaseSettlementHandler;
+  private coinPurchaseReversalHandler?: CoinPurchaseReversalHandler;
 
   constructor(
     private readonly wallet?: WalletService,
@@ -335,7 +354,14 @@ export class PaymentService implements OnModuleInit {
     @Optional() private readonly outbox?: OperationalOutboxService,
     @Optional() private readonly realtime?: RealtimeEventService,
     @Optional() private readonly consultations?: ConsultationService,
-  ) {}
+    @Optional() registry?: PaymentProviderRegistry,
+  ) {
+    this.providerRegistry = registry ?? new PaymentProviderRegistry();
+  }
+
+  getProviderRegistry(): PaymentProviderRegistry {
+    return this.providerRegistry;
+  }
 
   async onModuleInit() {
     await this.hydrateFromPrisma().catch(() => undefined);
@@ -352,6 +378,14 @@ export class PaymentService implements OnModuleInit {
 
   registerProtectedReversalHandler(handler: ProtectedPaymentReversalHandler): void {
     this.protectedReversalHandler = handler;
+  }
+
+  registerCoinPurchaseSettlementHandler(handler: CoinPurchaseSettlementHandler): void {
+    this.coinPurchaseSettlementHandler = handler;
+  }
+
+  registerCoinPurchaseReversalHandler(handler: CoinPurchaseReversalHandler): void {
+    this.coinPurchaseReversalHandler = handler;
   }
 
   calculateHostRevenue(amount: number): number {
@@ -473,7 +507,9 @@ export class PaymentService implements OnModuleInit {
 
     this.assertStoresCannotReceiveTips(request.purpose, request.recipientType);
 
-    const provider = this.assertAllowedProvider(request.provider || 'paystack');
+    const requestedProvider = request.provider
+      ? this.assertAllowedProvider(request.provider)
+      : undefined;
     const reference = this.normalizeReference(request.reference || this.generateTransactionReference());
     const currency = this.normalizeCurrency(request.currency);
     const amount = this.roundMoney(request.amount);
@@ -489,7 +525,7 @@ export class PaymentService implements OnModuleInit {
     if (existing) {
       this.assertSameTransactionIntent(existing, {
         amount,
-        provider,
+        provider: requestedProvider ?? existing.provider,
         currency,
         purpose,
         recipientType: request.recipientType,
@@ -500,26 +536,33 @@ export class PaymentService implements OnModuleInit {
       return this.cloneTransaction(existing);
     }
 
-    const providerClient = this.providerFor(provider);
-    const providerPayload = providerClient.initializeTransactionLive
-      ? await providerClient.initializeTransactionLive({
-          amount,
-          currency,
-          reference,
-          email: request.email,
-          callbackUrl: request.callbackUrl,
-          webhookUrl: request.webhookUrl || this.defaultWebhookUrl(provider),
-          metadata: request.metadata,
-        })
-      : providerClient.initializeTransaction({
-          amount,
-          currency,
-          reference,
-          email: request.email,
-          callbackUrl: request.callbackUrl,
-          webhookUrl: request.webhookUrl || this.defaultWebhookUrl(provider),
-          metadata: request.metadata,
-        });
+    const { provider, result: providerPayload } = await this.providerRegistry.executeWithFailover(
+      requestedProvider,
+      (candidate) => {
+        const providerClient = this.providerFor(candidate);
+        return Promise.resolve(
+          providerClient.initializeTransactionLive
+            ? providerClient.initializeTransactionLive({
+                amount,
+                currency,
+                reference,
+                email: request.email,
+                callbackUrl: request.callbackUrl,
+                webhookUrl: request.webhookUrl || this.defaultWebhookUrl(candidate),
+                metadata: request.metadata,
+              })
+            : providerClient.initializeTransaction({
+                amount,
+                currency,
+                reference,
+                email: request.email,
+                callbackUrl: request.callbackUrl,
+                webhookUrl: request.webhookUrl || this.defaultWebhookUrl(candidate),
+                metadata: request.metadata,
+              }),
+        );
+      },
+    );
     const transaction = this.createInitializedTransaction({
       provider,
       reference,
@@ -565,6 +608,25 @@ export class PaymentService implements OnModuleInit {
     });
 
     return this.cloneTransaction(transaction);
+  }
+
+  getProviderStatus(): ProviderStatusSnapshot {
+    return this.providerRegistry.status();
+  }
+
+  getProviderConfig(): ProviderToggleConfig {
+    return this.providerRegistry.getConfig();
+  }
+
+  updateProviderConfig(patch: Partial<ProviderToggleConfig>): ProviderToggleConfig {
+    const updated = this.providerRegistry.setConfig(patch);
+    this.audit?.log({
+      action: 'payment.providers.config_updated',
+      entityType: 'payment_provider_config',
+      entityId: 'global',
+      metadata: { ...updated },
+    });
+    return updated;
   }
 
   getTransaction(reference: string): PaymentTransaction | undefined {
@@ -1766,6 +1828,18 @@ export class PaymentService implements OnModuleInit {
 
     this.syncDirectConsultationPayment(transaction);
 
+    if (transaction.purpose === 'coin_purchase') {
+      const fulfillment = this.coinPurchaseSettlementHandler
+        ? await this.coinPurchaseSettlementHandler(transaction)
+        : undefined;
+      await this.emitPaymentOutbox('coin_purchase.fulfilled', transaction.id, {
+        reference: transaction.reference,
+        coinPurchaseId: this.metadataString(transaction.metadata?.coinPurchaseId),
+        fulfilled: Boolean(fulfillment),
+      }, `payment:${transaction.reference}:coin_purchase_fulfilled`);
+      return undefined;
+    }
+
     if (transaction.purpose === 'wallet_topup') {
       const accountId =
         transaction.recipientId ||
@@ -1868,6 +1942,19 @@ export class PaymentService implements OnModuleInit {
     }
 
     this.syncDirectConsultationPayment(transaction);
+
+    if (transaction.purpose === 'coin_purchase') {
+      const reversal = this.coinPurchaseReversalHandler
+        ? await this.coinPurchaseReversalHandler(transaction, reversalStatus)
+        : undefined;
+      await this.emitPaymentOutbox('coin_purchase.reversed', transaction.id, {
+        reference: transaction.reference,
+        coinPurchaseId: this.metadataString(transaction.metadata?.coinPurchaseId),
+        reversalStatus,
+        reversed: Boolean(reversal),
+      }, `payment:${transaction.reference}:coin_purchase_reversed:${reversalStatus}`);
+      return reversal;
+    }
 
     if (transaction.purpose === 'wallet_topup') {
       const accountId =

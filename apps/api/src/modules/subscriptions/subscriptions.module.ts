@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { SubscriptionService } from './subscription.service';
+import { SubscriptionExpiryScheduler } from './subscription-expiry.scheduler';
 import { SubscriptionsController } from './subscriptions.controller';
 import { SUBSCRIPTION_DURABLE_STORE } from './subscription-durable-store.token';
 import {
@@ -12,6 +13,7 @@ import {
   controllers: [SubscriptionsController],
   providers: [
     SubscriptionService,
+    SubscriptionExpiryScheduler,
     {
       // Production binding: a Postgres-backed `Subscription` table shared by every
       // API instance, so subscription rows survive restart and are visible across

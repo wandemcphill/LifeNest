@@ -11,6 +11,7 @@ import type { RequestUser } from '../../common/auth/current-user.decorator';
 import { canManageSecurity } from '../../common/auth/roles';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { NestPulseService } from '../nestpulse/nestpulse.service';
+import { PostingFeeService } from '../posting-fees/posting-fee.service';
 import { RealtimeEventService } from '../realtime/realtime-event.service';
 import {
   type MediaPipelineManifest,
@@ -429,6 +430,7 @@ export class NestReelService {
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly realtime?: RealtimeEventService,
     @Optional() private readonly storage?: StorageService,
+    @Optional() private readonly postingFees?: PostingFeeService,
   ) {}
 
   private readonly actionOverrides = new Map<
@@ -737,6 +739,22 @@ export class NestReelService {
     if (!mediaUrl) {
       throw new BadRequestException('A public media URL is required.');
     }
+
+    // Phase 7: charge the creator posting fee before publishing. The fee
+    // subsystem is mandatory — publishing fails closed if it is unavailable
+    // rather than silently publishing for free. Insufficient balance throws
+    // inside chargeForPost, so publication never proceeds without payment.
+    if (!this.postingFees?.chargeForPost) {
+      throw new ServiceUnavailableException(
+        'Posting fee enforcement is unavailable.',
+      );
+    }
+    await this.postingFees.chargeForPost({
+      creatorId: reel.creator.id,
+      postType: 'VIDEO',
+      reference: `nestreel:${reel.id}`,
+      actorId: currentUser.id,
+    });
 
     const publishedAt = new Date().toISOString();
     const manifest = asset.metadata?.manifest as MediaPipelineManifest | undefined;

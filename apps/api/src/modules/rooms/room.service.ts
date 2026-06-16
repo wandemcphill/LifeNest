@@ -13,6 +13,8 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { ReplayProcessingQueue } from '../../queues/replay-processing.queue';
 import { ConsultationService } from '../consultations/consultation.service';
 import { LiveKitTokenService } from '../livekit/services/livekit-token.service';
+import { RoomAccessService, type RoomAccessType } from './room-access.service';
+import { RoomModerationService } from './room-moderation.service';
 import { RealtimeEventService } from '../realtime/realtime-event.service';
 import { ReplayService } from '../replays/replay.service';
 
@@ -265,6 +267,8 @@ export class RoomService {
     @Optional() private readonly consultations?: ConsultationService,
     @Optional() private readonly rtcTokens?: LiveKitTokenService,
     @Optional() private readonly realtime?: RealtimeEventService,
+    @Optional() private readonly roomAccess?: RoomAccessService,
+    @Optional() private readonly roomModeration?: RoomModerationService,
   ) {
     this.replays = replays || new ReplayService(new ReplayProcessingQueue());
     this.seedFallbackRoom();
@@ -633,10 +637,37 @@ export class RoomService {
     return this.toHealthcareRoomResponse(room);
   }
 
+  async isRoomHost(roomId: string, userId: string): Promise<boolean> {
+    if (!userId) {
+      return false;
+    }
+    const room = await this.loadRoom(roomId);
+    return (room as any).hostId === userId;
+  }
+
   async joinRoom(roomId: string, data: any = {}) {
     this.assertNoDirectHealthcareMutation(data);
     const actorId = this.requireActorId(data);
     const room = await this.loadRoom(roomId);
+
+    // Phase 10: banned users cannot rejoin.
+    if (this.roomModeration?.isBanned(room.id, actorId)) {
+      throw new ForbiddenException('You have been banned from this room.');
+    }
+
+    // Phase 8: server-side entitlement gate. FREE rooms (and hosts/admins) pass
+    // through; non-FREE rooms require an active subscription, purchase, or invite.
+    if (this.roomAccess) {
+      await this.roomAccess.assertCanJoin(
+        {
+          roomId: room.id,
+          hostId: (room as any).hostId,
+          accessType: ((room as any).accessType as RoomAccessType) ?? 'FREE',
+        },
+        { userId: actorId, isAdmin: canManageSecurity(data.role) },
+      );
+    }
+
     const participant = this.requireHealthcareParticipant(room, actorId, data.role);
 
     if (TERMINAL_LIFECYCLES.has(room.healthcareLifecycle)) {

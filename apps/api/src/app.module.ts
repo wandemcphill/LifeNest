@@ -13,6 +13,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AwarenessModule } from './modules/awareness/awareness.module';
 import { CommunityModule } from './modules/community/community.module';
 import { ConsultationsModule } from './modules/consultations/consultations.module';
+import { CoinsModule } from './modules/coins/coins.module';
 import { CreatorEconomyModule } from './modules/creator-economy/creator-economy.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { FeedsModule } from './modules/feeds/feeds.module';
@@ -27,6 +28,11 @@ import { ModerationModule } from './modules/moderation/moderation.module';
 import { NestPulseModule } from './modules/nestpulse/nestpulse.module';
 import { NestReelModule } from './modules/nestreel/nestreel.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { LivestreamGiftsModule } from './modules/livestream-gifts/livestream-gifts.module';
+import { AdminEconomyModule } from './modules/admin-economy/admin-economy.module';
+import { TreasuryModule } from './modules/treasury/treasury.module';
+import { CreatorSubscribersModule } from './modules/creator-subscribers/creator-subscribers.module';
+import { PostingFeesModule } from './modules/posting-fees/posting-fees.module';
 import { ObservabilityModule } from './modules/observability';
 import { OperationalOutboxModule } from './modules/operational-outbox';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -73,6 +79,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     ReplaysModule,
     WalletModule,
     PaymentsModule,
+    CoinsModule,
     ProtectedTransactionsModule,
     VisitSafetyModule,
     ConsultationsModule,
@@ -83,6 +90,11 @@ import { WalletModule } from './modules/wallet/wallet.module';
     NotificationsModule,
     NestPulseModule,
     NestReelModule,
+    LivestreamGiftsModule,
+    AdminEconomyModule,
+    TreasuryModule,
+    CreatorSubscribersModule,
+    PostingFeesModule,
     StorageModule,
     StorefrontsModule,
     SubscriptionsModule,

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import {
@@ -41,5 +41,31 @@ export class SubscriptionsController {
   @Get('revenue')
   revenue(@CurrentUser() actor: RequestUser, @Query('creatorId') creatorId?: string) {
     return this.subscriptions.revenueSummary(creatorId, actor);
+  }
+
+  @Get('subscribers')
+  subscribers(@CurrentUser() actor: RequestUser, @Query('creatorId') creatorId?: string) {
+    return this.subscriptions.listActiveSubscribers(creatorId as string, actor);
+  }
+
+  @Get('subscribers/:userId/verify')
+  verifySubscriber(
+    @Param('userId') userId: string,
+    @CurrentUser() actor: RequestUser,
+    @Query('creatorId') creatorId?: string,
+  ) {
+    return this.subscriptions.verifySubscriberInRoom(
+      (creatorId as string) || actor.id,
+      userId,
+      actor,
+    );
+  }
+
+  @Post('expire-due')
+  expireDue(@CurrentUser() actor: RequestUser) {
+    if (actor.role !== 'admin') {
+      throw new ForbiddenException('Only admins can run subscription expiry.');
+    }
+    return this.subscriptions.expireDueSubscriptions();
   }
 }

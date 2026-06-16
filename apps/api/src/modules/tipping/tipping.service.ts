@@ -13,6 +13,8 @@ import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
 import { WalletService, type WalletAccountType } from '../wallet/wallet.service';
+import { TipCommissionConfig } from './tip-commission.config';
+import { normalizeTipTargetType, type TipTargetType } from './tip-target-type';
 
 export type AppreciationRecipientType = 'creator' | 'professional';
 
@@ -39,6 +41,7 @@ export interface SendAppreciationInput {
   readonly contextType?: string;
   readonly contentType?: string;
   readonly contentId?: string;
+  readonly targetType?: string;
   readonly roomId?: string;
   readonly note?: string;
   readonly contentSafety?: AppreciationContentSafetyInput;
@@ -159,11 +162,24 @@ const IDEMPOTENCY_KEY_PATTERN =
 
 @Injectable()
 export class TippingService {
+  private readonly commissionConfig: TipCommissionConfig;
+
   constructor(
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly outbox?: OperationalOutboxService,
     @Optional() private readonly wallets?: WalletService,
-  ) {}
+    @Optional() commissionConfig?: TipCommissionConfig,
+  ) {
+    this.commissionConfig = commissionConfig ?? new TipCommissionConfig();
+  }
+
+  getCommissionPercent(): number {
+    return this.commissionConfig.getPercent();
+  }
+
+  setCommissionPercent(percent: number): number {
+    return this.commissionConfig.setPercent(percent);
+  }
 
   sendTip(amount: number) {
     const split = this.calculateAppreciationSplit(amount);
@@ -478,11 +494,15 @@ export class TippingService {
       );
     }
 
-    if (input.roomId || contextType.includes('room')) {
-      throw this.safetyBlockedException(
-        'Peer-to-peer room appreciation is not supported.',
-      );
-    }
+    // Room / livestream / replay appreciation is supported. Moderation
+    // protections are preserved downstream: requireContentSafety() still gates
+    // every appreciation on an approved moderation state + misinformation
+    // threshold, so an unsafe room/replay surface fails closed.
+    const targetType: TipTargetType =
+      normalizeTipTargetType(
+        input.targetType ?? (input.roomId ? 'room' : undefined) ?? input.contentType ?? contextType,
+      ) ?? 'REEL';
+    const baseMetadata = this.safeMetadata(input.metadata) || {};
 
     return Object.freeze({
       idempotencyKey,
@@ -495,9 +515,10 @@ export class TippingService {
       contextType,
       contentType: this.optionalText(input.contentType, 80),
       contentId: this.optionalText(input.contentId, 160),
+      targetType,
       note: this.normalizeNote(input.note),
       contentSafety: input.contentSafety,
-      metadata: this.safeMetadata(input.metadata),
+      metadata: Object.freeze({ ...baseMetadata, targetType }),
     });
   }
 
@@ -1088,15 +1109,16 @@ export class TippingService {
       throw new BadRequestException('Amount must be a positive number.');
     }
 
-    const platformFee = this.roundMoney(grossAmount * 0.4);
+    const platformPercentage = this.commissionConfig.getPercent();
+    const platformFee = this.roundMoney(grossAmount * (platformPercentage / 100));
     const creatorAmount = this.roundMoney(grossAmount - platformFee);
 
     return Object.freeze({
       grossAmount,
       platformFee,
       creatorAmount,
-      platformPercentage: 40 as const,
-      recipientPercentage: 60 as const,
+      platformPercentage,
+      recipientPercentage: this.roundMoney(100 - platformPercentage),
     });
   }
 

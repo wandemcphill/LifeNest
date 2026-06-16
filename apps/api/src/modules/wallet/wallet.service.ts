@@ -1282,6 +1282,26 @@ export class WalletService implements OnModuleInit {
     return Object.freeze(entries.map((entry) => this.cloneEntry(entry)));
   }
 
+  /**
+   * Snapshot of every known wallet balance (read-only). Used by the treasury
+   * dashboard to aggregate platform funds and outstanding creator liabilities.
+   */
+  listBalances(): ReadonlyArray<{
+    readonly accountId: string;
+    readonly accountType: WalletAccountType;
+    readonly currency: string;
+    readonly availableBalance: number;
+  }> {
+    return Object.freeze(
+      Array.from(this.balances.values()).map((balance) => ({
+        accountId: balance.accountId,
+        accountType: balance.accountType,
+        currency: balance.currency,
+        availableBalance: balance.availableBalance,
+      })),
+    );
+  }
+
   verifyLedgerIntegrity(): WalletLedgerIntegrityReport {
     const failures = this.findLedgerIntegrityFailures();
 

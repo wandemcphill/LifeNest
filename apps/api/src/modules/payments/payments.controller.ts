@@ -6,10 +6,16 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/guards/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { PaymentProviderName, PaymentService, PaymentStatus, PaymentTransaction } from './payment.service';
+import { PayoutService } from './payout.service';
+import { PlatformPayoutService } from './platform-payout.service';
 
 @Controller('payments')
 export class PaymentsController {
-  constructor(private readonly payments: PaymentService) {}
+  constructor(
+    private readonly payments: PaymentService,
+    private readonly payouts: PayoutService,
+    private readonly platformPayouts: PlatformPayoutService,
+  ) {}
 
   @Post('intents')
   async initializePayment(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
@@ -21,6 +27,30 @@ export class PaymentsController {
     return this.payments.initializePaymentProviderBacked({
       ...(body || {}),
       metadata,
+    });
+  }
+
+  @Get('providers/status')
+  getProviderStatus() {
+    return this.payments.getProviderStatus();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Get('providers/config')
+  getProviderConfig() {
+    return this.payments.getProviderConfig();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Post('providers/config')
+  updateProviderConfig(@Body() body: any) {
+    return this.payments.updateProviderConfig({
+      ...(typeof body?.paystackEnabled === 'boolean' ? { paystackEnabled: body.paystackEnabled } : {}),
+      ...(typeof body?.korapayEnabled === 'boolean' ? { korapayEnabled: body.korapayEnabled } : {}),
+      ...(body?.defaultProvider ? { defaultProvider: body.defaultProvider } : {}),
+      ...(typeof body?.autoFailover === 'boolean' ? { autoFailover: body.autoFailover } : {}),
     });
   }
 
@@ -100,6 +130,19 @@ export class PaymentsController {
     @Req() request: any,
   ) {
     const event = this.webhookEvent(body);
+
+    if (this.isTransferEvent(event)) {
+      return this.payouts.handlePayoutWebhook({
+        provider,
+        eventId: body.eventId || body.id || body.data?.id || body.data?.reference,
+        payoutId: body.data?.metadata?.payoutId,
+        reference: body.data?.reference || body.reference || body.data?.merchant_reference,
+        status: this.webhookStatus(body) || '',
+        providerReference: body.data?.transfer_code || body.data?.reference,
+        failureReason: body.data?.message || body.data?.failure_reason,
+      });
+    }
+
     const result = await this.payments.processWebhook({
       provider,
       requestId: request?.requestId,
@@ -117,6 +160,66 @@ export class PaymentsController {
     }
 
     return result;
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'creator', 'doctor', 'pharmacist')
+  @Post('payouts/execute')
+  async executePayout(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    return this.payouts.executePayout({
+      accountId: body?.accountId || currentUser?.id,
+      accountType: body?.accountType,
+      amount: Number(body?.amount),
+      currency: body?.currency,
+      reference: body?.reference || body?.idempotencyKey,
+      provider: body?.provider,
+      actorId: currentUser?.id,
+      destination: {
+        accountNumber: body?.destination?.accountNumber,
+        bankCode: body?.destination?.bankCode,
+        accountName: body?.destination?.accountName,
+        recipientCode: body?.destination?.recipientCode,
+        email: body?.destination?.email,
+        narration: body?.destination?.narration,
+      },
+      metadata: body?.metadata,
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Post('payouts/:payoutId/retry')
+  async retryPayout(@Param('payoutId') payoutId: string, @CurrentUser() currentUser?: RequestUser) {
+    return this.payouts.retryPayout(payoutId, currentUser?.id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Post('platform-payouts')
+  async withdrawPlatformFees(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    return this.platformPayouts.withdraw({
+      amount: Number(body?.amount),
+      currency: body?.currency,
+      provider: body?.provider,
+      reference: body?.reference || body?.idempotencyKey,
+      adminId: currentUser?.id as string,
+      destination: {
+        accountNumber: body?.destination?.accountNumber,
+        bankCode: body?.destination?.bankCode,
+        accountName: body?.destination?.accountName,
+        recipientCode: body?.destination?.recipientCode,
+        email: body?.destination?.email,
+        narration: body?.destination?.narration,
+      },
+      metadata: body?.metadata,
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Get('platform-payouts')
+  listPlatformPayouts() {
+    return this.platformPayouts.listPlatformPayouts();
   }
 
   @Post('split-preview')
@@ -143,6 +246,11 @@ export class PaymentsController {
   private transactionOwnerId(transaction: PaymentTransaction): string | undefined {
     const userId = transaction.metadata?.userId;
     return typeof userId === 'string' && userId.trim() ? userId : undefined;
+  }
+
+  private isTransferEvent(event?: string): boolean {
+    const normalized = `${event || ''}`.toLowerCase();
+    return normalized.includes('transfer') || normalized.includes('disburse') || normalized.includes('payout');
   }
 
   private webhookEvent(body: any): string {

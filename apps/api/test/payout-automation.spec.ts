@@ -1,0 +1,267 @@
+import { createNestCommonStub } from './helpers/nest-common-stub';
+import assert from 'node:assert/strict';
+import Module = require('node:module');
+import test from 'node:test';
+
+const nestCommonStub = {
+  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
+  Logger: class TestLogger { constructor(_ctx?: string) {} debug(): void {} error(): void {} log(): void {} verbose(): void {} warn(): void {} },
+  mixin: <T>(cls: T): T => cls,
+  SetMetadata: () => () => undefined,
+  Global: () => () => undefined,
+  Inject: () => () => undefined,
+  Injectable: () => () => undefined,
+  Module: () => () => undefined,
+  Optional: () => () => undefined,
+};
+const moduleWithLoad = Module as typeof Module & {
+  _load(request: string, parent: NodeModule | null, isMain: boolean): unknown;
+};
+const originalLoad = moduleWithLoad._load;
+const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
+
+moduleWithLoad._load = function loadWithStubs(request: string, parent: NodeModule | null, isMain: boolean) {
+  if (request === '@nestjs/common') {
+    return nestCommonStubProxy;
+  }
+  if (request.includes('operational-outbox.service')) {
+    return { OperationalOutboxService: class OperationalOutboxService {} };
+  }
+  if (request === '../realtime' || request.endsWith('/realtime')) {
+    return { RealtimeEventService: class RealtimeEventService {} };
+  }
+  if (request.includes('healthcare-pilot-operations.service')) {
+    return { HealthcarePilotOperationsService: class HealthcarePilotOperationsService {} };
+  }
+  if (request.includes('notifications/notification.service')) {
+    return { NotificationService: class NotificationService {} };
+  }
+  if (request.includes('audit/audit.service')) {
+    return { AuditService: class AuditService {} };
+  }
+  return originalLoad(request, parent, isMain);
+};
+
+const { WalletService } = require('../src/modules/wallet/wallet.service') as typeof import('../src/modules/wallet/wallet.service');
+const { PayoutService } = require('../src/modules/payments/payout.service') as typeof import('../src/modules/payments/payout.service');
+const { PaymentProviderRegistry } = require('../src/modules/payments/providers/provider-registry') as typeof import('../src/modules/payments/providers/provider-registry');
+
+const silent = { warn() {}, log() {} };
+
+async function fundedWallet(amount: number) {
+  const wallet = new WalletService();
+  await wallet.recordCredit({
+    accountId: 'creator-1',
+    accountType: 'creator',
+    amount,
+    reference: `seed-${amount}`,
+  });
+  return wallet;
+}
+
+function destination() {
+  return { accountNumber: '0123456789', bankCode: '058', accountName: 'Test Creator' };
+}
+
+function stubProvider(name: 'paystack' | 'korapay', impl: () => Promise<any>) {
+  return { disburse: async () => impl() } as any;
+}
+
+test('successful payout: atomic debit then provider success marks paid', async () => {
+  const wallet = await fundedWallet(10000);
+  const registry = new PaymentProviderRegistry({ autoFailover: true }, silent);
+  let calls = 0;
+  const paystack = stubProvider('paystack', async () => {
+    calls += 1;
+    return { provider: 'paystack', status: 'success', providerReference: 'ps-transfer-1', raw: {} };
+  });
+  const service = new PayoutService(wallet, registry, paystack, stubProvider('korapay', async () => ({})) as any);
+
+  const result = await service.executePayout({
+    accountId: 'creator-1',
+    accountType: 'creator',
+    amount: 4000,
+    provider: 'paystack',
+    destination: destination(),
+  });
+
+  assert.equal(result.payout?.status, 'paid');
+  assert.equal(result.payout?.providerReference, 'ps-transfer-1');
+  assert.equal(calls, 1);
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 6000);
+});
+
+test('provider failure keeps payout processing with debit intact (no double debit, retryable)', async () => {
+  const wallet = await fundedWallet(10000);
+  const registry = new PaymentProviderRegistry({ autoFailover: false }, silent);
+  let attempts = 0;
+  const paystack = stubProvider('paystack', async () => {
+    attempts += 1;
+    throw new Error('paystack 503');
+  });
+  const service = new PayoutService(wallet, registry, paystack, stubProvider('korapay', async () => ({})) as any);
+
+  const result = await service.executePayout({
+    accountId: 'creator-1',
+    accountType: 'creator',
+    amount: 4000,
+    provider: 'paystack',
+    destination: destination(),
+  });
+
+  assert.equal(result.payout?.status, 'processing');
+  assert.match(result.attemptError ?? '', /paystack 503/);
+  assert.equal(attempts, 1);
+  // Debited once, not reversed (retryable).
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 6000);
+});
+
+test('retry flow: a processing payout re-attempts without re-debiting', async () => {
+  const wallet = await fundedWallet(10000);
+  const registry = new PaymentProviderRegistry({ autoFailover: false }, silent);
+  let attempts = 0;
+  const paystack = stubProvider('paystack', async () => {
+    attempts += 1;
+    if (attempts === 1) {
+      throw new Error('transient');
+    }
+    return { provider: 'paystack', status: 'success', providerReference: 'ps-retry-1', raw: {} };
+  });
+  const service = new PayoutService(wallet, registry, paystack, stubProvider('korapay', async () => ({})) as any);
+
+  const first = await service.executePayout({
+    accountId: 'creator-1',
+    accountType: 'creator',
+    amount: 4000,
+    provider: 'paystack',
+    destination: destination(),
+  });
+  assert.equal(first.payout?.status, 'processing');
+
+  const retried = await service.retryPayout(first.payout!.id);
+  assert.equal(retried.payout?.status, 'paid');
+  assert.equal(attempts, 2);
+  // Still only one debit total.
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 6000);
+});
+
+test('duplicate webhook finalizes the payout exactly once', async () => {
+  const wallet = await fundedWallet(10000);
+  const registry = new PaymentProviderRegistry({ autoFailover: false }, silent);
+  const paystack = stubProvider('paystack', async () => ({
+    provider: 'paystack',
+    status: 'pending',
+    providerReference: 'ps-pending-1',
+    raw: {},
+  }));
+  const service = new PayoutService(wallet, registry, paystack, stubProvider('korapay', async () => ({})) as any);
+
+  const created = await service.executePayout({
+    accountId: 'creator-1',
+    accountType: 'creator',
+    amount: 4000,
+    provider: 'paystack',
+    destination: destination(),
+  });
+  assert.equal(created.payout?.status, 'processing');
+
+  const first = await service.handlePayoutWebhook({
+    provider: 'paystack',
+    eventId: 'evt-1',
+    payoutId: created.payout!.id,
+    status: 'success',
+    providerReference: 'ps-final-1',
+  });
+  const replay = await service.handlePayoutWebhook({
+    provider: 'paystack',
+    eventId: 'evt-1',
+    payoutId: created.payout!.id,
+    status: 'success',
+    providerReference: 'ps-final-1',
+  });
+
+  assert.equal(first.applied, true);
+  assert.equal(first.payout?.status, 'paid');
+  assert.equal(replay.applied, false);
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 6000);
+});
+
+test('failed webhook reverses the debit (refund to wallet)', async () => {
+  const wallet = await fundedWallet(10000);
+  const registry = new PaymentProviderRegistry({ autoFailover: false }, silent);
+  const paystack = stubProvider('paystack', async () => ({
+    provider: 'paystack',
+    status: 'pending',
+    raw: {},
+  }));
+  const service = new PayoutService(wallet, registry, paystack, stubProvider('korapay', async () => ({})) as any);
+
+  const created = await service.executePayout({
+    accountId: 'creator-1',
+    accountType: 'creator',
+    amount: 4000,
+    provider: 'paystack',
+    destination: destination(),
+  });
+  const failed = await service.handlePayoutWebhook({
+    provider: 'paystack',
+    eventId: 'evt-fail-1',
+    payoutId: created.payout!.id,
+    status: 'failed',
+    failureReason: 'bank_rejected',
+  });
+
+  assert.equal(failed.payout?.status, 'failed');
+  // Debit reversed → full balance restored.
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 10000);
+});
+
+test('insufficient balance is rejected before any provider call', async () => {
+  const wallet = await fundedWallet(1000);
+  const registry = new PaymentProviderRegistry({ autoFailover: false }, silent);
+  let calls = 0;
+  const paystack = stubProvider('paystack', async () => {
+    calls += 1;
+    return { provider: 'paystack', status: 'success', raw: {} };
+  });
+  const service = new PayoutService(wallet, registry, paystack, stubProvider('korapay', async () => ({})) as any);
+
+  const result = await service.executePayout({
+    accountId: 'creator-1',
+    accountType: 'creator',
+    amount: 4000,
+    provider: 'paystack',
+    destination: destination(),
+  });
+
+  assert.equal(result.rejection?.success, false);
+  assert.equal(result.rejection?.reason, 'insufficient_funds');
+  assert.equal(calls, 0);
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 1000);
+});
+
+test('failover: paystack disburse throws, korapay succeeds', async () => {
+  const wallet = await fundedWallet(10000);
+  const registry = new PaymentProviderRegistry({ autoFailover: true }, silent);
+  const paystack = stubProvider('paystack', async () => {
+    throw new Error('paystack down');
+  });
+  const korapay = stubProvider('korapay', async () => ({
+    provider: 'korapay',
+    status: 'success',
+    providerReference: 'kora-transfer-1',
+    raw: {},
+  }));
+  const service = new PayoutService(wallet, registry, paystack, korapay);
+
+  const result = await service.executePayout({
+    accountId: 'creator-1',
+    accountType: 'creator',
+    amount: 4000,
+    provider: 'paystack',
+    destination: destination(),
+  });
+
+  assert.equal(result.payout?.status, 'paid');
+  assert.equal(result.payout?.providerReference, 'kora-transfer-1');
+});

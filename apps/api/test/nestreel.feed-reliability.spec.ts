@@ -910,6 +910,19 @@ test('publishMediaAsset persists only for the reel creator after storage readine
       };
     },
   };
+  const postingFeeCalls: Array<Record<string, unknown>> = [];
+  const postingFees = {
+    async chargeForPost(input: Record<string, unknown>) {
+      postingFeeCalls.push(input);
+      return {
+        charged: true,
+        postType: 'VIDEO',
+        fee: 500,
+        currency: 'NGN',
+        reference: `post_fee:${input.reference}`,
+      };
+    },
+  };
   const service = new NestReelService(
     {
       async recordVisibilityAction() {
@@ -919,6 +932,7 @@ test('publishMediaAsset persists only for the reel creator after storage readine
     prisma as never,
     undefined,
     storage as never,
+    postingFees as never,
   );
 
   const result = await service.publishMediaAsset(
@@ -952,6 +966,134 @@ test('publishMediaAsset persists only for the reel creator after storage readine
     result.publishedAt,
   );
   assertNoForbiddenPublicFields(result);
+  // Posting fee is charged exactly once, before publication, keyed to the reel.
+  assert.equal(postingFeeCalls.length, 1);
+  assert.equal(postingFeeCalls[0].postType, 'VIDEO');
+  assert.equal(postingFeeCalls[0].reference, 'nestreel:media-publish-ready');
+});
+
+function readyNestReelStorageStub() {
+  return {
+    async getReadyPublicMediaAssetForOwner() {
+      return {
+        id: 'asset-ready',
+        assetType: 'nestreel_video',
+        ownerId: 'creator-safe-001',
+        provider: 'r2',
+        bucket: 'media-public',
+        objectKey: 'media/public/asset-ready/source.mp4',
+        visibility: 'public',
+        sha256: 'ready-sha256',
+        mimeType: 'video/mp4',
+        status: 'ready',
+        scanStatus: 'clean',
+        moderationStatus: 'approved',
+        metadata: {
+          pipelineStatus: 'ready',
+          manifest: {
+            manifestKind: 'local_media_pipeline_manifest',
+            sourceObjectKey: 'media/public/asset-ready/source.mp4',
+            manifestObjectKey: 'media/public/asset-ready/manifest.json',
+            sha256: 'ready-sha256',
+            visibility: 'public',
+            persisted: true,
+            objectsWritten: true,
+            publicPlaybackAllowed: true,
+            renditions: [],
+          },
+        },
+      };
+    },
+  };
+}
+
+const PUBLISH_CREATOR_USER = {
+  id: 'creator-safe-001',
+  email: 'creator@example.com',
+  role: 'creator',
+  verified: true,
+} as const;
+
+test('publishMediaAsset fails closed when the posting-fee subsystem is unavailable', async () => {
+  const { prisma, rows } = createNestReelPrismaHarness([
+    prismaReelRow({
+      id: 'media-publish-nofee',
+      category: 'medsphere',
+      healthClaimReviewRequired: false,
+    }),
+  ]);
+  // Constructed WITHOUT a posting-fee collaborator (5th arg omitted).
+  const service = new NestReelService(
+    {
+      async recordVisibilityAction() {
+        throw new Error('publishMediaAsset should not call NestPulse.');
+      },
+    } as never,
+    prisma as never,
+    undefined,
+    readyNestReelStorageStub() as never,
+  );
+
+  await assert.rejects(
+    () =>
+      service.publishMediaAsset(
+        'media-publish-nofee',
+        {
+          assetId: 'asset-ready',
+          mediaUrl: 'https://cdn.lifenest.test/reels/creator-ready/manifest.m3u8',
+        },
+        PUBLISH_CREATOR_USER,
+      ),
+    /Posting fee enforcement is unavailable/,
+  );
+  // No publication side effects when the fee subsystem is missing.
+  assert.ok(!rows[0].mediaAssetId);
+  assert.ok(!rows[0].mediaPublishedAt);
+});
+
+test('publishMediaAsset does not publish when the posting fee charge fails', async () => {
+  const { prisma, rows } = createNestReelPrismaHarness([
+    prismaReelRow({
+      id: 'media-publish-poorcreator',
+      category: 'medsphere',
+      healthClaimReviewRequired: false,
+    }),
+  ]);
+  let chargeAttempts = 0;
+  const postingFees = {
+    async chargeForPost() {
+      chargeAttempts += 1;
+      throw new Error('Wallet cannot create a negative available balance');
+    },
+  };
+  const service = new NestReelService(
+    {
+      async recordVisibilityAction() {
+        throw new Error('publishMediaAsset should not call NestPulse.');
+      },
+    } as never,
+    prisma as never,
+    undefined,
+    readyNestReelStorageStub() as never,
+    postingFees as never,
+  );
+
+  await assert.rejects(
+    () =>
+      service.publishMediaAsset(
+        'media-publish-poorcreator',
+        {
+          assetId: 'asset-ready',
+          mediaUrl: 'https://cdn.lifenest.test/reels/creator-ready/manifest.m3u8',
+        },
+        PUBLISH_CREATOR_USER,
+      ),
+    /negative available balance/,
+  );
+  assert.equal(chargeAttempts, 1);
+  // Charge failure aborts the publish — nothing is persisted.
+  assert.ok(!rows[0].mediaAssetId);
+  assert.ok(!rows[0].mediaPublishedAt);
 });
 
 test('publishMediaAsset rejects non-creators even when storage readiness checks pass', async () => {

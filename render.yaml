@@ -141,6 +141,38 @@ envVarGroups:
       - key: KORAPAY_PAYMENT_LINK_ENABLED
         value: "true"
 
+      # ---- Payment provider selection & failover (Phase 1) ----
+      - key: PAYSTACK_ENABLED
+        value: "true"
+      - key: DEFAULT_PROVIDER
+        value: paystack
+      - key: AUTO_FAILOVER
+        value: "true"
+      - key: PAYMENT_PROVIDER_UNHEALTHY_THRESHOLD
+        value: "3"
+
+      # ---- Creator economy (Phase 6+) ----
+      - key: TIP_COMMISSION_PERCENT
+        value: "40"
+      - key: PHOTO_POST_FEE
+        value: "0"
+      - key: VIDEO_POST_FEE
+        value: "0"
+      - key: FEATURED_POST_FEE
+        value: "0"
+      - key: SUBSCRIPTION_EXPIRY_ENABLED
+        value: "true"
+      - key: SUBSCRIPTION_EXPIRY_INTERVAL_MS
+        value: "300000"
+
+      # ---- Coin economy (Phase 4 / Phase 5) ----
+      - key: COIN_PRICE_NGN_PER_COIN
+        value: "1"
+      - key: COIN_CONVERSION_RATE
+        value: "0.8"
+      - key: COIN_CONVERSION_FEE_PERCENT
+        value: "10"
+
       # ---- Payment operational tuning ----
       - key: PAYMENT_WEBHOOK_INBOX_LEASE_MS
         value: "30000"
@@ -159,6 +191,10 @@ envVarGroups:
       - key: LIVEKIT_API_KEY
         sync: false
       - key: LIVEKIT_API_SECRET
+        sync: false
+      # Optional explicit LiveKit server (twirp) base URL for participant admin
+      # (Phase 11). Defaults to LIVEKIT_WS_URL with ws→http when unset.
+      - key: LIVEKIT_API_URL
         sync: false
       - key: LIFENEST_RTC_TOKEN_TTL_SECONDS
         value: "600"
@@ -192,6 +228,14 @@ envVarGroups:
         sync: false
       - key: OBJECT_STORAGE_PUBLIC_URL
         sync: false
+
+      # ---- Treasury auto-sweep (off by default; opt-in per environment) ----
+      - key: PLATFORM_SWEEP_ENABLED
+        value: "false"
+      - key: PLATFORM_SWEEP_THRESHOLD
+        value: "50000"
+      - key: PLATFORM_SWEEP_INTERVAL
+        value: "86400000"
 
       # ---- Media limits ----
       - key: MEDIA_MAX_UPLOAD_BYTES

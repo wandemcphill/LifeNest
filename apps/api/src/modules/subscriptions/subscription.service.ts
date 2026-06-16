@@ -177,6 +177,70 @@ export class SubscriptionService {
   }
 
   /**
+   * Creator view of their active subscribers, with expiry (renewsAt) dates. Only
+   * the creator themselves or an admin may view a creator's subscriber roster.
+   */
+  async listActiveSubscribers(creatorId: string, actor: SubscriptionActor) {
+    const principal = this.assertActor(actor);
+    const scopedCreatorId = creatorId || (this.isAdmin(principal) ? undefined : principal.id);
+    if (!this.isAdmin(principal) && scopedCreatorId !== principal.id) {
+      throw new ForbiddenException('You can only view your own subscribers.');
+    }
+
+    const active = await this.store.list({ status: 'active', creatorId: scopedCreatorId });
+    return active.map((sub) => ({
+      subscriptionId: sub.id,
+      userId: sub.userId,
+      tier: sub.tier,
+      planType: sub.planType,
+      startedAt: sub.startedAt,
+      expiresAt: sub.renewsAt,
+      accessGranted: sub.accessGranted,
+    }));
+  }
+
+  /**
+   * Verify whether a specific user is an active, access-granted subscriber of a
+   * creator — used to confirm subscribers present in a room.
+   */
+  async verifySubscriberInRoom(creatorId: string, userId: string, actor: SubscriptionActor) {
+    const principal = this.assertActor(actor);
+    if (!this.isAdmin(principal) && creatorId !== principal.id) {
+      throw new ForbiddenException('You can only verify your own subscribers.');
+    }
+    const active = await this.hasActiveCreatorSubscription(userId, creatorId);
+    return { creatorId, userId, active };
+  }
+
+  /**
+   * Auto-expire active subscriptions whose renewal date has passed. Idempotent and
+   * safe to run repeatedly (the scheduler/cron calls this). Returns expired count.
+   */
+  async expireDueSubscriptions(now: Date = new Date()): Promise<{ expired: number; subscriptionIds: string[] }> {
+    const cutoff = now.getTime();
+    const active = await this.store.list({ status: 'active' });
+    const due = active.filter((sub) => {
+      if (!sub.renewsAt) {
+        return false;
+      }
+      const renews = new Date(sub.renewsAt).getTime();
+      return Number.isFinite(renews) && renews <= cutoff;
+    });
+
+    const subscriptionIds: string[] = [];
+    for (const sub of due) {
+      const updated = await this.store.update(sub.id, {
+        status: 'expired',
+        accessGranted: false,
+      });
+      if (updated) {
+        subscriptionIds.push(sub.id);
+      }
+    }
+    return { expired: subscriptionIds.length, subscriptionIds };
+  }
+
+  /**
    * Cancel a subscription. Only the owner or an admin may cancel it.
    */
   async cancelSubscription(subscriptionId: string, actor: SubscriptionActor) {
@@ -203,6 +267,34 @@ export class SubscriptionService {
       throw new NotFoundException('Subscription was not found.');
     }
 
+    return updated;
+  }
+
+  /**
+   * Creator-scoped access revocation. The creator who owns the subscription's
+   * creatorId (or an admin) may revoke a subscriber's access — distinct from
+   * {@link cancelSubscription}, which only the subscriber/admin may call.
+   */
+  async revokeSubscriberAccess(subscriptionId: string, actor: SubscriptionActor) {
+    const principal = this.assertActor(actor);
+    const subscription = await this.requireSubscription(subscriptionId);
+
+    if (!this.isAdmin(principal) && subscription.creatorId !== principal.id) {
+      throw new ForbiddenException('You can only revoke access for your own subscribers.');
+    }
+
+    if (subscription.status === 'cancelled' && !subscription.accessGranted) {
+      return subscription;
+    }
+
+    const updated = await this.store.update(subscriptionId, {
+      status: 'cancelled',
+      accessGranted: false,
+      cancelledAt: new Date().toISOString(),
+    });
+    if (!updated) {
+      throw new NotFoundException('Subscription was not found.');
+    }
     return updated;
   }
 
@@ -240,6 +332,21 @@ export class SubscriptionService {
       planType: subscription?.planType,
       tier: subscription?.tier,
     };
+  }
+
+  /**
+   * Internal entitlement check (no actor/permission gate) for server-side room
+   * gating. Returns true when the user has an active, access-granting subscription
+   * to the creator. Used by RoomAccessService (Phase 8/9).
+   */
+  async hasActiveCreatorSubscription(userId: string, creatorId: string): Promise<boolean> {
+    if (!userId || !creatorId) {
+      return false;
+    }
+    const candidates = await this.store.list({ userId, status: 'active' });
+    return candidates.some(
+      (candidate) => candidate.creatorId === creatorId && Boolean(candidate.accessGranted),
+    );
   }
 
   /**

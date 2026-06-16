@@ -262,6 +262,28 @@ enum RoomMode {
   replay
 }
 
+enum RoomAccessType {
+  FREE
+  SUBSCRIPTION
+  ONE_TIME
+  INVITE_ONLY
+}
+
+enum RoomAccessGrantType {
+  purchase
+  invite
+}
+
+enum RoomModerationActionType {
+  ban
+  unban
+  kick
+  mute
+  unmute
+  deafen
+  undeafen
+}
+
 enum RoomStatus {
   draft
   scheduled
@@ -521,6 +543,25 @@ enum CoinReason {
   admin_deduction
   reversal
   expiry
+  purchase
+  purchase_reversal
+  conversion
+  tip_sent
+  tip_received
+}
+
+enum CoinPurchaseStatus {
+  pending
+  processing
+  succeeded
+  failed
+  reversed
+}
+
+enum CoinConversionStatus {
+  pending
+  succeeded
+  failed
 }
 
 enum NestReelTrustTier {
@@ -601,6 +642,7 @@ model User {
   creatorProfile                 CreatorProfile?
   professionalProfile            ProfessionalProfile?
   hostedRooms                    Room[]                           @relation("RoomHost")
+  roomAccessGrants               RoomAccessGrant[]
   supportParticipants            SupportParticipant[]
   supportMessages                SupportThreadMessage[]
   stageRequests                  StageRequest[]
@@ -635,6 +677,8 @@ model User {
   consentGrants                  ConsentGrant[]
   sensitiveHealthRecords         SensitiveHealthRecord[]
   coinWallet                     CoinWallet?
+  coinPurchases                  CoinPurchase[]
+  coinConversions                CoinConversion[]
   healthcareRoomParticipants     HealthcareRoomParticipant[]      @relation("HealthcareRoomParticipantUser")
   healthcareRoomConsentRecords   HealthcareRoomConsentRecord[]    @relation("HealthcareRoomConsentUser")
   healthcareRoomConsentActors    HealthcareRoomConsentRecord[]    @relation("HealthcareRoomConsentActor")
@@ -812,6 +856,8 @@ model Room {
   creatorOwnsStage       Boolean                 @default(true)
   recordingEnabled       Boolean                 @default(false)
   replayAccess           String                  @default("free")
+  accessType             RoomAccessType          @default(FREE)
+  accessPriceNgn         Decimal?                @db.Decimal(20, 2)
   scheduledAt            DateTime?
   startedAt              DateTime?
   endedAt                DateTime?
@@ -827,11 +873,36 @@ model Room {
   healthcareConsentRecords    HealthcareRoomConsentRecord[]
   healthcareLifecycleEvents   HealthcareRoomLifecycleEvent[]
   healthcareModerationReports HealthcareRoomModerationReport[]
+  accessGrants                RoomAccessGrant[]
 
   @@index([district])
   @@index([hostId])
   @@index([roomType, status])
   @@index([healthcareType, healthcareLifecycle])
+}
+
+// Phase 8: per-user entitlement to a non-FREE room. Covers ONE_TIME purchases
+// and INVITE_ONLY invites. SUBSCRIPTION access is resolved via the Subscription
+// model (Phase 9). One active grant per (room, user, type).
+model RoomAccessGrant {
+  id        String              @id @default(uuid())
+  roomId    String
+  room      Room                @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grantType RoomAccessGrantType
+  reference String?             @unique
+  amountNgn Decimal?            @db.Decimal(20, 2)
+  invitedBy String?
+  revokedAt DateTime?
+  expiresAt DateTime?
+  metadata  Json?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  @@unique([roomId, userId, grantType])
+  @@index([userId])
+  @@index([roomId])
 }
 
 model HealthcareRoomParticipant {
@@ -1417,6 +1488,69 @@ model Payout {
 
   @@index([userId])
   @@index([walletId])
+}
+
+// Admin-initiated withdrawals of accumulated platform fees (platform:fees wallet)
+// to a bank account. No User relation — platform funds are not user-owned.
+model PlatformPayout {
+  id                String          @id @default(uuid())
+  amount            Decimal         @db.Decimal(20, 2)
+  currency          String          @default("NGN")
+  provider          PaymentProvider
+  reference         String          @unique
+  status            PaymentStatus   @default(pending)
+  sourceAccount     String          @default("platform:fees")
+  initiatedBy       String
+  providerReference String?
+  walletPayoutId    String?
+  destination       Json?
+  metadata          Json?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([status])
+  @@index([initiatedBy])
+}
+
+// Phase 10: durable room moderation. One row per moderation action; `active`
+// marks the current state (a ban/mute that hasn't been lifted). No relations —
+// roomId/userId are plain ids so this works for any room concept.
+model RoomModerationAction {
+  id           String                   @id @default(uuid())
+  roomId       String
+  targetUserId String
+  action       RoomModerationActionType
+  performedBy  String
+  reason       String?
+  active       Boolean                  @default(true)
+  metadata     Json?
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+
+  @@index([roomId, targetUserId])
+  @@index([roomId, action, active])
+}
+
+// Phase 12: gifts sent during a livestream. Currency is 'NGN' or 'COINS';
+// amounts are stored uniformly (coins are whole numbers). The creator share and
+// platform commission are recorded for analytics, wallet history, and receipts.
+model LivestreamGift {
+  id            String   @id @default(uuid())
+  roomId        String
+  senderId      String
+  recipientId   String
+  currency      String
+  amount        Decimal  @db.Decimal(20, 2)
+  creatorShare  Decimal  @db.Decimal(20, 2)
+  platformShare Decimal  @db.Decimal(20, 2)
+  giftType      String?
+  reference     String   @unique
+  metadata      Json?
+  createdAt     DateTime @default(now())
+
+  @@index([recipientId, createdAt])
+  @@index([roomId, createdAt])
+  @@index([senderId, createdAt])
 }
 
 model Subscription {
@@ -2837,6 +2971,76 @@ model CoinLedgerEntry {
   createdAt      DateTime        @default(now())
 
   @@index([walletId, createdAt])
+}
+
+// Phase 4: Coin economy. A user's purchase of a coin package, paid in NGN via
+// Paystack/Korapay. Fulfillment (crediting the CoinWallet) happens only after a
+// verified payment webhook, keyed by paymentReference so it credits exactly once.
+model CoinPurchase {
+  id                String             @id @default(uuid())
+  userId            String
+  user              User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  coins             Int
+  amount            Decimal            @db.Decimal(20, 2)
+  currency          String             @default("NGN")
+  provider          PaymentProvider
+  packageId         String
+  reference         String             @unique
+  paymentReference  String             @unique
+  status            CoinPurchaseStatus @default(pending)
+  providerReference String?
+  coinLedgerEntryId String?
+  metadata          Json?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  ledgerEntries CoinPurchaseLedger[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+// Durable audit row for each fulfillment/reversal applied to a CoinPurchase. One
+// row per applied coin movement, linked to the hash-chained CoinLedgerEntry.
+model CoinPurchaseLedger {
+  id                String          @id @default(uuid())
+  coinPurchaseId    String
+  coinPurchase      CoinPurchase    @relation(fields: [coinPurchaseId], references: [id], onDelete: Restrict)
+  direction         LedgerDirection
+  coins             Int
+  reason            CoinReason
+  coinLedgerEntryId String?
+  idempotencyKey    String          @unique
+  createdAt         DateTime        @default(now())
+
+  @@index([coinPurchaseId, createdAt])
+}
+
+// Phase 5: Coin -> Money conversion. A creator burns coins for withdrawable NGN.
+// gross = coins * rate; fee = gross * feePercent; net = gross - fee is credited to
+// the creator wallet and paid out of the platform float. Synchronous + idempotent
+// (one row per reference) so coins are never double-converted.
+model CoinConversion {
+  id                   String               @id @default(uuid())
+  userId               String
+  user                 User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  coins                Int
+  rate                 Decimal              @db.Decimal(20, 6)
+  feePercent           Decimal              @db.Decimal(7, 4)
+  grossAmount          Decimal              @db.Decimal(20, 2)
+  feeAmount            Decimal              @db.Decimal(20, 2)
+  netAmount            Decimal              @db.Decimal(20, 2)
+  currency             String               @default("NGN")
+  status               CoinConversionStatus @default(succeeded)
+  reference            String               @unique
+  coinLedgerEntryId    String?
+  walletLedgerEntryId  String?
+  metadata             Json?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
 }
 
 model NestReel {

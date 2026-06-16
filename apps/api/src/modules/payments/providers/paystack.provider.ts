@@ -1,5 +1,10 @@
 
 import { createHmac, timingSafeEqual } from 'crypto';
+import type {
+  ProviderDisbursementInput,
+  ProviderDisbursementResult,
+  ProviderDisbursementStatus,
+} from './disbursement.types';
 
 type ProviderFetch = (
   url: string,
@@ -155,6 +160,93 @@ export class PaystackProvider {
       body: JSON.stringify(requestBody),
     });
     return this.parseResponse(response);
+  }
+
+  async createTransferRecipient(input: {
+    readonly accountNumber: string;
+    readonly bankCode: string;
+    readonly accountName?: string;
+    readonly currency?: string;
+  }): Promise<string> {
+    const response = await this.fetchImpl()(`${this.baseUrl()}/transferrecipient`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.secretKey()}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        type: 'nuban',
+        name: this.requiredText(input.accountName || input.accountNumber, 'Paystack recipient name'),
+        account_number: this.requiredText(input.accountNumber, 'Paystack account number'),
+        bank_code: this.requiredText(input.bankCode, 'Paystack bank code'),
+        currency: (input.currency || 'NGN').trim().toUpperCase(),
+      }),
+    });
+    const body = await this.parseResponse(response);
+    const data = this.recordValue(body, 'data');
+    const recipientCode = this.stringValue(data, 'recipient_code');
+    if (!response.ok || !this.booleanValue(body, 'status') || !recipientCode) {
+      throw new Error(
+        `Paystack transfer recipient failed (${response.status}): ${this.stringValue(body, 'message') || 'provider rejected request'}`,
+      );
+    }
+    return recipientCode;
+  }
+
+  /**
+   * Initiates a bank payout. `reference` is the provider idempotency key — replaying
+   * the same reference returns the existing transfer rather than double-sending.
+   */
+  async disburse(input: ProviderDisbursementInput): Promise<ProviderDisbursementResult> {
+    const reference = this.requiredText(input.reference, 'Paystack transfer reference');
+    const recipient =
+      input.recipientCode ||
+      (await this.createTransferRecipient({
+        accountNumber: input.accountNumber!,
+        bankCode: input.bankCode!,
+        accountName: input.accountName,
+        currency: input.currency,
+      }));
+    const response = await this.fetchImpl()(`${this.baseUrl()}/transfer`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.secretKey()}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        source: 'balance',
+        amount: this.toSubunitAmount(input.amount),
+        recipient,
+        reference,
+        currency: (input.currency || 'NGN').trim().toUpperCase(),
+        ...(input.narration ? { reason: input.narration } : {}),
+      }),
+    });
+    const body = await this.parseResponse(response);
+    const data = this.recordValue(body, 'data');
+    const providerStatus = this.stringValue(data, 'status');
+    if (!response.ok || !this.booleanValue(body, 'status')) {
+      throw new Error(
+        `Paystack transfer failed (${response.status}): ${this.stringValue(body, 'message') || 'provider rejected request'}`,
+      );
+    }
+    return Object.freeze({
+      provider: 'paystack' as const,
+      status: this.normalizeTransferStatus(providerStatus),
+      providerReference: this.stringValue(data, 'transfer_code') || reference,
+      raw: body,
+    });
+  }
+
+  private normalizeTransferStatus(status?: string): ProviderDisbursementStatus {
+    const value = (status || '').toLowerCase();
+    if (value === 'success' || value === 'completed') {
+      return 'success';
+    }
+    if (value === 'failed' || value === 'reversed' || value === 'abandoned') {
+      return 'failed';
+    }
+    return 'pending';
   }
 
   createWebhookSignature(payload: PaystackWebhookSignatureInput['payload'], secret: string): string {
