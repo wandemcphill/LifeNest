@@ -2260,8 +2260,8 @@ model ConsultationClinicalDataGovernanceRequest {
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
-  @@unique([patientId, requestType, idempotencyKey])
-  @@index([patientId, requestType, createdAt])
+  @@unique([patientId, requestType, idempotencyKey], map: "ClinDataGovReq_patientId_reqType_idempotencyKey_key")
+  @@index([patientId, requestType, createdAt], map: "ClinDataGovReq_patientId_reqType_createdAt_idx")
   @@index([actorId, createdAt])
 }
 
@@ -2283,8 +2283,8 @@ model ConsultationClinicalAttachmentAccessGrant {
   idempotencyKey     String?
   createdAt          DateTime @default(now())
 
-  @@unique([attachmentId, actorId, idempotencyKey])
-  @@index([attachmentId, actorId, createdAt])
+  @@unique([attachmentId, actorId, idempotencyKey], map: "ClinAttachAccessGrant_attachmentId_actorId_idempotencyKey_key")
+  @@index([attachmentId, actorId, createdAt], map: "ClinAttachAccessGrant_attachmentId_actorId_createdAt_idx")
   @@index([patientId, createdAt])
   @@index([signedUrlExpiresAt])
 }
