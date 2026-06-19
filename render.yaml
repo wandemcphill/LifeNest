@@ -219,9 +219,9 @@ envVarGroups:
       - key: OBJECT_STORAGE_MAX_SIGNED_URL_TTL_SECONDS
         value: "3600"
       - key: OBJECT_STORAGE_ACCOUNT_ID
-        sync: false
+        value: "0bed4106207c5d89911ef2ff66283791"
       - key: OBJECT_STORAGE_ENDPOINT
-        sync: false
+        value: "https://0bed4106207c5d89911ef2ff66283791.r2.cloudflarestorage.com"
       - key: OBJECT_STORAGE_ACCESS_KEY_ID
         sync: false
       - key: OBJECT_STORAGE_SECRET_ACCESS_KEY
