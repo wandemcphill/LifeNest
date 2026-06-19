@@ -3021,23 +3021,23 @@ model CoinPurchaseLedger {
 // the creator wallet and paid out of the platform float. Synchronous + idempotent
 // (one row per reference) so coins are never double-converted.
 model CoinConversion {
-  id                   String               @id @default(uuid())
-  userId               String
-  user                 User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
-  coins                Int
-  rate                 Decimal              @db.Decimal(20, 6)
-  feePercent           Decimal              @db.Decimal(7, 4)
-  grossAmount          Decimal              @db.Decimal(20, 2)
-  feeAmount            Decimal              @db.Decimal(20, 2)
-  netAmount            Decimal              @db.Decimal(20, 2)
-  currency             String               @default("NGN")
-  status               CoinConversionStatus @default(succeeded)
-  reference            String               @unique
-  coinLedgerEntryId    String?
-  walletLedgerEntryId  String?
-  metadata             Json?
-  createdAt            DateTime             @default(now())
-  updatedAt            DateTime             @updatedAt
+  id                  String               @id @default(uuid())
+  userId              String
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  coins               Int
+  rate                Decimal              @db.Decimal(20, 6)
+  feePercent          Decimal              @db.Decimal(7, 4)
+  grossAmount         Decimal              @db.Decimal(20, 2)
+  feeAmount           Decimal              @db.Decimal(20, 2)
+  netAmount           Decimal              @db.Decimal(20, 2)
+  currency            String               @default("NGN")
+  status              CoinConversionStatus @default(succeeded)
+  reference           String               @unique
+  coinLedgerEntryId   String?
+  walletLedgerEntryId String?
+  metadata            Json?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
   @@index([userId, createdAt])
   @@index([status])
