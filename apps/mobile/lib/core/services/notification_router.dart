@@ -29,7 +29,7 @@ class NotificationRouter {
         return id != null ? '/profile/$id' : '/profile';
       case 'message':
         return id != null ? '/chat/$id' : '/chat';
-      case 'gift':
+      case 'boost':
       case 'tip':
         return '/wallet';
       case 'creator_action':

@@ -42,10 +42,10 @@ export interface LivestreamScheduledEvent {
   readonly occurredAt: Date;
 }
 
-export interface GiftReceivedEvent {
+export interface BoostReceivedEvent {
   readonly senderId: string;
   readonly recipientId: string;
-  readonly giftId: string;
+  readonly boostId: string;
   readonly amountCoins: number;
   readonly occurredAt: Date;
 }
