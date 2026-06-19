@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'core/localization/lifenest_localization.dart';
@@ -6,15 +7,30 @@ import 'core/providers/lifenest_providers.dart';
 import 'core/theme.dart';
 import 'features/auth/auth.dart';
 
-void main() {
-  runApp(const LifeNestApp());
+final _navigatorKey = GlobalKey<NavigatorState>();
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(
+    LifeNestApp(
+      navigatorKey: _navigatorKey,
+      providers: LifeNestProviders.fromEnvironment(navigatorKey: _navigatorKey),
+    ),
+  );
 }
 
 class LifeNestApp extends StatelessWidget {
-  const LifeNestApp({super.key, this.onGenerateRoute, this.providers});
+  const LifeNestApp({
+    super.key,
+    this.onGenerateRoute,
+    this.providers,
+    this.navigatorKey,
+  });
 
   final RouteFactory? onGenerateRoute;
   final LifeNestProviders? providers;
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +39,7 @@ class LifeNestApp extends StatelessWidget {
       title: 'LifeNest',
       debugShowCheckedModeBanner: false,
       theme: LifeNestTheme.light(),
+      navigatorKey: navigatorKey,
       supportedLocales: LifeNestLocaleFoundation.supportedLocales,
       localeResolutionCallback: (locale, _) {
         return LifeNestLocaleResolver.resolve(locale).resolvedLocale;

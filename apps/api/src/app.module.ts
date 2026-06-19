@@ -54,11 +54,13 @@ import { UsersModule } from './modules/users/users.module';
 import { VerificationModule } from './modules/verification/verification.module';
 import { VisitSafetyModule } from './modules/visit-safety/visit-safety.module';
 import { WalletModule } from './modules/wallet/wallet.module';
+import { FirebaseModule } from './modules/firebase/firebase.module';
 
 @Module({
   imports: [
     PrismaModule,
     RedisModule,
+    FirebaseModule,
     RealtimeModule,
     PrivacyModule,
     OperationalOutboxModule,

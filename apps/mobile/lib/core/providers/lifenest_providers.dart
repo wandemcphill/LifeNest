@@ -1,5 +1,9 @@
+import 'package:flutter/widgets.dart';
+
 import '../../features/awareness/data/awareness_repository.dart';
 import '../../features/auth/auth.dart';
+import '../services/fcm_notification_service.dart';
+import '../services/notification_router.dart';
 import '../../features/consultations/consultations.dart';
 import '../../features/discovery/data/marketplace_discovery_repository.dart';
 import '../../features/health_ai/health_ai.dart';
@@ -252,14 +256,39 @@ class LifeNestProviders {
         () => ConsultationBookingRepository(apiClient.read()),
       );
 
-  LifeNestProviders({required this.config});
+  final GlobalKey<NavigatorState>? navigatorKey;
 
-  factory LifeNestProviders.fromEnvironment() {
-    return LifeNestProviders(config: LifeNestServiceConfig.fromEnvironment());
+  late final LifeNestProvider<NotificationRouter> notificationRouter =
+      LifeNestProvider<NotificationRouter>(
+        () => NotificationRouter(
+          navigatorKey: navigatorKey ?? GlobalKey<NavigatorState>(),
+        ),
+      );
+
+  late final LifeNestProvider<FcmNotificationService> fcmNotificationService =
+      LifeNestProvider<FcmNotificationService>(
+        () => FcmNotificationService(
+          apiClient: apiClient.read(),
+          router: notificationRouter.read(),
+        ),
+      );
+
+  LifeNestProviders({required this.config, this.navigatorKey});
+
+  factory LifeNestProviders.fromEnvironment({
+    GlobalKey<NavigatorState>? navigatorKey,
+  }) {
+    return LifeNestProviders(
+      config: LifeNestServiceConfig.fromEnvironment(),
+      navigatorKey: navigatorKey,
+    );
   }
 
-  factory LifeNestProviders.local() {
-    return LifeNestProviders(config: LifeNestServiceConfig.local());
+  factory LifeNestProviders.local({GlobalKey<NavigatorState>? navigatorKey}) {
+    return LifeNestProviders(
+      config: LifeNestServiceConfig.local(),
+      navigatorKey: navigatorKey,
+    );
   }
 
   T read<T>(LifeNestProvider<T> provider) {
@@ -289,6 +318,8 @@ class LifeNestProviders {
     protectedTransactionsRepository.reset();
     paymentRepository.reset();
     consultationBookingRepository.reset();
+    notificationRouter.reset();
+    fcmNotificationService.reset();
   }
 
   Future<void> connectRealtimeSession() async {

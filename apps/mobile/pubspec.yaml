@@ -10,6 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
   crypto: ^3.0.6
+  firebase_core: ^3.0.0
+  firebase_messaging: ^15.0.0
   google_fonts: ^6.1.0
   lifenest_design_system:
     path: ../../packages/design-system
