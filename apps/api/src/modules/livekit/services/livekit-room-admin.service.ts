@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { createHmac } from 'crypto';
 
 type AdminFetch = (
@@ -21,7 +21,10 @@ export interface ParticipantPermissionUpdate {
  */
 @Injectable()
 export class LiveKitRoomAdminService {
-  constructor(private readonly fetchImpl?: AdminFetch) {}
+  // `fetchImpl` is a test seam, not a DI dependency: its type erases to the bare
+  // `Function` token, which Nest cannot resolve. `@Optional()` makes Nest inject
+  // `undefined` here so production falls back to `globalThis.fetch` (see `call`).
+  constructor(@Optional() private readonly fetchImpl?: AdminFetch) {}
 
   async updateParticipant(roomId: string, identity: string, permission: ParticipantPermissionUpdate): Promise<void> {
     await this.call('UpdateParticipant', {
