@@ -44,18 +44,19 @@ function env(...names) {
 async function validateR2() {
   console.log(JSON.stringify({ event: 'validation.r2.started', runId: RUN_ID }));
 
-  const accountId  = env('CLOUDFLARE_ACCOUNT_ID', 'R2_ACCOUNT_ID', 'CF_ACCOUNT_ID');
-  const accessKey  = env('R2_ACCESS_KEY_ID', 'CLOUDFLARE_R2_ACCESS_KEY_ID', 'AWS_ACCESS_KEY_ID');
-  const secretKey  = env('R2_SECRET_ACCESS_KEY', 'CLOUDFLARE_R2_SECRET_ACCESS_KEY', 'AWS_SECRET_ACCESS_KEY');
-  const bucket     = env('R2_BUCKET_NAME', 'R2_BUCKET', 'CLOUDFLARE_R2_BUCKET', 'STORAGE_BUCKET');
-  const endpoint   = env('R2_ENDPOINT', 'CLOUDFLARE_R2_ENDPOINT')
+  const accountId  = env('OBJECT_STORAGE_ACCOUNT_ID', 'CLOUDFLARE_ACCOUNT_ID', 'R2_ACCOUNT_ID');
+  const accessKey  = env('OBJECT_STORAGE_ACCESS_KEY_ID', 'R2_ACCESS_KEY_ID', 'AWS_ACCESS_KEY_ID');
+  const secretKey  = env('OBJECT_STORAGE_SECRET_ACCESS_KEY', 'R2_SECRET_ACCESS_KEY', 'AWS_SECRET_ACCESS_KEY');
+  const bucket     = env('OBJECT_STORAGE_PRIVATE_BUCKET', 'OBJECT_STORAGE_PUBLIC_BUCKET', 'R2_BUCKET_NAME', 'R2_BUCKET');
+  const region     = env('OBJECT_STORAGE_REGION') || 'auto';
+  const endpoint   = env('OBJECT_STORAGE_ENDPOINT', 'R2_ENDPOINT', 'CLOUDFLARE_R2_ENDPOINT')
     || (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : null);
 
   const missing = [
-    !accountId && 'CLOUDFLARE_ACCOUNT_ID',
-    !accessKey && 'R2_ACCESS_KEY_ID',
-    !secretKey && 'R2_SECRET_ACCESS_KEY',
-    !bucket    && 'R2_BUCKET_NAME',
+    !accessKey && 'OBJECT_STORAGE_ACCESS_KEY_ID',
+    !secretKey && 'OBJECT_STORAGE_SECRET_ACCESS_KEY',
+    !bucket    && 'OBJECT_STORAGE_PRIVATE_BUCKET',
+    !endpoint  && 'OBJECT_STORAGE_ENDPOINT',
   ].filter(Boolean);
 
   if (missing.length) {
@@ -73,7 +74,7 @@ async function validateR2() {
   }
 
   const client = new S3Client({
-    region: 'auto',
+    region,
     endpoint,
     credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
   });
@@ -169,7 +170,10 @@ async function validateKorapay() {
 
   const secretKey = env('KORAPAY_SECRET_KEY', 'KORAPAY_API_SECRET', 'KORA_SECRET_KEY');
   const publicKey = env('KORAPAY_PUBLIC_KEY', 'KORAPAY_API_KEY', 'KORA_PUBLIC_KEY');
-  const baseUrl   = env('KORAPAY_BASE_URL') || 'https://api.korapay.com';
+  const rawBase   = env('KORAPAY_BASE_URL') || 'https://api.korapay.com';
+  // Normalise: strip trailing slash and any /merchant/api/v1 suffix so we always
+  // construct full paths ourselves.
+  const baseUrl   = rawBase.replace(/\/+$/, '').replace(/\/merchant\/api\/v\d.*$/, '');
 
   if (!secretKey) return fail('Korapay', 'env-check', 'Missing KORAPAY_SECRET_KEY');
 
@@ -252,9 +256,9 @@ async function validateLiveKit() {
 
   const apiKey    = env('LIVEKIT_API_KEY', 'LK_API_KEY');
   const apiSecret = env('LIVEKIT_API_SECRET', 'LK_API_SECRET', 'LIVEKIT_SECRET');
-  const host      = env('LIVEKIT_URL', 'LIVEKIT_HOST', 'LK_URL', 'LK_HOST');
+  const host      = env('LIVEKIT_WS_URL', 'LIVEKIT_URL', 'LIVEKIT_HOST', 'LK_URL', 'LK_HOST');
 
-  const missing = [!apiKey && 'LIVEKIT_API_KEY', !apiSecret && 'LIVEKIT_API_SECRET', !host && 'LIVEKIT_URL'].filter(Boolean);
+  const missing = [!apiKey && 'LIVEKIT_API_KEY', !apiSecret && 'LIVEKIT_API_SECRET', !host && 'LIVEKIT_WS_URL'].filter(Boolean);
   if (missing.length) return fail('LiveKit', 'env-check', `Missing env vars: ${missing.join(', ')}`);
 
   // Normalise host — RoomServiceClient wants https://, not wss://
