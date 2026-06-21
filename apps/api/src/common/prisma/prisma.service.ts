@@ -38,12 +38,53 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     try {
       const prisma = require('@prisma/client');
       if (typeof prisma.PrismaClient === 'function') {
-        return new prisma.PrismaClient();
+        const url = this.poolerSafeUrl(process.env.DATABASE_URL);
+        return url
+          ? new prisma.PrismaClient({ datasources: { db: { url } } })
+          : new prisma.PrismaClient();
       }
     } catch {
       // Dependency health checks surface the missing generated client separately.
     }
 
+    return this.unavailableClient();
+  }
+
+  /**
+   * Supabase's transaction-mode pooler (PgBouncer, port 6543) multiplexes
+   * connections, which breaks Prisma's named prepared statements ("prepared
+   * statement s37 already exists" / "does not exist"). `pgbouncer=true` tells
+   * the query engine to stop caching prepared statements. We add it defensively
+   * so a misconfigured DATABASE_URL secret cannot take down the outbox dispatcher.
+   * The direct connection (5432, used by DIRECT_URL/migrations) is never touched.
+   */
+  private poolerSafeUrl(raw?: string): string | undefined {
+    if (!raw) {
+      return undefined;
+    }
+
+    try {
+      const url = new URL(raw);
+      const isPooler = url.hostname.includes('pooler.supabase.com');
+      const isTransactionPort = url.port === '6543';
+      if (!isPooler && !isTransactionPort) {
+        return undefined;
+      }
+
+      if (!url.searchParams.has('pgbouncer')) {
+        url.searchParams.set('pgbouncer', 'true');
+      }
+      if (!url.searchParams.has('connection_limit')) {
+        url.searchParams.set('connection_limit', '1');
+      }
+
+      return url.toString();
+    } catch {
+      return undefined;
+    }
+  }
+
+  private unavailableClient(): PrismaClientLike {
     return new Proxy(
       {},
       {
