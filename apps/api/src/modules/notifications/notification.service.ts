@@ -1,5 +1,6 @@
 
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { sanitiseJobId } from '../redis/queue-contracts';
 import { NotificationRepository } from './notification.repository';
 import type {
   MarkAllReadResult,
@@ -839,7 +840,7 @@ export class NotificationService {
 
     try {
       await this.queueRegistry.enqueue('push-notifications', undefined, payload, {
-        jobId: `notification:${dedupeKey}`,
+        jobId: sanitiseJobId(`notification_${dedupeKey}`),
         delayMs,
       });
       await this.emitNotificationOutbox(

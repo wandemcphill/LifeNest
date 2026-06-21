@@ -315,7 +315,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       sourceUrl: { type: 'string', required: false },
       requestedAt: { type: 'string', required: true },
     },
-    idempotencyKey: (payload) => `replay:${payload.replayId}`,
+    idempotencyKey: (payload) => `replay_${payload.replayId}`,
   },
   'media-transcoding': {
     queueName: 'media-transcoding',
@@ -339,7 +339,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       },
       requestedAt: { type: 'string', required: true },
     },
-    idempotencyKey: (payload) => `media:${payload.sha256}`,
+    idempotencyKey: (payload) => `media_${payload.sha256}`,
   },
   'push-notifications': {
     queueName: 'push-notifications',
@@ -361,7 +361,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       targetRoute: { type: 'string', required: true },
       requestedAt: { type: 'string', required: true },
     },
-    idempotencyKey: (payload) => `notification:${payload.dedupeKey}`,
+    idempotencyKey: (payload) => `notification_${payload.dedupeKey}`,
   },
   'moderation-events': {
     queueName: 'moderation-events',
@@ -391,7 +391,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       },
       requestedAt: { type: 'string', required: true },
     },
-    idempotencyKey: (payload) => `moderation:${payload.caseId}`,
+    idempotencyKey: (payload) => `moderation_${payload.caseId}`,
   },
   'protected-transaction-timeouts': {
     queueName: 'protected-transaction-timeouts',
@@ -416,7 +416,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       },
     },
     idempotencyKey: (payload) =>
-      `protected-transaction-timeouts:${payload.runAt}`,
+      `protected-transaction-timeouts_${payload.runAt}`.replace(/:/g, '_'),
   },
   'visit-safety-no-checkout': {
     queueName: 'visit-safety-no-checkout',
@@ -435,7 +435,8 @@ export const LIFENEST_QUEUE_CONTRACTS: {
         allowedValues: ['no_checkout_detection'],
       },
     },
-    idempotencyKey: (payload) => `visit-safety-no-checkout:${payload.runAt}`,
+    idempotencyKey: (payload) =>
+      `visit-safety-no-checkout_${payload.runAt}`.replace(/:/g, '_'),
   },
   'healthcare-marketplace-ops': {
     queueName: 'healthcare-marketplace-ops',
@@ -468,7 +469,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       },
     },
     idempotencyKey: (payload) =>
-      `healthcare-marketplace-ops:${payload.jobKind}:${payload.runAt}`,
+      `healthcare-marketplace-ops_${payload.jobKind}_${payload.runAt}`.replace(/:/g, '_'),
   },
 };
 
@@ -524,12 +525,18 @@ export function validateQueuePayload(
   };
 }
 
+// BullMQ rejects custom job IDs that contain ':' (used internally as a Redis
+// key separator). Sanitise every generated key before it reaches BullMQ.
+export function sanitiseJobId(raw: string): string {
+  return raw.replace(/:/g, '_');
+}
+
 export function queueJobId(
   queueName: LifeNestQueueName,
   payload: Record<string, unknown>,
 ) {
   const contract = getQueueContract(queueName);
-  return contract.idempotencyKey(payload as never);
+  return sanitiseJobId(contract.idempotencyKey(payload as never));
 }
 
 export function queueIdempotency(

@@ -168,7 +168,7 @@ test('scheduler lease owner enqueues once and contenders skip the same run slot'
   assert.equal(second.skippedReason, 'lease_held');
   assert.equal(queuesA.enqueued.length, 1);
   assert.equal(queuesB.enqueued.length, 0);
-  assert.equal(first.queueJobId, 'protected-transaction-timeouts:2030-01-01T00:01:00.000Z');
+  assert.equal(first.queueJobId, 'protected-transaction-timeouts_2030-01-01T00_01_00.000Z');
 });
 
 test('scheduler enqueue failure releases the lease for fast failover', async () => {

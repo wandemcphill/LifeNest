@@ -100,7 +100,7 @@ test('domain queue contracts expose timeout and no-checkout payloads', () => {
   );
   assert.equal(
     queueJobId('protected-transaction-timeouts', timeoutPayload),
-    'protected-transaction-timeouts:2030-01-01T00:00:00.000Z',
+    'protected-transaction-timeouts_2030-01-01T00_00_00.000Z',
   );
   assert.equal(
     validateQueuePayload('visit-safety-no-checkout', noCheckoutPayload).valid,
@@ -108,7 +108,7 @@ test('domain queue contracts expose timeout and no-checkout payloads', () => {
   );
   assert.equal(
     queueJobId('visit-safety-no-checkout', noCheckoutPayload),
-    'visit-safety-no-checkout:2030-01-01T00:00:00.000Z',
+    'visit-safety-no-checkout_2030-01-01T00_00_00.000Z',
   );
   assert.equal(
     validateQueuePayload('healthcare-marketplace-ops', healthcareOpsPayload).valid,
@@ -116,7 +116,7 @@ test('domain queue contracts expose timeout and no-checkout payloads', () => {
   );
   assert.equal(
     queueJobId('healthcare-marketplace-ops', healthcareOpsPayload),
-    'healthcare-marketplace-ops:full_sweep:2030-01-01T00:00:00.000Z',
+    'healthcare-marketplace-ops_full_sweep_2030-01-01T00_00_00.000Z',
   );
 });
 

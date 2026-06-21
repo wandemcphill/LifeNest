@@ -167,7 +167,7 @@ test('durable notification creation enqueues privacy-safe in-app delivery jobs',
   assert.equal(enqueued[0].queueName, 'push-notifications');
   assert.equal(enqueued[0].jobName, undefined);
   assert.deepEqual(enqueued[0].options, {
-    jobId: 'notification:consultation:start:room-1',
+    jobId: 'notification_consultation_start_room-1',  // dedupeKey colons sanitised to underscores
     delayMs: undefined,
   });
   assert.deepEqual(enqueued[0].payload, {
