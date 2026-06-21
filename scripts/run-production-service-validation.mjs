@@ -5,6 +5,53 @@
  */
 
 import { createHmac, createHash, randomUUID } from 'node:crypto';
+import { request as httpsRequest } from 'node:https';
+
+// node:https helper — more reliable than Node's built-in fetch for outbound calls
+function httpsPost(url, headers, body) {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const data   = typeof body === 'string' ? body : JSON.stringify(body);
+    const req    = httpsRequest({
+      hostname: parsed.hostname, port: 443,
+      path: parsed.pathname + parsed.search,
+      method: 'POST',
+      headers: { ...headers, 'Content-Length': Buffer.byteLength(data) },
+    }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json; try { json = JSON.parse(text); } catch { json = { raw: text }; }
+        resolve({ status: res.statusCode, headers: res.headers, json, text });
+      });
+    });
+    req.on('error', reject);
+    req.write(data);
+    req.end();
+  });
+}
+
+function httpsGet(url, headers) {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const req    = httpsRequest({
+      hostname: parsed.hostname, port: 443,
+      path: parsed.pathname + parsed.search,
+      method: 'GET', headers,
+    }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json; try { json = JSON.parse(text); } catch { json = { raw: text }; }
+        resolve({ status: res.statusCode, headers: res.headers, json, text });
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
 
 const RUN_ID = randomUUID().slice(0, 8);
 const TS     = () => new Date().toISOString();
@@ -223,8 +270,8 @@ async function validateKorapay() {
   const rootUrl   = rawBase.replace(/\/(merchant|api).*$/, '').replace(/\/+$/, '');
   const apiRoot   = `${rootUrl}/merchant/api/v1`;
 
-  const headers = { 'Authorization': `Bearer ${secretKey}`, 'Content-Type': 'application/json' };
-  const currency = env('PAYMENT_CURRENCY') || 'NGN';
+  const koraHeaders = { 'Authorization': `Bearer ${secretKey}`, 'Content-Type': 'application/json' };
+  const currency    = env('PAYMENT_CURRENCY') || 'NGN';
 
   // ── Initialize payment intent ─────────────────────────────────────────────────
   const reference = `lifenest-verify-${RUN_ID}`;
@@ -239,10 +286,8 @@ async function validateKorapay() {
       metadata: { run_id: RUN_ID, purpose: 'production_verification' },
     };
     const t0  = Date.now();
-    const res = await fetch(`${apiRoot}/charges/initialize`, {
-      method: 'POST', headers, body: JSON.stringify(requestPayload),
-    });
-    const json = await res.json();
+    const res = await httpsPost(`${apiRoot}/charges/initialize`, koraHeaders, requestPayload);
+    const json = res.json;
     if (!json.status) throw new Error(json.message || JSON.stringify(json));
     intentData = json.data;
     pass('Korapay', 'initialize-intent', {
@@ -259,8 +304,8 @@ async function validateKorapay() {
   // ── Verify reference ─────────────────────────────────────────────────────────
   try {
     const t0  = Date.now();
-    const res = await fetch(`${apiRoot}/charges/${reference}`, { headers });
-    const json = await res.json();
+    const res = await httpsGet(`${apiRoot}/charges/${reference}`, koraHeaders);
+    const json = res.json;
     pass('Korapay', 'verify-reference', {
       reference,
       requestPayload: { method: 'GET', url: `${apiRoot}/charges/${reference}` },
@@ -276,8 +321,8 @@ async function validateKorapay() {
   // ── Transactions list (proves auth + merchant account health) ─────────────────
   try {
     const t0  = Date.now();
-    const res = await fetch(`${apiRoot}/transactions?page=1&limit=1`, { headers });
-    const json = await res.json();
+    const res = await httpsGet(`${apiRoot}/transactions?page=1&limit=1`, koraHeaders);
+    const json = res.json;
     pass('Korapay', 'transactions-api', {
       requestPayload: { method: 'GET', page: 1, limit: 1 },
       responsePayload: { status: json.status, message: json.message,
