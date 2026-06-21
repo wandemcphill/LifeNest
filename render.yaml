@@ -126,8 +126,10 @@ envVarGroups:
         sync: false
       - key: KORA_SECRET_KEY
         sync: false
+      # NOTE: the Korapay provider appends `/api/v1/...` itself, so this base
+      # URL must end at `/merchant` (NOT include `/api/v1`, or the path doubles).
       - key: KORAPAY_BASE_URL
-        value: https://api.korapay.com
+        value: https://api.korapay.com/merchant
       - key: KORAPAY_ENABLED
         value: "true"
       - key: KORAPAY_MODE
