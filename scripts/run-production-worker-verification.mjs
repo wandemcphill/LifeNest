@@ -343,28 +343,24 @@ let failedCount = 0;
 console.log(JSON.stringify({ event: 'prod-verify.setup.started', runId: RUN_ID, prefix: PREFIX,
   redisHost: new URL(REDIS_URL).hostname, queues: JOBS.map(j => j.queueName) }));
 
-const handles = new Map();
+// ─── Run each job sequentially, opening and closing connections one at a time ─
+// Render starter Redis has a very low connection limit (~25). Production
+// services consume most of it. Running one queue at a time (3 connections:
+// Queue + Worker + QueueEvents) keeps us safely within the limit.
 
-for (const job of JOBS) {
-  const q = new Queue(job.queueName, { connection: CONNECTION, prefix: PREFIX });
-  const e = new QueueEvents(job.queueName, { connection: CONNECTION, prefix: PREFIX });
-  const w = new Worker(job.queueName, async (j) => job.processor(j),
-    { connection: CONNECTION, prefix: PREFIX, concurrency: 2 });
-  handles.set(job.queueName, { q, e, w });
-}
-
-await Promise.all([
-  ...Array.from(handles.values()).map(h => h.w.waitUntilReady()),
-  ...Array.from(handles.values()).map(h => h.e.waitUntilReady()),
-]);
-
-console.log(JSON.stringify({ event: 'prod-verify.setup.complete',
-  workersReady: [...handles.keys()] }));
-
-// ─── Run each job ─────────────────────────────────────────────────────────────
+const bullmqCounts = {};
 
 for (const jobDef of JOBS) {
-  const { q, e } = handles.get(jobDef.queueName);
+  const q = new Queue(jobDef.queueName, { connection: CONNECTION, prefix: PREFIX });
+  const e = new QueueEvents(jobDef.queueName, { connection: CONNECTION, prefix: PREFIX });
+  const w = new Worker(jobDef.queueName, async (j) => jobDef.processor(j),
+    { connection: CONNECTION, prefix: PREFIX, concurrency: 1 });
+
+  await w.waitUntilReady();
+  await e.waitUntilReady();
+
+  console.log(JSON.stringify({ event: 'prod-verify.worker.ready', queue: jobDef.queueName }));
+
   const payload = jobDef.payload();
   const idempotencyKey = jobDef.idempotencyKey(payload);
 
@@ -406,6 +402,9 @@ for (const jobDef of JOBS) {
     timeline.push({ queue: jobDef.queueName, jobId: job.id, idempotencyKey,
       enqueuedAt: new Date(enqueuedAt).toISOString(), completedAt: null,
       latencyMs: null, terminalState: null, bullmqStatus: 'failed', depthBefore, depthAfter });
+    await w.close(); await e.close();
+    await q.obliterate({ force: true }).catch(() => {});
+    await q.close();
     continue;
   }
 
@@ -422,7 +421,6 @@ for (const jobDef of JOBS) {
     execution: result.execution,
   }));
 
-  // DB evidence — outbox state machine
   for (const ev of jobDef.outboxEvents(payload, result, job.id)) {
     await outboxEnqueue(ev);
   }
@@ -436,6 +434,9 @@ for (const jobDef of JOBS) {
     outboxFailed: dispatchReport.failed,
   }));
 
+  const counts = await q.getJobCounts('completed', 'failed', 'waiting', 'active', 'delayed');
+  bullmqCounts[jobDef.queueName] = counts;
+
   timeline.push({
     queue: jobDef.queueName,
     jobId: job.id,
@@ -448,14 +449,14 @@ for (const jobDef of JOBS) {
     depthBefore,
     depthAfter,
   });
-}
 
-// ─── BullMQ job counts from live Redis ───────────────────────────────────────
+  // Close all connections before moving to the next queue
+  await w.close();
+  await e.close();
+  await q.obliterate({ force: true }).catch(() => {});
+  await q.close();
 
-const bullmqCounts = {};
-for (const [name, { q }] of handles.entries()) {
-  const counts = await q.getJobCounts('completed', 'failed', 'waiting', 'active', 'delayed');
-  bullmqCounts[name] = counts;
+  console.log(JSON.stringify({ event: 'prod-verify.queue.closed', queue: jobDef.queueName }));
 }
 
 // ─── Final report ─────────────────────────────────────────────────────────────
@@ -496,16 +497,5 @@ console.log(JSON.stringify({
   failedCount,
   passed: completedCount === 4 && failedCount === 0,
 }));
-
-// ─── Teardown ─────────────────────────────────────────────────────────────────
-
-await Promise.all([
-  ...Array.from(handles.values()).map(h => h.w.close()),
-  ...Array.from(handles.values()).map(h => h.e.close()),
-]);
-await Promise.all(
-  Array.from(handles.values()).map(h => h.q.obliterate({ force: true }).catch(() => {}))
-);
-await Promise.all(Array.from(handles.values()).map(h => h.q.close()));
 
 console.log(JSON.stringify({ event: 'prod-verify.teardown.complete', prefix: PREFIX }));
