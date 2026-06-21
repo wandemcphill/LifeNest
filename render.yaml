@@ -24,8 +24,9 @@ envVarGroups:
         value: production
       - key: LIFENEST_INSTANCE_ID
         value: lifenest-api
-      - key: RENDER_INSTANCE_ID
-        value: "replace-me"
+      # RENDER_INSTANCE_ID is injected automatically by Render at runtime — do
+      # not hardcode it here, or it overrides the real per-instance value used
+      # for realtime event de-duplication (realtime-event.service.ts).
 
       # ---- Queue / BullMQ ----
       - key: BULLMQ_PREFIX
@@ -178,8 +179,9 @@ envVarGroups:
       # ---- Payment operational tuning ----
       - key: PAYMENT_WEBHOOK_INBOX_LEASE_MS
         value: "30000"
-      - key: ESCROW_FEE_TIERS_JSON
-        value: "replace-me"
+      # ESCROW_FEE_TIERS_JSON is optional. When unset, the service uses its
+      # built-in default NGN fee-tier table (protected-transactions.service.ts).
+      # Set a valid JSON array here only to override the defaults.
       - key: ESCROW_RELEASE_ATTEMPT_HYDRATE_LIMIT
         value: "100"
       - key: ESCROW_STALE_RELEASE_PENDING_MINUTES
