@@ -278,11 +278,13 @@ async function validateKorapay() {
   const reference = `lifenest-verify-${RUN_ID}`;
   let intentData;
   try {
+    const webhookBase = (env('PAYMENT_WEBHOOK_BASE_URL') || 'https://lifenest.app')
+      .replace(/\/+$/, '');
     const requestPayload = {
-      reference, amount: 100, currency,
+      reference, amount: 10000, currency,
       narration: `LifeNest production verification ${RUN_ID}`,
-      customer: { name: 'LifeNest Verify', email: `verify-${RUN_ID}@lifenest.internal` },
-      redirect_url: `${env('PAYMENT_WEBHOOK_BASE_URL') || 'https://lifenest.app'}/verify/callback`,
+      customer: { name: 'LifeNest Verify', email: `verify@lifenest.app` },
+      redirect_url: `${webhookBase}/payment/callback`,
       channels: ['card', 'bank_transfer'],
       metadata: { run_id: RUN_ID, purpose: 'production_verification' },
     };
