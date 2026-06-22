@@ -56,6 +56,8 @@ import { VisitSafetyModule } from './modules/visit-safety/visit-safety.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { FirebaseModule } from './modules/firebase/firebase.module';
 import { EmailModule } from './modules/email/email.module';
+import { HospitalsModule } from './modules/hospitals/hospitals.module';
+import { SupportEscalationsModule } from './modules/support-escalations/support-escalations.module';
 
 @Module({
   imports: [
@@ -108,6 +110,8 @@ import { EmailModule } from './modules/email/email.module';
     ModerationModule,
     AnalyticsModule,
     ObservabilityModule,
+    HospitalsModule,
+    SupportEscalationsModule,
   ],
   providers: [
     {

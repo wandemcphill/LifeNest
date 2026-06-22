@@ -1,3 +1,4 @@
+import { Injectable } from '@nestjs/common';
 
 export type HospitalVerificationState =
   | 'submitted'
@@ -34,6 +35,7 @@ const HOSPITAL_ALLOWED_TRANSITIONS: Record<
   suspended: ['in_review', 'rejected'],
 };
 
+@Injectable()
 export class HospitalDirectoryService {
   private readonly hospitals = new Map<string, HospitalDirectoryRecord>();
 

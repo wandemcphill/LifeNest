@@ -1217,6 +1217,96 @@ export function fetchCreatorEconomyMetrics(token: string, creatorId?: string) {
   });
 }
 
+export interface HospitalRecordDto {
+  id: string;
+  name: string;
+  address?: string;
+  services: string[];
+  verificationStatus: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function fetchHospitals(token: string, status?: string) {
+  return adminApiRequest<HospitalRecordDto[]>(API_ENDPOINTS.hospitals.list, {
+    token,
+    query: status ? { status } : undefined,
+  });
+}
+
+export function registerHospital(
+  token: string,
+  body: { name: string; address?: string; services?: string[] },
+) {
+  return adminApiRequest<HospitalRecordDto>(API_ENDPOINTS.hospitals.register, {
+    method: 'POST',
+    token,
+    body,
+    retries: 0,
+  });
+}
+
+export function transitionHospital(
+  token: string,
+  id: string,
+  action: 'review' | 'approve' | 'reject' | 'suspend',
+) {
+  return adminApiRequest<HospitalRecordDto>(
+    pathWithParams(API_ENDPOINTS.hospitals[action], { id }),
+    { method: 'POST', token, body: {}, retries: 0 },
+  );
+}
+
+export interface SupportEscalationDto {
+  id: string;
+  subject: string;
+  category: string;
+  priority: string;
+  status: string;
+  requesterId?: string | null;
+  assignedTo?: string | null;
+  detail?: string | null;
+  resolutionNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string | null;
+}
+
+export function fetchSupportEscalations(token: string, status?: string) {
+  return adminApiRequest<SupportEscalationDto[]>(API_ENDPOINTS.supportEscalations.list, {
+    token,
+    query: status ? { status } : undefined,
+  });
+}
+
+export function assignSupportEscalation(token: string, id: string, staffId?: string) {
+  return adminApiRequest<SupportEscalationDto>(
+    pathWithParams(API_ENDPOINTS.supportEscalations.assign, { id }),
+    { method: 'POST', token, body: staffId ? { staffId } : {}, retries: 0 },
+  );
+}
+
+export function resolveSupportEscalation(token: string, id: string, resolutionNote?: string) {
+  return adminApiRequest<SupportEscalationDto>(
+    pathWithParams(API_ENDPOINTS.supportEscalations.resolve, { id }),
+    { method: 'POST', token, body: resolutionNote ? { resolutionNote } : {}, retries: 0 },
+  );
+}
+
+export interface AdminRoomDto {
+  id: string;
+  title?: string;
+  status?: string;
+  hostId?: string;
+  participantCount?: number;
+  [key: string]: unknown;
+}
+
+export function fetchRooms(token: string) {
+  return adminApiRequest<AdminRoomDto[]>(API_ENDPOINTS.rooms.list, { token });
+}
+
 export function pathWithParams(template: string, params: AdminApiPathParams): string {
   return template.replace(/:([A-Za-z0-9_]+)/g, (match, key: string) => {
     const value = params[key];

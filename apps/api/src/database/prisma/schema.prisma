@@ -3275,6 +3275,26 @@ model EmailVerificationToken {
   @@index([expiresAt])
 }
 
+/// Operational support escalation requiring staff review before a user-facing
+/// update. Durable so operators can list, assign, and resolve from the admin UI.
+model SupportEscalation {
+  id             String    @id @default(uuid())
+  subject        String
+  category       String    @default("general")
+  priority       String    @default("normal")
+  status         String    @default("open")
+  requesterId    String?
+  assignedTo     String?
+  detail         String?
+  resolutionNote String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  resolvedAt     DateTime?
+
+  @@index([status, priority, createdAt])
+  @@index([assignedTo])
+}
+
 /// Single-use password reset token.
 model PasswordResetToken {
   id        String    @id @default(uuid())

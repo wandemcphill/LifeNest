@@ -38,6 +38,8 @@ export const API_ROUTES = {
   awareness: '/awareness',
   notifications: '/notifications',
   treasury: '/admin/treasury',
+  hospitals: '/admin/hospitals',
+  supportEscalations: '/admin/support-escalations',
 } as const;
 
 export type ApiRouteKey = keyof typeof API_ROUTES;
@@ -177,6 +179,21 @@ export const API_ENDPOINTS = {
   },
   treasury: {
     snapshot: API_ROUTES.treasury,
+  },
+  hospitals: {
+    list: API_ROUTES.hospitals,
+    services: `${API_ROUTES.hospitals}/services`,
+    register: API_ROUTES.hospitals,
+    review: `${API_ROUTES.hospitals}/:id/review`,
+    approve: `${API_ROUTES.hospitals}/:id/approve`,
+    reject: `${API_ROUTES.hospitals}/:id/reject`,
+    suspend: `${API_ROUTES.hospitals}/:id/suspend`,
+  },
+  supportEscalations: {
+    list: API_ROUTES.supportEscalations,
+    create: API_ROUTES.supportEscalations,
+    assign: `${API_ROUTES.supportEscalations}/:id/assign`,
+    resolve: `${API_ROUTES.supportEscalations}/:id/resolve`,
   },
   consultations: {
     list: API_ROUTES.consultations,
