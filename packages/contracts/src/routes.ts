@@ -37,6 +37,7 @@ export const API_ROUTES = {
   verification: '/verification',
   awareness: '/awareness',
   notifications: '/notifications',
+  treasury: '/admin/treasury',
 } as const;
 
 export type ApiRouteKey = keyof typeof API_ROUTES;
@@ -170,6 +171,12 @@ export const API_ENDPOINTS = {
     reconciliationReports: `${API_ROUTES.payments}/reconciliation-reports`,
     reconciliationReport: `${API_ROUTES.payments}/reconciliation-reports/:reportId`,
     splitPreview: `${API_ROUTES.payments}/split-preview`,
+    payoutsExecute: `${API_ROUTES.payments}/payouts/execute`,
+    payoutRetry: `${API_ROUTES.payments}/payouts/:payoutId/retry`,
+    platformPayouts: `${API_ROUTES.payments}/platform-payouts`,
+  },
+  treasury: {
+    snapshot: API_ROUTES.treasury,
   },
   consultations: {
     list: API_ROUTES.consultations,

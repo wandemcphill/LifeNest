@@ -103,8 +103,15 @@ const cards: Array<{
     title: 'Revenue',
     href: '/revenue',
     metric: 'Finance',
-    detail: 'Static snapshot for marketplace activity and admin finance review. Demo data — not production metrics.',
-    readiness: 'static',
+    detail: 'Live platform treasury figures derived from the authoritative wallet ledger.',
+    readiness: 'live',
+  },
+  {
+    title: 'Treasury & Payouts',
+    href: '/treasury',
+    metric: 'Finance ops',
+    detail: 'Live treasury balances, platform payout execution, and failed-payout retries.',
+    readiness: 'live',
   },
   {
     title: 'Active Rooms',

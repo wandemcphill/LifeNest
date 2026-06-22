@@ -1102,6 +1102,78 @@ export function fetchVisitSafetyLogs(token: string, sessionId?: string) {
   );
 }
 
+export interface TreasurySnapshotDto {
+  totalTreasury: number;
+  creatorLiabilities: number;
+  pendingPayouts: number;
+  availableBalance: number;
+  withdrawnBalance: number;
+  currency: string;
+  generatedAt: string;
+}
+
+export interface PlatformPayoutDto {
+  id: string;
+  amount: number;
+  currency: string;
+  provider: string;
+  reference: string;
+  status: string;
+  sourceAccount?: string;
+  initiatedBy?: string;
+  providerReference?: string | null;
+  destination?: Record<string, unknown> | null;
+  metadata?: Record<string, unknown> | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export function fetchTreasurySnapshot(token: string, currency = 'NGN') {
+  return adminApiRequest<TreasurySnapshotDto>(API_ENDPOINTS.treasury.snapshot, {
+    token,
+    query: { currency },
+  });
+}
+
+export function fetchPlatformPayouts(token: string) {
+  return adminApiRequest<PlatformPayoutDto[]>(API_ENDPOINTS.payments.platformPayouts, {
+    token,
+  });
+}
+
+export function executePlatformPayout(
+  token: string,
+  body: {
+    amount: number;
+    currency: string;
+    provider: string;
+    reference?: string;
+    destination?: Record<string, unknown>;
+  },
+) {
+  return adminApiRequest<{ platformPayout: PlatformPayoutDto }>(
+    API_ENDPOINTS.payments.platformPayouts,
+    {
+      method: 'POST',
+      token,
+      body,
+      retries: 0,
+    },
+  );
+}
+
+export function retryPlatformPayout(token: string, payoutId: string) {
+  return adminApiRequest<PlatformPayoutDto>(
+    pathWithParams(API_ENDPOINTS.payments.payoutRetry, { payoutId }),
+    {
+      method: 'POST',
+      token,
+      body: {},
+      retries: 0,
+    },
+  );
+}
+
 export function pathWithParams(template: string, params: AdminApiPathParams): string {
   return template.replace(/:([A-Za-z0-9_]+)/g, (match, key: string) => {
     const value = params[key];

@@ -55,12 +55,14 @@ import { VerificationModule } from './modules/verification/verification.module';
 import { VisitSafetyModule } from './modules/visit-safety/visit-safety.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { FirebaseModule } from './modules/firebase/firebase.module';
+import { EmailModule } from './modules/email/email.module';
 
 @Module({
   imports: [
     PrismaModule,
     RedisModule,
     FirebaseModule,
+    EmailModule,
     RealtimeModule,
     PrivacyModule,
     OperationalOutboxModule,
