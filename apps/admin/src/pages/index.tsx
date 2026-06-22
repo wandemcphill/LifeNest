@@ -114,6 +114,13 @@ const cards: Array<{
     readiness: 'live',
   },
   {
+    title: 'Creator Economy',
+    href: '/creator-economy',
+    metric: 'Creator ops',
+    detail: 'Live creator earnings, platform split, subscriber and gift/coin analytics.',
+    readiness: 'live',
+  },
+  {
     title: 'Active Rooms',
     href: '/rooms',
     metric: 'Community',

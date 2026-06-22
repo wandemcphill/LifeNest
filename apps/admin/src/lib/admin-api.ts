@@ -1174,6 +1174,35 @@ export function retryPlatformPayout(token: string, payoutId: string) {
   );
 }
 
+export interface CreatorEconomyEventDto {
+  creatorId?: string;
+  type?: string;
+  amount?: number;
+  creatorAmount?: number;
+  platformAmount?: number;
+  metadata?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface CreatorEconomyMetricsDto {
+  creatorId?: string;
+  subscribers: number;
+  roomRentals: number;
+  replayPurchases: number;
+  tips: number;
+  monthlyRevenue: number;
+  platformRevenue: number;
+  split: string;
+  events: CreatorEconomyEventDto[];
+}
+
+export function fetchCreatorEconomyMetrics(token: string, creatorId?: string) {
+  return adminApiRequest<CreatorEconomyMetricsDto>(API_ENDPOINTS.creatorEconomy.metrics, {
+    token,
+    query: creatorId ? { creatorId } : undefined,
+  });
+}
+
 export function pathWithParams(template: string, params: AdminApiPathParams): string {
   return template.replace(/:([A-Za-z0-9_]+)/g, (match, key: string) => {
     const value = params[key];
