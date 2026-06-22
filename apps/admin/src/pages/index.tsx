@@ -117,7 +117,7 @@ const cards: Array<{
     title: 'Creator Economy',
     href: '/creator-economy',
     metric: 'Creator ops',
-    detail: 'Live creator earnings, platform split, subscriber and gift/coin analytics.',
+    detail: 'Live creator earnings, platform split, subscriber and tip/coin analytics.',
     readiness: 'live',
   },
   {

@@ -38,7 +38,7 @@ export default function CreatorEconomyPage() {
     void load();
   }, [load]);
 
-  // Derive gift/coin/subscription analytics from the live event feed.
+  // Derive tip/coin/subscription analytics from the live event feed.
   const byType = useMemo(() => {
     const counts: Record<string, { count: number; amount: number }> = {};
     for (const e of metrics?.events ?? []) {
@@ -57,7 +57,7 @@ export default function CreatorEconomyPage() {
           <p style={eyebrowStyle}>Creator economy</p>
           <h1 style={titleStyle}>Creator Earnings &amp; Analytics</h1>
           <p style={detailStyle}>
-            Live creator revenue, platform split, subscriber and gift/coin analytics.
+            Live creator revenue, platform split, subscriber and tip/coin analytics.
             {scope ? ` Scoped to creator ${scope}.` : ' Platform-wide.'}
           </p>
         </div>
