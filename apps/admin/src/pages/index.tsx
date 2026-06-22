@@ -96,8 +96,8 @@ const cards: Array<{
     title: 'Pending Verifications',
     href: '/verifications',
     metric: 'Identity',
-    detail: 'Provider and patient verification checks waiting for review. Demo data — not production metrics.',
-    readiness: 'static',
+    detail: 'Live provider and patient verification records with approve/reject actions.',
+    readiness: 'live',
   },
   {
     title: 'Revenue',

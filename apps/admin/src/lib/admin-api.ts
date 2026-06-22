@@ -1046,6 +1046,20 @@ export function fetchVerificationRecords(token: string, status?: string) {
   });
 }
 
+export function approveVerification(token: string, id: string, notes?: string) {
+  return adminApiRequest<AdminVerificationRecordDto>(
+    pathWithParams(API_ENDPOINTS.verification.approve, { id }),
+    { method: 'POST', token, body: notes ? { notes } : {}, retries: 0 },
+  );
+}
+
+export function rejectVerification(token: string, id: string, notes?: string) {
+  return adminApiRequest<AdminVerificationRecordDto>(
+    pathWithParams(API_ENDPOINTS.verification.reject, { id }),
+    { method: 'POST', token, body: notes ? { notes } : {}, retries: 0 },
+  );
+}
+
 export function fetchProtectedTransactions(token: string, status?: string) {
   return adminApiRequest<ProtectedTransactionDto[]>(
     API_ENDPOINTS.protectedTransactions.list,
