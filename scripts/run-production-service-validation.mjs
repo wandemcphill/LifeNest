@@ -266,10 +266,7 @@ async function validateKorapay() {
   const rawBase   = env('KORAPAY_BASE_URL') || 'https://api.korapay.com';
   if (!secretKey) return fail('Korapay', 'env-check', 'Missing KORAPAY_SECRET_KEY');
 
-  // Use URL.origin to safely extract protocol+host, then append the known API path.
-  // Avoids regex mangling of hostnames that contain 'api' or 'merchant'.
-  const origin  = new URL(rawBase).origin;   // "https://api.korapay.com"
-  const apiRoot = `${origin}/merchant/api/v1`;
+  const apiRoot = rawBase.replace(/\/+$/, ''); // use exactly as supplied
 
   const koraHeaders = { 'Authorization': `Bearer ${secretKey}`, 'Content-Type': 'application/json' };
   const currency    = env('PAYMENT_CURRENCY') || 'NGN';
