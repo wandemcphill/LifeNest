@@ -175,6 +175,24 @@ export class AuthController {
   }
 
   @Public()
+  @Post('email/verify')
+  verifyEmail(@Body() body: { token: string }) {
+    return this.authService.verifyEmail(body?.token);
+  }
+
+  @Public()
+  @Post('password/forgot')
+  forgotPassword(@Body() body: { email: string }) {
+    return this.authService.requestPasswordReset(body?.email);
+  }
+
+  @Public()
+  @Post('password/reset')
+  resetPassword(@Body() body: { token: string; password: string }) {
+    return this.authService.resetPassword(body?.token, body?.password);
+  }
+
+  @Public()
   @Post('otp/request')
   requestOtp(@Body() body: OtpRequestDto) {
     return this.authService.requestOtp(body.email, body.purpose);

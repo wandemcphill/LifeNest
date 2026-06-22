@@ -1046,6 +1046,20 @@ export function fetchVerificationRecords(token: string, status?: string) {
   });
 }
 
+export function approveVerification(token: string, id: string, notes?: string) {
+  return adminApiRequest<AdminVerificationRecordDto>(
+    pathWithParams(API_ENDPOINTS.verification.approve, { id }),
+    { method: 'POST', token, body: notes ? { notes } : {}, retries: 0 },
+  );
+}
+
+export function rejectVerification(token: string, id: string, notes?: string) {
+  return adminApiRequest<AdminVerificationRecordDto>(
+    pathWithParams(API_ENDPOINTS.verification.reject, { id }),
+    { method: 'POST', token, body: notes ? { notes } : {}, retries: 0 },
+  );
+}
+
 export function fetchProtectedTransactions(token: string, status?: string) {
   return adminApiRequest<ProtectedTransactionDto[]>(
     API_ENDPOINTS.protectedTransactions.list,
@@ -1100,6 +1114,197 @@ export function fetchVisitSafetyLogs(token: string, sessionId?: string) {
       token,
     },
   );
+}
+
+export interface TreasurySnapshotDto {
+  totalTreasury: number;
+  creatorLiabilities: number;
+  pendingPayouts: number;
+  availableBalance: number;
+  withdrawnBalance: number;
+  currency: string;
+  generatedAt: string;
+}
+
+export interface PlatformPayoutDto {
+  id: string;
+  amount: number;
+  currency: string;
+  provider: string;
+  reference: string;
+  status: string;
+  sourceAccount?: string;
+  initiatedBy?: string;
+  providerReference?: string | null;
+  destination?: Record<string, unknown> | null;
+  metadata?: Record<string, unknown> | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export function fetchTreasurySnapshot(token: string, currency = 'NGN') {
+  return adminApiRequest<TreasurySnapshotDto>(API_ENDPOINTS.treasury.snapshot, {
+    token,
+    query: { currency },
+  });
+}
+
+export function fetchPlatformPayouts(token: string) {
+  return adminApiRequest<PlatformPayoutDto[]>(API_ENDPOINTS.payments.platformPayouts, {
+    token,
+  });
+}
+
+export function executePlatformPayout(
+  token: string,
+  body: {
+    amount: number;
+    currency: string;
+    provider: string;
+    reference?: string;
+    destination?: Record<string, unknown>;
+  },
+) {
+  return adminApiRequest<{ platformPayout: PlatformPayoutDto }>(
+    API_ENDPOINTS.payments.platformPayouts,
+    {
+      method: 'POST',
+      token,
+      body,
+      retries: 0,
+    },
+  );
+}
+
+export function retryPlatformPayout(token: string, payoutId: string) {
+  return adminApiRequest<PlatformPayoutDto>(
+    pathWithParams(API_ENDPOINTS.payments.payoutRetry, { payoutId }),
+    {
+      method: 'POST',
+      token,
+      body: {},
+      retries: 0,
+    },
+  );
+}
+
+export interface CreatorEconomyEventDto {
+  creatorId?: string;
+  type?: string;
+  amount?: number;
+  creatorAmount?: number;
+  platformAmount?: number;
+  metadata?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface CreatorEconomyMetricsDto {
+  creatorId?: string;
+  subscribers: number;
+  roomRentals: number;
+  replayPurchases: number;
+  tips: number;
+  monthlyRevenue: number;
+  platformRevenue: number;
+  split: string;
+  events: CreatorEconomyEventDto[];
+}
+
+export function fetchCreatorEconomyMetrics(token: string, creatorId?: string) {
+  return adminApiRequest<CreatorEconomyMetricsDto>(API_ENDPOINTS.creatorEconomy.metrics, {
+    token,
+    query: creatorId ? { creatorId } : undefined,
+  });
+}
+
+export interface HospitalRecordDto {
+  id: string;
+  name: string;
+  address?: string;
+  services: string[];
+  verificationStatus: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function fetchHospitals(token: string, status?: string) {
+  return adminApiRequest<HospitalRecordDto[]>(API_ENDPOINTS.hospitals.list, {
+    token,
+    query: status ? { status } : undefined,
+  });
+}
+
+export function registerHospital(
+  token: string,
+  body: { name: string; address?: string; services?: string[] },
+) {
+  return adminApiRequest<HospitalRecordDto>(API_ENDPOINTS.hospitals.register, {
+    method: 'POST',
+    token,
+    body,
+    retries: 0,
+  });
+}
+
+export function transitionHospital(
+  token: string,
+  id: string,
+  action: 'review' | 'approve' | 'reject' | 'suspend',
+) {
+  return adminApiRequest<HospitalRecordDto>(
+    pathWithParams(API_ENDPOINTS.hospitals[action], { id }),
+    { method: 'POST', token, body: {}, retries: 0 },
+  );
+}
+
+export interface SupportEscalationDto {
+  id: string;
+  subject: string;
+  category: string;
+  priority: string;
+  status: string;
+  requesterId?: string | null;
+  assignedTo?: string | null;
+  detail?: string | null;
+  resolutionNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string | null;
+}
+
+export function fetchSupportEscalations(token: string, status?: string) {
+  return adminApiRequest<SupportEscalationDto[]>(API_ENDPOINTS.supportEscalations.list, {
+    token,
+    query: status ? { status } : undefined,
+  });
+}
+
+export function assignSupportEscalation(token: string, id: string, staffId?: string) {
+  return adminApiRequest<SupportEscalationDto>(
+    pathWithParams(API_ENDPOINTS.supportEscalations.assign, { id }),
+    { method: 'POST', token, body: staffId ? { staffId } : {}, retries: 0 },
+  );
+}
+
+export function resolveSupportEscalation(token: string, id: string, resolutionNote?: string) {
+  return adminApiRequest<SupportEscalationDto>(
+    pathWithParams(API_ENDPOINTS.supportEscalations.resolve, { id }),
+    { method: 'POST', token, body: resolutionNote ? { resolutionNote } : {}, retries: 0 },
+  );
+}
+
+export interface AdminRoomDto {
+  id: string;
+  title?: string;
+  status?: string;
+  hostId?: string;
+  participantCount?: number;
+  [key: string]: unknown;
+}
+
+export function fetchRooms(token: string) {
+  return adminApiRequest<AdminRoomDto[]>(API_ENDPOINTS.rooms.list, { token });
 }
 
 export function pathWithParams(template: string, params: AdminApiPathParams): string {

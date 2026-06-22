@@ -3211,3 +3211,99 @@ model UserDevice {
   @@index([userId])
   @@index([userId, platform])
 }
+
+/// Durable audit of an actual push-notification delivery attempt through FCM.
+/// One row per worker delivery attempt (BullMQ may produce several on retry).
+model NotificationDelivery {
+  id                   String    @id @default(uuid())
+  notificationId       String
+  userId               String
+  type                 String
+  channel              String    @default("push")
+  provider             String    @default("fcm")
+  status               String
+  attemptedTokenCount  Int       @default(0)
+  successCount         Int       @default(0)
+  failureCount         Int       @default(0)
+  invalidTokensRemoved Int       @default(0)
+  providerMessageIds   String[]  @default([])
+  error                String?
+  deliveredAt          DateTime?
+  createdAt            DateTime  @default(now())
+
+  @@index([notificationId])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// Durable audit of transactional email delivery through the configured provider
+/// (Resend → SES → Postmark). One row per send attempt.
+model EmailDelivery {
+  id                String    @id @default(uuid())
+  to                String
+  template          String
+  subject           String
+  html              String
+  text              String
+  provider          String
+  providerMessageId String?
+  status            String    @default("queued")
+  error             String?
+  attempts          Int       @default(0)
+  userId            String?
+  dedupeKey         String?   @unique
+  sentAt            DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([to, createdAt])
+  @@index([template, createdAt])
+  @@index([status, createdAt])
+}
+
+/// Single-use email verification token.
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  email     String
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Operational support escalation requiring staff review before a user-facing
+/// update. Durable so operators can list, assign, and resolve from the admin UI.
+model SupportEscalation {
+  id             String    @id @default(uuid())
+  subject        String
+  category       String    @default("general")
+  priority       String    @default("normal")
+  status         String    @default("open")
+  requesterId    String?
+  assignedTo     String?
+  detail         String?
+  resolutionNote String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  resolvedAt     DateTime?
+
+  @@index([status, priority, createdAt])
+  @@index([assignedTo])
+}
+
+/// Single-use password reset token.
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}

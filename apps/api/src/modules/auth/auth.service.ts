@@ -18,6 +18,7 @@ import {
 } from '../../common/security/secret-hashing';
 import { AuditService } from '../audit/audit.service';
 import { SecurityService } from '../security/security.service';
+import { EmailService } from '../email/email.service';
 import {
   deviceSessionRevocationReason,
   isRefreshSessionActive,
@@ -158,7 +159,125 @@ export class AuthService {
     private readonly prisma: PrismaService,
     @Optional() private readonly auditService?: AuditService,
     @Optional() private readonly securityService?: SecurityService,
+    @Optional() private readonly emailService?: EmailService,
   ) {}
+
+  private readonly emailVerificationTtlMs = Number(
+    process.env.EMAIL_VERIFICATION_TTL_MS ?? 24 * 60 * 60 * 1000,
+  );
+  private readonly passwordResetTtlMs = Number(
+    process.env.PASSWORD_RESET_TTL_MS ?? 60 * 60 * 1000,
+  );
+
+  private hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  /** Issues a verification token, persists its hash, and sends the email. */
+  async sendEmailVerification(user: {
+    id: string;
+    email: string;
+    fullName?: string | null;
+  }): Promise<void> {
+    if (!this.emailService) return;
+    const token = randomBytes(32).toString('hex');
+    await this.prisma.emailVerificationToken.create({
+      data: {
+        userId: user.id,
+        email: user.email,
+        tokenHash: this.hashToken(token),
+        expiresAt: new Date(Date.now() + this.emailVerificationTtlMs),
+      },
+    });
+    await this.emailService.sendVerificationEmail(
+      { id: user.id, email: user.email, name: user.fullName ?? undefined },
+      token,
+    );
+  }
+
+  /** Consumes a verification token and marks the user verified. */
+  async verifyEmail(token: string): Promise<{ verified: boolean }> {
+    const record = await this.prisma.emailVerificationToken.findUnique({
+      where: { tokenHash: this.hashToken(token) },
+    });
+    if (!record || record.consumedAt || record.expiresAt.getTime() < Date.now()) {
+      throw new BadRequestException('Verification link is invalid or has expired.');
+    }
+    await this.prisma.$transaction([
+      this.prisma.emailVerificationToken.update({
+        where: { id: record.id },
+        data: { consumedAt: new Date() },
+      }),
+      this.prisma.user.update({
+        where: { id: record.userId },
+        data: { isVerified: true },
+      }),
+    ]);
+    await this.recordSecurityEvent(record.userId, 'auth.email_verified', 'low', {
+      email: record.email,
+    });
+    return { verified: true };
+  }
+
+  /**
+   * Starts a password reset. Always resolves the same way regardless of whether
+   * the email exists (no account enumeration).
+   */
+  async requestPasswordReset(rawEmail: string): Promise<{ requested: true }> {
+    const email = this.normalizeEmail(rawEmail);
+    await this.assertRateLimit(`auth:reset:${email}`, 5, 15 * 60 * 1000);
+    const user = email
+      ? await this.prisma.user.findUnique({ where: { email } })
+      : null;
+
+    if (user && this.emailService) {
+      const token = randomBytes(32).toString('hex');
+      await this.prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: this.hashToken(token),
+          expiresAt: new Date(Date.now() + this.passwordResetTtlMs),
+        },
+      });
+      await this.emailService.sendPasswordResetEmail(
+        { id: user.id, email: user.email, name: user.fullName },
+        token,
+      );
+      await this.recordSecurityEvent(user.id, 'auth.password_reset_requested', 'medium', {
+        email: user.email,
+      });
+    }
+
+    return { requested: true };
+  }
+
+  /** Completes a password reset using a single-use token. */
+  async resetPassword(token: string, newPassword: string): Promise<{ reset: boolean }> {
+    const record = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash: this.hashToken(token) },
+    });
+    if (!record || record.consumedAt || record.expiresAt.getTime() < Date.now()) {
+      throw new BadRequestException('Reset link is invalid or has expired.');
+    }
+    const passwordHash = await hashAuthSecret(newPassword);
+    await this.prisma.$transaction([
+      this.prisma.passwordResetToken.update({
+        where: { id: record.id },
+        data: { consumedAt: new Date() },
+      }),
+      this.prisma.user.update({
+        where: { id: record.userId },
+        data: { passwordHash },
+      }),
+      // Invalidate any other outstanding reset tokens for this user.
+      this.prisma.passwordResetToken.updateMany({
+        where: { userId: record.userId, consumedAt: null },
+        data: { consumedAt: new Date() },
+      }),
+    ]);
+    await this.recordSecurityEvent(record.userId, 'auth.password_reset_completed', 'medium', {});
+    return { reset: true };
+  }
 
   async register(input: RegisterInput) {
     const email = this.normalizeEmail(input.email);
@@ -233,6 +352,21 @@ export class AuthService {
       role: user.role,
       lowFrictionOnboarding: true,
     });
+
+    // Transactional onboarding email. Never let an email failure fail signup.
+    try {
+      await this.sendEmailVerification(user);
+      await this.emailService?.sendWelcomeEmail({
+        id: user.id,
+        email: user.email,
+        name: user.fullName,
+      });
+    } catch (error) {
+      this.auditService?.logAuthEvent('auth.onboarding_email_failed', user.id, {
+        email: user.email,
+        reason: error instanceof Error ? error.message : 'unknown',
+      });
+    }
 
     return this.issueAuthResponse(user, input.device, { trusted: true, suspiciousScore: 0 });
   }

@@ -6,6 +6,7 @@ import {
   getQueueContract,
   LifeNestQueueName,
   LifeNestStandaloneWorkerQueueName,
+  EmailQueuePayload,
   ModerationEventPayload,
   MediaTranscodingPayload,
   PushNotificationPayload,
@@ -31,6 +32,7 @@ export const LIFENEST_QUEUE_PROCESSORS: Record<
   'media-transcoding': createMediaTranscodingProcessor(),
   'push-notifications': createPushNotificationProcessor(),
   'moderation-events': createModerationEventProcessor(),
+  'email': createEmailProcessor(),
 };
 
 function createReplayProcessingProcessor(): LifeNestQueueProcessor {
@@ -135,30 +137,107 @@ function createMediaTranscodingProcessor(): LifeNestQueueProcessor {
 }
 
 function createPushNotificationProcessor(): LifeNestQueueProcessor {
+  // Built lazily on first job so the API process never initialises firebase-admin.
+  let deps: import('../notifications/push-delivery').PushDeliveryDeps | undefined;
+
   return async (job) => {
     const payload = validatedPayload<PushNotificationPayload>(
       'push-notifications',
       job.data,
     );
 
+    const { deliverPushNotification } = require('../notifications/push-delivery') as typeof import(
+      '../notifications/push-delivery'
+    );
+    if (!deps) {
+      const { createProductionPushDeliveryDeps } = require(
+        '../notifications/push-delivery.runtime',
+      ) as typeof import('../notifications/push-delivery.runtime');
+      deps = createProductionPushDeliveryDeps();
+    }
+
+    const outcome = await deliverPushNotification(deps, payload);
+
+    // Surface a genuine failure to BullMQ so retry/backoff and dead-lettering
+    // apply. No fabricated "delivered" — the status reflects FCM's real result.
+    if (outcome.retryable) {
+      throw new Error(
+        `push-notification delivery failed (${outcome.status}) for notification ${outcome.notificationId}: ${outcome.error ?? 'unknown'}`,
+      );
+    }
+
+    const delivered =
+      outcome.status === 'delivered' || outcome.status === 'partially_delivered';
+
     return createQueueProcessorResult(
       'push-notifications',
       job,
       payload,
-      'LifeNest in-app notification delivery completed with privacy-safe preview policy and provider-agnostic receipt metadata.',
+      delivered
+        ? 'Push notification delivered via FCM with privacy-safe preview policy and real provider receipts.'
+        : `Push notification not delivered: ${outcome.status}.`,
       'completed',
       {
-        notificationId: payload.notificationId,
-        userId: payload.userId,
-        type: payload.type,
-        status: 'delivered',
-        deliveryChannel: 'in_app',
-        deliveryProvider: 'lifenest-in-app',
-        providerMessageId: `in-app:${payload.dedupeKey}`,
+        notificationId: outcome.notificationId,
+        userId: outcome.userId,
+        type: outcome.type,
+        status: outcome.status,
+        deliveryChannel: 'push',
+        deliveryProvider: 'fcm',
+        providerMessageIds: outcome.providerMessageIds,
+        attemptedTokenCount: outcome.attemptedTokenCount,
+        successCount: outcome.successCount,
+        failureCount: outcome.failureCount,
+        invalidTokensRemoved: outcome.invalidTokensRemoved,
         sensitivePreviewPolicy: payload.sensitivePreviewPolicy,
         targetRoute: payload.targetRoute,
-        deliveredAt: payload.requestedAt,
-        emittedEvents: ['notification:delivered'],
+        deliveredAt: outcome.deliveredAt,
+        emittedEvents: delivered ? ['notification:delivered'] : ['notification:failed'],
+      },
+    );
+  };
+}
+
+function createEmailProcessor(): LifeNestQueueProcessor {
+  let deps: import('../email/email-delivery').EmailDeliveryDeps | undefined;
+
+  return async (job) => {
+    const payload = validatedPayload<EmailQueuePayload>('email', job.data);
+
+    const { deliverEmail } = require('../email/email-delivery') as typeof import(
+      '../email/email-delivery'
+    );
+    if (!deps) {
+      const { createProductionEmailDeliveryDeps } = require(
+        '../email/email-delivery.runtime',
+      ) as typeof import('../email/email-delivery.runtime');
+      deps = createProductionEmailDeliveryDeps();
+    }
+
+    const outcome = await deliverEmail(deps, payload.emailId);
+
+    if (outcome.retryable) {
+      throw new Error(
+        `email delivery failed (${outcome.status}) for ${outcome.emailId}: ${outcome.error ?? 'unknown'}`,
+      );
+    }
+
+    return createQueueProcessorResult(
+      'email',
+      job,
+      payload,
+      outcome.status === 'sent'
+        ? `Transactional email delivered via ${outcome.provider}.`
+        : `Email not delivered: ${outcome.status}.`,
+      'completed',
+      {
+        emailId: outcome.emailId,
+        to: payload.to,
+        template: payload.template,
+        status: outcome.status,
+        provider: outcome.provider,
+        providerMessageId: outcome.providerMessageId,
+        emittedEvents: outcome.status === 'sent' ? ['email:sent'] : ['email:failed'],
       },
     );
   };

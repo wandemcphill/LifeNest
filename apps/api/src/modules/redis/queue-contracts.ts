@@ -3,6 +3,7 @@ export const LIFENEST_QUEUE_NAMES = [
   'media-transcoding',
   'push-notifications',
   'moderation-events',
+  'email',
 ] as const;
 
 export const LIFENEST_DOMAIN_QUEUE_NAMES = [
@@ -67,6 +68,18 @@ export interface PushNotificationPayload {
   sensitivePreviewPolicy: 'generic' | 'safe_summary' | 'none';
   targetRoute: string;
   requestedAt: string;
+  // Optional inline content. When omitted the worker resolves title/body from
+  // the persisted InAppNotification row, honouring sensitivePreviewPolicy.
+  title?: string;
+  body?: string;
+  data?: Record<string, string>;
+}
+
+export interface EmailQueuePayload {
+  emailId: string;
+  to: string;
+  template: string;
+  requestedAt: string;
 }
 
 export interface ModerationEventPayload {
@@ -115,6 +128,7 @@ export interface LifeNestQueuePayloads {
   'media-transcoding': MediaTranscodingPayload;
   'push-notifications': PushNotificationPayload;
   'moderation-events': ModerationEventPayload;
+  'email': EmailQueuePayload;
   'protected-transaction-timeouts': ProtectedTransactionTimeoutsPayload;
   'visit-safety-no-checkout': VisitSafetyNoCheckoutPayload;
   'healthcare-marketplace-ops': HealthcareMarketplaceOpsPayload;
@@ -221,6 +235,7 @@ export const BULLMQ_QUEUE_CONCURRENCY: Record<LifeNestQueueName, number> = {
   'media-transcoding': Number(process.env.MEDIA_TRANSCODING_CONCURRENCY ?? 2),
   'push-notifications': Number(process.env.PUSH_NOTIFICATIONS_CONCURRENCY ?? 5),
   'moderation-events': Number(process.env.MODERATION_EVENTS_CONCURRENCY ?? 3),
+  'email': Number(process.env.EMAIL_QUEUE_CONCURRENCY ?? 5),
   'protected-transaction-timeouts': Number(
     process.env.PROTECTED_TRANSACTION_TIMEOUTS_CONCURRENCY ?? 1,
   ),
@@ -362,6 +377,21 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       requestedAt: { type: 'string', required: true },
     },
     idempotencyKey: (payload) => `notification_${payload.dedupeKey}`,
+  },
+  'email': {
+    queueName: 'email',
+    jobName: 'deliver-email',
+    producerSurface: 'apps/api/src/modules/email/email.service.ts',
+    workerSurface: 'apps/api/src/modules/redis/queue-processors.ts',
+    terminalStates: ['sent', 'failed'],
+    emittedEvents: ['email:sent', 'email:failed'],
+    schema: {
+      emailId: { type: 'string', required: true },
+      to: { type: 'string', required: true },
+      template: { type: 'string', required: true },
+      requestedAt: { type: 'string', required: true },
+    },
+    idempotencyKey: (payload) => `email_${payload.emailId}`,
   },
   'moderation-events': {
     queueName: 'moderation-events',
