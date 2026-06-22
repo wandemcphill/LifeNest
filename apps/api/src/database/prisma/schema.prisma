@@ -3307,3 +3307,20 @@ model PasswordResetToken {
   @@index([userId])
   @@index([expiresAt])
 }
+
+/// Hospital directory entry with a durable registration/verification lifecycle.
+/// Durable so operators can register, review, approve, reject, and suspend
+/// partner hospitals from the admin UI. `verificationStatus` and `status` are
+/// kept in lockstep to preserve the existing controller/admin-UI contract.
+model HospitalDirectoryEntry {
+  id                 String   @id @default(uuid())
+  name               String
+  address            String?
+  services           String[]
+  verificationStatus String   @default("submitted")
+  status             String   @default("submitted")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([verificationStatus, createdAt])
+}
