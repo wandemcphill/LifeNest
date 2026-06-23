@@ -234,7 +234,32 @@ export class VerificationService {
     return this.transitionVerification(verificationId, "in_review", note, audit);
   }
 
-  approve(verificationId: string, note?: string, audit?: VerificationAuditContext): VerificationRecord {
+  /**
+   * Approve a verification AND elevate the subject user's role in the SAME
+   * request lifecycle. The role write is performed and awaited BEFORE the
+   * approval transition is committed: if it fails, this method throws and the
+   * record is never moved to `approved` (fail closed — no phantom approval, no
+   * background elevation).
+   */
+  async approve(
+    verificationId: string,
+    note?: string,
+    audit?: VerificationAuditContext,
+  ): Promise<VerificationRecord> {
+    const record = this.requireRecord(verificationId);
+    const allowed = ALLOWED_TRANSITIONS[record.status];
+    if (allowed.indexOf("approved") < 0) {
+      throw new Error(
+        `Cannot move verification from ${record.status} to approved`,
+      );
+    }
+    this.assertCredentialDocumentsReadyForApproval(record);
+
+    // Elevate first, awaited and fail-closed. A persistence failure here aborts
+    // the approval entirely.
+    await this.elevateForApproval(record);
+
+    // Commit the approval only after the role is durably written.
     return this.transitionVerification(verificationId, "approved", note, audit);
   }
 
@@ -326,9 +351,6 @@ export class VerificationService {
 
     this.records.set(verificationId, updated);
     this.persistVerification(updated);
-    if (nextStatus === "approved") {
-      this.elevateApprovedSubjectRole(updated);
-    }
     this.auditVerification(`verification.request.${nextStatus}`, {
       actorId: audit?.actorId,
       entityId: updated.id,
@@ -461,7 +483,7 @@ export class VerificationService {
     return this.cloneDocument(updated);
   }
 
-  verifyProfessionalLicense(
+  async verifyProfessionalLicense(
     input: { professionalId?: string; licenseNumber?: string; userId?: string } = {},
   ) {
     const submitted = this.submitVerification({
@@ -477,7 +499,7 @@ export class VerificationService {
       submitted.id,
       "Professional license review started",
     );
-    const approved = this.approve(inReview.id, "Professional license approved");
+    const approved = await this.approve(inReview.id, "Professional license approved");
 
     return Object.freeze({
       verified: true,
@@ -485,7 +507,7 @@ export class VerificationService {
     });
   }
 
-  verifyHospital(
+  async verifyHospital(
     input: { hospitalId?: string; registrationNumber?: string; userId?: string } = {},
   ) {
     const submitted = this.submitVerification({
@@ -501,7 +523,7 @@ export class VerificationService {
       submitted.id,
       "Hospital verification review started",
     );
-    const approved = this.approve(inReview.id, "Hospital approved");
+    const approved = await this.approve(inReview.id, "Hospital approved");
 
     return Object.freeze({
       verified: true,
@@ -562,47 +584,53 @@ export class VerificationService {
    * strategy resolves `User.role` from the database per request — no re-login
    * is required.
    */
-  private elevateApprovedSubjectRole(record: VerificationRecord): void {
+  /**
+   * Perform role elevation inline as part of approval. Identity + target role
+   * are derived from durable data (submittedBy is only a hint). A non-elevated
+   * RESULT (storefront subject, already-elevated, downgrade-protected) is NOT a
+   * failure and lets approval proceed; a thrown persistence error propagates so
+   * `approve()` fails closed.
+   */
+  private async elevateForApproval(record: VerificationRecord): Promise<void> {
     if (!this.roleElevation) {
       return;
     }
-    // Identity + target role are derived from durable data inside the service;
-    // submittedBy is only a hint. Failures are structured-logged (never silently
-    // swallowed) so an operator can see and re-drive a failed elevation.
-    void this.roleElevation
-      .elevateOnApproval({
+    let result: Awaited<
+      ReturnType<ProfessionalRoleElevationService["elevateOnApproval"]>
+    >;
+    try {
+      result = await this.roleElevation.elevateOnApproval({
         userId: record.submittedBy,
         subjectType: record.subjectType,
         subjectId: record.subjectId,
-      })
-      .then((result) => {
-        if (result.elevated) {
-          this.auditVerification("verification.role.elevated", {
-            actorId: result.userId ?? record.submittedBy,
-            entityId: record.id,
-            metadata: {
-              subjectType: record.subjectType,
-              subjectId: record.subjectId,
-              previousRole: result.previousRole,
-              nextRole: result.nextRole,
-            },
-          });
-        }
-      })
-      .catch((error) =>
-        logRuntimeEvent({
-          level: "error",
-          service: "verification",
-          event: "verification.role.elevation_failed",
-          message: "Professional role elevation failed after approval",
-          error,
-          metadata: {
-            verificationId: record.id,
-            subjectType: record.subjectType,
-            subjectId: record.subjectId,
-          },
-        }),
-      );
+      });
+    } catch (error) {
+      logRuntimeEvent({
+        level: "error",
+        service: "verification",
+        event: "verification.role.elevation_failed",
+        message: "Professional role elevation failed; approval aborted",
+        error,
+        metadata: {
+          verificationId: record.id,
+          subjectType: record.subjectType,
+          subjectId: record.subjectId,
+        },
+      });
+      throw error;
+    }
+    if (result.elevated) {
+      this.auditVerification("verification.role.elevated", {
+        actorId: result.userId ?? record.submittedBy,
+        entityId: record.id,
+        metadata: {
+          subjectType: record.subjectType,
+          subjectId: record.subjectId,
+          previousRole: result.previousRole,
+          nextRole: result.nextRole,
+        },
+      });
+    }
   }
 
   private auditVerification(

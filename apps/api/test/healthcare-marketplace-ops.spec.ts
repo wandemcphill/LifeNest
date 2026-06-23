@@ -233,7 +233,7 @@ test('credential expiry reminders enqueue generic renewal notifications once', a
     expiresAt,
   });
 
-  verification.approve(verification.beginReview(submitted.id).id);
+  await verification.approve(verification.beginReview(submitted.id).id);
 
   const first = ops.runCredentialExpiryReminderJob({
     now,
@@ -258,7 +258,7 @@ test('credential expiry reminders enqueue generic renewal notifications once', a
   );
 });
 
-test('badge revocation on expiry expires verifications and clears trust badges', () => {
+test('badge revocation on expiry expires verifications and clears trust badges', async () => {
   const verification = new VerificationService();
   const ops = new HealthcareMarketplaceOpsService(
     verification,
@@ -274,7 +274,7 @@ test('badge revocation on expiry expires verifications and clears trust badges',
     credentialType: 'professional_license',
     expiresAt: new Date(now.getTime() - 1000).toISOString(),
   });
-  const approved = verification.approve(verification.beginReview(submitted.id).id);
+  const approved = await verification.approve(verification.beginReview(submitted.id).id);
 
   assert.equal(approved.trustBadge?.type, 'professional_license_verified');
 

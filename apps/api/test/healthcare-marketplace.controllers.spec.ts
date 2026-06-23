@@ -237,7 +237,7 @@ test('medical provider taxonomy and profile endpoints expose marketplace shape w
   assert.equal(updated.marketplaceProfile.serviceRadiusKm, 12);
 });
 
-test('verification credential upload intent binds to current user and subject trust follows approval', () => {
+test('verification credential upload intent binds to current user and subject trust follows approval', async () => {
   const controller = new VerificationController(new VerificationService());
   const provider = testUser('provider-verification-owner');
   const intent = controller.createCredentialUploadIntent(
@@ -281,7 +281,7 @@ test('verification credential upload intent binds to current user and subject tr
   });
 
   const inReview = controller.beginReview(submission.id, 'credential review started');
-  const approved = controller.approve(inReview.id, 'credential approved');
+  const approved = await controller.approve(inReview.id, 'credential approved');
   const trust = controller.subjectTrust(
     'professional',
     'professional-verification-subject',

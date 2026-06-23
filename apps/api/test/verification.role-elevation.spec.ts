@@ -229,11 +229,32 @@ test('end-to-end: VerificationService.approve elevates the submitting user in th
     submittedBy: 'creator-applicant',
   });
   const inReview = verification.beginReview(submitted.id);
-  const approved = verification.approve(inReview.id);
+  // Elevation happens INLINE, in the same call — the role is written before
+  // approve() resolves (no background elevation, no flush needed).
+  const approved = await verification.approve(inReview.id);
   assert.equal(approved.status, 'approved');
-
-  await flush();
 
   assert.equal(prisma.userTable.get('creator-applicant')?.role, 'creator');
   assert.equal(hasAnyRole(prisma.userTable.get('creator-applicant')?.role, ['creator']), true);
+});
+
+test('ISSUE: approval fails closed when the role write fails — no phantom approval', async () => {
+  const prisma = fakePrisma({ 'pro-user': { role: 'user' } }, [], { failUpdate: true });
+  const elevation = new ProfessionalRoleElevationService(prisma as any);
+  const verification = new VerificationService(undefined, undefined, elevation);
+
+  const submitted = verification.submitVerification({
+    subjectType: 'pharmacy',
+    submittedBy: 'pro-user',
+  });
+  const inReview = verification.beginReview(submitted.id);
+
+  await assert.rejects(
+    () => verification.approve(inReview.id),
+    /simulated database write failure/,
+  );
+
+  // The verification must NOT be left approved, and the role must be unchanged.
+  assert.notEqual(verification.getVerification(inReview.id)?.status, 'approved');
+  assert.equal(prisma.userTable.get('pro-user')?.role, 'user');
 });

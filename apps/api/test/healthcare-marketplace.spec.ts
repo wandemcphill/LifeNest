@@ -400,7 +400,7 @@ test("slot holds block concurrent consultation booking until confirmed or releas
   assert.equal(consultations.listSlotHolds("patient-1")[0].status, "booked");
 });
 
-test("credential upload intents remain private and approvals produce trust badges", () => {
+test("credential upload intents remain private and approvals produce trust badges", async () => {
   const verification = new VerificationService();
   const intent = verification.createCredentialUploadIntent({
     ownerId: "provider-1",
@@ -428,7 +428,7 @@ test("credential upload intents remain private and approvals produce trust badge
     scanStatus: "passed",
     moderationStatus: "approved",
   });
-  const approved = verification.approve(
+  const approved = await verification.approve(
     verification.beginReview(request.id).id,
   );
   const trust = verification.subjectTrust("professional", "professional-1");

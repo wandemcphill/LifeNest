@@ -399,13 +399,14 @@ export class StorefrontService implements OnModuleInit {
     };
   }
 
-  /** Flush any best-effort write-throughs that are still in flight. */
+  /**
+   * No-op retained for backward compatibility. Every storefront write is now
+   * awaited inline at its call site (there are no fire-and-forget writes left),
+   * so there is nothing in flight to flush.
+   */
   async flushPersistence(): Promise<void> {
-    const pending = Array.from(this.pendingPersistence);
-    await Promise.allSettled(pending);
+    /* all writes are awaited inline */
   }
-
-  private readonly pendingPersistence = new Set<Promise<unknown>>();
 
   private logPersistenceFailure(
     event: string,
@@ -422,25 +423,6 @@ export class StorefrontService implements OnModuleInit {
     });
   }
 
-  /**
-   * Best-effort write-through for NON-critical state (followers, ratings,
-   * storefront profile aggregates, product catalogue metadata). Failures are
-   * structured-logged — never silently swallowed — and never affect money,
-   * inventory authority, or order integrity (those paths are awaited and
-   * propagate). Tracked so `flushPersistence()` can await them in tests.
-   */
-  private trackBestEffort(
-    promise: Promise<unknown>,
-    event: string,
-    metadata?: Record<string, unknown>,
-  ): void {
-    const tracked = promise.catch((error) =>
-      this.logPersistenceFailure(event, error, metadata),
-    );
-    this.pendingPersistence.add(tracked);
-    void tracked.finally(() => this.pendingPersistence.delete(tracked));
-  }
-
   private cacheProduct(product: StorefrontProduct): StorefrontProduct {
     const stored = this.withInventoryFields(product);
     this.products.set(stored.id, stored);
@@ -453,72 +435,52 @@ export class StorefrontService implements OnModuleInit {
     }
   }
 
-  /** Non-critical catalogue write-through (create/ratings): cache + logged best-effort persist. */
-  private saveProductBestEffort(product: StorefrontProduct): StorefrontProduct {
-    const stored = this.cacheProduct(product);
-    this.trackBestEffort(this.store.upsertProduct(stored), 'storefront.product.persist_failed', {
-      productId: stored.id,
-    });
-    return stored;
-  }
-
-  /** Critical catalogue write-through (approval/meta edits): cache + awaited persist, propagates failure. */
+  // Every persist helper below writes to the durable store FIRST and only
+  // updates the in-memory projection on success (persist-then-cache). A failed
+  // write propagates to the caller and never leaves a phantom in the cache —
+  // fail closed. There are no best-effort / tracked / fire-and-forget writes.
   private async persistProductDurable(product: StorefrontProduct): Promise<StorefrontProduct> {
-    const stored = this.cacheProduct(product);
-    await this.store.upsertProduct(stored);
-    return stored;
+    const normalized = this.withInventoryFields(product);
+    await this.store.upsertProduct(normalized);
+    this.products.set(normalized.id, normalized);
+    return normalized;
   }
 
   private async persistOrderRow(order: StorefrontOrder): Promise<StorefrontOrder> {
-    this.orders.set(order.id, order);
     await this.store.upsertOrder(order);
+    this.orders.set(order.id, order);
     return order;
   }
 
   private async persistCart(cart: StorefrontCart): Promise<StorefrontCart> {
-    this.carts.set(cart.id, cart);
     await this.store.upsertCart(cart);
+    this.carts.set(cart.id, cart);
     return cart;
-  }
-
-  private saveStorefrontBestEffort(storefront: StorefrontRecord): StorefrontRecord {
-    const stored = Object.freeze({ ...storefront });
-    this.storefronts.set(stored.id, stored);
-    this.trackBestEffort(this.store.upsertStorefront(stored), 'storefront.profile.persist_failed', {
-      storefrontId: stored.id,
-    });
-    return stored;
   }
 
   private async persistStorefrontDurable(
     storefront: StorefrontRecord,
   ): Promise<StorefrontRecord> {
     const stored = Object.freeze({ ...storefront });
-    this.storefronts.set(stored.id, stored);
     await this.store.upsertStorefront(stored);
+    this.storefronts.set(stored.id, stored);
     return stored;
   }
 
-  private persistFollower(storefrontId: string, userId: string, followedAt: string): void {
-    this.trackBestEffort(
-      this.store.putFollower(storefrontId, userId, followedAt),
-      'storefront.follower.persist_failed',
-      { storefrontId, userId },
-    );
+  private async persistFollower(
+    storefrontId: string,
+    userId: string,
+    followedAt: string,
+  ): Promise<void> {
+    await this.store.putFollower(storefrontId, userId, followedAt);
   }
 
-  private persistUnfollow(storefrontId: string, userId: string): void {
-    this.trackBestEffort(
-      this.store.removeFollower(storefrontId, userId),
-      'storefront.unfollow.persist_failed',
-      { storefrontId, userId },
-    );
+  private async persistUnfollow(storefrontId: string, userId: string): Promise<void> {
+    await this.store.removeFollower(storefrontId, userId);
   }
 
-  private persistRating(rating: StorefrontRating): void {
-    this.trackBestEffort(this.store.upsertRating(rating), 'storefront.rating.persist_failed', {
-      ratingId: rating.id,
-    });
+  private async persistRating(rating: StorefrontRating): Promise<void> {
+    await this.store.upsertRating(rating);
   }
 
   async createStorefront(input: CreateStorefrontInput = {}) {
@@ -563,7 +525,7 @@ export class StorefrontService implements OnModuleInit {
   }
 
   async uploadMedicineProduct(input: Partial<AddProductInput> = {}) {
-    const storefrontId = input.storefrontId || this.ensureDefaultStorefront().id;
+    const storefrontId = input.storefrontId || (await this.ensureDefaultStorefront()).id;
 
     return this.addProduct({
       storefrontId,
@@ -581,7 +543,7 @@ export class StorefrontService implements OnModuleInit {
     });
   }
 
-  addProduct(input: AddProductInput): StorefrontProduct {
+  async addProduct(input: AddProductInput): Promise<StorefrontProduct> {
     this.requireStorefront(input.storefrontId);
     this.assertNonNegativeAmount(input.price, 'Product price');
     this.assertNonNegativeInteger(input.stock === undefined ? 0 : input.stock, 'Product stock');
@@ -623,7 +585,7 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: now,
     });
 
-    const stored = this.saveProductBestEffort(product);
+    const stored = await this.persistProductDurable(product);
     this.ensureRatingBucket('product', stored.id, stored.storefrontId);
 
     return this.cloneProduct(stored);
@@ -736,7 +698,7 @@ export class StorefrontService implements OnModuleInit {
     );
   }
 
-  followStorefront(storefrontId: string, userId: string): StorefrontFollower {
+  async followStorefront(storefrontId: string, userId: string): Promise<StorefrontFollower> {
     const storefront = this.requireStorefront(storefrontId);
     this.assertRequiredString(userId, 'Follower user id');
 
@@ -744,8 +706,8 @@ export class StorefrontService implements OnModuleInit {
     const followedAt = followers.get(userId) || new Date().toISOString();
 
     followers.set(userId, followedAt);
-    this.persistFollower(storefrontId, userId, followedAt);
-    this.saveStorefrontBestEffort({
+    await this.persistFollower(storefrontId, userId, followedAt);
+    await this.persistStorefrontDurable({
       ...storefront,
       followerCount: followers.size,
       updatedAt: new Date().toISOString(),
@@ -760,15 +722,15 @@ export class StorefrontService implements OnModuleInit {
     });
   }
 
-  unfollowStorefront(storefrontId: string, userId: string): StorefrontFollower {
+  async unfollowStorefront(storefrontId: string, userId: string): Promise<StorefrontFollower> {
     const storefront = this.requireStorefront(storefrontId);
     this.assertRequiredString(userId, 'Follower user id');
 
     const followers = this.ensureFollowers(storefrontId);
 
     followers.delete(userId);
-    this.persistUnfollow(storefrontId, userId);
-    this.saveStorefrontBestEffort({
+    await this.persistUnfollow(storefrontId, userId);
+    await this.persistStorefrontDurable({
       ...storefront,
       followerCount: followers.size,
       updatedAt: new Date().toISOString(),
@@ -799,35 +761,35 @@ export class StorefrontService implements OnModuleInit {
     );
   }
 
-  rateStorefront(
+  async rateStorefront(
     storefrontId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     this.requireStorefront(storefrontId);
 
     return this.rateTarget('store', storefrontId, storefrontId, userId, score, comment);
   }
 
-  rateProduct(
+  async rateProduct(
     storefrontId: string,
     productId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     this.requireProductRecord(storefrontId, productId);
 
     return this.rateTarget('product', productId, storefrontId, userId, score, comment);
   }
 
-  rateOwner(
+  async rateOwner(
     storefrontId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     const storefront = this.requireStorefront(storefrontId);
 
     return this.rateTarget('owner', storefront.ownerId, storefrontId, userId, score, comment);
@@ -1130,14 +1092,14 @@ export class StorefrontService implements OnModuleInit {
     return this.assertStoreCanReceiveTip();
   }
 
-  private rateTarget(
+  private async rateTarget(
     targetType: RatingTargetType,
     targetId: string,
     storefrontId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     this.assertRequiredString(userId, 'Rating user id');
 
     if (!Number.isFinite(score) || score < 1 || score > 5) {
@@ -1160,23 +1122,23 @@ export class StorefrontService implements OnModuleInit {
     const ratings = [...withoutPrevious, rating];
 
     this.ratingBuckets.set(key, Object.freeze({ ...bucket, ratings }));
-    this.persistRating(rating);
-    this.applyRatingSummary(targetType, targetId, storefrontId);
+    await this.persistRating(rating);
+    await this.applyRatingSummary(targetType, targetId, storefrontId);
 
     return this.cloneRating(rating);
   }
 
-  private applyRatingSummary(
+  private async applyRatingSummary(
     targetType: RatingTargetType,
     targetId: string,
     storefrontId: string,
-  ): void {
+  ): Promise<void> {
     const summary = this.summarizeRatings(targetType, targetId, storefrontId);
 
     if (targetType === 'store') {
       const storefront = this.requireStorefront(storefrontId);
 
-      this.saveStorefrontBestEffort({
+      await this.persistStorefrontDurable({
         ...storefront,
         ratingAverage: summary.average,
         ratingCount: summary.count,
@@ -1190,7 +1152,7 @@ export class StorefrontService implements OnModuleInit {
     if (targetType === 'owner') {
       const storefront = this.requireStorefront(storefrontId);
 
-      this.saveStorefrontBestEffort({
+      await this.persistStorefrontDurable({
         ...storefront,
         ownerRatingAverage: summary.average,
         ownerRatingCount: summary.count,
@@ -1202,7 +1164,7 @@ export class StorefrontService implements OnModuleInit {
     const product = this.products.get(targetId);
 
     if (product) {
-      this.saveProductBestEffort({
+      await this.persistProductDurable({
         ...product,
         ratingAverage: summary.average,
         ratingCount: summary.count,
@@ -1303,7 +1265,7 @@ export class StorefrontService implements OnModuleInit {
     return product;
   }
 
-  private ensureDefaultStorefront(): StorefrontRecord {
+  private async ensureDefaultStorefront(): Promise<StorefrontRecord> {
     const existing = Array.from(this.storefronts.values())[0];
 
     if (existing) {
@@ -1311,7 +1273,7 @@ export class StorefrontService implements OnModuleInit {
     }
 
     const created = this.createDefaultStorefront();
-    this.saveStorefrontBestEffort(created);
+    await this.persistStorefrontDurable(created);
     this.followers.set(created.id, new Map<string, string>());
     this.ensureRatingBucket('store', created.id, created.id);
     this.ensureRatingBucket('owner', created.ownerId, created.id);

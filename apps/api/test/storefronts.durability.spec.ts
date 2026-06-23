@@ -48,7 +48,7 @@ const {
 
 async function seedStorefrontWithProduct(service: any, stock = 10) {
   const storefront = await service.createStorefront({ ownerId: 'owner-1', name: 'Test Pharmacy', type: 'pharmacy' });
-  const product = service.addProduct({
+  const product = await service.addProduct({
     storefrontId: storefront.id,
     name: 'Paracetamol',
     price: 500,
@@ -187,7 +187,7 @@ test('ISSUE 4: cart add / update / remove / clear each survive a restart', async
   const { storefrontId, product } = await seedStorefrontWithProduct(nodeA, 50);
 
   // add two products to the cart
-  const second = nodeA.addProduct({ storefrontId, name: 'Vitamin C', price: 200, currency: 'NGN', stock: 50 });
+  const second = await nodeA.addProduct({ storefrontId, name: 'Vitamin C', price: 200, currency: 'NGN', stock: 50 });
   await nodeA.flushPersistence();
 
   await nodeA.addCartItem({ storefrontId, customerId: 'cust', productId: product.id, quantity: 3 });
@@ -291,7 +291,7 @@ test('PrismaStorefrontDurableStore reserves atomically and round-trips products 
 
   const service = new StorefrontService(store);
   const storefront = await service.createStorefront({ ownerId: 'owner-1', name: 'Rx', type: 'pharmacy' });
-  const product = service.addProduct({
+  const product = await service.addProduct({
     storefrontId: storefront.id,
     name: 'Ibuprofen',
     price: 250,
