@@ -557,10 +557,33 @@ export class AuthService {
     });
     this.auditService?.logAuthEvent('auth.otp.requested', undefined, { email, purpose });
 
+    // Deliver the code to the user. Without this the challenge row is created
+    // but the code never reaches the user in production (devCode is only
+    // returned outside production). Email is the OTP transport (challenges are
+    // keyed by email); failures are non-fatal so the flow still returns.
+    let delivered = false;
+    try {
+      await this.emailService?.sendTransactionalEmail({
+        to: { email },
+        subject: `Your LifeNest ${purpose} code`,
+        heading: 'Your verification code',
+        bodyText: `Your LifeNest ${purpose} code is ${code}. It expires in 10 minutes. If you did not request this, you can safely ignore this email.`,
+        dedupeKey: `otp:${purpose}:${email}:${expiresAt.getTime()}`,
+      });
+      delivered = Boolean(this.emailService);
+    } catch (error) {
+      this.auditService?.logAuthEvent('auth.otp.delivery_failed', undefined, {
+        email,
+        purpose,
+        reason: error instanceof Error ? error.message : 'unknown',
+      });
+    }
+
     return {
       email,
       purpose,
       expiresAt: expiresAt.toISOString(),
+      delivered,
       devCode: process.env.NODE_ENV === 'production' ? undefined : code,
       optional: true,
     };
