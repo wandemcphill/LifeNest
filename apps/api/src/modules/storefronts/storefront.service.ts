@@ -1,3 +1,10 @@
+import { Inject, Injectable, Optional, type OnModuleInit } from '@nestjs/common';
+import {
+  InMemoryStorefrontDurableStore,
+  type StorefrontDurableStore,
+} from './storefront-durable-store';
+import { STOREFRONT_DURABLE_STORE } from './storefront-durable-store.token';
+
 export type StorefrontType = 'pharmacy' | 'hospital' | 'lab' | 'professional' | 'general';
 
 export type StorefrontOrderStatus =
@@ -291,13 +298,139 @@ interface RatingBucket {
 
 type StorefrontFollowers = Map<string, string>;
 
-export class StorefrontService {
+@Injectable()
+export class StorefrontService implements OnModuleInit {
   private readonly storefronts = new Map<string, StorefrontRecord>();
   private readonly products = new Map<string, StorefrontProduct>();
   private readonly followers = new Map<string, StorefrontFollowers>();
   private readonly ratingBuckets = new Map<string, RatingBucket>();
   private readonly carts = new Map<string, StorefrontCart>();
   private readonly orders = new Map<string, StorefrontOrder>();
+
+  /**
+   * Durable backing store. The Maps above are a hydrated projection; every
+   * mutation write-throughs here and boot reloads from here, making storefront
+   * state restart-safe and shareable across API instances. Falls back to a
+   * single-instance in-memory store when no durable store is injected.
+   */
+  private readonly store: StorefrontDurableStore;
+
+  constructor(
+    @Optional()
+    @Inject(STOREFRONT_DURABLE_STORE)
+    store?: StorefrontDurableStore,
+  ) {
+    this.store = store ?? new InMemoryStorefrontDurableStore();
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.hydrateFromStore().catch(() => undefined);
+  }
+
+  /**
+   * Load durable state into the in-memory projection. Idempotent: rebuilds the
+   * Maps (and the derived rating buckets) from the store snapshot. Safe to call
+   * on a fresh instance to model a restart / a second API pod.
+   */
+  async hydrateFromStore(): Promise<{
+    readonly storefronts: number;
+    readonly products: number;
+    readonly orders: number;
+    readonly carts: number;
+  }> {
+    const snapshot = await this.store.loadSnapshot();
+
+    this.storefronts.clear();
+    this.products.clear();
+    this.followers.clear();
+    this.ratingBuckets.clear();
+    this.carts.clear();
+    this.orders.clear();
+
+    for (const storefront of snapshot.storefronts) {
+      this.storefronts.set(storefront.id, Object.freeze({ ...storefront }));
+    }
+    for (const product of snapshot.products) {
+      this.products.set(product.id, this.withInventoryFields(Object.freeze({ ...product })));
+    }
+    for (const follower of snapshot.followers) {
+      const followers = this.ensureFollowers(follower.storefrontId);
+      followers.set(follower.userId, follower.followedAt);
+    }
+    for (const rating of snapshot.ratings) {
+      const key = this.ratingKey(rating.targetType, rating.targetId);
+      const bucket =
+        this.ratingBuckets.get(key) ??
+        Object.freeze({
+          targetType: rating.targetType,
+          targetId: rating.targetId,
+          storefrontId: rating.storefrontId,
+          ratings: [] as StorefrontRating[],
+        });
+      const ratings = [
+        ...bucket.ratings.filter((existing) => existing.userId !== rating.userId),
+        Object.freeze({ ...rating }),
+      ];
+      this.ratingBuckets.set(key, Object.freeze({ ...bucket, ratings }));
+    }
+    for (const cart of snapshot.carts) {
+      this.carts.set(cart.id, this.cloneCart(cart));
+    }
+    for (const order of snapshot.orders) {
+      this.orders.set(order.id, this.cloneOrder(order));
+    }
+
+    return {
+      storefronts: this.storefronts.size,
+      products: this.products.size,
+      orders: this.orders.size,
+      carts: this.carts.size,
+    };
+  }
+
+  /** Flush any best-effort write-throughs that are still in flight. */
+  async flushPersistence(): Promise<void> {
+    const pending = Array.from(this.pendingPersistence);
+    await Promise.allSettled(pending);
+  }
+
+  private readonly pendingPersistence = new Set<Promise<unknown>>();
+
+  private track(promise: Promise<unknown>): void {
+    this.pendingPersistence.add(promise);
+    void promise.finally(() => this.pendingPersistence.delete(promise));
+  }
+
+  private saveProduct(product: StorefrontProduct): StorefrontProduct {
+    const stored = this.withInventoryFields(product);
+    this.products.set(stored.id, stored);
+    this.track(this.store.upsertProduct(stored).catch(() => undefined));
+    return stored;
+  }
+
+  private saveOrder(order: StorefrontOrder): StorefrontOrder {
+    this.orders.set(order.id, order);
+    this.track(this.store.upsertOrder(order).catch(() => undefined));
+    return order;
+  }
+
+  private saveCart(cart: StorefrontCart): StorefrontCart {
+    this.carts.set(cart.id, cart);
+    this.track(this.store.upsertCart(cart).catch(() => undefined));
+    return cart;
+  }
+
+  private persistFollower(storefrontId: string, userId: string, followedAt: string): void {
+    this.track(this.store.putFollower(storefrontId, userId, followedAt).catch(() => undefined));
+  }
+
+  private persistUnfollow(storefrontId: string, userId: string): void {
+    this.track(this.store.removeFollower(storefrontId, userId).catch(() => undefined));
+  }
+
+  private persistRating(rating: StorefrontRating): void {
+    this.track(this.store.upsertRating(rating).catch(() => undefined));
+  }
 
   async createStorefront(input: CreateStorefrontInput = {}) {
     const now = new Date().toISOString();
@@ -318,7 +451,7 @@ export class StorefrontService {
       updatedAt: now,
     });
 
-    this.storefronts.set(storefront.id, storefront);
+    this.saveStorefront(storefront);
     this.followers.set(storefront.id, new Map<string, string>());
     this.ensureRatingBucket('store', storefront.id, storefront.id);
     this.ensureRatingBucket('owner', storefront.ownerId, storefront.id);
@@ -401,10 +534,10 @@ export class StorefrontService {
       updatedAt: now,
     });
 
-    this.products.set(product.id, product);
-    this.ensureRatingBucket('product', product.id, product.storefrontId);
+    const stored = this.saveProduct(product);
+    this.ensureRatingBucket('product', stored.id, stored.storefrontId);
 
-    return this.cloneProduct(product);
+    return this.cloneProduct(stored);
   }
 
   listCatalog(
@@ -454,9 +587,9 @@ export class StorefrontService {
       updatedAt: now,
     });
 
-    this.products.set(productId, this.withInventoryFields(updated));
+    const stored = this.saveProduct(updated);
 
-    return this.cloneProduct(this.products.get(productId) as StorefrontProduct);
+    return this.cloneProduct(stored);
   }
 
   updateInventory(
@@ -486,9 +619,9 @@ export class StorefrontService {
       updatedAt: new Date().toISOString(),
     });
 
-    this.products.set(productId, updated);
+    const stored = this.saveProduct(updated);
 
-    return this.inventorySnapshot(updated);
+    return this.inventorySnapshot(stored);
   }
 
   listInventory(storefrontId: string): ReadonlyArray<StorefrontInventorySnapshot> {
@@ -509,6 +642,7 @@ export class StorefrontService {
     const followedAt = followers.get(userId) || new Date().toISOString();
 
     followers.set(userId, followedAt);
+    this.persistFollower(storefrontId, userId, followedAt);
     this.saveStorefront({
       ...storefront,
       followerCount: followers.size,
@@ -531,6 +665,7 @@ export class StorefrontService {
     const followers = this.ensureFollowers(storefrontId);
 
     followers.delete(userId);
+    this.persistUnfollow(storefrontId, userId);
     this.saveStorefront({
       ...storefront,
       followerCount: followers.size,
@@ -630,7 +765,7 @@ export class StorefrontService {
     const nextItems = this.upsertCartItem(currentCart.items, product, nextQuantity);
     const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-    this.carts.set(updated.id, updated);
+    this.saveCart(updated);
 
     return this.cloneCart(updated);
   }
@@ -657,7 +792,7 @@ export class StorefrontService {
     const nextItems = this.upsertCartItem(currentCart.items, product, input.quantity);
     const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-    this.carts.set(updated.id, updated);
+    this.saveCart(updated);
 
     return this.cloneCart(updated);
   }
@@ -668,7 +803,7 @@ export class StorefrontService {
 
     const empty = this.buildCart(storefrontId, customerId, []);
 
-    this.carts.set(empty.id, empty);
+    this.saveCart(empty);
 
     return this.cloneCart(empty);
   }
@@ -740,7 +875,7 @@ export class StorefrontService {
       updatedAt: now,
     });
 
-    this.orders.set(order.id, order);
+    this.saveOrder(order);
 
     return this.cloneOrder(order);
   }
@@ -795,7 +930,7 @@ export class StorefrontService {
       updatedAt: new Date().toISOString(),
     });
 
-    this.orders.set(orderId, updated);
+    this.saveOrder(updated);
 
     return this.cloneOrder(updated);
   }
@@ -839,7 +974,7 @@ export class StorefrontService {
       updatedAt: new Date().toISOString(),
     });
 
-    this.orders.set(orderId, updated);
+    this.saveOrder(updated);
 
     return this.cloneOrder(updated);
   }
@@ -868,7 +1003,7 @@ export class StorefrontService {
       updatedAt: new Date().toISOString(),
     });
 
-    this.orders.set(orderId, updated);
+    this.saveOrder(updated);
 
     return this.cloneOrder(updated);
   }
@@ -915,6 +1050,7 @@ export class StorefrontService {
     const ratings = [...withoutPrevious, rating];
 
     this.ratingBuckets.set(key, Object.freeze({ ...bucket, ratings }));
+    this.persistRating(rating);
     this.applyRatingSummary(targetType, targetId, storefrontId);
 
     return this.cloneRating(rating);
@@ -956,15 +1092,12 @@ export class StorefrontService {
     const product = this.products.get(targetId);
 
     if (product) {
-      this.products.set(
-        targetId,
-        this.withInventoryFields({
-          ...product,
-          ratingAverage: summary.average,
-          ratingCount: summary.count,
-          updatedAt: new Date().toISOString(),
-        }),
-      );
+      this.saveProduct({
+        ...product,
+        ratingAverage: summary.average,
+        ratingCount: summary.count,
+        updatedAt: new Date().toISOString(),
+      });
     }
   }
 
@@ -1060,8 +1193,11 @@ export class StorefrontService {
     return product;
   }
 
-  private saveStorefront(storefront: StorefrontRecord): void {
-    this.storefronts.set(storefront.id, Object.freeze({ ...storefront }));
+  private saveStorefront(storefront: StorefrontRecord): StorefrontRecord {
+    const stored = Object.freeze({ ...storefront });
+    this.storefronts.set(stored.id, stored);
+    this.track(this.store.upsertStorefront(stored).catch(() => undefined));
+    return stored;
   }
 
   private ensureDefaultStorefront(): StorefrontRecord {
@@ -1072,7 +1208,7 @@ export class StorefrontService {
     }
 
     const created = this.createDefaultStorefront();
-    this.storefronts.set(created.id, created);
+    this.saveStorefront(created);
     this.followers.set(created.id, new Map<string, string>());
     this.ensureRatingBucket('store', created.id, created.id);
     this.ensureRatingBucket('owner', created.ownerId, created.id);
@@ -1111,14 +1247,11 @@ export class StorefrontService {
       const product = this.requireSellableProduct(storefrontId, item.productId);
 
       this.assertAvailableStock(product, item.quantity);
-      this.products.set(
-        product.id,
-        this.withInventoryFields({
-          ...product,
-          reservedStock: product.reservedStock + item.quantity,
-          updatedAt: new Date().toISOString(),
-        }),
-      );
+      this.saveProduct({
+        ...product,
+        reservedStock: product.reservedStock + item.quantity,
+        updatedAt: new Date().toISOString(),
+      });
     });
   }
 
@@ -1147,14 +1280,11 @@ export class StorefrontService {
       const product = this.requireProductRecord(order.storefrontId, item.productId);
       const reservedStock = Math.max(0, product.reservedStock - item.quantity);
 
-      this.products.set(
-        product.id,
-        this.withInventoryFields({
-          ...product,
-          reservedStock,
-          updatedAt: new Date().toISOString(),
-        }),
-      );
+      this.saveProduct({
+        ...product,
+        reservedStock,
+        updatedAt: new Date().toISOString(),
+      });
     });
   }
 
@@ -1164,15 +1294,12 @@ export class StorefrontService {
       const reservedStock = Math.max(0, product.reservedStock - item.quantity);
       const stock = Math.max(0, product.stock - item.quantity);
 
-      this.products.set(
-        product.id,
-        this.withInventoryFields({
-          ...product,
-          stock,
-          reservedStock,
-          updatedAt: new Date().toISOString(),
-        }),
-      );
+      this.saveProduct({
+        ...product,
+        stock,
+        reservedStock,
+        updatedAt: new Date().toISOString(),
+      });
     });
   }
 

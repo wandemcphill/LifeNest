@@ -666,11 +666,6 @@ model User {
   medicalEntities                MedicalEntity[]
   submittedVerifications         VerificationRequest[]            @relation("SubmittedVerifications")
   reviewedVerifications          VerificationRequest[]            @relation("ReviewedVerifications")
-  storefronts                    Storefront[]
-  storeFollows                   StoreFollower[]
-  storeRatings                   StoreRating[]                    @relation("UserStoreRatings")
-  ownerRatings                   StoreRating[]                    @relation("OwnerStoreRatings")
-  orders                         Order[]
   assignedModerationCases        ModerationCase[]                 @relation("AssignedModerationCases")
   analyticsEvents                AnalyticsEvent[]
   auditLogs                      AuditLog[]
@@ -2676,110 +2671,132 @@ model HealthcarePilotReviewQueueItem {
   @@index([dueAt])
 }
 
+// Storefront marketplace durability (CONFIRMED BLOCKER 1): these tables are the
+// shared, restart-safe backing store for `StorefrontService`, which keeps a
+// hydrated in-memory projection but write-throughs every mutation here and
+// reloads on boot. Key columns are FK-free TEXT (matching the SlotHold pattern)
+// so synthetic/demo identities persist without User-row foreign keys; nested
+// structures (order logistics/settlement/items, cart items) live in JSON to
+// preserve the rich service record without loss.
 model Storefront {
-  id             String             @id @default(uuid())
-  ownerId        String
-  owner          User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  name           String
-  district       DistrictCode
-  verifiedStatus VerificationStatus @default(submitted)
-  followersCount Int                @default(0)
-  storeRating    Decimal            @default(0) @db.Decimal(3, 2)
-  ownerRating    Decimal            @default(0) @db.Decimal(3, 2)
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  id                 String   @id
+  ownerId            String
+  name               String
+  type               String   @default("pharmacy")
+  verified           Boolean  @default(false)
+  followerCount      Int      @default(0)
+  ratingAverage      Decimal  @default(0) @db.Decimal(4, 2)
+  ratingCount        Int      @default(0)
+  storeRatingAverage Decimal  @default(0) @db.Decimal(4, 2)
+  storeRatingCount   Int      @default(0)
+  ownerRatingAverage Decimal  @default(0) @db.Decimal(4, 2)
+  ownerRatingCount   Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-  products  Product[]
-  followers StoreFollower[]
-  ratings   StoreRating[]
-  orders    Order[]
-
-  @@index([district, verifiedStatus])
   @@index([ownerId])
 }
 
 model Product {
-  id           String     @id @default(uuid())
-  storefrontId String
-  storefront   Storefront @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
-  name         String
-  description  String?
-  price        Decimal    @db.Decimal(20, 2)
-  currency     String     @default("NGN")
-  stock        Int        @default(0)
-  approved     Boolean    @default(false)
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-
-  ratings    StoreRating[]
-  orderItems OrderItem[]
+  id                         String    @id
+  storefrontId               String
+  name                       String
+  description                String?
+  price                      Decimal   @db.Decimal(20, 2)
+  currency                   String    @default("NGN")
+  stock                      Int       @default(0)
+  reservedStock              Int       @default(0)
+  lowStockThreshold          Int       @default(5)
+  active                     Boolean   @default(true)
+  approvalStatus             String    @default("pending")
+  approvedForSale            Boolean   @default(false)
+  approvalRequestedAt        DateTime  @default(now())
+  approvedAt                 DateTime?
+  approvedBy                 String?
+  rejectedAt                 DateTime?
+  rejectedBy                 String?
+  rejectionReason            String?
+  requiresNafdacVerification Boolean   @default(false)
+  aiRecognitionEnabled       Boolean   @default(false)
+  ratingAverage              Decimal   @default(0) @db.Decimal(4, 2)
+  ratingCount                Int       @default(0)
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
   @@index([storefrontId])
 }
 
 model StoreFollower {
-  id           String     @id @default(uuid())
+  id           String   @id
   storefrontId String
-  storefront   Storefront @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
   userId       String
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt    DateTime   @default(now())
+  followedAt   DateTime @default(now())
 
   @@unique([storefrontId, userId])
   @@index([userId])
 }
 
 model StoreRating {
-  id           String          @id @default(uuid())
+  id           String   @id
   storefrontId String
-  storefront   Storefront      @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
-  productId    String?
-  product      Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
-  ownerId      String?
-  owner        User?           @relation("OwnerStoreRatings", fields: [ownerId], references: [id], onDelete: SetNull)
+  targetType   String
+  targetId     String
   userId       String
-  user         User            @relation("UserStoreRatings", fields: [userId], references: [id], onDelete: Cascade)
-  ratingType   StoreRatingType
-  value        Int
+  score        Decimal  @db.Decimal(4, 2)
   comment      String?
-  createdAt    DateTime        @default(now())
+  createdAt    DateTime @default(now())
 
-  @@index([storefrontId, ratingType])
-  @@index([userId])
+  @@unique([targetType, targetId, userId])
+  @@index([storefrontId, targetType])
 }
 
 model Order {
-  id           String      @id @default(uuid())
-  storefrontId String
-  storefront   Storefront  @relation(fields: [storefrontId], references: [id], onDelete: Restrict)
-  buyerId      String
-  buyer        User        @relation(fields: [buyerId], references: [id], onDelete: Restrict)
-  status       OrderStatus @default(draft)
-  subtotal     Decimal     @db.Decimal(20, 2)
-  deliveryFee  Decimal     @default(0) @db.Decimal(20, 2)
-  total        Decimal     @db.Decimal(20, 2)
-  currency     String      @default("NGN")
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  id                         String   @id
+  storefrontId               String
+  customerId                 String
+  status                     String   @default("pending_payment")
+  subtotalAmount             Decimal  @db.Decimal(20, 2)
+  logisticsFee               Decimal  @default(0) @db.Decimal(20, 2)
+  totalAmount                Decimal  @db.Decimal(20, 2)
+  currency                   String   @default("NGN")
+  paymentPurpose             String   @default("order")
+  recipientType              String   @default("store")
+  inventoryReservationStatus String   @default("reserved")
+  logistics                  Json
+  settlement                 Json
+  protectedCheckout          Json?
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
 
   items OrderItem[]
 
-  @@index([buyerId])
   @@index([storefrontId])
+  @@index([customerId])
 }
 
 model OrderItem {
-  id        String  @id @default(uuid())
+  id        String  @id
   orderId   String
   order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   productId String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
   quantity  Int
   unitPrice Decimal @db.Decimal(20, 2)
-  total     Decimal @db.Decimal(20, 2)
+  lineTotal Decimal @db.Decimal(20, 2)
 
   @@index([orderId])
   @@index([productId])
+}
+
+model StorefrontCart {
+  id             String   @id
+  storefrontId   String
+  customerId     String
+  items          Json
+  subtotalAmount Decimal  @db.Decimal(20, 2)
+  currency       String   @default("NGN")
+  updatedAt      DateTime @updatedAt
+
+  @@unique([storefrontId, customerId])
 }
 
 model ModerationCase {

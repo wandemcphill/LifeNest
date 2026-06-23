@@ -2,6 +2,7 @@ import { Injectable, Optional } from "@nestjs/common";
 import { AuditService } from "../audit/audit.service";
 import { HealthcareMarketplacePersistenceService } from "../healthcare-marketplace/healthcare-marketplace-persistence.service";
 import { StorageService } from "../storage/storage.service";
+import { ProfessionalRoleElevationService } from "./role-elevation.service";
 
 export type VerificationState =
   | "draft"
@@ -140,6 +141,7 @@ export class VerificationService {
   constructor(
     @Optional() private readonly audit?: AuditService,
     private readonly marketplacePersistence?: HealthcareMarketplacePersistenceService,
+    @Optional() private readonly roleElevation?: ProfessionalRoleElevationService,
   ) {}
 
   createCredentialUploadIntent(input: CredentialUploadIntentInput = {}) {
@@ -323,6 +325,9 @@ export class VerificationService {
 
     this.records.set(verificationId, updated);
     this.persistVerification(updated);
+    if (nextStatus === "approved") {
+      this.elevateApprovedSubjectRole(updated);
+    }
     this.auditVerification(`verification.request.${nextStatus}`, {
       actorId: audit?.actorId,
       entityId: updated.id,
@@ -526,6 +531,40 @@ export class VerificationService {
   private persistVerification(record: VerificationRecord): void {
     void this.marketplacePersistence
       ?.persistVerificationRequest(record)
+      .catch(() => undefined);
+  }
+
+  /**
+   * On approval, elevate the submitting user's platform role to match the
+   * verified subject (doctor / pharmacist / laboratory / hospital / creator).
+   * Best-effort and downgrade-safe: the elevation service guards against
+   * accidental downgrade and missing/unavailable persistence. The resulting
+   * role takes effect on the next authenticated request because the JWT
+   * strategy resolves `User.role` from the database per request — no re-login
+   * is required.
+   */
+  private elevateApprovedSubjectRole(record: VerificationRecord): void {
+    if (!this.roleElevation || !record.submittedBy) {
+      return;
+    }
+    void this.roleElevation
+      .elevateOnApproval({
+        userId: record.submittedBy,
+        subjectType: record.subjectType,
+      })
+      .then((result) => {
+        if (result.elevated) {
+          this.auditVerification("verification.role.elevated", {
+            actorId: record.submittedBy,
+            entityId: record.id,
+            metadata: {
+              subjectType: record.subjectType,
+              previousRole: result.previousRole,
+              nextRole: result.nextRole,
+            },
+          });
+        }
+      })
       .catch(() => undefined);
   }
 
