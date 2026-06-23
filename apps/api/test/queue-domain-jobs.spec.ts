@@ -268,8 +268,13 @@ test('push and moderation standalone processors return completed execution manif
   assert.equal(pushResult.status, 'completed');
   assert.equal(pushResult.payloadValidation.valid, true);
   assert.equal(pushResult.metrics.labels.resultType, 'completed');
-  assert.equal((pushResult.execution as any).status, 'delivered');
-  assert.equal((pushResult.execution as any).deliveryProvider, 'lifenest-in-app');
+  // The processor delivers through the real FCM path — never a fabricated
+  // in-app "delivered". With no Firebase credentials in the test/CI env it
+  // reports FCM's real terminal status and emits a failure event, while the
+  // job itself completes cleanly (provider_not_configured is non-retryable).
+  assert.equal((pushResult.execution as any).deliveryProvider, 'fcm');
+  assert.equal((pushResult.execution as any).status, 'provider_not_configured');
+  assert.deepEqual((pushResult.execution as any).emittedEvents, ['notification:failed']);
   assert.equal(pushResult.idempotency.key, queueJobId('push-notifications', pushPayload));
 
   const moderationPayload = {
