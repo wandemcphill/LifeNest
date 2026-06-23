@@ -149,6 +149,7 @@ class LifeNestProviders {
     () => LifeNestAuthSessionController(
       repository: authRepository.read(),
       sessionStore: authSessionStore.read(),
+      fcmService: fcmNotificationService.read(),
     ),
   );
 

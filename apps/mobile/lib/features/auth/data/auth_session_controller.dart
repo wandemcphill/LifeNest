@@ -1,3 +1,4 @@
+import '../../../core/services/fcm_notification_service.dart';
 import 'auth_repository.dart';
 
 abstract class LifeNestAuthSessionStore {
@@ -44,12 +45,14 @@ class LifeNestAuthSessionController {
     required this.sessionStore,
     this.biometricUnlock = const DisabledLifeNestBiometricUnlock(),
     this.device,
+    this.fcmService,
   });
 
   final LifeNestAuthRepository repository;
   final LifeNestAuthSessionStore sessionStore;
   final LifeNestBiometricUnlock biometricUnlock;
   final LifeNestDeviceDescriptor? device;
+  final FcmNotificationService? fcmService;
 
   Future<LifeNestAuthSession> register(LifeNestRegisterRequest request) async {
     final session = await repository.register(
@@ -64,6 +67,7 @@ class LifeNestAuthSessionController {
       ),
     );
     await sessionStore.write(session);
+    await _registerFcmToken();
     return session;
   }
 
@@ -76,6 +80,7 @@ class LifeNestAuthSessionController {
       ),
     );
     await sessionStore.write(session);
+    await _registerFcmToken();
     return session;
   }
 
@@ -90,6 +95,7 @@ class LifeNestAuthSessionController {
       device: device,
     );
     await sessionStore.write(refreshed);
+    await _registerFcmToken();
     return refreshed;
   }
 
@@ -162,10 +168,20 @@ class LifeNestAuthSessionController {
   }
 
   Future<void> logout() async {
+    await fcmService?.unregisterTokenFromBackend();
     final current = await sessionStore.read();
     if (current != null) {
       await repository.logout(current.refreshToken);
     }
     await sessionStore.clear();
+  }
+
+  Future<void> _registerFcmToken() async {
+    final svc = fcmService;
+    if (svc == null) return;
+    await svc.registerTokenWithBackend(
+      platform: device?.os ?? 'unknown',
+      appVersion: device?.appVersion,
+    );
   }
 }
