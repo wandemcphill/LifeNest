@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, Headers, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
-import { canManageSecurity } from '../../common/auth/roles';
+import { canManageSecurity, hasAnyRole } from '../../common/auth/roles';
 import { Public } from '../../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/guards/roles.decorator';
@@ -162,13 +162,30 @@ export class PaymentsController {
     return result;
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'creator', 'doctor', 'pharmacist')
+  @UseGuards(JwtAuthGuard)
   @Post('payouts/execute')
   async executePayout(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    if (!currentUser?.id) {
+      throw new ForbiddenException('Authentication required to execute a payout');
+    }
+
+    // Authorize by identity, not static role: any authenticated earner may
+    // withdraw from their OWN wallet (their role string is irrelevant and is
+    // never elevated past 'user' on verification). Only admins may target
+    // another account or a non-user account type (e.g. platform sweeps).
+    const isAdmin = hasAnyRole(currentUser.role, ['admin']);
+    const requestedAccountId = body?.accountId || currentUser.id;
+    if (!isAdmin && requestedAccountId !== currentUser.id) {
+      throw new ForbiddenException('You can only execute payouts for your own account');
+    }
+    const requestedAccountType = body?.accountType;
+    if (!isAdmin && requestedAccountType === 'platform') {
+      throw new ForbiddenException('Platform payouts require an administrator');
+    }
+
     return this.payouts.executePayout({
-      accountId: body?.accountId || currentUser?.id,
-      accountType: body?.accountType,
+      accountId: requestedAccountId,
+      accountType: requestedAccountType,
       amount: Number(body?.amount),
       currency: body?.currency,
       reference: body?.reference || body?.idempotencyKey,
