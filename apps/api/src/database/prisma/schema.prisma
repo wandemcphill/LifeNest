@@ -2706,6 +2706,7 @@ model Product {
   currency                   String    @default("NGN")
   stock                      Int       @default(0)
   reservedStock              Int       @default(0)
+  availableStock             Int       @default(0)
   lowStockThreshold          Int       @default(5)
   active                     Boolean   @default(true)
   approvalStatus             String    @default("pending")

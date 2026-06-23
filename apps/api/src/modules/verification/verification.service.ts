@@ -2,6 +2,7 @@ import { Injectable, Optional } from "@nestjs/common";
 import { AuditService } from "../audit/audit.service";
 import { HealthcareMarketplacePersistenceService } from "../healthcare-marketplace/healthcare-marketplace-persistence.service";
 import { StorageService } from "../storage/storage.service";
+import { logRuntimeEvent } from "../../common/observability/runtime-logger";
 import { ProfessionalRoleElevationService } from "./role-elevation.service";
 
 export type VerificationState =
@@ -461,11 +462,12 @@ export class VerificationService {
   }
 
   verifyProfessionalLicense(
-    input: { professionalId?: string; licenseNumber?: string } = {},
+    input: { professionalId?: string; licenseNumber?: string; userId?: string } = {},
   ) {
     const submitted = this.submitVerification({
       subjectType: "professional",
       subjectId: input.professionalId || "professional:demo",
+      submittedBy: input.userId,
       credentialType: "professional_license",
       evidence: {
         licenseNumber: input.licenseNumber || "unprovided",
@@ -484,11 +486,12 @@ export class VerificationService {
   }
 
   verifyHospital(
-    input: { hospitalId?: string; registrationNumber?: string } = {},
+    input: { hospitalId?: string; registrationNumber?: string; userId?: string } = {},
   ) {
     const submitted = this.submitVerification({
       subjectType: "hospital",
       subjectId: input.hospitalId || "hospital:demo",
+      submittedBy: input.userId,
       credentialType: "facility_registration",
       evidence: {
         registrationNumber: input.registrationNumber || "unprovided",
@@ -525,13 +528,29 @@ export class VerificationService {
   private persistCredentialDocument(document: CredentialDocumentRecord): void {
     void this.marketplacePersistence
       ?.persistCredentialDocument(document)
-      .catch(() => undefined);
+      .catch((error) =>
+        logRuntimeEvent({
+          level: 'error',
+          service: 'verification',
+          event: 'verification.credential_document.persist_failed',
+          error,
+          metadata: { documentId: document.id },
+        }),
+      );
   }
 
   private persistVerification(record: VerificationRecord): void {
     void this.marketplacePersistence
       ?.persistVerificationRequest(record)
-      .catch(() => undefined);
+      .catch((error) =>
+        logRuntimeEvent({
+          level: 'error',
+          service: 'verification',
+          event: 'verification.request.persist_failed',
+          error,
+          metadata: { verificationId: record.id },
+        }),
+      );
   }
 
   /**
@@ -544,28 +563,46 @@ export class VerificationService {
    * is required.
    */
   private elevateApprovedSubjectRole(record: VerificationRecord): void {
-    if (!this.roleElevation || !record.submittedBy) {
+    if (!this.roleElevation) {
       return;
     }
+    // Identity + target role are derived from durable data inside the service;
+    // submittedBy is only a hint. Failures are structured-logged (never silently
+    // swallowed) so an operator can see and re-drive a failed elevation.
     void this.roleElevation
       .elevateOnApproval({
         userId: record.submittedBy,
         subjectType: record.subjectType,
+        subjectId: record.subjectId,
       })
       .then((result) => {
         if (result.elevated) {
           this.auditVerification("verification.role.elevated", {
-            actorId: record.submittedBy,
+            actorId: result.userId ?? record.submittedBy,
             entityId: record.id,
             metadata: {
               subjectType: record.subjectType,
+              subjectId: record.subjectId,
               previousRole: result.previousRole,
               nextRole: result.nextRole,
             },
           });
         }
       })
-      .catch(() => undefined);
+      .catch((error) =>
+        logRuntimeEvent({
+          level: "error",
+          service: "verification",
+          event: "verification.role.elevation_failed",
+          message: "Professional role elevation failed after approval",
+          error,
+          metadata: {
+            verificationId: record.id,
+            subjectType: record.subjectType,
+            subjectId: record.subjectId,
+          },
+        }),
+      );
   }
 
   private auditVerification(

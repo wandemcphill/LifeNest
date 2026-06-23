@@ -1,6 +1,9 @@
 import { Inject, Injectable, Optional, type OnModuleInit } from '@nestjs/common';
+import { logRuntimeEvent } from '../../common/observability/runtime-logger';
 import {
   InMemoryStorefrontDurableStore,
+  InsufficientInventoryError,
+  type OrderInventoryOp,
   type StorefrontDurableStore,
 } from './storefront-durable-store';
 import { STOREFRONT_DURABLE_STORE } from './storefront-durable-store.token';
@@ -324,7 +327,15 @@ export class StorefrontService implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
-    await this.hydrateFromStore().catch(() => undefined);
+    try {
+      await this.hydrateFromStore();
+    } catch (error) {
+      // Never silently swallow: a failed boot hydration is structured-logged so
+      // operators see that the in-memory projection started cold. Writes remain
+      // DB-authoritative; reads fail closed ("not found") rather than serving
+      // stale state, and the next successful hydrate restores the projection.
+      this.logPersistenceFailure('storefront.hydration_failed', error);
+    }
   }
 
   /**
@@ -396,40 +407,118 @@ export class StorefrontService implements OnModuleInit {
 
   private readonly pendingPersistence = new Set<Promise<unknown>>();
 
-  private track(promise: Promise<unknown>): void {
-    this.pendingPersistence.add(promise);
-    void promise.finally(() => this.pendingPersistence.delete(promise));
+  private logPersistenceFailure(
+    event: string,
+    error: unknown,
+    metadata?: Record<string, unknown>,
+  ): void {
+    logRuntimeEvent({
+      level: 'error',
+      service: 'storefronts',
+      event,
+      message: 'Storefront durable persistence failed',
+      error,
+      metadata,
+    });
   }
 
-  private saveProduct(product: StorefrontProduct): StorefrontProduct {
+  /**
+   * Best-effort write-through for NON-critical state (followers, ratings,
+   * storefront profile aggregates, product catalogue metadata). Failures are
+   * structured-logged — never silently swallowed — and never affect money,
+   * inventory authority, or order integrity (those paths are awaited and
+   * propagate). Tracked so `flushPersistence()` can await them in tests.
+   */
+  private trackBestEffort(
+    promise: Promise<unknown>,
+    event: string,
+    metadata?: Record<string, unknown>,
+  ): void {
+    const tracked = promise.catch((error) =>
+      this.logPersistenceFailure(event, error, metadata),
+    );
+    this.pendingPersistence.add(tracked);
+    void tracked.finally(() => this.pendingPersistence.delete(tracked));
+  }
+
+  private cacheProduct(product: StorefrontProduct): StorefrontProduct {
     const stored = this.withInventoryFields(product);
     this.products.set(stored.id, stored);
-    this.track(this.store.upsertProduct(stored).catch(() => undefined));
     return stored;
   }
 
-  private saveOrder(order: StorefrontOrder): StorefrontOrder {
+  private refreshProductsCache(products: ReadonlyArray<StorefrontProduct>): void {
+    for (const product of products) {
+      this.products.set(product.id, this.withInventoryFields(product));
+    }
+  }
+
+  /** Non-critical catalogue write-through (create/ratings): cache + logged best-effort persist. */
+  private saveProductBestEffort(product: StorefrontProduct): StorefrontProduct {
+    const stored = this.cacheProduct(product);
+    this.trackBestEffort(this.store.upsertProduct(stored), 'storefront.product.persist_failed', {
+      productId: stored.id,
+    });
+    return stored;
+  }
+
+  /** Critical catalogue write-through (approval/meta edits): cache + awaited persist, propagates failure. */
+  private async persistProductDurable(product: StorefrontProduct): Promise<StorefrontProduct> {
+    const stored = this.cacheProduct(product);
+    await this.store.upsertProduct(stored);
+    return stored;
+  }
+
+  private async persistOrderRow(order: StorefrontOrder): Promise<StorefrontOrder> {
     this.orders.set(order.id, order);
-    this.track(this.store.upsertOrder(order).catch(() => undefined));
+    await this.store.upsertOrder(order);
     return order;
   }
 
-  private saveCart(cart: StorefrontCart): StorefrontCart {
+  private async persistCart(cart: StorefrontCart): Promise<StorefrontCart> {
     this.carts.set(cart.id, cart);
-    this.track(this.store.upsertCart(cart).catch(() => undefined));
+    await this.store.upsertCart(cart);
     return cart;
   }
 
+  private saveStorefrontBestEffort(storefront: StorefrontRecord): StorefrontRecord {
+    const stored = Object.freeze({ ...storefront });
+    this.storefronts.set(stored.id, stored);
+    this.trackBestEffort(this.store.upsertStorefront(stored), 'storefront.profile.persist_failed', {
+      storefrontId: stored.id,
+    });
+    return stored;
+  }
+
+  private async persistStorefrontDurable(
+    storefront: StorefrontRecord,
+  ): Promise<StorefrontRecord> {
+    const stored = Object.freeze({ ...storefront });
+    this.storefronts.set(stored.id, stored);
+    await this.store.upsertStorefront(stored);
+    return stored;
+  }
+
   private persistFollower(storefrontId: string, userId: string, followedAt: string): void {
-    this.track(this.store.putFollower(storefrontId, userId, followedAt).catch(() => undefined));
+    this.trackBestEffort(
+      this.store.putFollower(storefrontId, userId, followedAt),
+      'storefront.follower.persist_failed',
+      { storefrontId, userId },
+    );
   }
 
   private persistUnfollow(storefrontId: string, userId: string): void {
-    this.track(this.store.removeFollower(storefrontId, userId).catch(() => undefined));
+    this.trackBestEffort(
+      this.store.removeFollower(storefrontId, userId),
+      'storefront.unfollow.persist_failed',
+      { storefrontId, userId },
+    );
   }
 
   private persistRating(rating: StorefrontRating): void {
-    this.track(this.store.upsertRating(rating).catch(() => undefined));
+    this.trackBestEffort(this.store.upsertRating(rating), 'storefront.rating.persist_failed', {
+      ratingId: rating.id,
+    });
   }
 
   async createStorefront(input: CreateStorefrontInput = {}) {
@@ -451,7 +540,7 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: now,
     });
 
-    this.saveStorefront(storefront);
+    await this.persistStorefrontDurable(storefront);
     this.followers.set(storefront.id, new Map<string, string>());
     this.ensureRatingBucket('store', storefront.id, storefront.id);
     this.ensureRatingBucket('owner', storefront.ownerId, storefront.id);
@@ -534,7 +623,7 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: now,
     });
 
-    const stored = this.saveProduct(product);
+    const stored = this.saveProductBestEffort(product);
     this.ensureRatingBucket('product', stored.id, stored.storefrontId);
 
     return this.cloneProduct(stored);
@@ -565,11 +654,11 @@ export class StorefrontService implements OnModuleInit {
     return Object.freeze(catalog.map((product) => this.cloneProduct(product)));
   }
 
-  updateProductApproval(
+  async updateProductApproval(
     storefrontId: string,
     productId: string,
     input: UpdateProductApprovalInput,
-  ): StorefrontProduct {
+  ): Promise<StorefrontProduct> {
     this.requireStorefront(storefrontId);
     const product = this.requireProductRecord(storefrontId, productId);
     const status = this.assertProductApprovalStatus(input.status);
@@ -587,16 +676,16 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: now,
     });
 
-    const stored = this.saveProduct(updated);
+    const stored = await this.persistProductDurable(updated);
 
     return this.cloneProduct(stored);
   }
 
-  updateInventory(
+  async updateInventory(
     storefrontId: string,
     productId: string,
     input: UpdateInventoryInput,
-  ): StorefrontInventorySnapshot {
+  ): Promise<StorefrontInventorySnapshot> {
     this.requireStorefront(storefrontId);
     const product = this.requireProductRecord(storefrontId, productId);
     const nextStock =
@@ -611,15 +700,28 @@ export class StorefrontService implements OnModuleInit {
       throw new Error('Product stock cannot be lower than reserved inventory');
     }
 
-    const updated = this.withInventoryFields({
+    // Persist metadata (threshold/active) durably first; this never touches the
+    // authoritative stock columns.
+    const metaProduct = this.withInventoryFields({
       ...product,
-      stock: nextStock,
       lowStockThreshold: nextThreshold,
       active: input.active === undefined ? product.active : input.active,
       updatedAt: new Date().toISOString(),
     });
+    let stored = await this.persistProductDurable(metaProduct);
 
-    const stored = this.saveProduct(updated);
+    // Apply the on-hand stock change through the DB-authoritative path so it
+    // cannot race with concurrent reservations.
+    if (nextStock !== product.stock) {
+      const updatedRow = await this.store.setProductStock(productId, nextStock);
+      stored = this.cacheProduct({
+        ...metaProduct,
+        stock: updatedRow.stock,
+        reservedStock: updatedRow.reservedStock,
+        availableStock: updatedRow.availableStock,
+        updatedAt: updatedRow.updatedAt,
+      });
+    }
 
     return this.inventorySnapshot(stored);
   }
@@ -643,7 +745,7 @@ export class StorefrontService implements OnModuleInit {
 
     followers.set(userId, followedAt);
     this.persistFollower(storefrontId, userId, followedAt);
-    this.saveStorefront({
+    this.saveStorefrontBestEffort({
       ...storefront,
       followerCount: followers.size,
       updatedAt: new Date().toISOString(),
@@ -666,7 +768,7 @@ export class StorefrontService implements OnModuleInit {
 
     followers.delete(userId);
     this.persistUnfollow(storefrontId, userId);
-    this.saveStorefront({
+    this.saveStorefrontBestEffort({
       ...storefront,
       followerCount: followers.size,
       updatedAt: new Date().toISOString(),
@@ -751,7 +853,7 @@ export class StorefrontService implements OnModuleInit {
     return this.cloneCart(this.ensureCart(storefrontId, customerId));
   }
 
-  addCartItem(input: AddCartItemInput): StorefrontCart {
+  async addCartItem(input: AddCartItemInput): Promise<StorefrontCart> {
     this.requireStorefront(input.storefrontId);
     this.assertPositiveInteger(input.quantity, 'Cart item quantity');
 
@@ -765,22 +867,23 @@ export class StorefrontService implements OnModuleInit {
     const nextItems = this.upsertCartItem(currentCart.items, product, nextQuantity);
     const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-    this.saveCart(updated);
+    await this.persistCart(updated);
 
     return this.cloneCart(updated);
   }
 
-  updateCartItem(input: UpdateCartItemInput): StorefrontCart {
+  async updateCartItem(input: UpdateCartItemInput): Promise<StorefrontCart> {
     this.requireStorefront(input.storefrontId);
     this.assertNonNegativeInteger(input.quantity, 'Cart item quantity');
 
     const currentCart = this.ensureCart(input.storefrontId, input.customerId);
 
     if (input.quantity === 0) {
+      // ISSUE 4: item removal must be persisted like every other cart mutation.
       const nextItems = currentCart.items.filter((item) => item.productId !== input.productId);
       const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-      this.carts.set(updated.id, updated);
+      await this.persistCart(updated);
 
       return this.cloneCart(updated);
     }
@@ -792,23 +895,23 @@ export class StorefrontService implements OnModuleInit {
     const nextItems = this.upsertCartItem(currentCart.items, product, input.quantity);
     const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-    this.saveCart(updated);
+    await this.persistCart(updated);
 
     return this.cloneCart(updated);
   }
 
-  clearCart(storefrontId: string, customerId: string): StorefrontCart {
+  async clearCart(storefrontId: string, customerId: string): Promise<StorefrontCart> {
     this.requireStorefront(storefrontId);
     this.assertRequiredString(customerId, 'Cart customer id');
 
     const empty = this.buildCart(storefrontId, customerId, []);
 
-    this.saveCart(empty);
+    await this.persistCart(empty);
 
     return this.cloneCart(empty);
   }
 
-  createOrder(input: CreateOrderInput): StorefrontOrder {
+  async createOrder(input: CreateOrderInput): Promise<StorefrontOrder> {
     this.requireStorefront(input.storefrontId);
     this.assertNoStorefrontPaymentSemantics(input);
 
@@ -833,9 +936,6 @@ export class StorefrontService implements OnModuleInit {
         lineTotal: this.roundMoney(product.price * item.quantity),
       });
     });
-
-    this.assertCumulativeAvailableStock(input.storefrontId, items);
-    this.reserveOrderInventory(input.storefrontId, items);
 
     const subtotalAmount = this.roundMoney(items.reduce((sum, item) => sum + item.lineTotal, 0));
     const logisticsFee = this.roundMoney(input.logisticsFee || 0);
@@ -875,12 +975,19 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: now,
     });
 
-    this.saveOrder(order);
+    // DB-AUTHORITATIVE, ATOMIC reservation: validate + decrement available
+    // stock and persist the order in one transaction. Throws
+    // InsufficientInventoryError (rolling back) if any line cannot be
+    // satisfied, so two concurrent reservations for the last unit cannot both
+    // succeed — across instances. No cache-based pre-check gates this.
+    const { order: persisted, products } = await this.store.reserveAndCreateOrder(order);
+    this.refreshProductsCache(products);
+    this.orders.set(persisted.id, persisted);
 
-    return this.cloneOrder(order);
+    return this.cloneOrder(persisted);
   }
 
-  createOrderFromCart(input: CheckoutCartInput): StorefrontOrder {
+  async createOrderFromCart(input: CheckoutCartInput): Promise<StorefrontOrder> {
     this.assertNoStorefrontPaymentSemantics(input);
 
     const cart = this.ensureCart(input.storefrontId, input.customerId);
@@ -889,7 +996,7 @@ export class StorefrontService implements OnModuleInit {
       throw new Error('Cart has no items to checkout');
     }
 
-    const order = this.createOrder({
+    const order = await this.createOrder({
       storefrontId: input.storefrontId,
       customerId: input.customerId,
       items: cart.items.map((item) => ({
@@ -903,12 +1010,12 @@ export class StorefrontService implements OnModuleInit {
       protectedCheckoutMetadata: this.inputProtectedCheckoutMetadata(input),
     });
 
-    this.clearCart(input.storefrontId, input.customerId);
+    await this.clearCart(input.storefrontId, input.customerId);
 
     return order;
   }
 
-  updateOrderStatus(orderId: string, status: StorefrontOrderStatus): StorefrontOrder {
+  async updateOrderStatus(orderId: string, status: StorefrontOrderStatus): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
@@ -916,12 +1023,12 @@ export class StorefrontService implements OnModuleInit {
     }
 
     const nextStatus = this.assertOrderStatus(status);
-    const inventoryReservationStatus = this.nextInventoryReservationStatus(order, nextStatus);
+    const transition = this.resolveInventoryTransition(order, nextStatus);
     const logisticsStatus = this.logisticsStatusForOrderStatus(order.logistics.status, nextStatus);
     const updated = Object.freeze({
       ...order,
       status: nextStatus,
-      inventoryReservationStatus,
+      inventoryReservationStatus: transition.status,
       logistics: Object.freeze({
         ...order.logistics,
         status: logisticsStatus,
@@ -930,12 +1037,15 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: new Date().toISOString(),
     });
 
-    this.saveOrder(updated);
+    // Apply the inventory side effect and persist the order atomically.
+    const { products } = await this.store.transitionOrder(updated, transition.op);
+    this.refreshProductsCache(products);
+    this.orders.set(updated.id, updated);
 
     return this.cloneOrder(updated);
   }
 
-  updateOrderLogistics(orderId: string, input: UpdateOrderLogisticsInput): StorefrontOrder {
+  async updateOrderLogistics(orderId: string, input: UpdateOrderLogisticsInput): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
@@ -974,7 +1084,7 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: new Date().toISOString(),
     });
 
-    this.saveOrder(updated);
+    await this.persistOrderRow(updated);
 
     return this.cloneOrder(updated);
   }
@@ -987,10 +1097,10 @@ export class StorefrontService implements OnModuleInit {
     return Object.freeze(orders.map((order) => this.cloneOrder(order)));
   }
 
-  attachProtectedCheckoutMetadata(
+  async attachProtectedCheckoutMetadata(
     orderId: string,
     metadata: StorefrontProtectedCheckoutMetadata | null,
-  ): StorefrontOrder {
+  ): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
@@ -1003,7 +1113,7 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: new Date().toISOString(),
     });
 
-    this.saveOrder(updated);
+    await this.persistOrderRow(updated);
 
     return this.cloneOrder(updated);
   }
@@ -1066,7 +1176,7 @@ export class StorefrontService implements OnModuleInit {
     if (targetType === 'store') {
       const storefront = this.requireStorefront(storefrontId);
 
-      this.saveStorefront({
+      this.saveStorefrontBestEffort({
         ...storefront,
         ratingAverage: summary.average,
         ratingCount: summary.count,
@@ -1080,7 +1190,7 @@ export class StorefrontService implements OnModuleInit {
     if (targetType === 'owner') {
       const storefront = this.requireStorefront(storefrontId);
 
-      this.saveStorefront({
+      this.saveStorefrontBestEffort({
         ...storefront,
         ownerRatingAverage: summary.average,
         ownerRatingCount: summary.count,
@@ -1092,7 +1202,7 @@ export class StorefrontService implements OnModuleInit {
     const product = this.products.get(targetId);
 
     if (product) {
-      this.saveProduct({
+      this.saveProductBestEffort({
         ...product,
         ratingAverage: summary.average,
         ratingCount: summary.count,
@@ -1193,13 +1303,6 @@ export class StorefrontService implements OnModuleInit {
     return product;
   }
 
-  private saveStorefront(storefront: StorefrontRecord): StorefrontRecord {
-    const stored = Object.freeze({ ...storefront });
-    this.storefronts.set(stored.id, stored);
-    this.track(this.store.upsertStorefront(stored).catch(() => undefined));
-    return stored;
-  }
-
   private ensureDefaultStorefront(): StorefrontRecord {
     const existing = Array.from(this.storefronts.values())[0];
 
@@ -1208,7 +1311,7 @@ export class StorefrontService implements OnModuleInit {
     }
 
     const created = this.createDefaultStorefront();
-    this.saveStorefront(created);
+    this.saveStorefrontBestEffort(created);
     this.followers.set(created.id, new Map<string, string>());
     this.ensureRatingBucket('store', created.id, created.id);
     this.ensureRatingBucket('owner', created.ownerId, created.id);
@@ -1237,97 +1340,33 @@ export class StorefrontService implements OnModuleInit {
     });
   }
 
-  private reserveOrderInventory(
-    storefrontId: string,
-    items: ReadonlyArray<StorefrontOrderItem>,
-  ): void {
-    this.assertCumulativeAvailableStock(storefrontId, items);
-
-    items.forEach((item) => {
-      const product = this.requireSellableProduct(storefrontId, item.productId);
-
-      this.assertAvailableStock(product, item.quantity);
-      this.saveProduct({
-        ...product,
-        reservedStock: product.reservedStock + item.quantity,
-        updatedAt: new Date().toISOString(),
-      });
-    });
-  }
-
-  private assertCumulativeAvailableStock(
-    storefrontId: string,
-    items: ReadonlyArray<Pick<StorefrontOrderItem, 'productId' | 'quantity'>>,
-  ): void {
-    const requestedByProduct = new Map<string, number>();
-
-    items.forEach((item) => {
-      requestedByProduct.set(
-        item.productId,
-        (requestedByProduct.get(item.productId) || 0) + item.quantity,
-      );
-    });
-
-    requestedByProduct.forEach((quantity, productId) => {
-      const product = this.requireSellableProduct(storefrontId, productId);
-
-      this.assertAvailableStock(product, quantity);
-    });
-  }
-
-  private releaseOrderInventory(order: StorefrontOrder): void {
-    order.items.forEach((item) => {
-      const product = this.requireProductRecord(order.storefrontId, item.productId);
-      const reservedStock = Math.max(0, product.reservedStock - item.quantity);
-
-      this.saveProduct({
-        ...product,
-        reservedStock,
-        updatedAt: new Date().toISOString(),
-      });
-    });
-  }
-
-  private fulfillOrderInventory(order: StorefrontOrder): void {
-    order.items.forEach((item) => {
-      const product = this.requireProductRecord(order.storefrontId, item.productId);
-      const reservedStock = Math.max(0, product.reservedStock - item.quantity);
-      const stock = Math.max(0, product.stock - item.quantity);
-
-      this.saveProduct({
-        ...product,
-        stock,
-        reservedStock,
-        updatedAt: new Date().toISOString(),
-      });
-    });
-  }
-
-  private nextInventoryReservationStatus(
+  /**
+   * Pure resolution of the next reservation status and the inventory side
+   * effect to apply. The actual stock mutation is performed atomically by the
+   * durable store (see updateOrderStatus → store.transitionOrder), never on the
+   * cache, so it cannot race with concurrent reservations.
+   */
+  private resolveInventoryTransition(
     order: StorefrontOrder,
     nextStatus: StorefrontOrderStatus,
-  ): 'reserved' | 'released' | 'fulfilled' {
+  ): { status: 'reserved' | 'released' | 'fulfilled'; op: OrderInventoryOp } {
     if (order.inventoryReservationStatus === 'fulfilled') {
-      return 'fulfilled';
+      return { status: 'fulfilled', op: 'none' };
     }
 
     if (nextStatus === 'cancelled') {
-      if (order.inventoryReservationStatus === 'reserved') {
-        this.releaseOrderInventory(order);
-      }
-
-      return 'released';
+      return order.inventoryReservationStatus === 'reserved'
+        ? { status: 'released', op: 'release' }
+        : { status: 'released', op: 'none' };
     }
 
     if (nextStatus === 'fulfilled') {
-      if (order.inventoryReservationStatus === 'reserved') {
-        this.fulfillOrderInventory(order);
-      }
-
-      return 'fulfilled';
+      return order.inventoryReservationStatus === 'reserved'
+        ? { status: 'fulfilled', op: 'fulfill' }
+        : { status: 'fulfilled', op: 'none' };
     }
 
-    return order.inventoryReservationStatus;
+    return { status: order.inventoryReservationStatus, op: 'none' };
   }
 
   private logisticsStatusForOrderStatus(
