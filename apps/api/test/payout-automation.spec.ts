@@ -45,6 +45,21 @@ moduleWithLoad._load = function loadWithStubs(request: string, parent: NodeModul
 const { WalletService } = require('../src/modules/wallet/wallet.service') as typeof import('../src/modules/wallet/wallet.service');
 const { PayoutService } = require('../src/modules/payments/payout.service') as typeof import('../src/modules/payments/payout.service');
 const { PaymentProviderRegistry } = require('../src/modules/payments/providers/provider-registry') as typeof import('../src/modules/payments/providers/provider-registry');
+const { KorapayProvider } = require('../src/modules/payments/providers/korapay.provider') as typeof import('../src/modules/payments/providers/korapay.provider');
+const { PaystackProvider } = require('../src/modules/payments/providers/paystack.provider') as typeof import('../src/modules/payments/providers/paystack.provider');
+
+function jsonResponse(body: Record<string, unknown>, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    async json() {
+      return body;
+    },
+    async text() {
+      return JSON.stringify(body);
+    },
+  };
+}
 
 const silent = { warn() {}, log() {} };
 
@@ -264,4 +279,42 @@ test('failover: paystack disburse throws, korapay succeeds', async () => {
 
   assert.equal(result.payout?.status, 'paid');
   assert.equal(result.payout?.providerReference, 'kora-transfer-1');
+});
+
+test('end-to-end: a real KorapayProvider is invoked over HTTP (debit → live disburse → paid)', async () => {
+  const wallet = await fundedWallet(10000);
+  const registry = new PaymentProviderRegistry(
+    { defaultProvider: 'korapay', korapayEnabled: true, paystackEnabled: false },
+    silent,
+  );
+  const calls: any[] = [];
+  // The actual production provider, with only the transport (fetch) faked, so
+  // this exercises the genuine disburse() request-building + response-parsing.
+  const korapay = new KorapayProvider({
+    secretKey: 'sk_test_kora',
+    baseUrl: 'https://kora.test/merchant',
+    fetch: async (url, init) => {
+      calls.push({ url, method: init.method, body: JSON.parse(String(init.body || '{}')) });
+      return jsonResponse({ status: true, data: { reference: 'kora-live-1', status: 'success' } });
+    },
+  });
+  const service = new PayoutService(wallet, registry, new PaystackProvider(), korapay);
+
+  const result = await service.executePayout({
+    accountId: 'creator-1',
+    accountType: 'creator',
+    amount: 4200,
+    provider: 'korapay',
+    destination: destination(),
+  });
+
+  assert.equal(calls.length, 1, 'Korapay disburse endpoint was actually called');
+  assert.equal(calls[0].url, 'https://kora.test/merchant/api/v1/transactions/disburse');
+  assert.equal(calls[0].method, 'POST');
+  // PayoutService derives the provider idempotency key from the payout id.
+  assert.equal(calls[0].body.reference, `payout:${result.payout?.id}`);
+  assert.equal(calls[0].body.destination.bank_account.account, '0123456789');
+  assert.equal(result.payout?.status, 'paid');
+  assert.equal(result.payout?.providerReference, 'kora-live-1');
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 5800);
 });

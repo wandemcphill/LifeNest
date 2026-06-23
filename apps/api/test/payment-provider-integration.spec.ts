@@ -129,6 +129,69 @@ test('Korapay live initialization calls provider API with customer and notificat
   assert.equal(result.providerExecution, 'live');
 });
 
+test('Korapay disburse posts a bank transfer with idempotency reference, subunit-safe amount and bearer auth', async () => {
+  const calls: any[] = [];
+  const provider = new KorapayProvider({
+    secretKey: 'sk_test_kora',
+    baseUrl: 'https://kora.test/merchant',
+    fetch: async (url, init) => {
+      calls.push({ url, init, body: JSON.parse(String(init.body || '{}')) });
+      return jsonResponse({
+        status: true,
+        message: 'Disbursement queued successfully',
+        data: { reference: 'payout:wp-1', status: 'success' },
+      });
+    },
+  });
+
+  const result = await provider.disburse({
+    amount: 4200,
+    currency: 'ngn',
+    reference: 'payout:wp-1',
+    narration: 'LifeNest creator payout',
+    accountNumber: '0123456789',
+    bankCode: '058',
+    accountName: 'Ada Creator',
+    email: 'ada@example.test',
+  });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://kora.test/merchant/api/v1/transactions/disburse');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer sk_test_kora');
+  // `reference` is the provider idempotency key — replays must not double-send.
+  assert.equal(calls[0].body.reference, 'payout:wp-1');
+  assert.equal(calls[0].body.destination.type, 'bank_account');
+  assert.equal(calls[0].body.destination.amount, 4200);
+  assert.equal(calls[0].body.destination.currency, 'NGN');
+  assert.equal(calls[0].body.destination.narration, 'LifeNest creator payout');
+  assert.equal(calls[0].body.destination.bank_account.bank, '058');
+  assert.equal(calls[0].body.destination.bank_account.account, '0123456789');
+  assert.equal(calls[0].body.destination.customer.name, 'Ada Creator');
+  assert.equal(result.provider, 'korapay');
+  assert.equal(result.status, 'success');
+  assert.equal(result.providerReference, 'payout:wp-1');
+});
+
+test('Korapay disburse throws on provider rejection so the payout stays reserved/retryable', async () => {
+  const provider = new KorapayProvider({
+    secretKey: 'sk_test_kora',
+    baseUrl: 'https://kora.test/merchant',
+    fetch: async () => jsonResponse({ status: false, message: 'insufficient balance' }, 400),
+  });
+
+  await assert.rejects(
+    provider.disburse({
+      amount: 100,
+      currency: 'NGN',
+      reference: 'payout:wp-2',
+      accountNumber: '0123456789',
+      bankCode: '058',
+    }),
+    /Korapay disbursement failed \(400\): insufficient balance/,
+  );
+});
+
 test('provider-backed payment initialization suppresses duplicate charges by reference', async () => {
   let providerCalls = 0;
   const payments = new PaymentService();
