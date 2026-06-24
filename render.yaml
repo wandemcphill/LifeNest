@@ -313,6 +313,13 @@ envVarGroups:
       # is never reversed mid-transaction. Default 5 min.
       - key: TIP_RECON_GRACE_MS
         value: "300000"
+      # M-2 fail-closed assurance. When 'true', readiness (/api/ready) and worker
+      # bootstrap fail closed if the creator-earnings maintenance subsystem cannot
+      # run (missing scheduler/worker role, Redis down, or processor unregistered),
+      # so a misconfigured deploy cannot silently strand creator earnings. Set to
+      # 'false' ONLY as a deliberate, documented escape hatch.
+      - key: CREATOR_MAINTENANCE_READINESS_REQUIRED
+        value: "true"
 
       # ---- Visit safety ----
       - key: VISIT_SAFETY_MAX_DURATION_SECONDS

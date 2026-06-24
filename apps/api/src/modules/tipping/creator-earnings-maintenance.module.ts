@@ -10,6 +10,11 @@ import { QueueRegistryService } from '../redis/queue-registry.service';
 import { RedisModule } from '../redis/redis.module';
 import { SchedulerOwnerService } from '../redis/scheduler-owner.service';
 import { CreatorEarningsMaintenanceService } from './creator-earnings-maintenance.service';
+import { CreatorMaintenanceHealthService } from './creator-maintenance-health.service';
+import {
+  creatorMaintenanceReadinessRequired,
+  evaluateCreatorMaintenanceReadiness,
+} from './creator-maintenance-readiness';
 import { TippingModule } from './tipping.module';
 
 const CREATOR_EARNINGS_MAINTENANCE_QUEUE = 'creator-earnings-maintenance' as const;
@@ -30,8 +35,8 @@ const CREATOR_EARNINGS_MAINTENANCE_QUEUE = 'creator-earnings-maintenance' as con
 @Global()
 @Module({
   imports: [RedisModule, TippingModule],
-  providers: [CreatorEarningsMaintenanceService],
-  exports: [CreatorEarningsMaintenanceService],
+  providers: [CreatorEarningsMaintenanceService, CreatorMaintenanceHealthService],
+  exports: [CreatorEarningsMaintenanceService, CreatorMaintenanceHealthService],
 })
 export class CreatorEarningsMaintenanceModule implements OnModuleInit {
   constructor(
@@ -41,7 +46,7 @@ export class CreatorEarningsMaintenanceModule implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    this.queueRegistry.registerProcessor(
+    const registration = this.queueRegistry.registerProcessor(
       CREATOR_EARNINGS_MAINTENANCE_QUEUE,
       async (job) => {
         const payload = job.data as CreatorEarningsMaintenancePayload &
@@ -63,6 +68,82 @@ export class CreatorEarningsMaintenanceModule implements OnModuleInit {
     );
 
     await this.enqueueMaintenance('module_init');
+
+    this.assertMaintenanceRuntimeOrFailClosed(registration);
+  }
+
+  /**
+   * M-2 startup assertion. On a node that IS the maintenance runtime (worker /
+   * scheduler / all role), a missing role or a failed processor registration means
+   * creator earnings would be silently stranded. In production (unless explicitly
+   * opted out) we throw, which rejects bootstrapDomainContext → the worker entrypoint
+   * pages via emitFatalAlert and exits non-zero so the platform restarts it, instead
+   * of lingering alive-but-idle. A pure api/producer node is not responsible and is
+   * left untouched (it must still boot to serve traffic).
+   *
+   * Documented exception: this is a STRUCTURAL check (roles + processor registration).
+   * Redis connectivity is intentionally NOT asserted here — it is verified
+   * asynchronously by the worker's waitUntilReady() (queue-registry
+   * waitForRegisteredProcessorsReady), which already fails the worker closed, and a
+   * boot-time Redis blip should not hard-crash before that retry path runs.
+   */
+  private assertMaintenanceRuntimeOrFailClosed(registration: {
+    registered: boolean;
+    reason?: string;
+  }) {
+    const roles = this.queueRegistry.describeRuntimeRoles().roles;
+    const inScope =
+      roles.includes('worker') ||
+      roles.includes('scheduler') ||
+      roles.includes('all');
+
+    if (!inScope) {
+      // Producer/api node: not responsible for maintenance processing.
+      return;
+    }
+
+    const required = creatorMaintenanceReadinessRequired();
+    const snapshot = evaluateCreatorMaintenanceReadiness({
+      roles,
+      redisConnected: true, // structural check; Redis covered by waitUntilReady
+      processorRegistered: registration.registered === true,
+      observedWorkers: 0,
+      required,
+    });
+
+    if (snapshot.status === 'healthy' || snapshot.status === 'skipped') {
+      console.log(
+        JSON.stringify({
+          service: 'lifenest-api',
+          event: 'creator_earnings_maintenance_runtime_asserted',
+          status: snapshot.status,
+          schedulerPresent: snapshot.schedulerPresent,
+          workerPresent: snapshot.workerPresent,
+          processorRegistered: snapshot.processorRegistered,
+          required: snapshot.required,
+          roles,
+        }),
+      );
+      return;
+    }
+
+    const detail = {
+      service: 'lifenest-api',
+      event: 'creator_earnings_maintenance_runtime_fail_closed',
+      schedulerPresent: snapshot.schedulerPresent,
+      workerPresent: snapshot.workerPresent,
+      processorRegistered: snapshot.processorRegistered,
+      registrationReason: registration.reason,
+      roles,
+    };
+    console.error(JSON.stringify(detail));
+    throw new Error(
+      `creator-earnings maintenance runtime is misconfigured and cannot run; ` +
+        `refusing to start (schedulerPresent=${snapshot.schedulerPresent}, ` +
+        `workerPresent=${snapshot.workerPresent}, ` +
+        `processorRegistered=${snapshot.processorRegistered}). ` +
+        `Set CREATOR_MAINTENANCE_READINESS_REQUIRED=false to override.`,
+    );
   }
 
   private async enqueueMaintenance(source: 'module_init' | 'processor') {

@@ -72,6 +72,20 @@ jobs:
       - name: API build validation
         run: npm --workspace apps/api run build
 
+      # M-2 CI protection: the financial subsystem unit/contract suite (includes
+      # the creator-earnings maintenance + readiness assurance specs) must run on
+      # every push/PR so it cannot silently disappear.
+      - name: API direct test suite
+        run: npm run check:api:direct
+
+      # M-2 CI protection: R6 — the REAL-Postgres financial reconciliation +
+      # creator-earnings release integration suite. GitHub-hosted runners ship with
+      # Docker, so the runner provisions a throwaway postgres:16-alpine and executes
+      # the suite for real. Non-strict so it soft-skips (instead of failing CI) only
+      # if Docker is genuinely unavailable on the runner.
+      - name: R6 financial reconciliation integration suite
+        run: node scripts/run-financial-reconciliation-it.mjs
+
       - name: Docker image build when available
         run: node scripts/run-docker-build-check-if-available.mjs
 

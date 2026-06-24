@@ -235,6 +235,24 @@ export class QueueRegistryService implements OnModuleDestroy {
     }
   }
 
+  /**
+   * Cross-node evidence for M-2: how many BullMQ workers are currently attached to
+   * a queue. A producer/api node uses this to detect that the worker/scheduler
+   * service is missing entirely. Returns 0 on any error (fail closed).
+   */
+  async countQueueWorkers(name: LifeNestQueueName): Promise<number> {
+    try {
+      const workers = await (this.getQueue(name) as any).getWorkersCount?.();
+      if (typeof workers === 'number') {
+        return workers;
+      }
+      const list = await this.getQueue(name).getWorkers();
+      return Array.isArray(list) ? list.length : 0;
+    } catch {
+      return 0;
+    }
+  }
+
   async checkBullMqProducers(): Promise<boolean> {
     try {
       await Promise.all(

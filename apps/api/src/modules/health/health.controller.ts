@@ -4,6 +4,12 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { QueueRegistryService } from '../redis/queue-registry.service';
 import { WalletService } from '../wallet/wallet.service';
 import { CoinLedgerService } from '../coins/coin-ledger.service';
+import { CreatorMaintenanceHealthService } from '../tipping/creator-maintenance-health.service';
+import {
+  CreatorMaintenanceReadinessSnapshot,
+  creatorMaintenanceReadinessRequired,
+  skippedCreatorMaintenanceSnapshot,
+} from '../tipping/creator-maintenance-readiness';
 
 @Public()
 @Controller()
@@ -13,6 +19,8 @@ export class HealthController {
     private readonly queues: QueueRegistryService,
     @Optional() private readonly wallet?: WalletService,
     @Optional() private readonly coins?: CoinLedgerService,
+    @Optional()
+    private readonly creatorMaintenance?: CreatorMaintenanceHealthService,
   ) {}
 
   @Get('health')
@@ -31,18 +39,39 @@ export class HealthController {
     // treated as 'unavailable' which fails the readiness gate closed. All
     // probes run in parallel, so worst-case latency is one timeout (2s),
     // comfortably inside the 5s readiness SLA.
-    const [postgres, prismaMigrations, redis, bullmq] = await Promise.all([
-      this.withTimeout(this.checkPostgres()),
-      this.withTimeout(this.checkPrismaMigrations()),
-      this.withTimeout(this.checkRedis()),
-      this.withTimeout(this.checkBullMq()),
-    ]);
+    const [postgres, prismaMigrations, redis, bullmq, creatorMaintenanceSnapshot] =
+      await Promise.all([
+        this.withTimeout(this.checkPostgres()),
+        this.withTimeout(this.checkPrismaMigrations()),
+        this.withTimeout(this.checkRedis()),
+        this.withTimeout(this.checkBullMq()),
+        this.checkCreatorMaintenance(),
+      ]);
     const balanceAuthority = this.checkBalanceAuthority();
-    const checks = { postgres, prismaMigrations, redis, bullmq, balanceAuthority };
+    // Map the maintenance snapshot's status onto the flat check vocabulary
+    // ('unhealthy' → 'unavailable') so it participates in the readiness gate.
+    const creatorMaintenance =
+      creatorMaintenanceSnapshot.status === 'unhealthy'
+        ? 'unavailable'
+        : creatorMaintenanceSnapshot.status;
+    const checks = {
+      postgres,
+      prismaMigrations,
+      redis,
+      bullmq,
+      balanceAuthority,
+      creatorMaintenance,
+    };
     const healthy = Object.values(checks).every((status) => status === 'healthy' || status === 'skipped');
     const body = {
       status: healthy ? 'ready' : 'degraded',
       checks,
+      creatorMaintenance: {
+        schedulerPresent: creatorMaintenanceSnapshot.schedulerPresent,
+        workerPresent: creatorMaintenanceSnapshot.workerPresent,
+        redisConnected: creatorMaintenanceSnapshot.redisConnected,
+        processorRegistered: creatorMaintenanceSnapshot.processorRegistered,
+      },
       runtime: this.queues.describeRuntimeRoles(),
       checkedAt: new Date().toISOString(),
     };
@@ -85,6 +114,45 @@ export class HealthController {
    * in-memory mode. Mirrors the boot-time guard so a degraded instance is also
    * pulled from the load balancer, not just blocked at startup.
    */
+  /**
+   * M-2 readiness probe. Surfaces whether the creator-earnings maintenance
+   * subsystem (scheduler + worker + Redis + registered processor) can actually run.
+   * Fails closed: any error while probing yields an 'unhealthy' snapshot when
+   * enforcement is required, so a misconfigured deployment cannot strand funds
+   * behind a silent-green health state. Bounded so it never hangs the probe.
+   */
+  private async checkCreatorMaintenance(): Promise<CreatorMaintenanceReadinessSnapshot> {
+    const required = creatorMaintenanceReadinessRequired();
+    if (!this.creatorMaintenance) {
+      return skippedCreatorMaintenanceSnapshot(required);
+    }
+    try {
+      return await this.raceSnapshot(this.creatorMaintenance.snapshot(), required);
+    } catch {
+      return skippedCreatorMaintenanceSnapshot(required);
+    }
+  }
+
+  private raceSnapshot(
+    probe: Promise<CreatorMaintenanceReadinessSnapshot>,
+    required: boolean,
+    timeoutMs = 2000,
+  ): Promise<CreatorMaintenanceReadinessSnapshot> {
+    let timer: NodeJS.Timeout | undefined;
+    const guard = new Promise<CreatorMaintenanceReadinessSnapshot>((resolve) => {
+      timer = setTimeout(
+        () => resolve(skippedCreatorMaintenanceSnapshot(required)),
+        timeoutMs,
+      );
+      timer.unref?.();
+    });
+    return Promise.race([probe, guard]).finally(() => {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    });
+  }
+
   private checkBalanceAuthority(): string {
     if (!process.env.DATABASE_URL) {
       return 'skipped';
