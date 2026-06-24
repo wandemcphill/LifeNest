@@ -1100,7 +1100,7 @@ test('DiscoveryCore does not leak credential, license, moderation, or private es
     mode: 'escrow_optional',
     metadata: { internalPolicy: 'PRIVATE-ESCROW-POLICY-001' },
   });
-  protectedTransactions.checkout({
+  await protectedTransactions.checkout({
     amount: 2500,
     buyerId: 'buyer:leakguard',
     recipientId: storefront.id,
@@ -1364,7 +1364,7 @@ test('DiscoveryCore honors card-level protected transaction signals without poli
     [],
   );
 
-  protectedTransactions.checkout({
+  await protectedTransactions.checkout({
     amount: 5000,
     buyerId: 'buyer:signal-provider',
     recipientId: provider.id,
@@ -1376,7 +1376,7 @@ test('DiscoveryCore honors card-level protected transaction signals without poli
     protectionPreference: 'escrow',
     metadata: { internalSignal: 'PRIVATE-SIGNAL-PROVIDER' },
   });
-  protectedTransactions.checkout({
+  await protectedTransactions.checkout({
     amount: 3000,
     buyerId: 'buyer:signal-pharmacy',
     recipientId: 'platform:pharmacy',
@@ -1387,7 +1387,7 @@ test('DiscoveryCore honors card-level protected transaction signals without poli
     protectionPreference: 'escrow',
     metadata: { internalSignal: 'PRIVATE-SIGNAL-PHARMACY' },
   });
-  protectedTransactions.checkout({
+  await protectedTransactions.checkout({
     amount: 2200,
     buyerId: 'buyer:signal-storefront',
     recipientId: storefront.id,
@@ -1398,7 +1398,7 @@ test('DiscoveryCore honors card-level protected transaction signals without poli
     protectionPreference: 'escrow',
     metadata: { internalSignal: 'PRIVATE-SIGNAL-STOREFRONT' },
   });
-  protectedTransactions.checkout({
+  await protectedTransactions.checkout({
     amount: 4100,
     buyerId: 'buyer:signal-product',
     recipientId: productStore.id,

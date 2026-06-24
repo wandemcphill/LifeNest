@@ -288,6 +288,9 @@ export class WalletService implements OnModuleInit {
   private readonly platformFeeEntriesByReference = new Map<string, WalletLedgerEntry>();
   private readonly reversalResults = new Map<string, WalletReversalResult>();
   private hydrationWarnings: string[] = [];
+  // Serializes durable appends so the single global ledger hash chain stays
+  // consistent across the store transaction's await boundary.
+  private durableAppendChain: Promise<unknown> = Promise.resolve();
 
   constructor(
     @Optional() private readonly prisma?: PrismaService,
@@ -352,38 +355,176 @@ export class WalletService implements OnModuleInit {
     }
 
     const businessKey = this.walletLedgerBusinessKey(normalized);
-    const mutation = await this.durableStore.applyMutation({
-      walletKey: this.durableWalletKey(
-        normalized.accountId,
-        normalized.accountType,
-        normalized.currency,
-      ),
-      accountId: normalized.accountId,
-      accountType: normalized.accountType,
-      currency: normalized.currency,
-      direction: normalized.direction,
-      amount: normalized.amount,
-      businessKey,
-    });
+    const store = this.durableStore;
 
-    if (!mutation.applied) {
+    // The in-memory ledger is a single global hash chain. Serialize durable appends
+    // in this process so the chain head we compose against (inside the store
+    // transaction) is still the head when we commit the projection afterward.
+    return this.runDurableAppendExclusive(async () => {
+      const replayEntry = this.findEntryByBusinessKey(normalized);
+
+      // The Wallet→User FK is RESTRICT: a platform-owned ledger row needs its system
+      // user provisioned before the wallet row is upserted inside the mutation
+      // transaction. Regular users must already exist; a missing owner makes the
+      // ledger insert (and therefore the whole mutation) fail closed.
+      if (normalized.accountType === 'platform' && normalized.accountId === PLATFORM_ACCOUNT_ID) {
+        await this.ensurePlatformLedgerUser();
+      }
+
+      let composed: WalletLedgerEntry | undefined;
+      const mutation = await store.applyMutation({
+        walletKey: this.durableWalletKey(
+          normalized.accountId,
+          normalized.accountType,
+          normalized.currency,
+        ),
+        accountId: normalized.accountId,
+        accountType: normalized.accountType,
+        currency: normalized.currency,
+        direction: normalized.direction,
+        amount: normalized.amount,
+        businessKey,
+        buildLedgerRow: ({ balanceAfter }) => {
+          composed = this.composeLedgerEntry(normalized, balanceAfter);
+          return this.toDurableLedgerRow(composed, businessKey);
+        },
+        emitLedgerOutbox: async (client, row) => {
+          if (composed) {
+            await this.emitLedgerEntryOutbox(composed, row, client);
+          }
+        },
+      });
+
+      if (!mutation.applied) {
+        return {
+          applied: false as const,
+          replayed: mutation.replayed,
+          balanceAfter: mutation.balanceAfter,
+          reason: mutation.reason,
+        };
+      }
+
+      if (mutation.replayed) {
+        // The durable row already exists; never re-persist. Reuse the in-process
+        // entry, or catch the projection up from the authority's balance.
+        const entry =
+          replayEntry ??
+          this.appendEntry(normalized, {
+            persist: false,
+            overrideBalanceAfter: mutation.balanceAfter,
+          });
+        return { entry, applied: true as const, replayed: true, balanceAfter: mutation.balanceAfter };
+      }
+
+      // Durable row + balance committed atomically; advance the in-memory projection.
+      this.pushLedgerEntry(composed!);
       return {
-        applied: false,
-        replayed: mutation.replayed,
+        entry: this.cloneEntry(composed!),
+        applied: true as const,
+        replayed: false,
         balanceAfter: mutation.balanceAfter,
-        reason: mutation.reason,
       };
-    }
-
-    const entry = this.appendEntry(normalized, {
-      persist: false,
-      overrideBalanceAfter: mutation.balanceAfter,
     });
-    return { entry, applied: true, replayed: mutation.replayed, balanceAfter: mutation.balanceAfter };
+  }
+
+  /**
+   * Convert a composed in-memory ledger entry into the durable row inserted INSIDE
+   * the balance-mutation transaction. The durable reference/idempotency/metadata
+   * shape mirrors the legacy persistence path so replay reconciliation stays stable.
+   */
+  private toDurableLedgerRow(
+    entry: WalletLedgerEntry,
+    businessKey: string,
+  ): import('./wallet-durable-balance-store').WalletDurableLedgerRow {
+    return {
+      businessKey,
+      reference: `${entry.reference}:${entry.id}`,
+      idempotencyKey: entry.id,
+      entryType: this.toPrismaLedgerEntryType(entry),
+      direction: entry.direction,
+      amount: entry.amount,
+      currency: entry.currency,
+      runningBalance: entry.balanceAfter,
+      metadata: this.jsonObject({
+        ...(entry.metadata || {}),
+        sourceLedgerId: entry.id,
+        sourceSequence: entry.sequence,
+        sourceCreatedAt: entry.createdAt,
+        originalReference: entry.reference,
+        accountType: entry.accountType,
+        walletLedgerBusinessKey: businessKey,
+        durableWalletLedger: this.ledgerEntryPayload(entry),
+      }),
+      previousHash: entry.previousHash,
+      entryHash: entry.hash,
+      walletLastEntryHash: entry.hash,
+    };
+  }
+
+  /** Enqueue the ledger outbox event inside the mutation transaction. */
+  private async emitLedgerEntryOutbox(
+    entry: WalletLedgerEntry,
+    row: import('./wallet-durable-balance-store').WalletDurableLedgerRow,
+    client: unknown,
+  ): Promise<void> {
+    await this.emitWalletOutbox(
+      'ledger_entry.persisted',
+      entry.id,
+      {
+        businessKey: row.businessKey,
+        accountId: entry.accountId,
+        accountType: entry.accountType,
+        direction: entry.direction,
+        amount: entry.amount,
+        currency: entry.currency,
+        reference: entry.reference,
+        reason: entry.reason,
+        balanceAfter: entry.balanceAfter,
+        previousHash: entry.previousHash,
+        entryHash: entry.hash,
+      },
+      `wallet:ledger:${row.businessKey}:${entry.id}`,
+      client,
+    );
+  }
+
+  /** Global in-process serializer for durable wallet appends (single chain head). */
+  private runDurableAppendExclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.durableAppendChain.then(fn, fn);
+    // Keep the chain alive but swallow the value/rejection for the NEXT waiter only;
+    // the real result/rejection is returned to THIS caller via `run`.
+    this.durableAppendChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   }
 
   async onModuleInit() {
+    this.assertDurableAuthorityConfigured();
     await this.hydrateFromPrisma().catch(() => undefined);
+  }
+
+  /** True when a durable, cross-instance balance authority is wired (production). */
+  isDurableAuthoritative(): boolean {
+    return this.durableAuthoritative;
+  }
+
+  /**
+   * Fail closed at boot: a real deployment (DATABASE_URL present) MUST have the
+   * durable balance store wired. Otherwise WalletService would silently fall back
+   * to the single-instance in-memory authority — not multi-instance safe — and
+   * the legacy availableBalance writer in persistLedgerEntry would go live. We
+   * refuse to start rather than serve money traffic from legacy mode.
+   */
+  private assertDurableAuthorityConfigured(): void {
+    if (process.env.DATABASE_URL && !this.durableStore) {
+      throw new Error(
+        'WalletService refusing to start: DATABASE_URL is set but no durable balance ' +
+          'store is configured (WALLET_DURABLE_BALANCE_STORE). Refusing to run in ' +
+          'legacy in-memory mode, which is not multi-instance safe.',
+      );
+    }
   }
 
   async hydrateDurableState(): Promise<WalletDurableHydrationReport> {
@@ -920,7 +1061,7 @@ export class WalletService implements OnModuleInit {
       return this.cloneEntry(existing);
     }
 
-    const entry = this.appendEntry({
+    const entry = (await this.appendDurable({
       accountId: PLATFORM_ACCOUNT_ID,
       accountType: 'platform',
       direction: 'credit',
@@ -932,7 +1073,7 @@ export class WalletService implements OnModuleInit {
         ...(input.metadata || {}),
         protectedRevenueType: 'escrow_fee',
       },
-    }, { persist: false });
+    })).entry!;
 
     this.platformFeeEntriesByReference.set(reference, entry);
     await this.persistLedgerEntry(entry, entry.accountType);
@@ -1140,9 +1281,14 @@ export class WalletService implements OnModuleInit {
     }
 
     const now = new Date().toISOString();
+    // A failed/cancelled payout refunds the reserved debit. This MUST flow through
+    // the same durable authority as the original debit (deterministic businessKey
+    // `${reference}:reversal` + 'refund'), so duplicate failure webhooks replay
+    // idempotently and the durable balance — not just the in-memory projection — is
+    // credited back. (P0-3)
     const reversalEntry =
       (input.status === 'failed' || input.status === 'cancelled') && !payout.reversalEntry
-        ? this.appendEntry({
+        ? (await this.appendDurable({
             accountId: payout.accountId,
             accountType: payout.accountType,
             direction: 'credit',
@@ -1155,7 +1301,7 @@ export class WalletService implements OnModuleInit {
               payoutStatus: input.status,
               failureReason: input.failureReason,
             },
-          }, { persist: false })
+          })).entry!
         : payout.reversalEntry;
     const historyEntry = Object.freeze({
       status: input.status,
@@ -1475,7 +1621,36 @@ export class WalletService implements OnModuleInit {
               ).availableBalance - normalizedInput.amount,
         );
 
-    if (balanceAfter < 0) {
+    const entry = this.composeLedgerEntry(normalizedInput, balanceAfter);
+    this.pushLedgerEntry(entry);
+    // appendEntry is the in-memory projection ONLY (always called with persist:false).
+    // Durable persistence flows through appendDurable, which writes the ledger inside
+    // the balance-mutation transaction — never a fire-and-forget money write (rule #7).
+
+    return this.cloneEntry(entry);
+  }
+
+  /**
+   * Build a frozen, hash-chained ledger entry against the CURRENT global chain head
+   * WITHOUT mutating any state. Pure: callers must {@link pushLedgerEntry} to commit
+   * it. Because the durable balance authority inserts the same row inside its
+   * transaction, the entry composed here and the row persisted there share one hash.
+   */
+  private composeLedgerEntry(
+    normalizedInput: {
+      readonly accountId: string;
+      readonly accountType: WalletAccountType;
+      readonly direction: WalletLedgerDirection;
+      readonly amount: number;
+      readonly currency: string;
+      readonly reference: string;
+      readonly reason: WalletLedgerReason;
+      readonly metadata?: Record<string, unknown>;
+    },
+    balanceAfter: number,
+  ): WalletLedgerEntry {
+    const rounded = this.roundMoney(balanceAfter);
+    if (rounded < 0) {
       throw new Error('Wallet ledger cannot create a negative available balance');
     }
 
@@ -1490,31 +1665,29 @@ export class WalletService implements OnModuleInit {
       direction: normalizedInput.direction,
       amount: normalizedInput.amount,
       currency: normalizedInput.currency,
-      balanceAfter,
+      balanceAfter: rounded,
       reference: normalizedInput.reference,
       reason: normalizedInput.reason,
       previousHash,
       createdAt: new Date().toISOString(),
       metadata: normalizedInput.metadata ? Object.freeze({ ...normalizedInput.metadata }) : undefined,
     };
-    const entry = Object.freeze({
+    return Object.freeze({
       ...unsignedEntry,
       hash: this.hashLedgerEntry(unsignedEntry),
     });
+  }
 
+  /** Commit a composed entry to the in-memory ledger + balance projection. */
+  private pushLedgerEntry(entry: WalletLedgerEntry): void {
     this.ledger.push(entry);
-    this.balances.set(this.balanceKey(normalizedInput.accountId, normalizedInput.currency), {
-      accountId: normalizedInput.accountId,
-      accountType: normalizedInput.accountType,
-      currency: normalizedInput.currency,
-      availableBalance: balanceAfter,
+    this.balances.set(this.balanceKey(entry.accountId, entry.currency), {
+      accountId: entry.accountId,
+      accountType: entry.accountType,
+      currency: entry.currency,
+      availableBalance: entry.balanceAfter,
       updatedAt: entry.createdAt,
     });
-    if (options.persist !== false) {
-      void this.persistLedgerEntry(entry, normalizedInput.accountType).catch(() => undefined);
-    }
-
-    return this.cloneEntry(entry);
   }
 
   private getBalanceRecord(
@@ -2271,6 +2444,22 @@ export class WalletService implements OnModuleInit {
     accountType: WalletAccountType,
   ): Promise<void> {
     if (!this.prisma) {
+      return;
+    }
+
+    // SINGLE AUTHORITY (P0-1): when a durable balance authority is configured, the
+    // balance mutation, the WalletBalanceMutation marker, and THIS ledger row were
+    // all written in one transaction by the store (via appendDurable). Re-persisting
+    // here would be a second writer of Wallet.availableBalance — exactly the split
+    // the audit flagged. So in durable mode persistLedgerEntry is projection-only:
+    // it refreshes the balance cache and never writes balance or ledger again.
+    if (this.durableAuthoritative) {
+      const businessKey = this.walletLedgerBusinessKey(entry);
+      const persisted = await this.findPersistedLedgerEntryByBusinessKey(businessKey);
+      if (persisted) {
+        this.assertPersistedLedgerEntryMatches(entry, persisted);
+        this.rememberDurableWalletRows(persisted.wallet ? [persisted.wallet] : []);
+      }
       return;
     }
 

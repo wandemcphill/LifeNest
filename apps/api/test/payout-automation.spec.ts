@@ -318,3 +318,205 @@ test('end-to-end: a real KorapayProvider is invoked over HTTP (debit → live di
   assert.equal(result.payout?.providerReference, 'kora-live-1');
   assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 5800);
 });
+
+// --- P1-2 durable payout webhook dedup regression suite --------------------
+// Before the fix, PayoutService deduped webhooks with an in-memory Set that
+// (a) lost all state on restart and (b) was not shared across instances, so a
+// provider retry storm or a restart could re-finalize a payout. These tests
+// drive the durable PayoutWebhookInbox path with a Prisma stub.
+
+function createPayoutInboxStub() {
+  const rows = new Map<string, any>();
+
+  function leaseSatisfied(row: any, where: any): boolean {
+    if (where.status && row.status !== where.status) {
+      return false;
+    }
+    if (Array.isArray(where.OR)) {
+      const lte = where.OR.map((c: any) => c?.leaseUntil?.lte).find(Boolean);
+      const leaseClear = row.leaseUntil == null || (lte && row.leaseUntil <= lte);
+      if (!leaseClear) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  return {
+    rows,
+    payoutWebhookInbox: {
+      async findUnique({ where }: any) {
+        return (where.key && rows.get(where.key)) || null;
+      },
+      async create({ data }: any) {
+        if (rows.has(data.key)) {
+          const err: any = new Error('duplicate key value violates unique constraint');
+          err.code = 'P2002';
+          throw err;
+        }
+        rows.set(data.key, { ...data });
+        return rows.get(data.key);
+      },
+      async updateMany({ where, data }: any) {
+        const row = rows.get(where.key);
+        if (!row || !leaseSatisfied(row, where)) {
+          return { count: 0 };
+        }
+        for (const [k, v] of Object.entries<any>(data)) {
+          if (v && typeof v === 'object' && 'increment' in v) {
+            row[k] = (row[k] ?? 0) + v.increment;
+          } else {
+            row[k] = v;
+          }
+        }
+        rows.set(where.key, row);
+        return { count: 1 };
+      },
+    },
+  };
+}
+
+function payoutServiceWith(wallet: any, prisma: any) {
+  const registry = new PaymentProviderRegistry({ autoFailover: false }, silent);
+  const paystack = stubProvider('paystack', async () => ({
+    provider: 'paystack',
+    status: 'pending',
+    providerReference: 'ps-pending',
+    raw: {},
+  }));
+  return new PayoutService(
+    wallet,
+    registry,
+    paystack,
+    stubProvider('korapay', async () => ({})) as any,
+    undefined,
+    undefined,
+    prisma,
+  );
+}
+
+async function seedProcessingPayout(service: any) {
+  const created = await service.executePayout({
+    accountId: 'creator-1',
+    accountType: 'creator',
+    amount: 4000,
+    provider: 'paystack',
+    destination: destination(),
+  });
+  assert.equal(created.payout?.status, 'processing');
+  return created.payout!.id;
+}
+
+test('P1-2: durable inbox finalizes a replayed webhook exactly once', async () => {
+  const wallet = await fundedWallet(10000);
+  const inbox = createPayoutInboxStub();
+  const service = payoutServiceWith(wallet, inbox);
+  const payoutId = await seedProcessingPayout(service);
+
+  const first = await service.handlePayoutWebhook({
+    provider: 'paystack',
+    eventId: 'evt-dup-1',
+    payoutId,
+    status: 'success',
+    providerReference: 'ps-final-1',
+  });
+  const replay = await service.handlePayoutWebhook({
+    provider: 'paystack',
+    eventId: 'evt-dup-1',
+    payoutId,
+    status: 'success',
+    providerReference: 'ps-final-1',
+  });
+
+  assert.equal(first.applied, true);
+  assert.equal(first.payout?.status, 'paid');
+  assert.equal(replay.applied, false);
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 6000);
+
+  const row = inbox.rows.get('paystack:evt-dup-1');
+  assert.equal(row.status, 'processed');
+  assert.equal(row.receivedCount, 2);
+  assert.ok(row.processedAt);
+});
+
+test('P1-2: a second instance sharing the durable inbox does not re-finalize', async () => {
+  const wallet = await fundedWallet(10000);
+  const inbox = createPayoutInboxStub();
+  const instanceA = payoutServiceWith(wallet, inbox);
+  const instanceB = payoutServiceWith(wallet, inbox);
+  const payoutId = await seedProcessingPayout(instanceA);
+
+  const a = await instanceA.handlePayoutWebhook({
+    provider: 'paystack',
+    eventId: 'evt-multi-1',
+    payoutId,
+    status: 'success',
+    providerReference: 'ps-final-1',
+  });
+  // Different process, fresh in-memory Set — only the durable inbox stops it.
+  const b = await instanceB.handlePayoutWebhook({
+    provider: 'paystack',
+    eventId: 'evt-multi-1',
+    payoutId,
+    status: 'success',
+    providerReference: 'ps-final-1',
+  });
+
+  assert.equal(a.applied, true);
+  assert.equal(b.applied, false);
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 6000);
+});
+
+test('P1-2: a restarted instance still dedups via the durable inbox', async () => {
+  const wallet = await fundedWallet(10000);
+  const inbox = createPayoutInboxStub();
+  const before = payoutServiceWith(wallet, inbox);
+  const payoutId = await seedProcessingPayout(before);
+
+  const first = await before.handlePayoutWebhook({
+    provider: 'paystack',
+    eventId: 'evt-restart-1',
+    payoutId,
+    status: 'success',
+    providerReference: 'ps-final-1',
+  });
+  assert.equal(first.applied, true);
+
+  // Simulate a restart: brand-new service, empty in-memory Set, same DB rows.
+  const afterRestart = payoutServiceWith(wallet, inbox);
+  const replay = await afterRestart.handlePayoutWebhook({
+    provider: 'paystack',
+    eventId: 'evt-restart-1',
+    payoutId,
+    status: 'success',
+    providerReference: 'ps-final-1',
+  });
+
+  assert.equal(replay.applied, false);
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 6000);
+});
+
+test('P1-2: a provider retry storm finalizes the payout exactly once', async () => {
+  const wallet = await fundedWallet(10000);
+  const inbox = createPayoutInboxStub();
+  const service = payoutServiceWith(wallet, inbox);
+  const payoutId = await seedProcessingPayout(service);
+
+  const storm = await Promise.all(
+    Array.from({ length: 6 }, () =>
+      service.handlePayoutWebhook({
+        provider: 'paystack',
+        eventId: 'evt-storm-1',
+        payoutId,
+        status: 'success',
+        providerReference: 'ps-final-1',
+      }),
+    ),
+  );
+
+  const applied = storm.filter((r) => r.applied);
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0].payout?.status, 'paid');
+  assert.equal(wallet.getWallet('creator-1', 'creator').availableBalance, 6000);
+  assert.equal(inbox.rows.get('paystack:evt-storm-1').receivedCount, 6);
+});

@@ -1,4 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { NotificationService } from '../notifications/notification.service';
 import {
@@ -64,9 +65,19 @@ export interface PayoutWebhookInput {
  *    intact) so it can be retried without reversal. Only a definitive provider
  *    `failed` (or a failed webhook) reverses the debit.
  */
+const PAYOUT_WEBHOOK_INBOX_LEASE_MS = Number(
+  process.env.PAYOUT_WEBHOOK_INBOX_LEASE_MS ?? 5 * 60_000,
+);
+
 @Injectable()
 export class PayoutService {
+  // In-memory fallback dedup ONLY used when no durable inbox table is available
+  // (e.g. unit tests without Prisma). The durable PayoutWebhookInbox is the
+  // single authority whenever Prisma is wired.
   private readonly processedWebhooks = new Set<string>();
+  // Stable-per-process lease owner so an expired lease from a crashed worker
+  // can be distinguished and reclaimed.
+  private readonly instanceId = `payout-${process.pid}-${process.env.HOSTNAME ?? 'local'}`;
 
   constructor(
     private readonly wallet: WalletService,
@@ -75,6 +86,7 @@ export class PayoutService {
     @Optional() private readonly korapayProvider: KorapayProvider = new KorapayProvider(),
     @Optional() private readonly notifications?: NotificationService,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   async executePayout(input: ExecutePayoutInput): Promise<PayoutExecutionResult> {
@@ -189,40 +201,198 @@ export class PayoutService {
     return { payout, disbursement };
   }
 
-  /** Finalize a payout from a provider transfer webhook. Idempotent per eventId. */
+  /**
+   * Finalize a payout from a provider transfer webhook. Idempotent per
+   * providerEventId via the durable PayoutWebhookInbox (survives restarts and
+   * is shared across instances). The lease is claimed before any wallet
+   * mutation and only marked `processed` once finalization commits — a thrown
+   * error releases the lease so a retry can resume (fail open for retriability,
+   * fail closed against double-finalization).
+   */
   async handlePayoutWebhook(input: PayoutWebhookInput): Promise<{ applied: boolean; payout?: WalletPayout }> {
-    const dedupeKey = `${input.provider}:${input.eventId || input.providerReference || input.reference || input.payoutId}`;
-    if (this.processedWebhooks.has(dedupeKey)) {
+    const eventId = input.eventId || input.providerReference || input.reference || input.payoutId;
+    if (!eventId) {
       return { applied: false };
     }
-    this.processedWebhooks.add(dedupeKey);
 
-    const payout = this.resolvePayout(input);
-    if (!payout) {
-      return { applied: false };
-    }
-    if (payout.status === 'paid' || payout.status === 'failed' || payout.status === 'cancelled') {
-      return { applied: false, payout };
-    }
-
-    const normalized = `${input.status}`.toLowerCase();
-    if (normalized === 'success' || normalized === 'completed') {
-      const paid = await this.wallet.transitionPayout({
-        payoutId: payout.id,
-        status: 'paid',
-        providerReference: input.providerReference || payout.providerReference || `${input.provider}-webhook`,
-      });
-      await this.notify(paid, 'paid');
-      return { applied: true, payout: paid };
-    }
-
-    const failed = await this.wallet.transitionPayout({
-      payoutId: payout.id,
-      status: 'failed',
-      failureReason: input.failureReason || 'provider_failed',
+    const claim = await this.claimPayoutWebhook({
+      provider: input.provider,
+      eventId,
+      reference: input.reference,
+      providerStatus: input.status,
     });
-    await this.notify(failed, 'failed');
-    return { applied: true, payout: failed };
+    if (!claim.shouldProcess) {
+      return { applied: false };
+    }
+
+    try {
+      const payout = this.resolvePayout(input);
+      if (!payout) {
+        await this.markPayoutWebhookProcessed(input.provider, eventId);
+        return { applied: false };
+      }
+      if (payout.status === 'paid' || payout.status === 'failed' || payout.status === 'cancelled') {
+        await this.markPayoutWebhookProcessed(input.provider, eventId);
+        return { applied: false, payout };
+      }
+
+      const normalized = `${input.status}`.toLowerCase();
+      if (normalized === 'success' || normalized === 'completed') {
+        const paid = await this.wallet.transitionPayout({
+          payoutId: payout.id,
+          status: 'paid',
+          providerReference: input.providerReference || payout.providerReference || `${input.provider}-webhook`,
+        });
+        await this.markPayoutWebhookProcessed(input.provider, eventId);
+        await this.notify(paid, 'paid');
+        return { applied: true, payout: paid };
+      }
+
+      const failed = await this.wallet.transitionPayout({
+        payoutId: payout.id,
+        status: 'failed',
+        failureReason: input.failureReason || 'provider_failed',
+      });
+      await this.markPayoutWebhookProcessed(input.provider, eventId);
+      await this.notify(failed, 'failed');
+      return { applied: true, payout: failed };
+    } catch (error) {
+      // Finalization failed mid-flight; release the lease so a provider retry
+      // can resume rather than the event being silently consumed.
+      await this.releasePayoutWebhookLease(input.provider, eventId).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private payoutInboxModel(): any | undefined {
+    const model = (this.prisma as any)?.payoutWebhookInbox;
+    if (model?.findUnique && model?.create && model?.updateMany) {
+      return model;
+    }
+    return undefined;
+  }
+
+  /**
+   * Claim a payout webhook event for processing. Returns shouldProcess=true for
+   * exactly one caller per providerEventId until it is marked processed (or its
+   * lease expires after a crash). Falls back to the in-memory Set only when no
+   * durable inbox is available.
+   */
+  private async claimPayoutWebhook(input: {
+    readonly provider: PaymentProviderName;
+    readonly eventId: string;
+    readonly reference?: string;
+    readonly providerStatus?: string;
+  }): Promise<{ readonly shouldProcess: boolean }> {
+    const key = `${input.provider}:${input.eventId}`;
+    const model = this.payoutInboxModel();
+
+    if (!model) {
+      if (this.processedWebhooks.has(key)) {
+        return { shouldProcess: false };
+      }
+      this.processedWebhooks.add(key);
+      return { shouldProcess: true };
+    }
+
+    const now = new Date();
+    const leaseUntil = new Date(now.getTime() + PAYOUT_WEBHOOK_INBOX_LEASE_MS);
+    const existing = await model.findUnique({ where: { key } });
+
+    if (!existing) {
+      try {
+        await model.create({
+          data: {
+            provider: input.provider as any,
+            providerEventId: input.eventId,
+            key,
+            status: 'processing',
+            reference: input.reference,
+            providerStatus: input.providerStatus,
+            leaseOwner: this.instanceId,
+            leaseUntil,
+            receivedCount: 1,
+            receivedAt: now,
+          },
+        });
+        return { shouldProcess: true };
+      } catch (error) {
+        if (!this.isUniqueConstraintError(error)) {
+          throw error;
+        }
+        // Lost the create race to a concurrent instance — fall through to the
+        // duplicate path below.
+      }
+    }
+
+    const row = existing ?? (await model.findUnique({ where: { key } }));
+    if (row?.status === 'processed') {
+      await model.updateMany({ where: { key }, data: { receivedCount: { increment: 1 } } });
+      return { shouldProcess: false };
+    }
+
+    // status === 'processing': only reclaim if no live lease (crashed worker).
+    const reclaimed = await model.updateMany({
+      where: {
+        key,
+        status: 'processing',
+        OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }],
+      },
+      data: {
+        leaseOwner: this.instanceId,
+        leaseUntil,
+        receivedCount: { increment: 1 },
+      },
+    });
+    if (Number(reclaimed?.count ?? 0) === 1) {
+      return { shouldProcess: true };
+    }
+
+    // A live lease is held by another worker — record the duplicate and skip.
+    await model.updateMany({ where: { key }, data: { receivedCount: { increment: 1 } } });
+    return { shouldProcess: false };
+  }
+
+  private async markPayoutWebhookProcessed(
+    provider: PaymentProviderName,
+    eventId: string,
+  ): Promise<void> {
+    const model = this.payoutInboxModel();
+    if (!model) {
+      return;
+    }
+    await model.updateMany({
+      where: { key: `${provider}:${eventId}` },
+      data: { status: 'processed', processedAt: new Date(), leaseUntil: null, leaseOwner: null },
+    });
+  }
+
+  private async releasePayoutWebhookLease(
+    provider: PaymentProviderName,
+    eventId: string,
+  ): Promise<void> {
+    const model = this.payoutInboxModel();
+    if (!model) {
+      // In-memory fallback: allow a retry to re-process this event.
+      this.processedWebhooks.delete(`${provider}:${eventId}`);
+      return;
+    }
+    await model.updateMany({
+      where: { key: `${provider}:${eventId}`, status: 'processing' },
+      data: { leaseUntil: null, leaseOwner: null },
+    });
+  }
+
+  private isUniqueConstraintError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') {
+      return false;
+    }
+    const code = 'code' in error ? (error as { code?: unknown }).code : undefined;
+    if (code === 'P2002') {
+      return true;
+    }
+    const message = 'message' in error ? String((error as { message?: unknown }).message) : '';
+    return /unique|duplicate/i.test(message);
   }
 
   private resolvePayout(input: PayoutWebhookInput): WalletPayout | undefined {

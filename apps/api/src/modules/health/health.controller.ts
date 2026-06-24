@@ -1,7 +1,9 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { Public } from '../../common/decorators/public.decorator';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { QueueRegistryService } from '../redis/queue-registry.service';
+import { WalletService } from '../wallet/wallet.service';
+import { CoinLedgerService } from '../coins/coin-ledger.service';
 
 @Public()
 @Controller()
@@ -9,6 +11,8 @@ export class HealthController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly queues: QueueRegistryService,
+    @Optional() private readonly wallet?: WalletService,
+    @Optional() private readonly coins?: CoinLedgerService,
   ) {}
 
   @Get('health')
@@ -33,7 +37,8 @@ export class HealthController {
       this.withTimeout(this.checkRedis()),
       this.withTimeout(this.checkBullMq()),
     ]);
-    const checks = { postgres, prismaMigrations, redis, bullmq };
+    const balanceAuthority = this.checkBalanceAuthority();
+    const checks = { postgres, prismaMigrations, redis, bullmq, balanceAuthority };
     const healthy = Object.values(checks).every((status) => status === 'healthy' || status === 'skipped');
     const body = {
       status: healthy ? 'ready' : 'degraded',
@@ -72,6 +77,21 @@ export class HealthController {
         clearTimeout(timer);
       }
     }
+  }
+
+  /**
+   * Readiness fails closed if the money services are not durable-authoritative
+   * while a database is configured — i.e. they silently fell back to legacy
+   * in-memory mode. Mirrors the boot-time guard so a degraded instance is also
+   * pulled from the load balancer, not just blocked at startup.
+   */
+  private checkBalanceAuthority(): string {
+    if (!process.env.DATABASE_URL) {
+      return 'skipped';
+    }
+    const walletOk = !this.wallet || this.wallet.isDurableAuthoritative();
+    const coinsOk = !this.coins || this.coins.isDurableAuthoritative();
+    return walletOk && coinsOk ? 'healthy' : 'unavailable';
   }
 
   private async checkPostgres() {

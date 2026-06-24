@@ -1224,6 +1224,29 @@ model PaymentWebhookReceipt {
   @@index([provider, lastReceivedAt])
 }
 
+// Durable payout/transfer webhook inbox. Mirrors PaymentWebhookReceipt so that
+// payout finalization is deduplicated across restarts and multiple instances
+// (the previous in-memory Set lost all dedup state on restart and was not
+// shared between workers, allowing a provider retry storm to double-finalize).
+model PayoutWebhookInbox {
+  id              String          @id @default(uuid())
+  provider        PaymentProvider
+  providerEventId String
+  key             String          @unique
+  status          String          @default("processing") // processing | processed
+  reference       String?
+  providerStatus  String?
+  leaseOwner      String?
+  leaseUntil      DateTime?
+  receivedCount   Int             @default(1)
+  receivedAt      DateTime        @default(now())
+  processedAt     DateTime?
+
+  @@unique([provider, providerEventId])
+  @@index([status, leaseUntil])
+  @@index([provider, receivedAt])
+}
+
 model OperationalOutboxEvent {
   id             String    @id @default(uuid())
   aggregateType  String
@@ -2969,10 +2992,29 @@ model CoinWallet {
   balance        Int      @default(0)
   lifetimeEarned Int      @default(0)
   lifetimeSpent  Int      @default(0)
+  // Optimistic-concurrency token for the durable coin balance authority
+  // (PrismaCoinDurableBalanceStore). Incremented on every committed mutation.
+  balanceVersion Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   entries CoinLedgerEntry[]
+}
+
+// Idempotency marker for durable coin balance mutations. One row per applied
+// idempotencyKey; replays return the recorded result instead of re-applying.
+// Mirrors WalletBalanceMutation for the coin economy.
+model CoinBalanceMutation {
+  id           String   @id @default(uuid())
+  businessKey  String   @unique
+  userId       String
+  direction    String
+  amount       Int
+  balanceAfter Int
+  version      Int
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model CoinLedgerEntry {

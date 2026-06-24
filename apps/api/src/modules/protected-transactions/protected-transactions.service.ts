@@ -367,7 +367,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     });
   }
 
-  checkout(input: ProtectedCheckoutInput) {
+  async checkout(input: ProtectedCheckoutInput) {
     const quote = this.quote(input);
     const buyerId = this.requiredString(input.buyerId, 'buyerId');
     const recipientId = this.requiredString(input.recipientId, 'recipientId');
@@ -448,7 +448,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     });
 
     this.rememberTransaction(transaction);
-    this.recordTransition(transaction, 'awaiting_payment', 'protected_checkout_created', buyerId);
+    await this.recordTransition(transaction, 'awaiting_payment', 'protected_checkout_created', buyerId);
     this.snapshotTrustSignals(transaction, 'awaiting_payment');
 
     const paymentIntent = this.payments?.initializePayment({
@@ -484,7 +484,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
       this.transactionsByPaymentReference.set(stored.paymentReference, stored.id);
     }
     this.syncConsultationProtectedCheckout(stored);
-    void this.persistTransaction(stored).catch(() => undefined);
+    await this.persistTransaction(stored);
     void this.emitLifecycle('protected_checkout.created', stored, buyerId);
 
     return Object.freeze({
@@ -587,7 +587,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     this.snapshotTrustSignals(funded, 'funded');
     this.syncConsultationPaid(funded);
     await this.emitLifecycle('protected_checkout.funded_held', funded);
-    void this.persistTransaction(funded).catch(() => undefined);
+    await this.persistTransaction(funded);
 
     return undefined;
   }
@@ -703,7 +703,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     this.snapshotTrustSignals(refunded, 'refunded');
     this.syncConsultationRefunded(refunded);
     this.emitLifecycle('protected_checkout.refunded', refunded);
-    void this.persistTransaction(refunded).catch(() => undefined);
+    await this.persistTransaction(refunded);
 
     return Object.freeze({
       transaction: refunded,
@@ -1098,7 +1098,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     });
     this.snapshotTrustSignals(released, 'released');
     await this.emitLifecycle('protected_checkout.released', released, input.actorId);
-    void this.persistTransaction(released).catch(() => undefined);
+    await this.persistTransaction(released);
 
     return Object.freeze({
       replayed: false,
@@ -1304,7 +1304,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     });
     this.disputes.set(dispute.id, dispute);
     await this.persistDispute(dispute);
-    void this.persistTransaction(disputed).catch(() => undefined);
+    await this.persistTransaction(disputed);
     await this.emitLifecycle('escrow.dispute.opened', disputed, openedById, {
       disputeId: dispute.id,
       severity: dispute.severity,
@@ -1812,7 +1812,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
       ...(input.patch || {}),
       status: toStatus,
     });
-    this.recordTransition(updated, toStatus, input.reason, input.actorId, {
+    await this.recordTransition(updated, toStatus, input.reason, input.actorId, {
       fromStatus: current.status,
       idempotencyKey: input.idempotencyKey,
       metadata: input.metadata,
@@ -1914,7 +1914,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     };
   }
 
-  private recordTransition(
+  private async recordTransition(
     escrow: ProtectedTransactionRecord,
     toStatus: EscrowTransactionStatus,
     reason: string,
@@ -1937,7 +1937,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
       createdAt: new Date().toISOString(),
     });
     this.transitions.push(transition);
-    void this.persistTransition(transition).catch(() => undefined);
+    await this.persistTransition(transition);
     this.audit?.log({
       actorId,
       action: `escrow.${reason}`,

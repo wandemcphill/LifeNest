@@ -179,6 +179,8 @@ envVarGroups:
       # ---- Payment operational tuning ----
       - key: PAYMENT_WEBHOOK_INBOX_LEASE_MS
         value: "30000"
+      - key: PAYOUT_WEBHOOK_INBOX_LEASE_MS
+        value: "30000"
       # ESCROW_FEE_TIERS_JSON is optional. When unset, the service uses its
       # built-in default NGN fee-tier table (protected-transactions.service.ts).
       # Set a valid JSON array here only to override the defaults.

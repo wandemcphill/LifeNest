@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from 'crypto';
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, OnModuleInit, Optional } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import {
+  type CoinDurableBalanceStore,
+  type CoinDurableLedgerRow,
+  PrismaCoinDurableBalanceStore,
+} from './coin-durable-balance-store';
 
 export type CoinLedgerDirection = 'credit' | 'debit';
 
@@ -58,27 +63,60 @@ interface MutableCoinWallet {
 const GENESIS_HASH = 'coin-genesis';
 
 /**
- * Authoritative, hash-chained coin ledger. Mirrors {@link WalletService}'s
- * integrity model for the coin economy:
- *   - every balance change is an append-only, sha256 hash-chained entry;
- *   - each entry carries a unique idempotencyKey so a replayed credit/debit
- *     (e.g. a duplicate payment webhook) is a no-op, never a double-credit;
- *   - debits can never drive the balance negative.
+ * Authoritative, hash-chained coin ledger.
  *
- * In-memory state is authoritative for reads; when a Prisma client is present we
- * persist durably under a transaction-scoped advisory lock (cross-instance
- * serialization) with the CoinLedgerEntry.idempotencyKey unique constraint as the
- * durable replay guard — the same approach the wallet balance store uses.
+ * SINGLE AUTHORITY (P0-2): when a Prisma client is present the balance DECISION is
+ * owned by a durable {@link CoinDurableBalanceStore} — a per-user advisory-locked,
+ * version-stamped read-modify-write that commits the CoinWallet balance, the
+ * CoinBalanceMutation idempotency marker, and the CoinLedgerEntry in ONE
+ * transaction. The in-memory `wallets` Map is a PROJECTION (cache) only; it never
+ * decides a balance and never blind-overwrites the durable balance. Without a
+ * Prisma client (single-instance unit tests) the in-memory chain is the authority.
+ *
+ * Invariants preserved from the original design:
+ *   - every balance change is an append-only, sha256 hash-chained entry;
+ *   - each entry carries a unique idempotencyKey so a replayed credit/debit (e.g. a
+ *     duplicate payment webhook) is a no-op, never a double-credit;
+ *   - debits can never drive the balance negative.
  */
 @Injectable()
-export class CoinLedgerService {
+export class CoinLedgerService implements OnModuleInit {
   private readonly wallets = new Map<string, MutableCoinWallet>();
   private readonly seenKeys = new Map<string, CoinLedgerEntry>();
+  private readonly durableStore?: CoinDurableBalanceStore;
+  // Per-user serialization so the in-memory projection chain stays consistent across
+  // the durable store's transaction await boundary.
+  private readonly userLocks = new Map<string, Promise<unknown>>();
 
   constructor(
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly audit?: AuditService,
-  ) {}
+    @Optional() durableStore?: CoinDurableBalanceStore,
+  ) {
+    // Build a durable authority from the Prisma client when one is available, so any
+    // wiring that has a database gets multi-instance / restart-safe coin balances.
+    this.durableStore =
+      durableStore ?? (prisma ? new PrismaCoinDurableBalanceStore(prisma as any) : undefined);
+  }
+
+  onModuleInit(): void {
+    // Fail closed: a real deployment (DATABASE_URL present) MUST have a durable
+    // coin balance authority. Otherwise CoinLedgerService would silently run in
+    // the single-instance in-memory mode (appendInMemory), which is neither
+    // multi-instance nor restart safe. Refuse to start rather than corrupt coins.
+    if (process.env.DATABASE_URL && !this.durableStore) {
+      throw new Error(
+        'CoinLedgerService refusing to start: DATABASE_URL is set but no durable ' +
+          'coin balance store is configured. Refusing to run in legacy in-memory ' +
+          'mode, which is not multi-instance safe.',
+      );
+    }
+  }
+
+  /** True when a durable, cross-instance coin balance authority is wired. */
+  isDurableAuthoritative(): boolean {
+    return Boolean(this.durableStore);
+  }
 
   async credit(input: CoinMovementInput): Promise<CoinLedgerEntry> {
     return this.append('credit', input);
@@ -96,6 +134,40 @@ export class CoinLedgerService {
       lifetimeEarned: wallet?.lifetimeEarned ?? 0,
       lifetimeSpent: wallet?.lifetimeSpent ?? 0,
     });
+  }
+
+  /**
+   * Hydrate the in-memory projection for a user from the durable authority. Call
+   * after a restart (or on a fresh pod) so synchronous {@link getBalance} reflects
+   * the durable balance. A no-op without a durable store.
+   */
+  async hydrate(userId: string): Promise<CoinBalance> {
+    if (this.durableStore) {
+      const durable = await this.durableStore.readBalance(userId);
+      if (durable) {
+        const wallet = this.walletFor(userId);
+        wallet.balance = durable.balance;
+        wallet.lifetimeEarned = durable.lifetimeEarned;
+        wallet.lifetimeSpent = durable.lifetimeSpent;
+      }
+    }
+    return this.getBalance(userId);
+  }
+
+  /** Durable-authority balance read (always current); falls back to the projection. */
+  async getDurableBalance(userId: string): Promise<CoinBalance> {
+    if (this.durableStore) {
+      const durable = await this.durableStore.readBalance(userId);
+      if (durable) {
+        return Object.freeze({
+          userId,
+          balance: durable.balance,
+          lifetimeEarned: durable.lifetimeEarned,
+          lifetimeSpent: durable.lifetimeSpent,
+        });
+      }
+    }
+    return this.getBalance(userId);
   }
 
   listEntries(userId: string): ReadonlyArray<CoinLedgerEntry> {
@@ -132,7 +204,63 @@ export class CoinLedgerService {
       throw new Error('Coin ledger entries require an idempotencyKey');
     }
 
-    // Idempotent replay: a previously applied key returns its original entry.
+    if (!this.durableStore) {
+      return this.appendInMemory(direction, input);
+    }
+
+    return this.runUserExclusive(input.userId, async () => {
+      const replay = this.seenKeys.get(input.idempotencyKey);
+      if (replay) {
+        if (replay.direction !== direction || replay.amount !== input.amount || replay.userId !== input.userId) {
+          throw new Error(`Coin ledger idempotency conflict for key ${input.idempotencyKey}`);
+        }
+        return replay;
+      }
+
+      let composed: CoinLedgerEntry | undefined;
+      const mutation = await this.durableStore!.applyMutation({
+        userId: input.userId,
+        direction,
+        amount: input.amount,
+        businessKey: input.idempotencyKey,
+        buildLedgerRow: ({ balanceAfter }) => {
+          composed = this.composeEntry(direction, input, balanceAfter);
+          return this.toDurableRow(composed);
+        },
+      });
+
+      if (!mutation.applied) {
+        // Fail closed: a rejected debit (insufficient funds) never moves coins.
+        throw new Error('Coin ledger cannot create a negative balance');
+      }
+
+      if (mutation.replayed) {
+        // Idempotent replay: the durable row already exists. Reuse the in-process
+        // entry, or reconcile a cold projection from the authority's balance.
+        const entry = this.seenKeys.get(input.idempotencyKey) ?? this.reconcileReplay(direction, input, mutation.balanceAfter);
+        return entry;
+      }
+
+      this.commitProjection(composed!, direction);
+      this.audit?.log({
+        action: direction === 'credit' ? 'coin.ledger.credited' : 'coin.ledger.debited',
+        entityType: 'coin_ledger_entry',
+        entityId: composed!.id,
+        metadata: {
+          userId: composed!.userId,
+          amount: composed!.amount,
+          reason: composed!.reason,
+          referenceId: composed!.referenceId,
+          balanceAfter: composed!.balanceAfter,
+          entryHash: composed!.entryHash,
+        },
+      });
+      return composed!;
+    });
+  }
+
+  /** Single-instance (no database) authority: the in-memory chain decides balances. */
+  private appendInMemory(direction: CoinLedgerDirection, input: CoinMovementInput): CoinLedgerEntry {
     const replay = this.seenKeys.get(input.idempotencyKey);
     if (replay) {
       if (replay.direction !== direction || replay.amount !== input.amount || replay.userId !== input.userId) {
@@ -142,38 +270,13 @@ export class CoinLedgerService {
     }
 
     const wallet = this.walletFor(input.userId);
-    const balanceAfter =
-      direction === 'credit' ? wallet.balance + input.amount : wallet.balance - input.amount;
+    const balanceAfter = direction === 'credit' ? wallet.balance + input.amount : wallet.balance - input.amount;
     if (balanceAfter < 0) {
       throw new Error('Coin ledger cannot create a negative balance');
     }
 
-    const previousHash =
-      wallet.entries.length > 0 ? wallet.entries[wallet.entries.length - 1].entryHash : GENESIS_HASH;
-    const unsigned = {
-      id: randomUUID(),
-      userId: input.userId,
-      direction,
-      amount: input.amount,
-      reason: input.reason,
-      referenceId: input.referenceId,
-      idempotencyKey: input.idempotencyKey,
-      balanceAfter,
-      previousHash,
-      createdAt: new Date().toISOString(),
-    };
-    const entry: CoinLedgerEntry = Object.freeze({ ...unsigned, entryHash: this.hashEntry(unsigned) });
-
-    wallet.entries.push(entry);
-    wallet.balance = balanceAfter;
-    if (direction === 'credit') {
-      wallet.lifetimeEarned += input.amount;
-    } else {
-      wallet.lifetimeSpent += input.amount;
-    }
-    this.seenKeys.set(entry.idempotencyKey, entry);
-
-    await this.persist(entry).catch(() => undefined);
+    const entry = this.composeEntry(direction, input, balanceAfter);
+    this.commitProjection(entry, direction);
     this.audit?.log({
       action: direction === 'credit' ? 'coin.ledger.credited' : 'coin.ledger.debited',
       entityType: 'coin_ledger_entry',
@@ -190,6 +293,67 @@ export class CoinLedgerService {
     return entry;
   }
 
+  /** Build a frozen, hash-chained entry against the CURRENT projection chain head. */
+  private composeEntry(
+    direction: CoinLedgerDirection,
+    input: CoinMovementInput,
+    balanceAfter: number,
+  ): CoinLedgerEntry {
+    const wallet = this.walletFor(input.userId);
+    const previousHash =
+      wallet.entries.length > 0 ? wallet.entries[wallet.entries.length - 1].entryHash : GENESIS_HASH;
+    const unsigned = {
+      id: randomUUID(),
+      userId: input.userId,
+      direction,
+      amount: input.amount,
+      reason: input.reason,
+      referenceId: input.referenceId,
+      idempotencyKey: input.idempotencyKey,
+      balanceAfter,
+      previousHash,
+      createdAt: new Date().toISOString(),
+    };
+    return Object.freeze({ ...unsigned, entryHash: this.hashEntry(unsigned) });
+  }
+
+  /** Commit a composed entry to the in-memory projection (chain + balances). */
+  private commitProjection(entry: CoinLedgerEntry, direction: CoinLedgerDirection): void {
+    const wallet = this.walletFor(entry.userId);
+    wallet.entries.push(entry);
+    wallet.balance = entry.balanceAfter;
+    if (direction === 'credit') {
+      wallet.lifetimeEarned += entry.amount;
+    } else {
+      wallet.lifetimeSpent += entry.amount;
+    }
+    this.seenKeys.set(entry.idempotencyKey, entry);
+  }
+
+  /** Catch a cold projection up from the durable authority on a cross-pod replay. */
+  private reconcileReplay(
+    direction: CoinLedgerDirection,
+    input: CoinMovementInput,
+    balanceAfter: number,
+  ): CoinLedgerEntry {
+    const entry = this.composeEntry(direction, input, balanceAfter);
+    this.commitProjection(entry, direction);
+    return entry;
+  }
+
+  private toDurableRow(entry: CoinLedgerEntry): CoinDurableLedgerRow {
+    return {
+      id: entry.id,
+      direction: entry.direction,
+      amount: entry.amount,
+      reason: entry.reason,
+      referenceId: entry.referenceId,
+      idempotencyKey: entry.idempotencyKey,
+      previousHash: entry.previousHash,
+      entryHash: entry.entryHash,
+    };
+  }
+
   private walletFor(userId: string): MutableCoinWallet {
     let wallet = this.wallets.get(userId);
     if (!wallet) {
@@ -197,6 +361,19 @@ export class CoinLedgerService {
       this.wallets.set(userId, wallet);
     }
     return wallet;
+  }
+
+  private async runUserExclusive<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.userLocks.get(userId) ?? Promise.resolve();
+    const run = previous.then(fn, fn);
+    this.userLocks.set(
+      userId,
+      run.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    return run;
   }
 
   private hashEntry(entry: Record<string, unknown>): string {
@@ -225,70 +402,6 @@ export class CoinLedgerService {
   private assertPositiveInteger(amount: number): void {
     if (!Number.isInteger(amount) || amount <= 0) {
       throw new Error('Coin amount must be a positive integer');
-    }
-  }
-
-  /**
-   * Durable mirror: upsert the CoinWallet and append the CoinLedgerEntry under a
-   * transaction-scoped advisory lock. The CoinLedgerEntry.idempotencyKey unique
-   * constraint is the cross-instance replay guard — a duplicate key is swallowed.
-   */
-  private async persist(entry: CoinLedgerEntry): Promise<void> {
-    const client: any = this.prisma;
-    if (!client?.coinWallet?.upsert || !client?.coinLedgerEntry?.create) {
-      return;
-    }
-
-    const write = async (tx: any) => {
-      if (typeof tx.$queryRawUnsafe === 'function') {
-        await tx.$queryRawUnsafe(
-          'SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext($1))) AS _lock',
-          `coin:${entry.userId}`,
-        );
-      }
-
-      const existing = await tx.coinLedgerEntry
-        .findUnique({ where: { idempotencyKey: entry.idempotencyKey } })
-        .catch(() => null);
-      if (existing) {
-        return;
-      }
-
-      const wallet = await tx.coinWallet.upsert({
-        where: { userId: entry.userId },
-        update: {
-          balance: entry.balanceAfter,
-          ...(entry.direction === 'credit'
-            ? { lifetimeEarned: { increment: entry.amount } }
-            : { lifetimeSpent: { increment: entry.amount } }),
-        },
-        create: {
-          userId: entry.userId,
-          balance: entry.balanceAfter,
-          lifetimeEarned: entry.direction === 'credit' ? entry.amount : 0,
-          lifetimeSpent: entry.direction === 'debit' ? entry.amount : 0,
-        },
-      });
-
-      await tx.coinLedgerEntry.create({
-        data: {
-          id: entry.id,
-          walletId: wallet.id,
-          direction: entry.direction,
-          amount: entry.amount,
-          reason: entry.reason,
-          referenceId: entry.referenceId ?? null,
-          idempotencyKey: entry.idempotencyKey,
-          previousHash: entry.previousHash,
-          entryHash: entry.entryHash,
-        },
-      });
-    };
-
-    if (typeof client.$transaction === 'function') {
-      await client.$transaction((tx: any) => write(tx));
-    } else {
-      await write(client);
     }
   }
 }
