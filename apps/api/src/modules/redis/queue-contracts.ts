@@ -10,6 +10,7 @@ export const LIFENEST_DOMAIN_QUEUE_NAMES = [
   'protected-transaction-timeouts',
   'visit-safety-no-checkout',
   'healthcare-marketplace-ops',
+  'creator-earnings-maintenance',
 ] as const;
 
 export const LIFENEST_ALL_QUEUE_NAMES = [
@@ -102,6 +103,14 @@ export type HealthcareMarketplaceOpsJobKind =
   | 'stale_slot_hold_release'
   | 'availability_cleanup';
 
+// R4/R5 — periodic tick that releases due creator earnings and reverses orphaned
+// tip debits. Both underlying operations are durable, idempotent, and
+// multi-instance-safe, so any number of workers can run this job concurrently.
+export type CreatorEarningsMaintenanceJobKind =
+  | 'full_sweep'
+  | 'release_due_earnings'
+  | 'reconcile_orphaned_tips';
+
 export interface ProtectedTransactionTimeoutsPayload extends Record<string, unknown> {
   requestedAt: string;
   runAt: string;
@@ -123,6 +132,13 @@ export interface HealthcareMarketplaceOpsPayload extends Record<string, unknown>
   jobKind: HealthcareMarketplaceOpsJobKind;
 }
 
+export interface CreatorEarningsMaintenancePayload extends Record<string, unknown> {
+  requestedAt: string;
+  runAt: string;
+  cadenceMs: number;
+  jobKind: CreatorEarningsMaintenanceJobKind;
+}
+
 export interface LifeNestQueuePayloads {
   'replay-processing': ReplayProcessingPayload;
   'media-transcoding': MediaTranscodingPayload;
@@ -132,6 +148,7 @@ export interface LifeNestQueuePayloads {
   'protected-transaction-timeouts': ProtectedTransactionTimeoutsPayload;
   'visit-safety-no-checkout': VisitSafetyNoCheckoutPayload;
   'healthcare-marketplace-ops': HealthcareMarketplaceOpsPayload;
+  'creator-earnings-maintenance': CreatorEarningsMaintenancePayload;
 }
 
 export interface QueuePayloadValidationResult {
@@ -245,6 +262,9 @@ export const BULLMQ_QUEUE_CONCURRENCY: Record<LifeNestQueueName, number> = {
   'healthcare-marketplace-ops': Number(
     process.env.HEALTHCARE_MARKETPLACE_OPS_CONCURRENCY ?? 1,
   ),
+  'creator-earnings-maintenance': Number(
+    process.env.CREATOR_EARNINGS_MAINTENANCE_CONCURRENCY ?? 1,
+  ),
 };
 
 export const PROTECTED_TRANSACTION_TIMEOUTS_QUEUE_INTERVAL_MS =
@@ -261,6 +281,14 @@ export const HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS =
   normalizeQueueIntervalMs(
     Number(process.env.HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS ?? 3_600_000),
     3_600_000,
+  );
+// Default 2 min (within the 1–5 min target). The release + reconciliation work is
+// idempotent and cheap, so a tight cadence keeps creator payouts and orphaned-debit
+// reversals prompt without risk.
+export const CREATOR_EARNINGS_MAINTENANCE_QUEUE_INTERVAL_MS =
+  normalizeQueueIntervalMs(
+    Number(process.env.CREATOR_EARNINGS_MAINTENANCE_QUEUE_INTERVAL_MS ?? 120_000),
+    120_000,
   );
 
 export function queueRuntimeRoles(
@@ -501,6 +529,35 @@ export const LIFENEST_QUEUE_CONTRACTS: {
     idempotencyKey: (payload) =>
       `healthcare-marketplace-ops_${payload.jobKind}_${payload.runAt}`.replace(/:/g, '_'),
   },
+  'creator-earnings-maintenance': {
+    queueName: 'creator-earnings-maintenance',
+    jobName: 'run-creator-earnings-maintenance',
+    producerSurface:
+      'apps/api/src/modules/tipping/creator-earnings-maintenance.module.ts',
+    workerSurface:
+      'apps/api/src/modules/redis/worker-entrypoint.ts',
+    terminalStates: ['checked', 'failed'],
+    emittedEvents: [
+      'creator_earnings.released',
+      'tipping.orphaned_debit.reversed',
+    ],
+    schema: {
+      requestedAt: { type: 'string', required: true },
+      runAt: { type: 'string', required: true },
+      cadenceMs: { type: 'number', required: true },
+      jobKind: {
+        type: 'string',
+        required: true,
+        allowedValues: [
+          'full_sweep',
+          'release_due_earnings',
+          'reconcile_orphaned_tips',
+        ],
+      },
+    },
+    idempotencyKey: (payload) =>
+      `creator-earnings-maintenance_${payload.jobKind}_${payload.runAt}`.replace(/:/g, '_'),
+  },
 };
 
 export function createBullMqConnectionOptions() {
@@ -656,6 +713,22 @@ export function createHealthcareMarketplaceOpsPayload(
   const cadenceMs = normalizeQueueIntervalMs(
     input.cadenceMs ?? HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS,
     HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS,
+  );
+
+  return {
+    requestedAt: input.requestedAt ?? new Date().toISOString(),
+    runAt: input.runAt ?? nextQueueRunAt(cadenceMs),
+    cadenceMs,
+    jobKind: input.jobKind ?? 'full_sweep',
+  };
+}
+
+export function createCreatorEarningsMaintenancePayload(
+  input: Partial<CreatorEarningsMaintenancePayload> = {},
+): CreatorEarningsMaintenancePayload {
+  const cadenceMs = normalizeQueueIntervalMs(
+    input.cadenceMs ?? CREATOR_EARNINGS_MAINTENANCE_QUEUE_INTERVAL_MS,
+    CREATOR_EARNINGS_MAINTENANCE_QUEUE_INTERVAL_MS,
   );
 
   return {

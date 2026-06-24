@@ -50,6 +50,7 @@ import { StorefrontsModule } from './modules/storefronts/storefronts.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { SupportGroupsModule } from './modules/support-groups/support-groups.module';
 import { TippingModule } from './modules/tipping/tipping.module';
+import { CreatorEarningsMaintenanceModule } from './modules/tipping/creator-earnings-maintenance.module';
 import { UsersModule } from './modules/users/users.module';
 import { VerificationModule } from './modules/verification/verification.module';
 import { VisitSafetyModule } from './modules/visit-safety/visit-safety.module';
@@ -107,6 +108,7 @@ import { SupportEscalationsModule } from './modules/support-escalations/support-
     SearchModule,
     RecommendationsModule,
     TippingModule,
+    CreatorEarningsMaintenanceModule,
     ModerationModule,
     AnalyticsModule,
     ObservabilityModule,

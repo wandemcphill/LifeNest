@@ -303,6 +303,17 @@ envVarGroups:
       - key: HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS
         value: "5000"
 
+      # ---- Creator earnings maintenance (R4 tip reconciliation + R5 release) ----
+      - key: CREATOR_EARNINGS_MAINTENANCE_CONCURRENCY
+        value: "2"
+      # How often the release + reconciliation tick runs (ms). Default 2 min.
+      - key: CREATOR_EARNINGS_MAINTENANCE_QUEUE_INTERVAL_MS
+        value: "120000"
+      # Orphaned tip debits younger than this (ms) are skipped so an in-flight tip
+      # is never reversed mid-transaction. Default 5 min.
+      - key: TIP_RECON_GRACE_MS
+        value: "300000"
+
       # ---- Visit safety ----
       - key: VISIT_SAFETY_MAX_DURATION_SECONDS
         value: "7200"

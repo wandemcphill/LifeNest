@@ -6,6 +6,7 @@ import Module = require('node:module');
 import test from 'node:test';
 import { createNestCommonStub } from './helpers/nest-common-stub';
 import {
+  createCreatorEarningsMaintenancePayload,
   createHealthcareMarketplaceOpsPayload,
   createProtectedTransactionTimeoutsPayload,
   createVisitSafetyNoCheckoutPayload,
@@ -66,6 +67,7 @@ test('domain queue contracts expose timeout and no-checkout payloads', () => {
     'protected-transaction-timeouts',
     'visit-safety-no-checkout',
     'healthcare-marketplace-ops',
+    'creator-earnings-maintenance',
   ]);
   assert.equal(
     LIFENEST_ALL_QUEUE_NAMES.includes('protected-transaction-timeouts'),
@@ -118,6 +120,25 @@ test('domain queue contracts expose timeout and no-checkout payloads', () => {
     queueJobId('healthcare-marketplace-ops', healthcareOpsPayload),
     'healthcare-marketplace-ops_full_sweep_2030-01-01T00_00_00.000Z',
   );
+
+  const earningsMaintenancePayload = createCreatorEarningsMaintenancePayload({
+    requestedAt: '2029-12-31T23:58:00.000Z',
+    runAt: '2030-01-01T00:00:00.000Z',
+    cadenceMs: 120_000,
+    jobKind: 'full_sweep',
+  });
+  assert.equal(
+    LIFENEST_ALL_QUEUE_NAMES.includes('creator-earnings-maintenance'),
+    true,
+  );
+  assert.equal(
+    validateQueuePayload('creator-earnings-maintenance', earningsMaintenancePayload).valid,
+    true,
+  );
+  assert.equal(
+    queueJobId('creator-earnings-maintenance', earningsMaintenancePayload),
+    'creator-earnings-maintenance_full_sweep_2030-01-01T00_00_00.000Z',
+  );
 });
 
 test('domain queue contracts point at guarded producer and worker surfaces', () => {
@@ -164,6 +185,22 @@ test('domain queue contracts point at guarded producer and worker surfaces', () 
   );
   assert.notEqual(healthcareOpsContract.workerSurface, healthcareOpsContract.producerSurface);
   assert.deepEqual(healthcareOpsContract.terminalStates, ['checked', 'failed']);
+
+  const earningsMaintenanceContract = getQueueContract('creator-earnings-maintenance');
+  assert.equal(earningsMaintenanceContract.jobName, 'run-creator-earnings-maintenance');
+  assert.equal(
+    earningsMaintenanceContract.producerSurface,
+    'apps/api/src/modules/tipping/creator-earnings-maintenance.module.ts',
+  );
+  assert.equal(
+    earningsMaintenanceContract.workerSurface,
+    'apps/api/src/modules/redis/worker-entrypoint.ts',
+  );
+  assert.notEqual(
+    earningsMaintenanceContract.workerSurface,
+    earningsMaintenanceContract.producerSurface,
+  );
+  assert.deepEqual(earningsMaintenanceContract.terminalStates, ['checked', 'failed']);
 });
 
 test('queue runtime roles separate API producers, workers, and schedulers', () => {

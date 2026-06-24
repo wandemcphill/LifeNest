@@ -1,0 +1,126 @@
+import { Global, Module, OnModuleInit } from '@nestjs/common';
+import {
+  createCreatorEarningsMaintenancePayload,
+  CreatorEarningsMaintenancePayload,
+  getQueueContract,
+  queueDelayUntil,
+} from '../redis/queue-contracts';
+import { createQueueProcessorResult } from '../redis/queue-processors';
+import { QueueRegistryService } from '../redis/queue-registry.service';
+import { RedisModule } from '../redis/redis.module';
+import { SchedulerOwnerService } from '../redis/scheduler-owner.service';
+import { CreatorEarningsMaintenanceService } from './creator-earnings-maintenance.service';
+import { TippingModule } from './tipping.module';
+
+const CREATOR_EARNINGS_MAINTENANCE_QUEUE = 'creator-earnings-maintenance' as const;
+
+/**
+ * R4/R5 scheduler. Drives the creator-earnings maintenance tick (release due
+ * earnings + reverse orphaned tip debits) on a repeating interval using the same
+ * self-rescheduling BullMQ + distributed-lease pattern as the other domain ops
+ * jobs (healthcare-marketplace-ops, protected-transaction-timeouts):
+ *   - onModuleInit registers the processor and enqueues the first run;
+ *   - the processor runs the tick, then re-enqueues the next run with a delay,
+ *     so the chain perpetuates without an external cron;
+ *   - SchedulerOwnerService gates enqueueing behind a distributed lease + the
+ *     'scheduler' runtime role, so exactly one instance enqueues each tick even
+ *     with many workers. The tick itself is idempotent, so duplicate processing
+ *     is harmless regardless.
+ */
+@Global()
+@Module({
+  imports: [RedisModule, TippingModule],
+  providers: [CreatorEarningsMaintenanceService],
+  exports: [CreatorEarningsMaintenanceService],
+})
+export class CreatorEarningsMaintenanceModule implements OnModuleInit {
+  constructor(
+    private readonly maintenance: CreatorEarningsMaintenanceService,
+    private readonly queueRegistry: QueueRegistryService,
+    private readonly scheduler: SchedulerOwnerService,
+  ) {}
+
+  async onModuleInit() {
+    this.queueRegistry.registerProcessor(
+      CREATOR_EARNINGS_MAINTENANCE_QUEUE,
+      async (job) => {
+        const payload = job.data as CreatorEarningsMaintenancePayload &
+          Record<string, unknown>;
+        const execution = await this.maintenance.runMaintenance(payload.jobKind);
+
+        // Self-reschedule the next tick before returning.
+        await this.enqueueMaintenance('processor');
+
+        return createQueueProcessorResult(
+          CREATOR_EARNINGS_MAINTENANCE_QUEUE,
+          job,
+          payload,
+          'Creator earnings maintenance tick completed.',
+          'completed',
+          execution,
+        );
+      },
+    );
+
+    await this.enqueueMaintenance('module_init');
+  }
+
+  private async enqueueMaintenance(source: 'module_init' | 'processor') {
+    const payload = createCreatorEarningsMaintenancePayload();
+    const contract = getQueueContract(CREATOR_EARNINGS_MAINTENANCE_QUEUE);
+
+    try {
+      const claim = await this.scheduler.enqueueScheduledJob({
+        resource: `scheduler:${CREATOR_EARNINGS_MAINTENANCE_QUEUE}:${payload.jobKind}:${payload.runAt}`,
+        queueName: CREATOR_EARNINGS_MAINTENANCE_QUEUE,
+        jobName: contract.jobName,
+        payload: payload as unknown as Record<string, unknown>,
+        delayMs: queueDelayUntil(payload.runAt),
+        ttlMs: Math.max(payload.cadenceMs, 30_000),
+        metadata: {
+          source,
+          runAt: payload.runAt,
+          cadenceMs: payload.cadenceMs,
+          jobKind: payload.jobKind,
+        },
+      });
+
+      if (!claim.enqueued) {
+        this.logQueueSkipped(
+          claim.skippedReason === 'not_scheduler_role'
+            ? 'creator_earnings_maintenance_scheduler_skipped'
+            : 'creator_earnings_maintenance_scheduler_lease_held',
+          source,
+        );
+      }
+    } catch (error) {
+      this.logQueueError('creator_earnings_maintenance_enqueue_failed', source, error);
+    }
+  }
+
+  private logQueueSkipped(event: string, source: string) {
+    console.log(
+      JSON.stringify({
+        service: 'lifenest-api',
+        event,
+        queueName: CREATOR_EARNINGS_MAINTENANCE_QUEUE,
+        source,
+        runtime: this.queueRegistry.describeRuntimeRoles(),
+      }),
+    );
+  }
+
+  private logQueueError(event: string, source: string, error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    console.error(
+      JSON.stringify({
+        service: 'lifenest-api',
+        event,
+        queueName: CREATOR_EARNINGS_MAINTENANCE_QUEUE,
+        source,
+        error: message,
+      }),
+    );
+  }
+}
