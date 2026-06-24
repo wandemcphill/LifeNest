@@ -14,6 +14,11 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
 import { WalletService, type WalletAccountType } from '../wallet/wallet.service';
 import { TipCommissionConfig } from './tip-commission.config';
+import {
+  acquireTipAdvisoryLock,
+  runTipKeyProcessExclusive,
+  tipReconciliationLockId,
+} from './tip-reconciliation-lock';
 import { normalizeTipTargetType, type TipTargetType } from './tip-target-type';
 
 export type AppreciationRecipientType = 'creator' | 'professional';
@@ -91,7 +96,8 @@ export interface AppreciationResult {
 export type AppreciationFailureCode =
   | 'safety_blocked'
   | 'insufficient_funds'
-  | 'idempotency_conflict';
+  | 'idempotency_conflict'
+  | 'appreciation_reversed';
 
 export interface AppreciationFailureResult {
   readonly status: 'failed';
@@ -192,6 +198,13 @@ export class TippingService {
       return replay;
     }
 
+    // EARLY terminal guard (M-1): if the R4 sweeper already reversed — or is
+    // reversing — this appreciation's orphaned debit, refuse BEFORE moving any
+    // money, so a retry of a reversed appreciation leaves NO wallet side effects
+    // (not even a re-issued platform-fee credit). The in-transaction guard below
+    // additionally closes the concurrent race atomically.
+    await this.assertNotReversed(prisma, command.idempotencyKey);
+
     // Eligibility + safety are read-only gates that must pass BEFORE any money
     // moves, so an unsafe/ineligible tip never debits the sender.
     const sender = await this.requireSender(prisma, command.senderId);
@@ -243,16 +256,40 @@ export class TippingService {
     });
 
     try {
-      const result = await this.runDurableTransaction(prisma, async (tx) => {
-        const inTransactionReplay = await this.findIdempotentReplay(
-          tx,
-          command.idempotencyKey,
-          requestHash,
-        );
+      const result = await runTipKeyProcessExclusive(
+        tipReconciliationLockId(command.idempotencyKey),
+        () =>
+          this.runDurableTransaction(prisma, async (tx) => {
+            // Serialize this completion against the R4 reversal claim on the same
+            // idempotencyKey (advisory lock; the process chain above models it for
+            // the in-memory harness and removes same-process interleaving).
+            await acquireTipAdvisoryLock(tx, command.idempotencyKey);
 
-        if (inTransactionReplay) {
-          return inTransactionReplay;
-        }
+            // TERMINAL GUARD (M-1): if this appreciation's orphaned debit was — or is
+            // being — reversed by the R4 sweeper, REFUSE to complete. Creating the Tip
+            // now would leave it both reversed and accepted, double-paying the creator.
+            // The sender's debit is made whole by the reversal, so refusing here is the
+            // correct, balance-conserving terminal outcome.
+            const reconciliation = await tx.tipReconciliation?.findUnique({
+              where: { businessKey: command.idempotencyKey },
+            });
+            if (
+              reconciliation &&
+              (reconciliation.status === 'reversing' ||
+                reconciliation.status === 'reversed')
+            ) {
+              throw this.reversedAppreciationException();
+            }
+
+            const inTransactionReplay = await this.findIdempotentReplay(
+              tx,
+              command.idempotencyKey,
+              requestHash,
+            );
+
+            if (inTransactionReplay) {
+              return inTransactionReplay;
+            }
 
         const senderLedgerEntry = { id: senderDebit.id };
         const platformLedgerEntry = { id: platformCredit.id };
@@ -395,7 +432,8 @@ export class TippingService {
         );
 
         return response;
-      });
+          }),
+      );
 
       await this.wallets?.hydrateDurableState().catch(() => undefined);
       return result;
@@ -1070,6 +1108,26 @@ export class TippingService {
     return this.prisma as any;
   }
 
+  /**
+   * Early terminal guard (M-1): reads the TipReconciliation marker BEFORE moving
+   * any money. If the sweeper already reversed (or is reversing) this appreciation,
+   * refuse immediately so a retry causes no wallet side-effects.
+   */
+  private async assertNotReversed(prisma: any, idempotencyKey: string): Promise<void> {
+    if (!prisma?.tipReconciliation?.findUnique) {
+      return; // no marker table in this env — in-transaction guard handles it
+    }
+    const marker = await prisma.tipReconciliation.findUnique({
+      where: { businessKey: idempotencyKey },
+    });
+    if (
+      marker &&
+      (marker.status === 'reversing' || marker.status === 'reversed')
+    ) {
+      throw this.reversedAppreciationException();
+    }
+  }
+
   private safetyBlockedException(message = APPRECIATION_UNAVAILABLE_MESSAGE) {
     return new UnprocessableEntityException(
       this.failureResponse('safety_blocked', message),
@@ -1089,6 +1147,20 @@ export class TippingService {
   private idempotencyConflictException(message: string) {
     return new ConflictException(
       this.failureResponse('idempotency_conflict', message),
+    );
+  }
+
+  /**
+   * Terminal refusal (M-1): the orphaned debit for this appreciation was, or is
+   * being, reversed by the R4 sweeper, so the Tip must never be completed. 409 —
+   * not retryable; the sender's debit is already (or will be) made whole.
+   */
+  private reversedAppreciationException() {
+    return new ConflictException(
+      this.failureResponse(
+        'appreciation_reversed',
+        'This appreciation was reversed and can no longer be completed. You have not been charged.',
+      ),
     );
   }
 

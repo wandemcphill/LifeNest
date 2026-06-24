@@ -1,6 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { WalletService } from '../wallet/wallet.service';
+import { runWithTipIdempotencyLock } from './tip-reconciliation-lock';
 
 /**
  * R4 — Tipping orphaned-debit reconciliation sweeper.
@@ -152,10 +153,16 @@ export class TipReconciliationService {
       owner: ctx.owner,
       now: ctx.now,
     });
-    if (!claim) {
+    if (claim.kind === 'skip') {
       return 'skipped'; // another worker holds a live lease
     }
-    if (claim.status === 'reversed') {
+    if (claim.kind === 'resolved') {
+      // The SECOND tip-existence check (taken under the reconciliation lock) found a
+      // Tip that completed since the first check — completion won the race. Never
+      // reverse: that is the path that would leave a tip both reversed and accepted.
+      return 'resolved';
+    }
+    if (claim.kind === 'already') {
       return 'already';
     }
 
@@ -212,10 +219,13 @@ export class TipReconciliationService {
   }
 
   /**
-   * Atomic, lease-based claim. Returns the claimed marker when THIS call owns the
-   * reversal, or undefined when another worker holds a live lease. Crash-safe: an
-   * expired lease (crashed owner) is re-acquired; a marker already 'reversed' is
-   * returned so the caller short-circuits.
+   * Atomic, lease-based claim, taken UNDER the per-idempotencyKey reconciliation
+   * lock (process chain + Postgres advisory lock). Inside the lock it performs a
+   * SECOND Tip-existence check: if a Tip materialised since the first (unlocked)
+   * check, completion won the race and we must NOT reverse — the single guard that
+   * closes M-1 (a tip can never be both reversed and accepted). Crash-safe: an
+   * expired lease (crashed owner) is re-acquired; a marker already 'reversed' or
+   * 'resolved' short-circuits.
    */
   private async claim(
     prisma: any,
@@ -230,57 +240,112 @@ export class TipReconciliationService {
       owner: string;
       now: () => number;
     },
-  ): Promise<{ status: string } | undefined> {
-    const nowMs = info.now();
-    const leaseUntil = new Date(nowMs + info.leaseMs);
-    try {
-      const created = await prisma.tipReconciliation.create({
+  ): Promise<{ kind: 'claimed' | 'already' | 'resolved' | 'skip' }> {
+    const reference = String(
+      (debit.metadata?.originalReference ?? debit.reference) || debit.reference,
+    );
+
+    return runWithTipIdempotencyLock(prisma, businessKey, async (tx) => {
+      const nowMs = info.now();
+      const leaseUntil = new Date(nowMs + info.leaseMs);
+
+      // SECOND Tip check — now serialized against sendAppreciation. A Tip here means
+      // the appreciation completed; reversing it would double-pay. Stand down.
+      const racedTip = await tx.tip.findUnique({ where: { idempotencyKey: businessKey } });
+      if (racedTip) {
+        await this.ensureResolvedMarker(tx, businessKey, info, reference);
+        return { kind: 'resolved' as const };
+      }
+
+      const existing = await tx.tipReconciliation.findUnique({ where: { businessKey } });
+      if (existing) {
+        if (existing.status === 'reversed') {
+          return { kind: 'already' as const };
+        }
+        if (existing.status === 'resolved') {
+          return { kind: 'resolved' as const };
+        }
+        // status 'reversing' — owned by another worker unless its lease expired.
+        const expired =
+          !existing.leaseUntil || new Date(existing.leaseUntil).getTime() <= nowMs;
+        if (!expired) {
+          return { kind: 'skip' as const };
+        }
+        const reclaimed = await tx.tipReconciliation.updateMany({
+          where: {
+            businessKey,
+            status: 'reversing',
+            OR: [{ leaseUntil: null }, { leaseUntil: { lte: new Date(nowMs) } }],
+          },
+          data: { leaseOwner: info.owner, leaseUntil },
+        });
+        return reclaimed.count === 1
+          ? { kind: 'claimed' as const }
+          : { kind: 'skip' as const };
+      }
+
+      // No marker yet — create the reversing claim. Under the lock this cannot race;
+      // the unique-violation catch is defence-in-depth only.
+      try {
+        await tx.tipReconciliation.create({
+          data: {
+            businessKey,
+            senderId: info.senderId,
+            reference,
+            grossAmount: info.grossAmount,
+            platformFee: info.platformFee,
+            currency: info.currency,
+            status: 'reversing',
+            leaseOwner: info.owner,
+            leaseUntil,
+          },
+        });
+        return { kind: 'claimed' as const };
+      } catch (error) {
+        if (!this.isUniqueViolation(error)) {
+          throw error;
+        }
+        return { kind: 'skip' as const };
+      }
+    });
+  }
+
+  /**
+   * Record a 'resolved' marker when a Tip turned up (so the no-op is auditable and
+   * future completion sees a non-blocking status). Never overwrites a 'reversed'
+   * marker — that would mask a genuine inconsistency.
+   */
+  private async ensureResolvedMarker(
+    tx: any,
+    businessKey: string,
+    info: { senderId: string; currency: string; grossAmount: number; platformFee: number },
+    reference: string,
+  ): Promise<void> {
+    const existing = await tx.tipReconciliation.findUnique({ where: { businessKey } });
+    if (existing) {
+      if (existing.status === 'reversing') {
+        await tx.tipReconciliation
+          .update({
+            where: { businessKey },
+            data: { status: 'resolved', leaseOwner: null, leaseUntil: null },
+          })
+          .catch(() => undefined);
+      }
+      return;
+    }
+    await tx.tipReconciliation
+      .create({
         data: {
           businessKey,
           senderId: info.senderId,
-          reference: String((debit.metadata?.originalReference ?? debit.reference) || debit.reference),
+          reference,
           grossAmount: info.grossAmount,
           platformFee: info.platformFee,
           currency: info.currency,
-          status: 'reversing',
-          leaseOwner: info.owner,
-          leaseUntil,
+          status: 'resolved',
         },
-      });
-      return created;
-    } catch (error) {
-      if (!this.isUniqueViolation(error)) {
-        throw error;
-      }
-    }
-
-    // Marker already exists — inspect it.
-    const existing = await prisma.tipReconciliation.findUnique({ where: { businessKey } });
-    if (!existing) {
-      return undefined;
-    }
-    if (existing.status === 'reversed') {
-      return existing;
-    }
-    const expired =
-      !existing.leaseUntil || new Date(existing.leaseUntil).getTime() <= nowMs;
-    if (!expired) {
-      return undefined; // a live lease — another worker is on it.
-    }
-
-    // Re-acquire the expired lease atomically.
-    const reclaimed = await prisma.tipReconciliation.updateMany({
-      where: {
-        businessKey,
-        status: 'reversing',
-        OR: [{ leaseUntil: null }, { leaseUntil: { lte: new Date(nowMs) } }],
-      },
-      data: { leaseOwner: info.owner, leaseUntil },
-    });
-    if (reclaimed.count === 1) {
-      return prisma.tipReconciliation.findUnique({ where: { businessKey } });
-    }
-    return undefined;
+      })
+      .catch(() => undefined);
   }
 
   private async markResolved(prisma: any, businessKey: string): Promise<void> {

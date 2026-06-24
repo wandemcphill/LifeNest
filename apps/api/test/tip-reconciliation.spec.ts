@@ -21,6 +21,7 @@ moduleWithLoad._load = function loadWithNestCommonStub(
 };
 
 const { TipReconciliationService } = require('../src/modules/tipping/tip-reconciliation.service') as typeof import('../src/modules/tipping/tip-reconciliation.service');
+const { TippingService } = require('../src/modules/tipping/tipping.service') as typeof import('../src/modules/tipping/tipping.service');
 const { WalletService } = require('../src/modules/wallet/wallet.service') as typeof import('../src/modules/wallet/wallet.service');
 
 const SENDER_ID = 'sender-user';
@@ -290,4 +291,211 @@ test('R4.7 a fresh debit inside the grace window is not reversed (avoids racing 
 
   assert.equal(report.scanned, 0, 'debit younger than grace is excluded from the scan');
   assert.equal(wallet.getWallet(SENDER_ID, 'customer').availableBalance, 90);
+});
+
+// ─── M-1 closure: tip can never end both reversed and accepted ────────────────
+
+// A minimal prisma fake for TippingService's assertNotReversed + in-transaction
+// guard. Only the marker table is needed for these unit paths.
+class M1Prisma extends FakeLedgerPrisma {
+  appreciationIdempotencyRecord = {
+    findUnique: async () => null,
+    create: async ({ data }: any) => data,
+  };
+  auditLog = {
+    create: async ({ data }: any) => data,
+  };
+  tip = {
+    findUnique: async ({ where }: any) =>
+      this.tips.find((t: any) => t.idempotencyKey === where.idempotencyKey) ?? null,
+    create: async ({ data }: any) => {
+      const row = { id: `tip-${Date.now()}`, ...data };
+      this.tips.push(row);
+      return row;
+    },
+  };
+  creatorEarningsEntry = {
+    create: async ({ data }: any) => ({ id: `earn-${Date.now()}`, ...data }),
+  };
+  user = {
+    findUnique: async ({ where }: any) => ({
+      id: where.id,
+      email: 'user@example.com',
+      trustState: 'continuity_active',
+      role: 'creator',
+      isVerified: true,
+      verificationStatus: 'approved',
+      displayName: 'Test User',
+      creatorProfile: {
+        id: 'cp-1',
+        handle: 'test',
+        displayName: 'Test Creator',
+        verifiedStatus: 'approved',
+        tippingEnabled: true,
+      },
+      professionalProfile: null,
+    }),
+  };
+  moderationCase = {
+    findFirst: async () => null,
+  };
+  nestReel = {
+    findUnique: async () => null,
+  };
+  // Minimal $transaction shim: run the callback with this same fake (no real tx).
+  async $transaction(fn: (tx: any) => Promise<any>, _opts?: any): Promise<any> {
+    return fn(this);
+  }
+}
+
+// ── M-1.1: sendAppreciation refuses when sweeper already reversed ─────────────
+test('M-1.1 tip can never end both reversed and accepted — early guard refuses after reversal', async () => {
+  const db = new M1Prisma();
+  const wallet = new WalletService();
+  // Pre-fund the sender so balance checks would otherwise pass.
+  await wallet.recordCredit({ accountId: SENDER_ID, accountType: 'customer', amount: 100, currency: 'NGN', reference: 'seed:m1' });
+
+  // Sweeper has already reversed this appreciation's orphaned debit.
+  db.reconciliations.push({
+    id: 'recon-reversed',
+    businessKey: K1,
+    senderId: SENDER_ID,
+    reference: `tip:${K1}:sender_debit`,
+    grossAmount: GROSS,
+    platformFee: FEE,
+    currency: 'NGN',
+    status: 'reversed',
+    leaseOwner: null,
+    leaseUntil: null,
+  });
+
+  const tipping = new TippingService(db as any, undefined, wallet);
+
+  await assert.rejects(
+    () =>
+      tipping.sendAppreciation({
+        idempotencyKey: K1,
+        senderId: SENDER_ID,
+        recipientId: 'recipient-user',
+        recipientType: 'creator',
+        amount: GROSS,
+        currency: 'NGN',
+        contextType: 'profile',
+        contentSafety: { moderationState: 'approved', misinformationRisk: 0 },
+      }),
+    (err: any) => {
+      const body = err?.response ?? err;
+      assert.equal(body?.failure, 'appreciation_reversed', `expected appreciation_reversed, got: ${JSON.stringify(body)}`);
+      return true;
+    },
+  );
+
+  // Wallet was NOT debited (early refusal before money moves).
+  assert.equal(wallet.getWallet(SENDER_ID, 'customer').availableBalance, 100);
+});
+
+// ── M-1.2: sendAppreciation refuses when sweeper is mid-reversal (reversing) ──
+test('M-1.2 tip can never end both reversed and accepted — terminal guard refuses when reversing', async () => {
+  const db = new M1Prisma();
+  const wallet = new WalletService();
+  await wallet.recordCredit({ accountId: SENDER_ID, accountType: 'customer', amount: 100, currency: 'NGN', reference: 'seed:m1b' });
+
+  db.reconciliations.push({
+    id: 'recon-reversing',
+    businessKey: K1,
+    senderId: SENDER_ID,
+    reference: `tip:${K1}:sender_debit`,
+    grossAmount: GROSS,
+    platformFee: FEE,
+    currency: 'NGN',
+    status: 'reversing',
+    leaseOwner: 'sweeper-worker',
+    leaseUntil: new Date(Date.now() + 60000),
+  });
+
+  const tipping = new TippingService(db as any, undefined, wallet);
+
+  await assert.rejects(
+    () =>
+      tipping.sendAppreciation({
+        idempotencyKey: K1,
+        senderId: SENDER_ID,
+        recipientId: 'recipient-user',
+        recipientType: 'creator',
+        amount: GROSS,
+        currency: 'NGN',
+        contextType: 'profile',
+        contentSafety: { moderationState: 'approved', misinformationRisk: 0 },
+      }),
+    (err: any) => {
+      const body = err?.response ?? err;
+      assert.equal(body?.failure, 'appreciation_reversed');
+      return true;
+    },
+  );
+
+  assert.equal(wallet.getWallet(SENDER_ID, 'customer').availableBalance, 100);
+});
+
+// ── M-1.3: concurrent race (same process) — exactly one of sweep/complete wins ─
+test('M-1.3 tip can never end both reversed and accepted — concurrent race in single process', async () => {
+  const db = new M1Prisma();
+  db.seedSenderDebit(K2, OLD);
+  db.seedPlatformCredit(K2, OLD);
+
+  // Wallet: seed + simulate the orphaned debit that the crash left.
+  const wallet = new WalletService();
+  await wallet.recordCredit({ accountId: SENDER_ID, accountType: 'customer', amount: 100, currency: 'NGN', reference: 'seed:m1c' });
+  await wallet.recordDebit({ accountId: SENDER_ID, accountType: 'customer', amount: GROSS, currency: 'NGN', reference: 'orphan:m1c', reason: 'adjustment' });
+  await wallet.recordCredit({ accountId: PLATFORM_ID, accountType: 'platform' as any, amount: FEE, currency: 'NGN', reference: 'orphan:m1c:fee', reason: 'payment_split' });
+
+  const sweeper = new TipReconciliationService(db as any, wallet);
+  const tipping = new TippingService(db as any, undefined, wallet);
+
+  // Race: sweeper and completion launched simultaneously.
+  const [sweepResult, completionResult] = await Promise.allSettled([
+    sweeper.sweep({ graceMs: 0, owner: 'race-sweeper' }),
+    tipping.sendAppreciation({
+      idempotencyKey: K2,
+      senderId: SENDER_ID,
+      recipientId: 'recipient-user',
+      recipientType: 'creator',
+      amount: GROSS,
+      currency: 'NGN',
+      contextType: 'profile',
+      contentSafety: { moderationState: 'approved', misinformationRisk: 0 },
+    }),
+  ]);
+
+  const swept =
+    sweepResult.status === 'fulfilled' && sweepResult.value.reversed > 0;
+  const completed =
+    completionResult.status === 'fulfilled' &&
+    completionResult.value.status === 'accepted';
+  const refused =
+    completionResult.status === 'rejected' &&
+    (completionResult.reason?.response?.failure === 'appreciation_reversed' ||
+      completionResult.reason?.failure === 'appreciation_reversed');
+
+  // Exactly one of: swept XOR completed. If completion was blocked it shows as refused.
+  const mutuallyExclusive = (swept && !completed && (refused || sweepResult.status === 'fulfilled')) || (!swept && completed);
+  assert.ok(
+    mutuallyExclusive,
+    `M-1 violated: swept=${swept} completed=${completed} refused=${refused} ` +
+      `sweepStatus=${sweepResult.status} completionStatus=${completionResult.status}`,
+  );
+
+  // Whether reversed or accepted, the tip row count + reversal marker are consistent.
+  const tipCount = db.tips.length;
+  const marker = db.reconciliations.find((r) => r.businessKey === K2);
+  if (swept) {
+    assert.equal(tipCount, 0, 'swept: no Tip row created');
+    assert.equal(marker?.status, 'reversed');
+  } else {
+    assert.equal(tipCount, 1, 'completed: exactly one Tip row');
+    // If a marker exists it must be resolved (not reversed).
+    if (marker) {
+      assert.notEqual(marker.status, 'reversed', 'marker must not be reversed when Tip accepted');
+    }
+  }
 });
