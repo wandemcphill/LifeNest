@@ -15,12 +15,17 @@ import { logRuntimeEvent } from '../runtime/runtime-env';
 
 const ALERT_WEBHOOK_TIMEOUT_MS = Number(process.env.ALERT_WEBHOOK_TIMEOUT_MS ?? 3000);
 
-export interface FatalAlert {
+export type AlertSeverity = 'warning' | 'critical';
+
+export interface OperationalAlert {
   readonly service: string;
   readonly event: string;
+  readonly severity?: AlertSeverity;
   readonly error?: unknown;
   readonly context?: Record<string, unknown>;
 }
+
+export type FatalAlert = OperationalAlert;
 
 function errorMessage(error: unknown): string | undefined {
   if (!error) {
@@ -32,10 +37,17 @@ function errorMessage(error: unknown): string | undefined {
   return `${error}`;
 }
 
-export async function emitFatalAlert(alert: FatalAlert): Promise<void> {
+/**
+ * Provider-agnostic alert emitter shared by fatal and non-fatal incident paths.
+ * Emits a structured runtime event at the severity-appropriate log level and,
+ * when `ALERT_WEBHOOK_URL` is configured, POSTs the same payload to the external
+ * sink. Best-effort and time-bounded so a slow sink never blocks the caller.
+ */
+export async function emitAlert(alert: OperationalAlert): Promise<void> {
+  const severity: AlertSeverity = alert.severity ?? 'critical';
   const payload = {
     service: alert.service,
-    severity: 'critical',
+    severity,
     event: alert.event,
     error: errorMessage(alert.error),
     instanceId: process.env.LIFENEST_INSTANCE_ID ?? process.env.HOSTNAME,
@@ -44,7 +56,7 @@ export async function emitFatalAlert(alert: FatalAlert): Promise<void> {
     ...(alert.context ?? {}),
   };
 
-  logRuntimeEvent(alert.event, { ...payload }, 'error');
+  logRuntimeEvent(alert.event, { ...payload }, severity === 'critical' ? 'error' : 'warn');
 
   const webhookUrl = `${process.env.ALERT_WEBHOOK_URL ?? ''}`.trim();
   if (!webhookUrl || typeof fetch !== 'function') {
@@ -61,11 +73,15 @@ export async function emitFatalAlert(alert: FatalAlert): Promise<void> {
       signal: controller.signal,
     });
   } catch {
-    // Never let the alert sink failure mask the original fatal condition.
+    // Never let the alert sink failure mask the condition being reported.
     logRuntimeEvent('alerting.webhook_failed', { service: alert.service, event: alert.event }, 'warn');
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function emitFatalAlert(alert: FatalAlert): Promise<void> {
+  return emitAlert({ ...alert, severity: 'critical' });
 }
 
 /**

@@ -17,7 +17,8 @@ type IncidentKind =
   | 'stale_trust_states'
   | 'scheduler_lease_contention'
   | 'wallet_drift'
-  | 'webhook_replay_anomalies';
+  | 'webhook_replay_anomalies'
+  | 'stranded_creator_earnings';
 
 interface IncidentSnapshot {
   readonly kind: IncidentKind;
@@ -32,6 +33,8 @@ interface IncidentSnapshot {
 const DEFAULT_STALE_RELEASE_PENDING_MINUTES = 15;
 const DEFAULT_MODERATION_BACKLOG_MINUTES = 30;
 const DEFAULT_REPLAY_STORM_DUPLICATES = 5;
+const DEFAULT_STRANDED_EARNINGS_MINUTES = 30;
+const STRANDED_EARNINGS_EVIDENCE_LIMIT = 20;
 
 @Injectable()
 export class ObservabilityService {
@@ -89,6 +92,7 @@ export class ObservabilityService {
         'scheduler_lease_contention',
         'wallet_drift',
         'webhook_replay_anomalies',
+        'stranded_creator_earnings',
       ]),
     });
   }
@@ -160,6 +164,7 @@ export class ObservabilityService {
       await this.schedulerLeaseContentionSnapshot(),
       this.walletDriftSnapshot(),
       this.webhookReplayAnomaliesSnapshot(),
+      await this.strandedCreatorEarningsSnapshot(),
     ];
 
     return Object.freeze(kind ? snapshots.filter((snapshot) => snapshot.kind === kind) : snapshots);
@@ -183,6 +188,95 @@ export class ObservabilityService {
       evidence: stale,
       runbook: 'docs/OPS_RUNBOOKS.md#stuck-release-pending-and-worker-crash-recovery',
     });
+  }
+
+  /**
+   * Chain-liveness watchdog for the R4/R5 creator-earnings maintenance tick.
+   * `/api/ready` proves a worker is ATTACHED to the maintenance queue, not that
+   * the self-rescheduling tick is actually FIRING. If the chain dead-letters
+   * between restarts, earnings strand in pending/releasing past their hold with a
+   * silent-green health state. This detector surfaces that symptom directly:
+   * entries whose hold elapsed more than the threshold ago but were never
+   * released. A failing snapshot means the maintenance chain (or its money path)
+   * has stalled and creator funds are not being paid out.
+   */
+  private async strandedCreatorEarningsSnapshot(): Promise<IncidentSnapshot> {
+    const checkedAt = new Date().toISOString();
+    const thresholdMinutes = this.positiveEnvNumber(
+      'OBSERVABILITY_STRANDED_EARNINGS_MINUTES',
+      DEFAULT_STRANDED_EARNINGS_MINUTES,
+    );
+    const model = (this.prisma as any)?.creatorEarningsEntry;
+    if (!model?.findMany || !model?.count) {
+      return Object.freeze({
+        kind: 'stranded_creator_earnings',
+        checkedAt,
+        status: 'unavailable',
+        severity: 'low',
+        summary: { thresholdMinutes, reason: 'creator_earnings_store_unavailable' },
+        evidence: Object.freeze([]),
+        runbook: 'docs/OPS_RUNBOOKS.md#stranded-creator-earnings-and-maintenance-chain-stall',
+      });
+    }
+
+    const cutoff = new Date(Date.now() - thresholdMinutes * 60_000);
+    const where = {
+      status: { in: ['pending', 'releasing'] },
+      holdUntil: { lte: cutoff },
+    };
+
+    try {
+      const [strandedCount, rows] = await Promise.all([
+        model.count({ where }),
+        model.findMany({
+          where,
+          orderBy: { holdUntil: 'asc' },
+          take: STRANDED_EARNINGS_EVIDENCE_LIMIT,
+        }),
+      ]);
+
+      const evidence = Object.freeze(
+        (rows ?? []).map((row: any) =>
+          Object.freeze({
+            earningsId: row.id,
+            tipId: row.tipId,
+            recipientId: row.recipientId,
+            recipientType: row.recipientType,
+            status: row.status,
+            creatorAmount: this.numberFrom(row.creatorAmount),
+            currency: row.currency,
+            holdUntil: this.isoString(row.holdUntil),
+            releaseAttempts: Number(row.releaseAttempts ?? 0),
+            releaseLeaseOwner: row.releaseLeaseOwner ?? undefined,
+            releaseLeaseUntil: this.isoString(row.releaseLeaseUntil),
+          }),
+        ),
+      );
+
+      const failing = strandedCount > 0;
+      return Object.freeze({
+        kind: 'stranded_creator_earnings',
+        checkedAt,
+        status: failing ? 'fail' : 'pass',
+        severity: failing ? 'high' : 'low',
+        summary: { strandedCount, thresholdMinutes, sampled: evidence.length },
+        evidence,
+        runbook: 'docs/OPS_RUNBOOKS.md#stranded-creator-earnings-and-maintenance-chain-stall',
+      });
+    } catch (error) {
+      return Object.freeze({
+        kind: 'stranded_creator_earnings',
+        checkedAt,
+        status: 'unavailable',
+        severity: 'low',
+        summary: {
+          thresholdMinutes,
+          error: error instanceof Error ? error.message : String(error),
+        },
+        evidence: Object.freeze([]),
+        runbook: 'docs/OPS_RUNBOOKS.md#stranded-creator-earnings-and-maintenance-chain-stall',
+      });
+    }
   }
 
   private replayStormSnapshot(): IncidentSnapshot {
@@ -641,5 +735,13 @@ export class ObservabilityService {
     }
     const date = new Date(String(value));
     return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+  }
+
+  private numberFrom(value: unknown): number {
+    if (value == null) {
+      return 0;
+    }
+    const parsed = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
   }
 }

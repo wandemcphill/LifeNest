@@ -320,6 +320,15 @@ envVarGroups:
       # 'false' ONLY as a deliberate, documented escape hatch.
       - key: CREATOR_MAINTENANCE_READINESS_REQUIRED
         value: "true"
+      # Chain-liveness watchdog. Earnings still pending/releasing more than this
+      # many minutes past their hold are "stranded" — the maintenance tick pages
+      # (creator_earnings_maintenance_stranded → ALERT_WEBHOOK_URL) and the signal
+      # is exposed at /api/ops/observability/incidents/stranded_creator_earnings.
+      - key: OBSERVABILITY_STRANDED_EARNINGS_MINUTES
+        value: "30"
+      # Per-process throttle between stranded-earnings pages (ms). Default 1h.
+      - key: STRANDED_EARNINGS_ALERT_INTERVAL_MS
+        value: "3600000"
 
       # ---- Visit safety ----
       - key: VISIT_SAFETY_MAX_DURATION_SECONDS

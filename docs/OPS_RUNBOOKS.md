@@ -69,6 +69,22 @@ Use this when a worker crash, interrupted dispatch, or settlement failure leaves
 - Run the protected-transaction timeout sweep through the approved worker/scheduler path, then confirm the escrow leaves `release_pending`.
 - Close only after reconciliation shows no duplicate principal settlement and no missing escrow fee record.
 
+## Stranded Creator Earnings And Maintenance Chain Stall
+
+Use this when creator appreciation earnings are not being paid out — i.e. `CreatorEarningsEntry` rows remain `pending`/`releasing` past their `holdUntil`. The R4/R5 maintenance tick is a self-rescheduling BullMQ job; `/api/ready` only proves a worker is attached to the queue, not that the tick is firing, so a dead-lettered or wedged chain can strand funds behind a green health state. This detector closes that gap.
+
+Triggers:
+- Active page: `creator_earnings_maintenance_stranded` (severity `warning`) emitted by the maintenance tick to `ALERT_WEBHOOK_URL` (throttled per process by `STRANDED_EARNINGS_ALERT_INTERVAL_MS`, default hourly).
+- Pull surface: `GET /api/ops/observability/incidents/stranded_creator_earnings` (admin/moderator).
+
+Steps:
+- Read the incident: `strandedCount`, `thresholdMinutes` (`OBSERVABILITY_STRANDED_EARNINGS_MINUTES`, default 30), and the sampled `earningsId`/`tipId`/`recipientId`/`releaseAttempts`/`releaseLeaseOwner` evidence.
+- Confirm the chain is alive: check worker logs for `creator_earnings_maintenance_runtime_asserted` at boot and recurring `job.completed` events for queue `creator-earnings-maintenance`. Absence means the self-rescheduling chain stopped — restart the worker, which re-arms the chain via `onModuleInit` enqueue.
+- Verify the worker/scheduler service is up and `/readyz` (worker health port) returns ready; verify Redis is reachable.
+- Inspect the dead-letter queue for `creator-earnings-maintenance` exhausted jobs.
+- Once the chain is firing again, the release saga drains the backlog idempotently (deterministic `earnings:<id>:release` business key credits each creator at most once). Confirm `strandedCount` returns to 0 on the next incident read.
+- If entries are stuck in `releasing` with a stale `releaseLeaseUntil`, the next tick reclaims the expired lease automatically; do not hand-edit balances.
+
 ## Payment Mismatch Recovery
 
 Use this when provider records, wallet ledger, escrow totals, or reconciliation reports disagree.

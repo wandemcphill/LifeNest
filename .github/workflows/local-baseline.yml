@@ -81,10 +81,11 @@ jobs:
       # M-2 CI protection: R6 — the REAL-Postgres financial reconciliation +
       # creator-earnings release integration suite. GitHub-hosted runners ship with
       # Docker, so the runner provisions a throwaway postgres:16-alpine and executes
-      # the suite for real. Non-strict so it soft-skips (instead of failing CI) only
-      # if Docker is genuinely unavailable on the runner.
+      # the suite for real. --strict so the suite can never silently soft-skip:
+      # if neither FIN_RECON_IT_DATABASE_URL nor Docker is available, CI fails
+      # closed instead of reporting a false green.
       - name: R6 financial reconciliation integration suite
-        run: node scripts/run-financial-reconciliation-it.mjs
+        run: node scripts/run-financial-reconciliation-it.mjs --strict
 
       - name: Docker image build when available
         run: node scripts/run-docker-build-check-if-available.mjs
