@@ -1217,6 +1217,328 @@ export function fetchCreatorEconomyMetrics(token: string, creatorId?: string) {
   });
 }
 
+// --- Monetization configuration (revenue levers) ---
+
+export interface PostingFeeMapDto {
+  PHOTO: number;
+  VIDEO: number;
+  FEATURED: number;
+}
+
+export function fetchPostingFees(token: string) {
+  return adminApiRequest<PostingFeeMapDto>(API_ENDPOINTS.postingFees.list, { token });
+}
+
+export function updatePostingFees(token: string, patch: Partial<PostingFeeMapDto>) {
+  return adminApiRequest<PostingFeeMapDto>(API_ENDPOINTS.postingFees.update, {
+    method: 'POST',
+    token,
+    body: patch,
+    retries: 0,
+  });
+}
+
+export interface TippingCommissionDto {
+  tipCommissionPercent: number;
+}
+
+export function fetchTippingCommission(token: string) {
+  return adminApiRequest<TippingCommissionDto>(API_ENDPOINTS.tipping.commission, { token });
+}
+
+export function updateTippingCommission(token: string, percent: number) {
+  return adminApiRequest<TippingCommissionDto>(API_ENDPOINTS.tipping.commission, {
+    method: 'POST',
+    token,
+    body: { percent },
+    retries: 0,
+  });
+}
+
+export interface CoinConversionConfigDto {
+  rate: number;
+  feePercent: number;
+}
+
+export function fetchCoinConversionConfig(token: string) {
+  return adminApiRequest<CoinConversionConfigDto>(API_ENDPOINTS.coins.conversionConfig, {
+    token,
+  });
+}
+
+export function updateCoinConversionConfig(
+  token: string,
+  patch: Partial<CoinConversionConfigDto>,
+) {
+  return adminApiRequest<CoinConversionConfigDto>(API_ENDPOINTS.coins.conversionConfig, {
+    method: 'POST',
+    token,
+    body: patch,
+    retries: 0,
+  });
+}
+
+export function fetchEscrowFeeTiers(token: string) {
+  return adminApiRequest<EscrowFeeTierDto[]>(
+    API_ENDPOINTS.protectedTransactions.feeTiers,
+    { token },
+  );
+}
+
+export function configureEscrowFeeTiers(token: string, tiers: EscrowFeeTierDto[]) {
+  return adminApiRequest<EscrowFeeTierDto[]>(
+    API_ENDPOINTS.protectedTransactions.feeTiers,
+    {
+      method: 'POST',
+      token,
+      body: { tiers },
+      retries: 0,
+    },
+  );
+}
+
+// --- Payments operations ---
+
+export interface PaymentProviderConfigDto {
+  paystackEnabled: boolean;
+  korapayEnabled: boolean;
+  defaultProvider: string;
+  autoFailover: boolean;
+}
+
+export interface PaymentProviderHealthDto {
+  provider: string;
+  enabled: boolean;
+  healthy: boolean;
+  [key: string]: unknown;
+}
+
+export function fetchPaymentProviderStatus(token: string) {
+  return adminApiRequest<PaymentProviderHealthDto[] | Record<string, unknown>>(
+    API_ENDPOINTS.payments.providersStatus,
+    { token },
+  );
+}
+
+export function fetchPaymentProviderConfig(token: string) {
+  return adminApiRequest<PaymentProviderConfigDto>(API_ENDPOINTS.payments.providersConfig, {
+    token,
+  });
+}
+
+export function updatePaymentProviderConfig(
+  token: string,
+  patch: Partial<PaymentProviderConfigDto>,
+) {
+  return adminApiRequest<PaymentProviderConfigDto>(API_ENDPOINTS.payments.providersConfig, {
+    method: 'POST',
+    token,
+    body: patch,
+    retries: 0,
+  });
+}
+
+export interface WebhookReceiptDto {
+  key: string;
+  provider: string;
+  eventId: string;
+  processingStatus: string;
+  duplicate: boolean;
+  receivedCount: number;
+  duplicateCount: number;
+  signatureVerified: boolean;
+  receivedAt: string;
+  lastReceivedAt: string;
+  transactionReference?: string;
+  lastError?: string;
+}
+
+export interface WebhookReceiptSummaryDto {
+  generatedAt: string;
+  provider?: string;
+  receiptCount: number;
+  duplicateCount: number;
+  verifiedSignatureCount: number;
+  unverifiedSignatureCount: number;
+  retryableCount: number;
+  failedCount: number;
+  byProvider: Record<string, Record<string, number>>;
+}
+
+export function fetchWebhookReceipts(token: string, provider?: string) {
+  return adminApiRequest<WebhookReceiptDto[]>(API_ENDPOINTS.payments.webhookReceipts, {
+    token,
+    query: provider ? { provider } : undefined,
+  });
+}
+
+export function fetchWebhookReceiptSummary(token: string, provider?: string) {
+  return adminApiRequest<WebhookReceiptSummaryDto>(
+    API_ENDPOINTS.payments.webhookReceiptSummary,
+    { token, query: provider ? { provider } : undefined },
+  );
+}
+
+export interface ReconciliationReportDto {
+  id: string;
+  generatedAt: string;
+  transactionCount: number;
+  providerRecordCount: number;
+  totals: { grossAmount: number; platformAmount: number; recipientAmount: number };
+  byStatus?: Record<string, number>;
+  byProvider?: Record<string, unknown>;
+  mismatches?: unknown[];
+}
+
+export function fetchReconciliationReports(token: string) {
+  return adminApiRequest<ReconciliationReportDto[]>(
+    API_ENDPOINTS.payments.reconciliationReports,
+    { token },
+  );
+}
+
+export function createPaymentReconciliationReport(token: string) {
+  return adminApiRequest<ReconciliationReportDto>(
+    API_ENDPOINTS.payments.reconciliationReports,
+    { method: 'POST', token, body: {}, retries: 0, timeoutMs: 30000 },
+  );
+}
+
+export interface PaymentSplitDto {
+  grossAmount: number;
+  platformAmount: number;
+  recipientAmount: number;
+  platformPercentage: number;
+  recipientPercentage: number;
+}
+
+export function previewPaymentSplit(token: string, amount: number) {
+  return adminApiRequest<PaymentSplitDto>(API_ENDPOINTS.payments.splitPreview, {
+    method: 'POST',
+    token,
+    body: { amount },
+    retries: 0,
+  });
+}
+
+// --- Audit log ---
+
+export interface AuditEventDto {
+  id: string;
+  actorId?: string;
+  action: string;
+  entityType?: string;
+  entityId?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export function fetchAuditEvents(
+  token: string,
+  filters: { actorId?: string; entityType?: string; action?: string; limit?: number } = {},
+) {
+  return adminApiRequest<AuditEventDto[]>(API_ENDPOINTS.audit.list, {
+    token,
+    query: {
+      actorId: filters.actorId,
+      entityType: filters.entityType,
+      action: filters.action,
+      limit: filters.limit,
+    },
+  });
+}
+
+// --- Security signals ---
+
+export interface SecuritySignalDto {
+  subjectId: string;
+  signals: string[];
+  signalCount: number;
+}
+
+export interface SecurityRateLimitDto {
+  key: string;
+  count: number;
+  resetAt: string;
+  expired: boolean;
+  retryAfterMs: number;
+}
+
+export function fetchSecuritySignals(token: string, subjectId?: string) {
+  return adminApiRequest<SecuritySignalDto[]>(API_ENDPOINTS.security.signals, {
+    token,
+    query: subjectId ? { subjectId } : undefined,
+  });
+}
+
+export function fetchSecurityRateLimits(token: string, key?: string) {
+  return adminApiRequest<SecurityRateLimitDto[]>(API_ENDPOINTS.security.rateLimits, {
+    token,
+    query: key ? { key } : undefined,
+  });
+}
+
+// --- Platform analytics ---
+
+export interface AnalyticsReportDto {
+  generatedAt: string;
+  totals: { events: number; users: number; creators: number; rooms: number; replays: number };
+  engagement: {
+    roomJoins: number;
+    replayViews: number;
+    replayCompletions: number;
+    recommendationClicks: number;
+    averageWatchTimeMinutes: number;
+  };
+  retention: { totalUsers: number; returningUsers: number; retentionRate: number; cohorts?: unknown[] };
+  pipeline: { totalEvents: number; uniqueUsers: number; eventCounts?: Record<string, number> };
+  [key: string]: unknown;
+}
+
+export function fetchAnalyticsReport(
+  token: string,
+  filters: { district?: string; creatorId?: string; since?: string; until?: string } = {},
+) {
+  return adminApiRequest<AnalyticsReportDto>(API_ENDPOINTS.analytics.report, {
+    token,
+    query: filters,
+  });
+}
+
+export function fetchCreatorInsights(token: string, creatorId: string) {
+  return adminApiRequest<Record<string, unknown>>(
+    pathWithParams(API_ENDPOINTS.analytics.creator, { creatorId }),
+    { token },
+  );
+}
+
+export function fetchRoomAnalytics(token: string, roomId: string) {
+  return adminApiRequest<Record<string, unknown>>(
+    pathWithParams(API_ENDPOINTS.analytics.room, { roomId }),
+    { token },
+  );
+}
+
+export interface WebhookIdempotencyStatusDto {
+  provider: string;
+  eventId: string;
+  key: string;
+  processed: boolean;
+  duplicateWouldBeIgnored: boolean;
+  receipt?: WebhookReceiptDto;
+}
+
+export function fetchWebhookIdempotencyStatus(
+  token: string,
+  provider: string,
+  eventId: string,
+) {
+  return adminApiRequest<WebhookIdempotencyStatusDto>(
+    pathWithParams(API_ENDPOINTS.payments.webhookReceiptIdempotency, { provider, eventId }),
+    { token },
+  );
+}
+
 export interface HospitalRecordDto {
   id: string;
   name: string;

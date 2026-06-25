@@ -114,6 +114,13 @@ const cards: Array<{
     readiness: 'live',
   },
   {
+    title: 'Monetization Config',
+    href: '/monetization',
+    metric: 'Revenue levers',
+    detail: 'Posting fees, tip commission, coin conversion rate, and escrow fee tiers — live platform pricing controls.',
+    readiness: 'live',
+  },
+  {
     title: 'Creator Economy',
     href: '/creator-economy',
     metric: 'Creator ops',
@@ -153,6 +160,34 @@ const cards: Array<{
     href: '/protected-transactions',
     metric: 'Escrow',
     detail: 'Release locks, evidence requests, and dispute action queues.',
+    readiness: 'live',
+  },
+  {
+    title: 'Payments Operations',
+    href: '/payments-ops',
+    metric: 'Finance ops',
+    detail: 'Provider config, webhook receipt inspection, reconciliation reports, and split preview.',
+    readiness: 'live',
+  },
+  {
+    title: 'Platform Analytics',
+    href: '/analytics',
+    metric: 'Insights',
+    detail: 'Engagement, retention, and event-pipeline metrics across the whole platform.',
+    readiness: 'live',
+  },
+  {
+    title: 'Audit Log',
+    href: '/audit',
+    metric: 'Compliance',
+    detail: 'Searchable record of admin and system actions with actor, entity, and metadata.',
+    readiness: 'live',
+  },
+  {
+    title: 'Security Signals',
+    href: '/security',
+    metric: 'Trust & safety',
+    detail: 'Suspicious-activity signals and active rate-limit buckets.',
     readiness: 'live',
   },
   {

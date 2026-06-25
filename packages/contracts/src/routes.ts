@@ -25,6 +25,8 @@ export const API_ROUTES = {
   subscriptions: '/subscriptions',
   creatorEconomy: '/creator-economy',
   tipping: '/tipping',
+  postingFees: '/posting-fees',
+  coins: '/coins',
   medical: '/medical',
   storefronts: '/storefronts',
   search: '/search',
@@ -164,6 +166,8 @@ export const API_ENDPOINTS = {
   },
   payments: {
     intents: `${API_ROUTES.payments}/intents`,
+    providersStatus: `${API_ROUTES.payments}/providers/status`,
+    providersConfig: `${API_ROUTES.payments}/providers/config`,
     transactions: `${API_ROUTES.payments}/transactions`,
     transaction: `${API_ROUTES.payments}/:reference`,
     webhookReceipts: `${API_ROUTES.payments}/webhook-receipts`,
@@ -231,6 +235,21 @@ export const API_ENDPOINTS = {
   },
   tipping: {
     appreciations: `${API_ROUTES.tipping}/appreciations`,
+    targetTypes: `${API_ROUTES.tipping}/target-types`,
+    commission: `${API_ROUTES.tipping}/commission`,
+  },
+  postingFees: {
+    list: API_ROUTES.postingFees,
+    update: API_ROUTES.postingFees,
+    charge: `${API_ROUTES.postingFees}/charge`,
+  },
+  coins: {
+    packages: `${API_ROUTES.coins}/packages`,
+    balance: `${API_ROUTES.coins}/balance`,
+    purchases: `${API_ROUTES.coins}/purchases`,
+    conversions: `${API_ROUTES.coins}/conversions`,
+    conversionQuote: `${API_ROUTES.coins}/conversions/quote`,
+    conversionConfig: `${API_ROUTES.coins}/conversions/config`,
   },
   analytics: {
     events: `${API_ROUTES.analytics}/events`,
