@@ -29,6 +29,11 @@ const _lifenestApiBaseUrl = String.fromEnvironment('LIFENEST_API_BASE_URL');
 const _lifenestRealtimeUrl = String.fromEnvironment('LIFENEST_REALTIME_URL');
 const _dartVmProduct = bool.fromEnvironment('dart.vm.product');
 
+/// Deployed backend used when no explicit `--dart-define` URL is provided for a
+/// release/staging build. Prevents the app from hard-crashing on launch when it
+/// is packaged without build-time overrides.
+const _lifenestDefaultRemoteUrl = 'https://lifenest-api.onrender.com';
+
 class LifeNestServiceConfig {
   final Uri restBaseUri;
   final Uri realtimeUri;
@@ -49,9 +54,16 @@ class LifeNestServiceConfig {
 
     if (restBase.isEmpty || realtime.isEmpty) {
       if (requiresExplicitConfig) {
-        throw StateError(
-          'LIFENEST_API_BASE_URL and LIFENEST_REALTIME_URL are required for '
-          'LifeNest $_lifenestEnvironment runtime.',
+        // Release/staging builds packaged without explicit `--dart-define`
+        // overrides fall back to the deployed backend instead of throwing,
+        // which would crash the app before the first frame renders.
+        final defaultUri = _parseRemoteUri(
+          'LIFENEST_API_BASE_URL',
+          _lifenestDefaultRemoteUrl,
+        );
+        return LifeNestServiceConfig(
+          restBaseUri: _withApiPath(defaultUri),
+          realtimeUri: defaultUri,
         );
       }
 
