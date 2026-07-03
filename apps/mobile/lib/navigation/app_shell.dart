@@ -6,6 +6,7 @@ import '../core/navigation/lifenest_route_dispatcher.dart';
 import '../core/providers/lifenest_providers.dart';
 import '../core/widgets/lifenest_primitives.dart';
 import '../features/awareness/ui/awareness_blood_shell.dart';
+import '../features/cart/ui/cart_screen.dart';
 import '../features/feed/ui/fyp_reels_shell.dart';
 import '../features/health_vault/health_vault.dart';
 import '../features/home/ui/home_feed_shell.dart';
@@ -298,14 +299,15 @@ class _AppShellState extends State<AppShell> {
       onSearchPressed: _openSearch,
       onSafetyPressed: _showSafetyResources,
       onNotificationsPressed: _openNotifications,
-      onCartPressed: () {
-        Navigator.of(context).pushNamed('/cart');
+      onCartPressed: () async {
+        await Navigator.of(context).pushNamed('/cart');
+        if (mounted) setState(() {}); // refresh cart badge after returning
       },
       onAccountPressed: _openAccountMenu,
       unreadNotifications: _unreadNotifications,
       cartItemCount: _activeDistrict.id == DistrictRegistry.nextGen.id
           ? 0
-          : 2, // Demo.
+          : LifeNestCart.itemCount,
       showCart: _activeDistrict.id != DistrictRegistry.nextGen.id,
       child: _buildBody(),
     );

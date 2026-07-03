@@ -19,6 +19,7 @@ import '../../features/profile/profile_screen.dart';
 import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/route_previews/route_previews.dart';
 import '../../features/search/ui/global_search_shell.dart';
+import '../../features/cart/ui/cart_screen.dart';
 import '../../features/settings/settings.dart';
 import '../../features/wave3/ui/community_learning_shells.dart';
 import '../../features/wave4/ui/commerce_creator_shells.dart';
@@ -328,7 +329,10 @@ class LifeNestRouteDispatcher {
       );
     }
 
-    if (route.screenId == LifeNestUiRouteRegistry.searchOverlayScreenId) {
+    if (route.screenId == LifeNestUiRouteRegistry.searchOverlayScreenId ||
+        route.screenId == 'S057' ||
+        route.screenId == 'S058') {
+      // These provide their own Scaffold/AppBar; don't double-wrap them.
       return surface;
     }
 
@@ -446,7 +450,9 @@ class LifeNestRouteDispatcher {
         route: route,
         routeLocation: routeLocation,
       ),
-      'S043' || 'S044' || 'S057' || 'S058' || 'S059' => LifeNestRouteDepthScreen(
+      'S057' => const CartScreen(),
+      'S058' => const CheckoutScreen(),
+      'S043' || 'S044' || 'S059' => LifeNestRouteDepthScreen(
         mode: LifeNestRouteDepthMode.commerce,
         route: route,
         routeLocation: routeLocation,
