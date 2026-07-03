@@ -83,7 +83,7 @@ class _LiveConsultationBookingScreenState
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
               children: [
                 const Text(
-                  'Create a consultation and start protected payment',
+                  'Book your consultation',
                   style: TextStyle(
                     color: Color(0xFF163229),
                     fontSize: 22,
@@ -92,7 +92,8 @@ class _LiveConsultationBookingScreenState
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'LifeNest will create the consultation first, then ask the server to prepare escrow-protected payment for the same consultation.',
+                  'Book a visit with a verified provider. Your payment is held securely '
+                  'and only released once your consultation is complete.',
                   style: TextStyle(color: Color(0xFF5E756E), height: 1.4),
                 ),
                 const SizedBox(height: 18),
@@ -164,7 +165,7 @@ class _LiveConsultationBookingScreenState
               FilledButton.icon(
                 onPressed: _busy ? null : _bookAndCheckout,
                 icon: const Icon(Icons.shield_outlined),
-                label: const Text('Create protected booking'),
+                label: const Text('Book & pay securely'),
               ),
             ],
           ),
@@ -235,7 +236,7 @@ class _LiveConsultationBookingScreenState
                   ? null
                   : _refreshTransactionStatus,
               icon: const Icon(Icons.refresh_outlined),
-              label: const Text('Refresh protected payment status'),
+              label: const Text('Check payment status'),
             ),
             const SizedBox(height: 8),
             FilledButton.icon(

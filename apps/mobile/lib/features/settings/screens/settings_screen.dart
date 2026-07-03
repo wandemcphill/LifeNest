@@ -316,15 +316,29 @@ class _SessionSummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           if (session == null)
-            const Text('No local session is restored yet.')
+            const Text("You're not signed in yet.")
           else ...[
-            Text(session!.user.fullName),
-            Text(session!.user.email),
-            Text('Role: ${session!.user.role}'),
-            Text('Trust state: ${session!.user.trustState}'),
-            Text('Session trust: ${session!.session.trusted ? 'Trusted' : 'Untrusted'}'),
             Text(
-              'Biometric unlock: ${session!.session.biometricEnabled ? 'Enabled' : 'Disabled'}',
+              session!.user.fullName,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            Text(session!.user.email),
+            const SizedBox(height: 8),
+            Text('Account type: ${switch (session!.user.role) {
+              'creator' => 'Creator',
+              'doctor' => 'Verified doctor',
+              'pharmacist' => 'Pharmacy partner',
+              'admin' || 'moderator' => 'LifeNest team',
+              _ => 'Member',
+            }}'),
+            Text('Status: ${switch (session!.user.trustState) {
+              'suspicious_restricted' => 'Restricted',
+              'recovery_locked' => 'Locked',
+              'disabled' => 'Disabled',
+              _ => 'Active',
+            }}'),
+            Text(
+              'Biometric unlock: ${session!.session.biometricEnabled ? 'On' : 'Off'}',
             ),
           ],
         ],
@@ -380,14 +394,14 @@ class _PrivacySwitchCard extends StatelessWidget {
             value: shareProfile,
             onChanged: saving ? null : onShareProfileChanged,
             title: const Text('Profile discoverability'),
-            subtitle: const Text('Controls whether your profile is visible in discovery surfaces.'),
+            subtitle: const Text('Controls whether your profile appears in search and discovery.'),
           ),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
             value: shareWellness,
             onChanged: saving ? null : onShareWellnessChanged,
             title: const Text('Wellness sharing'),
-            subtitle: const Text('Toggles how much wellness context appears in community surfaces.'),
+            subtitle: const Text('Controls how much of your wellness activity is shared with the community.'),
           ),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
@@ -455,7 +469,7 @@ class _TrustedDeviceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final displayName = device.deviceId ?? device.installId;
+    final displayName = device.os ?? 'Trusted device';
     return LifeNestSurfaceCard(
       backgroundColor: const Color(0xFFF8FAF6),
       child: Column(
@@ -463,13 +477,15 @@ class _TrustedDeviceRow extends StatelessWidget {
         children: [
           Text(displayName, style: const TextStyle(fontWeight: FontWeight.w900)),
           const SizedBox(height: 6),
-          Text('Install ID: ${device.installId}'),
-          if (device.deviceId != null && device.deviceId != device.installId)
-            Text('Device ID: ${device.deviceId}'),
-          Text('Trust state: ${device.trustState}'),
-          Text('Last seen: ${device.lastSeenAt}'),
+          Text('Status: ${switch (device.trustState) {
+            'suspicious_restricted' => 'Restricted',
+            'recovery_locked' => 'Locked',
+            'disabled' => 'Disabled',
+            _ => 'Trusted',
+          }}'),
+          Text('Last active: ${device.lastSeenAt}'),
           if (device.ipRegion != null) Text('Region: ${device.ipRegion}'),
-          if (device.appVersion != null) Text('App: ${device.appVersion}'),
+          if (device.appVersion != null) Text('App version: ${device.appVersion}'),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,

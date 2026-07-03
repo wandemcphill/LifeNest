@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/widgets/lifenest_primitives.dart';
 import '../data/nestreel_repository.dart';
 import '../gesture/nestreel_gesture_spine.dart';
 import '../widgets/ai_confidence_notice.dart';
@@ -32,70 +31,70 @@ class FypReelsShell extends StatefulWidget {
   static const List<FypPreviewPost> _posts = [
     FypPreviewPost(
       creator: 'Adaeze Wellness',
-      district: 'Lagos Island',
-      title: 'Daily hydration check-in',
-      body: 'Static creator prompt for daily routine tracking and comments.',
+      district: 'Vively',
+      title: 'Small habits for a calmer morning',
+      body: 'Three simple routines to start your day feeling grounded. Save it and check in each morning.',
       category: 'Wellness',
-      variantLabel: 'Wellness preview',
+      variantLabel: 'Wellness',
       variantIcon: Icons.spa_outlined,
       accent: Color(0xFF0F766E),
       icon: Icons.water_drop_outlined,
-      stats: 'Daily care check-in',
-      chips: ['Care feed', 'Muted by default', 'Captions on'],
+      stats: '1.2k saves',
+      chips: ['Wellness', 'Captions on'],
     ),
     FypPreviewPost(
-      creator: 'Dr. Sola Preview',
-      district: 'Ikeja',
-      title: 'Ask before the live room',
-      body: 'Review-gated professional content placeholder with neutral copy.',
-      category: 'Room',
-      variantLabel: 'Live preview',
+      creator: 'Dr. Sola Adeyemi',
+      district: 'MedSphere',
+      title: 'Ask a doctor: live Q&A tonight',
+      body: 'Bring your questions — a licensed doctor answers live in the next room.',
+      category: 'Live room',
+      variantLabel: 'Live tonight',
       variantIcon: Icons.live_tv_outlined,
-      accessLabel: 'Guest Q&A preview',
+      accessLabel: 'Doctor-led Q&A',
       accent: Color(0xFF0369A1),
       icon: Icons.forum_outlined,
-      stats: 'Professional preview',
-      chips: ['Live preview', 'Captions on', 'Guest view'],
+      stats: 'Starts 7:00 PM',
+      chips: ['Live Q&A', 'Captions on', 'Doctor-led'],
     ),
     FypPreviewPost(
-      creator: 'LifeNest Creator Desk',
-      district: 'Creator tools',
-      title: 'Appreciation readiness',
-      body: 'Preview card for creator appreciation readiness checks.',
-      category: 'Appreciation',
-      variantLabel: 'Policy-paused preview',
-      variantIcon: Icons.volunteer_activism_outlined,
-      accessLabel: 'Creator appreciation',
-      accent: Color(0xFF7C3AED),
-      icon: Icons.volunteer_activism_outlined,
-      stats: 'Creator preview',
-      chips: ['Appreciation preview', 'Policy review', 'No offline queue'],
+      creator: 'Nneka · HerbalNest',
+      district: 'HerbalNest',
+      title: 'Ginger & turmeric: a gentle daily tonic',
+      body: 'A verified herbalist shares a safe morning tonic — and who should skip it.',
+      category: 'Herbal',
+      variantLabel: 'Verified herbalist',
+      variantIcon: Icons.verified_outlined,
+      accessLabel: 'Herbal guidance',
+      accent: Color(0xFF15803D),
+      icon: Icons.eco_outlined,
+      stats: '890 saves',
+      chips: ['Herbal', 'Verified', 'Safety notes'],
     ),
   ];
 
   static const List<ReelPreview> _reels = [
     ReelPreview(
-      title: '30 sec reset',
-      creator: 'Wellness Studio',
+      title: '30-second reset for stress',
+      creator: 'Vively · Wellness Studio',
       label: 'Wellness',
-      variantLabel: 'Static',
-      semanticVariantLabel: 'Static preview',
+      variantLabel: 'Trending',
+      semanticVariantLabel: 'Trending reel',
       color: Color(0xFF134E4A),
       icon: Icons.self_improvement_outlined,
     ),
     ReelPreview(
-      title: 'Creator appreciation note',
-      creator: 'LifeNest Appreciation',
-      label: 'Appreciation',
-      variantLabel: 'Policy paused',
-      color: Color(0xFF7C3AED),
-      icon: Icons.favorite_outline,
+      title: 'Morning stretch in 5 moves',
+      creator: 'FitCircle · Coach Bola',
+      label: 'Fitness',
+      variantLabel: 'New',
+      color: Color(0xFFB91C1C),
+      icon: Icons.fitness_center_outlined,
     ),
     ReelPreview(
-      title: 'Parent flow placeholder',
-      creator: 'NextGen Preview',
-      label: 'Placeholder',
-      variantLabel: 'Locked',
+      title: 'Teen wellness',
+      creator: 'NextGen',
+      label: 'Coming soon',
+      variantLabel: 'Coming soon',
       locked: true,
       color: Color(0xFFB45309),
       icon: Icons.child_care_outlined,
@@ -240,17 +239,13 @@ class _FypReelsShellState extends State<FypReelsShell> {
               ),
             ),
             const SizedBox(height: 18),
-            _SectionTitle(theme: theme, title: 'More Care Topics'),
+            _SectionTitle(theme: theme, title: 'More for you'),
             const SizedBox(height: 12),
             for (final post in posts.skip(1)) ...[
               FypCompactCard(post: post),
               const SizedBox(height: 12),
             ],
             CreatorAppreciationPreviewCard(post: posts.last),
-            const SizedBox(height: 18),
-            _SectionTitle(theme: theme, title: 'Care Feed States'),
-            const SizedBox(height: 12),
-            const _FypStatePreviewGrid(),
           ],
         ),
       ),
@@ -579,7 +574,7 @@ class FypFeatureCard extends StatelessWidget {
                     const Positioned(
                       right: 16,
                       top: 16,
-                      child: _LightChip(label: 'Static preview'),
+                      child: _LightChip(label: 'Featured'),
                     ),
                     Positioned(
                       left: 16,
@@ -1064,87 +1059,6 @@ class _VariantChip extends StatelessWidget {
   }
 }
 
-class _FypStatePreviewGrid extends StatelessWidget {
-  const _FypStatePreviewGrid();
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      label: 'Care feed state previews: loading, error, offline, unavailable',
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const spacing = 12.0;
-          final twoColumnWidth = (constraints.maxWidth - spacing) / 2;
-          final cardWidth = constraints.maxWidth >= 620
-              ? twoColumnWidth
-              : constraints.maxWidth;
-
-          return Wrap(
-            spacing: spacing,
-            runSpacing: spacing,
-            children: [
-              SizedBox(width: cardWidth, child: const _FypLoadingPreviewCard()),
-              SizedBox(
-                width: cardWidth,
-                child: const LifeNestStatePanel.error(
-                  title: 'We could not load your feed.',
-                  body:
-                      'Saved care content remains available while you try again.',
-                ),
-              ),
-              SizedBox(
-                width: cardWidth,
-                child: const LifeNestStatePanel.offline(
-                  title: "You're offline.",
-                  body:
-                      'Saved care content remains available. Appreciation waits until you reconnect.',
-                ),
-              ),
-              SizedBox(
-                width: cardWidth,
-                child: const LifeNestStatePanel.locked(
-                  title: 'Guest preview unavailable',
-                  body:
-                      'Sign in or wait for review approval to open this reel.',
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _FypLoadingPreviewCard extends StatelessWidget {
-  const _FypLoadingPreviewCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      label: 'Care feed loading preview',
-      child: const LifeNestSurfaceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Your care feed is getting ready.'),
-            SizedBox(height: 12),
-            LifeNestSkeletonBox(height: 150),
-            SizedBox(height: 12),
-            LifeNestSkeletonBox(width: 180, height: 18),
-            SizedBox(height: 8),
-            LifeNestSkeletonBox(height: 14),
-            SizedBox(height: 8),
-            LifeNestSkeletonBox(width: 140, height: 14),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _FeedHeader extends StatelessWidget {
   const _FeedHeader({required this.theme, this.response});
 
@@ -1157,10 +1071,10 @@ class _FeedHeader extends StatelessWidget {
       response?.category,
     );
     final subtitle = response == null
-        ? 'Static NestReel care-feed skeletons'
+        ? 'Fresh clips from creators you follow'
         : response!.isFallback
-        ? 'Low-bandwidth NestReel continuity in $categoryLabel'
-        : 'NestReel continuity in $categoryLabel';
+        ? "Showing saved clips — you're offline"
+        : 'Trending in $categoryLabel';
 
     return Row(
       children: [
@@ -1169,7 +1083,7 @@ class _FeedHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Care Feed',
+                'NestReel',
                 style: theme.textTheme.headlineSmall?.copyWith(
                   color: const Color(0xFF10201D),
                   fontWeight: FontWeight.w800,

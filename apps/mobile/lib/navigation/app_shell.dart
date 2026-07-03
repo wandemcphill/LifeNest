@@ -10,7 +10,7 @@ import '../features/feed/ui/fyp_reels_shell.dart';
 import '../features/health_vault/health_vault.dart';
 import '../features/home/ui/home_feed_shell.dart';
 import '../features/notifications/notification_screen.dart';
-import '../features/preview/ui/wave_preview_hub.dart';
+import '../features/profile/ui/profile_shell.dart';
 import '../features/wave3/ui/community_learning_shells.dart';
 
 class AppShell extends StatefulWidget {
@@ -216,7 +216,7 @@ class _AppShellState extends State<AppShell> {
                   icon: Icons.health_and_safety_outlined,
                   title: 'Safety resources',
                   body:
-                      'Education-first tools stay visible while clinical, consent, and emergency copy remain guarded.',
+                      'Your private health tools and community support, always a tap away.',
                 ),
                 const SizedBox(height: 12),
                 _SafetyResourceTile(
@@ -280,7 +280,11 @@ class _AppShellState extends State<AppShell> {
           selectedDistrictToken: _activeDistrict.token,
         );
       case LifeNestHandrailDestination.profile:
-        return WavePreviewHub(activeDistrict: _activeDistrict);
+        return ProfileShell(
+          providers: _providers,
+          activeDistrict: _activeDistrict,
+          onSignedOut: widget.onSignedOut,
+        );
     }
   }
 
@@ -386,19 +390,8 @@ class _DistrictsSurface extends StatelessWidget {
           const _SectionTitle(
             title: 'Districts',
             subtitle:
-                'Canonical LifeNest spaces with stable route and color tokens.',
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: LifeNestButton(
-              label: 'Open screen map',
-              icon: Icons.map_outlined,
-              tone: LifeNestButtonTone.quiet,
-              onPressed: () {
-                Navigator.of(context).pushNamed('/routes');
-              },
-            ),
+                'Six wellness communities, each with its own experts, rooms, and creators. '
+                'Tap one to make it your home.',
           ),
           const SizedBox(height: 16),
           for (final district in DistrictRegistry.districts)
@@ -498,9 +491,7 @@ class _DistrictTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        locked
-                            ? 'Placeholder until policy approval'
-                            : district.token,
+                        locked ? 'Coming soon' : 'Tap to open',
                         style: Theme.of(context).textTheme.labelSmall,
                       ),
                     ],

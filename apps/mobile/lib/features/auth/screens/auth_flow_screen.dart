@@ -319,15 +319,20 @@ class _HeroPanel extends StatelessWidget {
 
     final body = switch (mode) {
       LifeNestAuthFlowMode.welcome =>
-        'Use the account flow to resume a protected session, create a new one, or start recovery without leaving this local web preview.',
+        'LifeNest is your whole-health community — consult verified doctors, join live '
+            'wellness rooms, follow trusted creators, and discover safe remedies. '
+            'Sign in or create an account to get started.',
       LifeNestAuthFlowMode.signIn =>
-        'Returning users can sign in with email and password. The controller will persist the fresh session and refresh token locally.',
+        'Welcome back. Sign in with your email and password to pick up where you left off.',
       LifeNestAuthFlowMode.createAccount =>
-        'New users can create an account with email, phone, password, PIN, and recovery questions. This stays local and retry-safe.',
+        'Create your account with email, phone, a password, and a security PIN. '
+            'It takes less than a minute.',
       LifeNestAuthFlowMode.verifyContact =>
-        'Contact verification is an optional trust upgrade, not a blocker for basic account creation or return access.',
+        'Verifying your email or phone adds an extra layer of account security. '
+            "It's optional, and you can do it anytime.",
       LifeNestAuthFlowMode.passwordRecovery =>
-        'Recovery can start from email, then complete with the PIN, a new password, and the stored recovery answers.',
+        'Forgot your password? Start with your email, then confirm your PIN and '
+            'recovery answers to set a new one.',
     };
 
     return _Panel(
@@ -346,8 +351,8 @@ class _WelcomeActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _Panel(
-      title: 'Choose a path',
-      body: 'The auth routes are live shells now, not just route map markers.',
+      title: 'Get started',
+      body: 'Sign in, create a new account, or recover access.',
       child: Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -484,7 +489,8 @@ class _CreateAccountForm extends StatelessWidget {
   Widget build(BuildContext context) {
     return _Panel(
       title: 'Create account',
-      body: 'This form exercises the current register contract with recovery questions and a local device session.',
+      body: 'Fill in your details and set up recovery questions so you can always get '
+          'back into your account.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -825,7 +831,7 @@ class _StatusBanner extends StatelessWidget {
 
 String _titleForMode(LifeNestAuthFlowMode mode) {
   return switch (mode) {
-    LifeNestAuthFlowMode.welcome => 'Account entry',
+    LifeNestAuthFlowMode.welcome => 'Welcome',
     LifeNestAuthFlowMode.signIn => 'Sign in',
     LifeNestAuthFlowMode.createAccount => 'Create account',
     LifeNestAuthFlowMode.verifyContact => 'Verify contact',

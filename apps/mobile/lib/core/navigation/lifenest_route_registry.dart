@@ -522,7 +522,7 @@ class LifeNestUiRouteRegistry {
     LifeNestUiRoute(
       screenId: 'S042',
       wave: 'Wave 3',
-      screenName: 'Creator Studio Home',
+      screenName: 'Creator Studio',
       path: '/creator/studio',
       sourceArea: 'creator/creator_studio',
       status: LifeNestUiRouteStatus.scaffolded,

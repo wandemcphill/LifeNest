@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
 
+import '../../../core/config/lifenest_imagery.dart';
 import '../../../core/layout/lifenest_breakpoints.dart';
+import '../../../core/widgets/lifenest_network_image.dart';
 import '../../../core/widgets/lifenest_primitives.dart';
 
 class HomeFeedShell extends StatelessWidget {
@@ -16,44 +18,46 @@ class HomeFeedShell extends StatelessWidget {
 
   static final List<_FeedItem> _feedItems = [
     _FeedItem(
-      title: 'Morning check-in with LifeNest',
-      meta: 'Video clip - 2 min - muted preview - captions ready',
+      title: 'Morning check-in: build a calmer routine',
+      meta: '2-min guided video from the Vively wellness team',
       district: DistrictRegistry.vively,
       icon: Icons.play_circle_outline_rounded,
+      imageUrl: LifeNestImagery.wellnessVideo,
       kind: 'Video',
       routePath: '/consultations',
-      accessibilityStates: ['muted by default', 'captions ready'],
-      stateBadges: ['Muted', 'Captions'],
+      accessibilityStates: ['captions ready'],
+      stateBadges: ['Captions'],
     ),
     _FeedItem(
-      title: 'Ask a practitioner: hydration basics',
-      meta: 'Reviewed article - clinical review pending',
+      title: 'Ask a doctor: staying hydrated the right way',
+      meta: 'Reviewed by a licensed practitioner on MedSphere',
       district: DistrictRegistry.medSphere,
       icon: Icons.article_outlined,
+      imageUrl: LifeNestImagery.practitioner,
       kind: 'Article',
       routePath: '/consultations/book',
-      reviewRequired: true,
-      accessibilityStates: ['review gated'],
+      accessibilityStates: ['clinically reviewed'],
+      stateBadges: ['Doctor reviewed'],
     ),
     _FeedItem(
-      title: 'FitCircle form reset',
-      meta: 'Workout demo - Reduced-motion friendly preview',
+      title: 'Reset your form: a 10-minute mobility flow',
+      meta: 'Follow-along workout from a FitCircle coach',
       district: DistrictRegistry.fitCircle,
       icon: Icons.fitness_center_rounded,
+      imageUrl: LifeNestImagery.fitness,
       kind: 'Course',
       routePath: '/districts/fitcircle',
-      accessibilityStates: ['reduced-motion static preview'],
-      stateBadges: ['Static'],
     ),
     _FeedItem(
-      title: 'HerbalNest safety notes',
-      meta: 'Ingredient disclosure - regulatory review pending',
+      title: 'HerbalNest: what to know before you try a remedy',
+      meta: 'Verified herbalist guidance with safety notes',
       district: DistrictRegistry.herbalNest,
       icon: Icons.eco_outlined,
+      imageUrl: LifeNestImagery.herbal,
       kind: 'Guide',
       routePath: '/districts/herbalnest',
-      reviewRequired: true,
-      accessibilityStates: ['review gated'],
+      accessibilityStates: ['verified herbalist'],
+      stateBadges: ['Verified'],
     ),
   ];
 
@@ -187,6 +191,8 @@ class HomeFeedShell extends StatelessWidget {
               112,
             ),
             children: [
+              _HomeHero(activeDistrict: activeDistrict),
+              const SizedBox(height: 20),
               _HomeFeedHeader(activeDistrict: activeDistrict),
               const SizedBox(height: 18),
               _DistrictStoryRail(
@@ -237,6 +243,138 @@ class HomeFeedShell extends StatelessWidget {
   }
 }
 
+class _HomeHero extends StatelessWidget {
+  final LifeNestDistrict activeDistrict;
+
+  const _HomeHero({required this.activeDistrict});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = Color(activeDistrict.primaryColorValue);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: SizedBox(
+        height: 260,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            LifeNestNetworkImage(
+              imageUrl: LifeNestImagery.homeHero,
+              fallbackColor: accent,
+              fallbackIcon: Icons.favorite_rounded,
+            ),
+            // Legibility scrim.
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [Color(0xE6000000), Color(0x66000000), Color(0x1A000000)],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Text(
+                      'Your whole-health community',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Text(
+                      'Care, community, and wellness — all in one place.',
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Text(
+                      'Consult verified doctors, join live health rooms, follow trusted '
+                      'creators, and discover safe remedies across six wellness districts.',
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.92),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: const [
+                      _HeroChip(icon: Icons.medical_services_outlined, label: 'Consult a doctor'),
+                      _HeroChip(icon: Icons.live_tv_outlined, label: 'Live health rooms'),
+                      _HeroChip(icon: Icons.play_circle_outline_rounded, label: 'NestReel'),
+                      _HeroChip(icon: Icons.eco_outlined, label: 'Trusted remedies'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _HeroChip({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: Colors.white),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _HomeFeedHeader extends StatelessWidget {
   final LifeNestDistrict activeDistrict;
 
@@ -250,14 +388,14 @@ class _HomeFeedHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'LifeNest Home',
-          style: theme.textTheme.headlineMedium?.copyWith(
+          'Made for you in ${activeDistrict.label}',
+          style: theme.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w900,
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          'Personalized content, rooms, courses, and creator care from ${activeDistrict.label}.',
+          'Fresh videos, live rooms, courses, and trusted creators — picked for your wellness goals.',
           style: theme.textTheme.bodyLarge?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -435,15 +573,15 @@ class _FeedCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AspectRatio(
-              aspectRatio: 16 / 10,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Color(item.district.softColorValue),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Center(
-                  child: Icon(item.icon, color: districtColor, size: 42),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: AspectRatio(
+                aspectRatio: 16 / 10,
+                child: LifeNestNetworkImage(
+                  imageUrl: item.imageUrl,
+                  fallbackColor: Color(item.district.softColorValue),
+                  fallbackIcon: item.icon,
+                  fallbackIconColor: districtColor,
                 ),
               ),
             ),
@@ -789,6 +927,7 @@ class _FeedItem {
   final String meta;
   final LifeNestDistrict district;
   final IconData icon;
+  final String? imageUrl;
   final String kind;
   final String? routePath;
   final bool reviewRequired;
@@ -800,6 +939,7 @@ class _FeedItem {
     required this.meta,
     required this.district,
     required this.icon,
+    this.imageUrl,
     required this.kind,
     this.routePath,
     this.reviewRequired = false,

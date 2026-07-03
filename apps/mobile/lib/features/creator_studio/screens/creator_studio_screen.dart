@@ -146,7 +146,7 @@ class _CreatorStudioScreenState extends State<CreatorStudioScreen> {
       setState(() {
         _mediaState = _CreatorUploadMediaState.failed;
         _mediaUploadError =
-            'Connect a moderation repository before uploading creator media.';
+            "Your creator account isn't ready for uploads yet. Please try again shortly.";
         _mediaUploadMessage = null;
       });
       return;
@@ -788,14 +788,14 @@ class _MetadataForm extends StatelessWidget {
             children: [
               LifeNestButton(
                 key: const ValueKey('creator-upload-submit-metadata'),
-                label: 'Submit metadata',
+                label: 'Submit for review',
                 icon: Icons.send_outlined,
                 loading: isSubmitting,
                 onPressed: isSubmitting ? null : onSubmit,
               ),
               LifeNestButton(
                 key: const ValueKey('creator-upload-reset-draft'),
-                label: 'Reset draft',
+                label: 'Clear form',
                 icon: Icons.refresh_rounded,
                 tone: LifeNestButtonTone.quiet,
                 onPressed: isSubmitting ? null : onReset,
@@ -894,25 +894,25 @@ class _ReviewTimeline extends StatelessWidget {
         children: [
           _TimelineStep(
             label: 'Draft',
-            body: 'Creator edits metadata',
+            body: 'Add your video details',
             icon: Icons.edit_note_rounded,
             status: state._stepStatus(0),
           ),
           _TimelineStep(
             label: 'Safety check',
-            body: 'Metadata rules run',
+            body: 'Automatic checks run',
             icon: Icons.rule_outlined,
             status: state._stepStatus(1),
           ),
           _TimelineStep(
-            label: 'Human review',
+            label: 'Review',
             body: state._reviewStepBody,
             icon: Icons.fact_check_outlined,
             status: state._stepStatus(2),
           ),
           _TimelineStep(
-            label: 'Publish lock',
-            body: 'No amplification',
+            label: 'Publish',
+            body: 'Goes live after review',
             icon: Icons.lock_outline_rounded,
             status: state._stepStatus(3),
           ),
@@ -969,7 +969,7 @@ class _MediaHandoffPanel extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Media handoff',
+                  'Upload your video',
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w900,
                   ),
@@ -1002,7 +1002,7 @@ class _MediaHandoffPanel extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Upload a local NestReel video path here. Retry uses a fresh signed URL, so expired URLs can be refreshed without losing the draft context.',
+            'Upload a video to share on NestReel. If an upload link expires, just tap retry — your details are saved.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -1022,7 +1022,7 @@ class _MediaHandoffPanel extends StatelessWidget {
             key: const ValueKey('creator-upload-media-path-field'),
             controller: mediaPathController,
             decoration: const InputDecoration(
-              labelText: 'Local media path',
+              labelText: 'Video file',
               prefixIcon: Icon(Icons.movie_outlined),
               hintText: r'C:\media\reel-preview.mp4',
               border: OutlineInputBorder(),

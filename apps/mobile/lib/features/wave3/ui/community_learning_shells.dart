@@ -203,9 +203,9 @@ class Wave3CommunityLearningShell extends StatelessWidget {
               const SizedBox(height: 18),
               _PreviewTilesSection(
                 title: 'Rooms',
-                eyebrow: 'Care rooms and review gates',
+                eyebrow: 'Live & upcoming care rooms',
                 body:
-                    'Static healthcare-safe room surfaces for lobby, waiting, consent, consultation, and recovery states.',
+                    'Drop into consultations, waiting lobbies, and recovery spaces — safe and moderated.',
                 tiles: _roomTiles,
                 accent: const Color(0xFF2563EB),
               ),
@@ -216,7 +216,7 @@ class Wave3CommunityLearningShell extends StatelessWidget {
                 title: 'Support groups',
                 eyebrow: 'Moderated wellness support',
                 body:
-                    'Static support room surfaces with neutral review, pause, and moderator states.',
+                    'Share and get help in moderated circles led by trained facilitators.',
                 tiles: _supportTiles,
                 accent: const Color(0xFF0F766E),
               ),
@@ -227,7 +227,7 @@ class Wave3CommunityLearningShell extends StatelessWidget {
                 title: 'Courses',
                 eyebrow: 'Guided learning',
                 body:
-                    'Static learning surfaces for course discovery, detail, player, and completion flows.',
+                    'Follow expert-led courses and learn at your own pace.',
                 tiles: _courseTiles,
                 accent: const Color(0xFF7C3AED),
               ),
@@ -273,7 +273,7 @@ class _Wave3Header extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               LifeNestStatusBadge(
-                label: 'Wave 3',
+                label: 'Community',
                 icon: Icons.auto_awesome_outlined,
                 color: primary,
               ),
@@ -282,12 +282,11 @@ class _Wave3Header extends StatelessWidget {
                 icon: Icons.location_city_outlined,
                 color: primary,
               ),
-              const LifeNestVerifiedBadge(label: 'Static shell'),
             ],
           ),
           const SizedBox(height: 14),
           Text(
-            'Community learning shells',
+            'Rooms & community',
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w900,
               color: theme.colorScheme.onSurface,
@@ -295,7 +294,7 @@ class _Wave3Header extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Reusable preview components for district homes, rooms, support groups, courses, and shared UI states.',
+            'Join live rooms, support circles, and courses led by verified experts across your districts.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
               height: 1.35,
@@ -314,9 +313,9 @@ class _DistrictHomesSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return _Wave3Section(
       title: 'District homes',
-      eyebrow: 'Six districts and base template',
+      eyebrow: 'Six wellness communities',
       body:
-          'Canonical district homes use the same static template while preserving district color, label, and review rules.',
+          'Each district has its own home with live rooms, support groups, and expert-led courses.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -353,7 +352,7 @@ class _BaseDistrictTemplateCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Base district template',
+                  "What's inside a district",
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w900,
                   ),
@@ -363,7 +362,7 @@ class _BaseDistrictTemplateCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Hero summary, quick actions, live rooms, support groups, course rail, state panels, and review-gated placeholders.',
+            'Live rooms, support groups, expert-led courses, and trusted care — all in one place.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
               height: 1.35,
