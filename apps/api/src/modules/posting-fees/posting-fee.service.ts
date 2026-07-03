@@ -68,7 +68,7 @@ export class PostingFeeService {
     // Throws "cannot create a negative available balance" on insufficient funds →
     // caller aborts the publish. Idempotent on (reference, reason).
     // Charge the creator's spendable `customer` wallet, not their `creator`
-    // earnings wallet — creator earnings (tips/gifts) are held for a payout
+    // earnings wallet — creator earnings (tips, appreciations) are held for a payout
     // window, so debiting them would block posting until the hold clears.
     // Posting fees are an out-of-pocket cost paid from spendable funds.
     const debit = await this.wallet.recordDebit({
