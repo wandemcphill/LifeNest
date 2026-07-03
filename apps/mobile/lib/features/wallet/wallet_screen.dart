@@ -32,18 +32,182 @@ class WalletScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Wallet')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const BalanceCard(amount: 'NGN 240,000'),
-            const SizedBox(height: 24),
-            _NestPulseSupportPanel(intents: supportIntents),
-          ],
+      backgroundColor: const Color(0xFFF7F6F1),
+      appBar: AppBar(
+        title: const Text('Wallet'),
+        backgroundColor: const Color(0xFFFDFCF7),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        children: [
+          const BalanceCard(
+            amount: '₦240,000',
+            coins: '1,240',
+            heldAmount: '₦12,000',
+          ),
+          const SizedBox(height: 20),
+          const _WalletQuickActions(),
+          const SizedBox(height: 24),
+          _NestPulseSupportPanel(intents: supportIntents),
+          const SizedBox(height: 24),
+          const _RecentActivity(),
+        ],
+      ),
+    );
+  }
+}
+
+class _WalletQuickActions extends StatelessWidget {
+  const _WalletQuickActions();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: const [
+        _QuickAction(icon: Icons.add_rounded, label: 'Add money', route: '/wallet/add'),
+        _QuickAction(icon: Icons.north_east_rounded, label: 'Withdraw', route: '/wallet/withdraw'),
+        _QuickAction(icon: Icons.monetization_on_outlined, label: 'Buy coins', route: '/coins/purchase'),
+        _QuickAction(icon: Icons.swap_horiz_rounded, label: 'Convert', route: '/coins/convert'),
+      ],
+    );
+  }
+}
+
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({
+    required this.icon,
+    required this.label,
+    required this.route,
+  });
+
+  final IconData icon;
+  final String label;
+  final String route;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => Navigator.of(context).pushNamed(route),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF7EF),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, color: const Color(0xFF0F766E)),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _RecentActivity extends StatelessWidget {
+  const _RecentActivity();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const entries = <_Txn>[
+      _Txn('Tip received', 'from Adaeze Wellness', '+₦1,800', true, Icons.favorite_rounded),
+      _Txn('Consultation payment', 'Dr. Sola Adeyemi', '-₦6,000', false, Icons.medical_services_outlined),
+      _Txn('Coins purchased', '500 coins', '-₦2,500', false, Icons.monetization_on_outlined),
+      _Txn('Withdrawal', 'to GTBank ••34', '-₦50,000', false, Icons.north_east_rounded),
+      _Txn('Appreciation received', 'from a supporter', '+₦2,500', true, Icons.volunteer_activism_outlined),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Recent activity',
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < entries.length; i++) ...[
+            _TxnRow(txn: entries[i]),
+            if (i != entries.length - 1) const Divider(height: 20),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Txn {
+  const _Txn(this.title, this.subtitle, this.amount, this.credit, this.icon);
+  final String title;
+  final String subtitle;
+  final String amount;
+  final bool credit;
+  final IconData icon;
+}
+
+class _TxnRow extends StatelessWidget {
+  const _TxnRow({required this.txn});
+  final _Txn txn;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = txn.credit ? const Color(0xFF15803D) : const Color(0xFF163229);
+
+    return Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF1F5F2),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(txn.icon, size: 20, color: const Color(0xFF5F6F69)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(txn.title,
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w700)),
+              Text(txn.subtitle,
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: const Color(0xFF5F6F69))),
+            ],
+          ),
+        ),
+        Text(
+          txn.amount,
+          style: TextStyle(fontWeight: FontWeight.w900, color: color),
+        ),
+      ],
     );
   }
 }
@@ -67,10 +231,14 @@ class _NestPulseSupportPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('NestPulse support', style: theme.textTheme.titleMedium),
+          Text(
+            'Support a creator',
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w900),
+          ),
           const SizedBox(height: 6),
           Text(
-            'Send one-time appreciation from wallet funds.',
+            'Show appreciation to creators you love, straight from your wallet.',
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 16),

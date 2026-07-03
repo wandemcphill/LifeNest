@@ -39,4 +39,23 @@ class LifeNestImagery {
   /// A support circle / people together.
   static const String supportCircle =
       'https://images.unsplash.com/photo-1552581234-26160f608093$_q';
+
+  /// A themed image for each of the six districts, keyed by district id.
+  static String forDistrict(String districtId) {
+    switch (districtId) {
+      case 'thrivemen':
+        return fitness;
+      case 'nextgen':
+        return wellnessVideo;
+      case 'medsphere':
+        return practitioner;
+      case 'herbalnest':
+        return herbal;
+      case 'fitcircle':
+        return fitness;
+      case 'vively':
+      default:
+        return womensWellness;
+    }
+  }
 }

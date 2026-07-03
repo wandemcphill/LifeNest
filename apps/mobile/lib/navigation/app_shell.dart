@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
 
+import '../core/config/lifenest_imagery.dart';
 import '../core/navigation/lifenest_navigation_shell.dart';
 import '../core/navigation/lifenest_route_dispatcher.dart';
 import '../core/providers/lifenest_providers.dart';
+import '../core/widgets/lifenest_network_image.dart';
 import '../core/widgets/lifenest_primitives.dart';
 import '../features/awareness/ui/awareness_blood_shell.dart';
 import '../features/cart/ui/cart_screen.dart';
@@ -448,18 +450,31 @@ class _DistrictTile extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: primary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Icon(
-                      locked ? Icons.lock_outline_rounded : Icons.circle,
-                      color: Colors.white,
-                      size: locked ? 20 : 10,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        LifeNestNetworkImage(
+                          imageUrl: LifeNestImagery.forDistrict(district.id),
+                          fallbackColor: primary,
+                          fallbackIcon: Icons.spa_outlined,
+                        ),
+                        if (locked)
+                          const ColoredBox(
+                            color: Color(0x99000000),
+                            child: Center(
+                              child: Icon(
+                                Icons.lock_outline_rounded,
+                                color: Colors.white,
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),

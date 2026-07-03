@@ -422,6 +422,18 @@ class _DistrictHomeCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: AspectRatio(
+              aspectRatio: 16 / 7,
+              child: LifeNestNetworkImage(
+                imageUrl: LifeNestImagery.forDistrict(district.id),
+                fallbackColor: primary,
+                fallbackIcon: Icons.spa_outlined,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
           LifeNestDistrictChip(district: district, locked: isNextGen),
           const SizedBox(height: 14),
           Text(
