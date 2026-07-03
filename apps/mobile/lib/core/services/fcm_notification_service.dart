@@ -22,7 +22,9 @@ class FcmNotificationService {
   final ApiClient _apiClient;
   final NotificationRouter _router;
 
-  final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+  // Lazily resolved so constructing this service never touches Firebase on web,
+  // where no Firebase app is initialized (would throw core/no-app).
+  FirebaseMessaging get _messaging => FirebaseMessaging.instance;
 
   StreamSubscription<RemoteMessage>? _foregroundSub;
   StreamSubscription<String>? _tokenRefreshSub;

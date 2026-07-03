@@ -1,4 +1,5 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'core/localization/lifenest_localization.dart';
@@ -13,12 +14,17 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
-    try {
-      await Firebase.initializeApp();
-    } catch (error, stackTrace) {
-      // Push notifications are non-critical to launching the app. Log and keep
-      // going rather than crashing before the UI renders.
-      debugPrint('Firebase initialization failed: $error\n$stackTrace');
+    // Skip Firebase on web: it requires explicit FirebaseOptions (it can't read
+    // google-services.json) and web push isn't configured. The app doesn't use
+    // Firebase on web, so there's nothing to initialize.
+    if (!kIsWeb) {
+      try {
+        await Firebase.initializeApp();
+      } catch (error, stackTrace) {
+        // Push notifications are non-critical to launching the app. Log and keep
+        // going rather than crashing before the UI renders.
+        debugPrint('Firebase initialization failed: $error\n$stackTrace');
+      }
     }
 
     runApp(
