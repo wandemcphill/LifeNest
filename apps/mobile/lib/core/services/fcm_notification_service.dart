@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_messaging/firebase_messaging.dart';
 
 import '../network/api_client.dart';
@@ -27,6 +28,13 @@ class FcmNotificationService {
   StreamSubscription<String>? _tokenRefreshSub;
 
   Future<void> initialize() async {
+    // Web push requires a configured VAPID key and service worker; the mobile
+    // FCM flow is not applicable there. Skip so the web preview never attempts
+    // device registration (which the backend rejects with a 400).
+    if (kIsWeb) {
+      return;
+    }
+
     FirebaseMessaging.onBackgroundMessage(_onBackgroundMessage);
 
     await requestPermissions();
@@ -57,6 +65,9 @@ class FcmNotificationService {
   }
 
   Future<String?> getToken() {
+    if (kIsWeb) {
+      return Future<String?>.value(null);
+    }
     return _messaging.getToken();
   }
 

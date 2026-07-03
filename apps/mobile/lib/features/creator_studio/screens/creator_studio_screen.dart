@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../../core/storage/storage_repository.dart';
@@ -159,6 +160,17 @@ class _CreatorStudioScreenState extends State<CreatorStudioScreen> {
         _mediaUploadError = creatorId.isEmpty
             ? 'Add a creator id before uploading.'
             : 'Add a local media path before uploading.';
+        _mediaUploadMessage = null;
+      });
+      return;
+    }
+
+    if (kIsWeb) {
+      setState(() {
+        _mediaState = _CreatorUploadMediaState.failed;
+        _mediaUploadError =
+            'Local file-path uploads are not supported in the web preview. '
+            'Use the mobile app to upload creator media.';
         _mediaUploadMessage = null;
       });
       return;

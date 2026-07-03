@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -69,11 +68,16 @@ class DurableAppreciationAdapter implements AppreciationSubmissionAdapter {
       if (message.contains('insufficient wallet balance')) {
         return const AppreciationSubmissionResult.insufficientFunds();
       }
-      if (error.response.statusCode == HttpStatus.unprocessableEntity ||
-          error.response.statusCode == HttpStatus.badRequest ||
-          error.response.statusCode == HttpStatus.unauthorized ||
-          error.response.statusCode == HttpStatus.forbidden ||
-          error.response.statusCode == HttpStatus.conflict) {
+      const unprocessableEntity = 422;
+      const badRequest = 400;
+      const unauthorized = 401;
+      const forbidden = 403;
+      const conflict = 409;
+      if (error.response.statusCode == unprocessableEntity ||
+          error.response.statusCode == badRequest ||
+          error.response.statusCode == unauthorized ||
+          error.response.statusCode == forbidden ||
+          error.response.statusCode == conflict) {
         return const AppreciationSubmissionResult.safetyBlocked();
       }
 

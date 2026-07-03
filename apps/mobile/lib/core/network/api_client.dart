@@ -1,15 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+
+import 'package:http/http.dart' as http;
 
 typedef AccessTokenProvider = FutureOr<String?> Function();
 typedef SessionRefreshHandler = FutureOr<bool> Function();
+
+/// HTTP status codes used by the client. Defined locally so the client stays
+/// free of `dart:io` (which is unavailable on Flutter web).
+const int _statusOk = 200;
+const int _statusMultipleChoices = 300;
+const int _statusBadRequest = 400;
+const int _statusUnauthorized = 401;
 
 class ApiClient {
   final Uri baseUri;
   final Map<String, String> defaultHeaders;
   final Duration defaultTimeout;
-  final HttpClient _httpClient;
+  final http.Client _httpClient;
   final AccessTokenProvider? _accessTokenProvider;
   final SessionRefreshHandler? _sessionRefreshHandler;
 
@@ -17,10 +25,10 @@ class ApiClient {
     required this.baseUri,
     this.defaultHeaders = const {},
     this.defaultTimeout = const Duration(seconds: 20),
-    HttpClient? httpClient,
+    http.Client? httpClient,
     AccessTokenProvider? accessTokenProvider,
     SessionRefreshHandler? sessionRefreshHandler,
-  }) : _httpClient = httpClient ?? HttpClient(),
+  }) : _httpClient = httpClient ?? http.Client(),
        _accessTokenProvider = accessTokenProvider,
        _sessionRefreshHandler = sessionRefreshHandler;
 
@@ -28,11 +36,11 @@ class ApiClient {
     required Uri baseUri,
     required String accessToken,
     Duration defaultTimeout = const Duration(seconds: 20),
-    HttpClient? httpClient,
+    http.Client? httpClient,
   }) {
     return ApiClient(
       baseUri: baseUri,
-      defaultHeaders: {HttpHeaders.authorizationHeader: 'Bearer $accessToken'},
+      defaultHeaders: {'Authorization': 'Bearer $accessToken'},
       defaultTimeout: defaultTimeout,
       httpClient: httpClient,
     );
@@ -142,7 +150,7 @@ class ApiClient {
           timeout: timeout,
         );
       } on ApiRequestException catch (error) {
-        if (error.response.statusCode != HttpStatus.unauthorized ||
+        if (error.response.statusCode != _statusUnauthorized ||
             didRefresh ||
             _sessionRefreshHandler == null) {
           rethrow;
@@ -167,9 +175,6 @@ class ApiClient {
   }) async {
     final effectiveTimeout = timeout ?? defaultTimeout;
     final uri = _buildUri(path, queryParameters);
-    final request = await _httpClient
-        .openUrl(method.toUpperCase(), uri)
-        .timeout(effectiveTimeout);
 
     final mergedHeaders = <String, String>{
       ...defaultHeaders,
@@ -177,20 +182,24 @@ class ApiClient {
     };
     final accessToken = await _currentAccessToken();
     if (accessToken != null && accessToken.isNotEmpty) {
-      mergedHeaders[HttpHeaders.authorizationHeader] = 'Bearer $accessToken';
+      mergedHeaders['Authorization'] = 'Bearer $accessToken';
     }
 
-    for (final entry in mergedHeaders.entries) {
-      request.headers.set(entry.key, entry.value);
-    }
-
+    final httpRequest = http.Request(method.toUpperCase(), uri);
+    httpRequest.headers.addAll(mergedHeaders);
     if (body != null) {
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(body));
+      httpRequest.headers['Content-Type'] = 'application/json';
+      httpRequest.body = jsonEncode(body);
     }
 
-    final response = await request.close().timeout(effectiveTimeout);
-    final rawBody = await utf8.decodeStream(response).timeout(effectiveTimeout);
+    final streamed = await _httpClient.send(httpRequest).timeout(
+      effectiveTimeout,
+    );
+    final response = await http.Response.fromStream(
+      streamed,
+    ).timeout(effectiveTimeout);
+    final rawBody = response.body;
+
     final apiResponse = ApiResponse(
       uri: uri,
       statusCode: response.statusCode,
@@ -199,7 +208,7 @@ class ApiClient {
       rawBody: rawBody,
     );
 
-    if (response.statusCode >= HttpStatus.badRequest) {
+    if (response.statusCode >= _statusBadRequest) {
       throw ApiRequestException(apiResponse);
     }
 
@@ -215,7 +224,7 @@ class ApiClient {
   }
 
   void close({bool force = false}) {
-    _httpClient.close(force: force);
+    _httpClient.close();
   }
 
   Uri _buildUri(String path, Map<String, Object?>? queryParameters) {
@@ -243,10 +252,10 @@ class ApiClient {
     );
   }
 
-  Map<String, List<String>> _headersToMap(HttpHeaders headers) {
+  Map<String, List<String>> _headersToMap(Map<String, String> headers) {
     final mapped = <String, List<String>>{};
-    headers.forEach((name, values) {
-      mapped[name] = List<String>.unmodifiable(values);
+    headers.forEach((name, value) {
+      mapped[name] = List<String>.unmodifiable([value]);
     });
     return Map<String, List<String>>.unmodifiable(mapped);
   }
@@ -280,7 +289,7 @@ class ApiResponse {
   });
 
   bool get isOk =>
-      statusCode >= HttpStatus.ok && statusCode < HttpStatus.multipleChoices;
+      statusCode >= _statusOk && statusCode < _statusMultipleChoices;
 }
 
 class ApiRequestException implements Exception {
