@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/config/lifenest_imagery.dart';
+import '../../../core/widgets/lifenest_network_image.dart';
 import '../data/nestreel_repository.dart';
 import '../gesture/nestreel_gesture_spine.dart';
 import '../widgets/ai_confidence_notice.dart';
@@ -39,6 +41,7 @@ class FypReelsShell extends StatefulWidget {
       variantIcon: Icons.spa_outlined,
       accent: Color(0xFF0F766E),
       icon: Icons.water_drop_outlined,
+      imageUrl: LifeNestImagery.wellnessVideo,
       stats: '1.2k saves',
       chips: ['Wellness', 'Captions on'],
     ),
@@ -53,6 +56,7 @@ class FypReelsShell extends StatefulWidget {
       accessLabel: 'Doctor-led Q&A',
       accent: Color(0xFF0369A1),
       icon: Icons.forum_outlined,
+      imageUrl: LifeNestImagery.liveHealthTalk,
       stats: 'Starts 7:00 PM',
       chips: ['Live Q&A', 'Captions on', 'Doctor-led'],
     ),
@@ -67,6 +71,7 @@ class FypReelsShell extends StatefulWidget {
       accessLabel: 'Herbal guidance',
       accent: Color(0xFF15803D),
       icon: Icons.eco_outlined,
+      imageUrl: LifeNestImagery.herbal,
       stats: '890 saves',
       chips: ['Herbal', 'Verified', 'Safety notes'],
     ),
@@ -81,6 +86,7 @@ class FypReelsShell extends StatefulWidget {
       semanticVariantLabel: 'Trending reel',
       color: Color(0xFF134E4A),
       icon: Icons.self_improvement_outlined,
+      imageUrl: LifeNestImagery.wellnessVideo,
     ),
     ReelPreview(
       title: 'Morning stretch in 5 moves',
@@ -89,6 +95,7 @@ class FypReelsShell extends StatefulWidget {
       variantLabel: 'New',
       color: Color(0xFFB91C1C),
       icon: Icons.fitness_center_outlined,
+      imageUrl: LifeNestImagery.fitness,
     ),
     ReelPreview(
       title: 'Teen wellness',
@@ -557,19 +564,26 @@ class FypFeatureCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: post.accent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
                 child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Positioned(
-                      left: 16,
-                      top: 16,
-                      child: Icon(post.icon, color: Colors.white, size: 40),
+                    LifeNestNetworkImage(
+                      imageUrl: post.imageUrl,
+                      fallbackColor: post.accent,
+                      fallbackIcon: post.icon,
+                    ),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x00000000), Color(0xB3000000)],
+                        ),
+                      ),
                     ),
                     const Positioned(
                       right: 16,
@@ -737,7 +751,16 @@ class FypCompactCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _AvatarTile(color: post.accent, icon: post.icon),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: LifeNestNetworkImage(
+                imageUrl: post.imageUrl,
+                fallbackColor: post.accent,
+                fallbackIcon: post.icon,
+                width: 64,
+                height: 64,
+              ),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -785,45 +808,57 @@ class ReelPreviewCard extends StatelessWidget {
       label: reel.semanticLabel,
       child: SizedBox(
         width: 152,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: reel.color,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(child: _LightChip(label: reel.variantLabel)),
-                    const SizedBox(width: 8),
-                    SizedBox.square(
-                      dimension: 34,
-                      child: IconButton(
-                        tooltip: reel.locked
-                            ? 'Locked guest preview'
-                            : 'Play muted preview',
-                        onPressed: reel.locked ? null : () {},
-                        padding: EdgeInsets.zero,
-                        style: IconButton.styleFrom(
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        icon: Icon(
-                          reel.locked
-                              ? Icons.lock_outline_rounded
-                              : Icons.play_arrow,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              LifeNestNetworkImage(
+                imageUrl: reel.imageUrl,
+                fallbackColor: reel.color,
+                fallbackIcon: reel.icon,
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x33000000), Color(0xE6000000)],
+                  ),
                 ),
-                const Spacer(),
-                Icon(reel.icon, color: Colors.white, size: 32),
-                const SizedBox(height: 10),
-                Text(
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(child: _LightChip(label: reel.variantLabel)),
+                        const SizedBox(width: 8),
+                        SizedBox.square(
+                          dimension: 34,
+                          child: IconButton(
+                            tooltip: reel.locked
+                                ? 'Locked guest preview'
+                                : 'Play muted preview',
+                            onPressed: reel.locked ? null : () {},
+                            padding: EdgeInsets.zero,
+                            style: IconButton.styleFrom(
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: Icon(
+                              reel.locked
+                                  ? Icons.lock_outline_rounded
+                                  : Icons.play_arrow,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Spacer(),
+                    Text(
                   reel.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -842,17 +877,19 @@ class ReelPreviewCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    _LightChip(label: reel.label),
-                    const _LightChip(label: 'Muted'),
-                    const _LightChip(label: 'CC'),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        _LightChip(label: reel.label),
+                        const _LightChip(label: 'Muted'),
+                        const _LightChip(label: 'CC'),
+                      ],
+                    ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1749,6 +1786,7 @@ class FypPreviewPost {
     required this.icon,
     required this.stats,
     required this.chips,
+    this.imageUrl,
     this.accessLabel,
     this.aiConfidence,
     this.professionalEscalationAvailable = true,
@@ -1766,6 +1804,7 @@ class FypPreviewPost {
   final String? accessLabel;
   final Color accent;
   final IconData icon;
+  final String? imageUrl;
   final String stats;
   final List<String> chips;
   final double? aiConfidence;
@@ -1798,6 +1837,7 @@ class ReelPreview {
     required this.variantLabel,
     required this.color,
     required this.icon,
+    this.imageUrl,
     this.semanticVariantLabel,
     this.locked = false,
   });
@@ -1809,6 +1849,7 @@ class ReelPreview {
   final String? semanticVariantLabel;
   final Color color;
   final IconData icon;
+  final String? imageUrl;
   final bool locked;
 
   String get semanticLabel {

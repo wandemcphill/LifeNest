@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
 
+import '../../../core/config/lifenest_imagery.dart';
+import '../../../core/widgets/lifenest_network_image.dart';
 import '../../../core/widgets/lifenest_primitives.dart';
 import '../../consultations/ui/healthcare_rooms_shell.dart';
 
@@ -53,37 +55,40 @@ class Wave3CommunityLearningShell extends StatelessWidget {
 
   static const List<_PreviewTileData> _roomTiles = [
     _PreviewTileData(
-      title: 'Rooms discovery',
+      title: 'Find a room',
       eyebrow: 'Browse',
       body:
-          'Care-space shelves for consultations, waiting rooms, moderated support, and backend-gated live care rooms.',
+          'Browse consultations, waiting rooms, and moderated support — join the ones that fit your needs.',
       icon: Icons.travel_explore_rounded,
       chips: ['Consultation', 'Support', 'Waiting'],
-      statusLabel: 'Discovery',
+      statusLabel: 'Discover',
+      imageUrl: LifeNestImagery.liveHealthTalk,
     ),
     _PreviewTileData(
-      title: 'Room detail',
-      eyebrow: 'Before joining',
+      title: 'Before you join',
+      eyebrow: 'Room details',
       body:
-          'Room overview with provider identity, credential status, care context, and consent-gated entry.',
+          'See the provider, their credentials, and what the session covers before you enter.',
       icon: Icons.forum_outlined,
-      chips: ['Provider', 'Consent', 'Care context'],
-      statusLabel: 'Detail',
+      chips: ['Provider', 'Consent', 'Details'],
+      statusLabel: 'Details',
+      imageUrl: LifeNestImagery.practitioner,
     ),
     _PreviewTileData(
-      title: 'Room player',
+      title: 'In the room',
       eyebrow: 'Live session',
       body:
-          'Clinical session surface for provider identity, patient-visible chat, patient notes, and reconnect states.',
+          'Talk with your provider, chat, take notes, and reconnect smoothly if your connection drops.',
       icon: Icons.play_circle_outline_rounded,
       chips: ['Chat', 'Notes', 'Reconnect'],
-      statusLabel: 'Player',
+      statusLabel: 'Live',
+      imageUrl: LifeNestImagery.wellnessVideo,
     ),
     _PreviewTileData(
       title: 'Host controls',
       eyebrow: 'Moderation',
       body:
-          'Provider and moderator controls for mute, admit, end room, and safety review states.',
+          'Tools for hosts and moderators to mute, admit, end the room, and keep it safe.',
       icon: Icons.admin_panel_settings_outlined,
       chips: ['Mute', 'Admit', 'End'],
       statusLabel: 'Host',
@@ -92,7 +97,7 @@ class Wave3CommunityLearningShell extends StatelessWidget {
       title: 'Room setup',
       eyebrow: 'Create',
       body:
-          'Room configuration for type, provider credential visibility, consent requirements, and feature gates.',
+          'Set up your room: choose the type, what to show, consent rules, and features.',
       icon: Icons.tune_rounded,
       chips: ['Room type', 'Consent', 'Feature gate'],
       statusLabel: 'Setup',
@@ -101,7 +106,7 @@ class Wave3CommunityLearningShell extends StatelessWidget {
       title: 'Room replays',
       eyebrow: 'After live',
       body:
-          'Post-session summaries with patient-visible notes, follow-up placeholders, and no rating prompt.',
+          'Catch up after a session with a summary, your notes, and any follow-ups.',
       icon: Icons.replay_circle_filled_outlined,
       chips: ['Summary', 'Follow-up', 'Saved'],
       statusLabel: 'Replay',
@@ -110,19 +115,20 @@ class Wave3CommunityLearningShell extends StatelessWidget {
 
   static const List<_PreviewTileData> _supportTiles = [
     _PreviewTileData(
-      title: 'Support group discovery',
-      eyebrow: 'Find a circle',
+      title: 'Find your circle',
+      eyebrow: 'Support groups',
       body:
-          'Topic browse for moderated wellness support rooms with care-safe entry copy and review states.',
+          'Browse moderated wellness circles by topic and join a community that gets it.',
       icon: Icons.groups_2_outlined,
-      chips: ['Moderated', 'Care norms', 'Review state'],
-      statusLabel: 'Discovery',
+      chips: ['Moderated', 'Safe space', 'By topic'],
+      statusLabel: 'Discover',
+      imageUrl: LifeNestImagery.supportCircle,
     ),
     _PreviewTileData(
       title: 'Support group home',
       eyebrow: 'Group space',
       body:
-          'Support room shell with pinned guidance, moderator status, and neutral pause or review copy.',
+          'Your circle with pinned guidance, an active moderator, and a calm, supportive space.',
       icon: Icons.home_work_outlined,
       chips: ['Guidance', 'Moderator', 'Room'],
       statusLabel: 'Home',
@@ -131,7 +137,7 @@ class Wave3CommunityLearningShell extends StatelessWidget {
       title: 'Support post detail',
       eyebrow: 'Conversation',
       body:
-          'Discussion detail for replies, saved context, neutral review notices, and reporting without identity exposure.',
+          'Read replies, save what helps, and report anything concerning — privately.',
       icon: Icons.mark_chat_unread_outlined,
       chips: ['Replies', 'Privacy', 'Report'],
       statusLabel: 'Detail',
@@ -140,19 +146,20 @@ class Wave3CommunityLearningShell extends StatelessWidget {
 
   static const List<_PreviewTileData> _courseTiles = [
     _PreviewTileData(
-      title: 'Course discovery',
+      title: 'Browse courses',
       eyebrow: 'Catalog',
       body:
-          'District catalog preview with featured course, lesson length, creator badge, and filters.',
+          'Discover expert-led courses with featured picks, lesson lengths, and creator badges.',
       icon: Icons.school_outlined,
       chips: ['Featured', 'Lessons', 'Filters'],
-      statusLabel: 'Discovery',
+      statusLabel: 'Browse',
+      imageUrl: LifeNestImagery.womensWellness,
     ),
     _PreviewTileData(
       title: 'Course detail',
       eyebrow: 'Syllabus',
       body:
-          'Detail page preview with overview, curriculum, progress, resources, and review state.',
+          'See the overview, curriculum, your progress, and resources before you start.',
       icon: Icons.menu_book_outlined,
       chips: ['Overview', 'Curriculum', 'Resources'],
       statusLabel: 'Detail',
@@ -161,7 +168,7 @@ class Wave3CommunityLearningShell extends StatelessWidget {
       title: 'Course player',
       eyebrow: 'Learning',
       body:
-          'Lesson player shell with media area, notes, resource drawer, progress rail, and quiz stub.',
+          'Watch lessons, take notes, open resources, and track your progress as you go.',
       icon: Icons.ondemand_video_outlined,
       chips: ['Lesson', 'Notes', 'Quiz'],
       statusLabel: 'Player',
@@ -170,7 +177,7 @@ class Wave3CommunityLearningShell extends StatelessWidget {
       title: 'Course completion',
       eyebrow: 'Done',
       body:
-          'Completion preview with certificate placeholder, reflection prompt, next course, and share.',
+          'Celebrate finishing with a certificate, a reflection prompt, and your next course.',
       icon: Icons.workspace_premium_outlined,
       chips: ['Certificate', 'Reflect', 'Next'],
       statusLabel: 'Complete',
@@ -447,13 +454,13 @@ class _DistrictHomeCard extends StatelessWidget {
             children: [
               if (isNextGen)
                 const LifeNestStatusBadge(
-                  label: 'Review-gated placeholder',
+                  label: 'Coming soon',
                   icon: Icons.verified_user_outlined,
                   color: Color(0xFF7B5EA7),
                 ),
               if (isMedSphere)
                 const LifeNestStatusBadge(
-                  label: 'Clinical placeholder',
+                  label: 'Clinical care',
                   icon: Icons.medical_services_outlined,
                   color: Color(0xFF1A5F7A),
                 ),
@@ -519,6 +526,20 @@ class _PreviewTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (tile.imageUrl != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: AspectRatio(
+                aspectRatio: 16 / 8,
+                child: LifeNestNetworkImage(
+                  imageUrl: tile.imageUrl,
+                  fallbackColor: accent,
+                  fallbackIcon: tile.icon,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -606,18 +627,18 @@ class _StatePanelsSection extends StatelessWidget {
           LifeNestStatePanel.error(
             title: 'Could not load courses',
             body:
-                'Use retry copy without losing the learner context or selected district.',
+                "Something went wrong. Tap retry — we'll keep your place and district.",
           ),
           LifeNestStatePanel.offline(
             title: 'Offline mode',
             body:
-                'Cached rooms, saved posts, and downloaded lessons remain available as placeholders.',
+                'Your saved rooms, posts, and downloaded lessons are still available.',
           ),
           LifeNestStatePanel.locked(
-            title: 'Review-gated placeholder',
+            title: 'Coming soon',
             body:
-                'NextGen, clinical, and crisis surfaces remain locked until review and policy checks pass.',
-            actionLabel: 'View policy',
+                'Some sensitive spaces stay locked until they pass our safety and policy review.',
+            actionLabel: 'Learn more',
           ),
         ],
       ),
@@ -751,6 +772,7 @@ class _PreviewTileData {
   final IconData icon;
   final List<String> chips;
   final String statusLabel;
+  final String? imageUrl;
 
   const _PreviewTileData({
     required this.title,
@@ -759,5 +781,6 @@ class _PreviewTileData {
     required this.icon,
     required this.chips,
     required this.statusLabel,
+    this.imageUrl,
   });
 }
