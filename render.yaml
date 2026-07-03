@@ -67,10 +67,12 @@ envVarGroups:
         value: "300000"
 
       # ---- CORS / origins ----
+      # localhost:8094 / 127.0.0.1:8094 are the local Flutter web preview
+      # origins (npm run start:mobile-web). Remove them once web testing is done.
       - key: CORS_ORIGINS
-        value: https://lifenest-api.onrender.com
+        value: https://lifenest-api.onrender.com,http://localhost:8094,http://127.0.0.1:8094
       - key: ALLOWED_ORIGINS
-        value: https://lifenest-api.onrender.com
+        value: https://lifenest-api.onrender.com,http://localhost:8094,http://127.0.0.1:8094
       - key: PUBLIC_API_BASE_URL
         value: https://lifenest-api.onrender.com
       - key: API_PUBLIC_URL
