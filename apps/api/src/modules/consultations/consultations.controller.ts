@@ -26,11 +26,16 @@ export class ConsultationsController {
 
   @Post()
   @PilotFreezeCheck('disable_consultations')
-  book(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    return this.consultations.bookConsultation({
+  async book(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    const booking = this.consultations.bookConsultation({
       ...body,
       patientId: this.patientIdForWrite(body?.patientId, currentUser),
     });
+    // Booking persistence is fire-and-forget; await it here so the Consultation
+    // row is committed before any immediately-following clinical write (e.g. a
+    // prescription) races its foreign key.
+    await this.consultations.flushClinicalPersistence();
+    return booking;
   }
 
   @Get()

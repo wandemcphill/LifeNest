@@ -1373,10 +1373,16 @@ export class WalletService implements OnModuleInit {
     return payout ? this.clonePayout(payout) : undefined;
   }
 
-  async withdraw(userId: string, amount: number, actorId?: string, reference?: string) {
+  async withdraw(
+    userId: string,
+    amount: number,
+    actorId?: string,
+    reference?: string,
+    accountType: WalletAccountType = 'customer',
+  ) {
     const requested = await this.requestPayout({
       accountId: userId || 'anonymous',
-      accountType: 'customer',
+      accountType,
       amount,
       actorId,
       reference,
@@ -3086,12 +3092,14 @@ export class WalletService implements OnModuleInit {
     }
 
     if (value && typeof value === 'object') {
-      return `{${Object.keys(value as Record<string, unknown>)
+      const record = value as Record<string, unknown>;
+      return `{${Object.keys(record)
         .sort()
-        .map((key) => {
-          const record = value as Record<string, unknown>;
-          return `${JSON.stringify(key)}:${this.stableStringify(record[key])}`;
-        })
+        // Skip keys whose value is `undefined`. A JSON column drops such keys on
+        // persistence, so hashing them would make an entry's write-time hash
+        // diverge from its post-hydration hash and fail the integrity check.
+        .filter((key) => record[key] !== undefined)
+        .map((key) => `${JSON.stringify(key)}:${this.stableStringify(record[key])}`)
         .join(',')}}`;
     }
 

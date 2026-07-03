@@ -151,7 +151,22 @@ export class WalletController {
       Number(body.amount),
       currentUser?.id,
       this.requiredIdempotencyKey(body, 'Wallet withdrawals require reference or idempotencyKey.'),
+      this.walletAccountTypeForRole(currentUser?.role),
     );
+  }
+
+  private walletAccountTypeForRole(role?: string): WalletAccountType {
+    switch (role) {
+      case 'creator':
+        return 'creator';
+      case 'doctor':
+      case 'pharmacist':
+      case 'hospital':
+      case 'laboratory':
+        return 'professional';
+      default:
+        return 'customer';
+    }
   }
 
   private requiredIdempotencyKey(body: any, message: string): string {
