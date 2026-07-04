@@ -9,9 +9,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
-import type { OrgCapability } from '@lifenest/contracts';
 import { canManageSecurity } from '../../common/auth/roles';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { OrgCapability } from '../organizations/organizations.config';
 import { OrganizationService } from '../organizations/organization.service';
 import { OrgBookingStatus, OrgCommerceService } from './org-commerce.service';
 
