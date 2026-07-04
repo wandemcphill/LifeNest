@@ -2,6 +2,10 @@ import {
   API_ENDPOINTS,
   type AuthResponseDto,
   type CreateOrganizationInput,
+  type InventoryAlert,
+  type InventoryItem,
+  type InventoryMovement,
+  type InventoryMovementKind,
   type InviteMemberInput,
   type OrgCapability,
   type OrgCapabilityGrant,
@@ -167,6 +171,52 @@ export function removeMember(token: string, membershipId: string) {
   return consoleApiRequest<{ removed: boolean }>(
     withParams(API_ENDPOINTS.organizations.removeMember, { membershipId }),
     { method: 'DELETE', token },
+  );
+}
+
+// --- inventory (append-only movement ledger; onHand is derived) ---
+
+export interface CreateInventoryItemInput {
+  readonly name: string;
+  readonly unitPriceNgn: number;
+  readonly sku?: string;
+  readonly branchId?: string;
+  readonly prescriptionRequired?: boolean;
+  readonly lowStockThreshold?: number;
+  readonly expiresAt?: string;
+  readonly initialStock?: number;
+}
+
+export function listInventory(token: string, orgId: string) {
+  return consoleApiRequest<InventoryItem[]>(
+    withParams(API_ENDPOINTS.organizations.inventory, { orgId }),
+    { token },
+  );
+}
+
+export function createInventoryItem(token: string, orgId: string, input: CreateInventoryItemInput) {
+  return consoleApiRequest<InventoryItem>(
+    withParams(API_ENDPOINTS.organizations.inventory, { orgId }),
+    { method: 'POST', body: input, token },
+  );
+}
+
+export function getInventoryAlerts(token: string, orgId: string) {
+  return consoleApiRequest<InventoryAlert[]>(
+    withParams(API_ENDPOINTS.organizations.inventoryAlerts, { orgId }),
+    { token },
+  );
+}
+
+export function recordInventoryMovement(
+  token: string,
+  orgId: string,
+  itemId: string,
+  input: { kind: InventoryMovementKind; quantityDelta: number; reference: string },
+) {
+  return consoleApiRequest<InventoryMovement>(
+    withParams(API_ENDPOINTS.organizations.inventoryMovements, { orgId, itemId }),
+    { method: 'POST', body: input, token },
   );
 }
 
