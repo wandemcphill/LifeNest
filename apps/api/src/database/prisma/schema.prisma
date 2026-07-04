@@ -3701,12 +3701,15 @@ model OrgBooking {
   serviceListingId String
   customerId       String
   scheduledFor     DateTime
-  status           OrgBookingStatus @default(requested)
-  amountNgn        Int              @default(0)
-  reference        String
-  paymentReference String?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  status               OrgBookingStatus @default(requested)
+  amountNgn            Int              @default(0)
+  reference            String
+  paymentReference     String?
+  protectedTransactionId String?
+  protectedReference   String?
+  escrowFeeAmount      Int?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
   service          ServiceListing   @relation(fields: [serviceListingId], references: [id], onDelete: Cascade)
 

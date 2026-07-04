@@ -70,9 +70,42 @@ export interface OrgBooking {
   amountNgn: number;
   reference: string;
   paymentReference?: string;
+  // Escrow linkage — the booking pays over the existing protected-transactions
+  // rails (no new money path). Status is reconciled FROM the escrow record.
+  protectedTransactionId?: string;
+  protectedReference?: string;
+  escrowFeeAmount?: number;
   createdAt: string;
   updatedAt: string;
 }
+
+// Escrow → booking status projection. Escrow is the source of truth for money;
+// the booking status only ever advances (never regresses) to match it.
+const ESCROW_TO_BOOKING: Record<string, OrgBookingStatus | undefined> = {
+  quoted: undefined,
+  awaiting_payment: undefined,
+  funded_held: 'paid',
+  accepted: 'paid',
+  in_progress: 'paid',
+  completion_submitted: 'paid',
+  release_pending: 'paid',
+  auto_release_pending: 'paid',
+  released: 'completed',
+  refunded: 'cancelled',
+  expired: 'cancelled',
+  cancelled: 'cancelled',
+  disputed: undefined,
+};
+
+// How far a booking has progressed, for monotonic (advance-only) reconciliation.
+const BOOKING_RANK: Record<OrgBookingStatus, number> = {
+  requested: 0,
+  confirmed: 1,
+  paid: 2,
+  completed: 3,
+  cancelled: 3,
+  no_show: 3,
+};
 
 export interface OrgSalesSummary {
   organizationId: string;
@@ -256,6 +289,44 @@ export class OrgCommerceService {
       .map((b) => ({ ...b }));
   }
 
+  getBooking(bookingId: string): OrgBooking {
+    return { ...this.requireBooking(bookingId) };
+  }
+
+  // Link a protected-transaction (escrow) to a booking after checkout. Moves a
+  // fresh booking to `confirmed` — payment is initiated but not yet held.
+  attachEscrow(
+    bookingId: string,
+    input: { protectedTransactionId?: string; protectedReference?: string; escrowFeeAmount?: number },
+  ): OrgBooking {
+    const booking = this.requireBooking(bookingId);
+    booking.protectedTransactionId = input.protectedTransactionId ?? booking.protectedTransactionId;
+    booking.protectedReference = input.protectedReference ?? booking.protectedReference;
+    booking.paymentReference = input.protectedReference ?? booking.paymentReference;
+    if (input.escrowFeeAmount !== undefined) {
+      booking.escrowFeeAmount = input.escrowFeeAmount;
+    }
+    if (booking.status === 'requested') {
+      booking.status = 'confirmed';
+    }
+    booking.updatedAt = new Date().toISOString();
+    void this.persistBooking(booking);
+    return { ...booking };
+  }
+
+  // Project the escrow record's status onto the booking. Advance-only: a booking
+  // never regresses (e.g. a late `awaiting_payment` read cannot un-pay a booking).
+  reconcileEscrowStatus(bookingId: string, escrowStatus: string): OrgBooking {
+    const booking = this.requireBooking(bookingId);
+    const target = ESCROW_TO_BOOKING[escrowStatus];
+    if (target && BOOKING_RANK[target] > BOOKING_RANK[booking.status]) {
+      booking.status = target;
+      booking.updatedAt = new Date().toISOString();
+      void this.persistBooking(booking);
+    }
+    return { ...booking };
+  }
+
   // --- analytics ---
 
   salesSummary(
@@ -363,10 +434,16 @@ export class OrgCommerceService {
           amountNgn: booking.amountNgn,
           reference: booking.reference,
           paymentReference: booking.paymentReference,
+          protectedTransactionId: booking.protectedTransactionId,
+          protectedReference: booking.protectedReference,
+          escrowFeeAmount: booking.escrowFeeAmount,
         },
         update: {
           status: booking.status,
           paymentReference: booking.paymentReference,
+          protectedTransactionId: booking.protectedTransactionId,
+          protectedReference: booking.protectedReference,
+          escrowFeeAmount: booking.escrowFeeAmount,
         },
       });
     } catch {

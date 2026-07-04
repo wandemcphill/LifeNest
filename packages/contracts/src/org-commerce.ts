@@ -36,6 +36,9 @@ export interface OrgBooking {
   readonly status: OrgBookingStatus;
   readonly amountNgn: number;
   readonly paymentReference?: string; // escrow / protected-transaction ref
+  readonly protectedTransactionId?: string; // escrow record id (status source)
+  readonly protectedReference?: string; // human-facing escrow reference
+  readonly escrowFeeAmount?: number;
   readonly createdAt: string;
 }
 

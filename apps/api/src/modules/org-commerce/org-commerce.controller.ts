@@ -13,6 +13,7 @@ import { canManageSecurity } from '../../common/auth/roles';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { OrgCapability } from '../organizations/organizations.config';
 import { OrganizationService } from '../organizations/organization.service';
+import { ProtectedTransactionsService } from '../protected-transactions/protected-transactions.service';
 import { OrgBookingStatus, OrgCommerceService } from './org-commerce.service';
 
 @UseGuards(JwtAuthGuard)
@@ -21,6 +22,7 @@ export class OrgCommerceController {
   constructor(
     private readonly commerce: OrgCommerceService,
     private readonly organizations: OrganizationService,
+    private readonly protectedTransactions: ProtectedTransactionsService,
   ) {}
 
   // --- service catalog (requires the bookings capability) ---
@@ -90,7 +92,78 @@ export class OrgCommerceController {
   @Get('bookings')
   listBookings(@Param('orgId') orgId: string, @CurrentUser() actor: RequestUser) {
     this.assertCommerceAccess(orgId, actor, 'bookings');
-    return this.commerce.listBookings(orgId);
+    // Reconcile each escrow-backed booking against the protected-transaction so
+    // staff see paid/completed sales without a manual status change.
+    return this.commerce.listBookings(orgId).map((booking) => {
+      if (!booking.protectedTransactionId) {
+        return booking;
+      }
+      const escrow = this.protectedTransactions.getTransaction(booking.protectedTransactionId);
+      return escrow
+        ? this.commerce.reconcileEscrowStatus(booking.id, escrow.status)
+        : booking;
+    });
+  }
+
+  // Consumer-facing: a signed-in customer books a service and pays over escrow.
+  // Not org-membership gated (the buyer is not staff) — only the seller org must
+  // hold the bookings capability.
+  @Post('services/:serviceId/book')
+  async bookService(
+    @Param('orgId') orgId: string,
+    @Param('serviceId') serviceId: string,
+    @Body()
+    body: {
+      scheduledFor: string;
+      reference: string;
+      branchId?: string;
+      email?: string;
+      callbackUrl?: string;
+      provider?: string;
+    },
+    @CurrentUser() actor: RequestUser,
+  ) {
+    if (!actor?.id) {
+      throw new ForbiddenException('Sign-in is required.');
+    }
+    const org = this.organizations.getOrganization(orgId);
+    this.organizations.assertCapability(orgId, 'bookings');
+
+    const booking = this.commerce.createBooking({
+      organizationId: orgId,
+      serviceListingId: serviceId,
+      customerId: actor.id,
+      scheduledFor: body?.scheduledFor,
+      reference: body?.reference,
+      branchId: body?.branchId,
+    });
+
+    const checkout = await this.protectedTransactions.checkout({
+      buyerId: actor.id,
+      amount: booking.amountNgn,
+      recipientId: org.ownerUserId,
+      recipientType: 'professional',
+      entityType: 'healthcare_booking',
+      entityId: booking.id,
+      purpose: 'other',
+      protectionPreference: 'escrow',
+      email: body?.email,
+      callbackUrl: body?.callbackUrl,
+      provider: body?.provider,
+      metadata: { organizationId: orgId, serviceListingId: serviceId, bookingReference: booking.reference },
+    });
+
+    const escrow = (checkout as { transaction?: { id: string; protectedReference: string; escrowFeeAmount: number } })
+      .transaction;
+    const linked = escrow
+      ? this.commerce.attachEscrow(booking.id, {
+          protectedTransactionId: escrow.id,
+          protectedReference: escrow.protectedReference,
+          escrowFeeAmount: escrow.escrowFeeAmount,
+        })
+      : booking;
+
+    return { booking: linked, checkout };
   }
 
   @Post('bookings/:bookingId/status')

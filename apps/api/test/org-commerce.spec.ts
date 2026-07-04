@@ -158,3 +158,58 @@ test('sales summary recognizes only paid/completed revenue and nets commission',
   assert.equal(summary.bookingsCount, 1);
   assert.equal(summary.topServiceIds[0], a.id);
 });
+
+function bookingFor(service: Service) {
+  const l = listing(service);
+  return service.createBooking({
+    organizationId: 'org-1',
+    serviceListingId: l.id,
+    customerId: 'cust-1',
+    scheduledFor: '2026-08-01T10:00:00.000Z',
+    reference: `ref-${l.id}`,
+  });
+}
+
+test('attachEscrow links the transaction and confirms a requested booking', () => {
+  const service = new OrgCommerceService();
+  const booking = bookingFor(service);
+  const linked = service.attachEscrow(booking.id, {
+    protectedTransactionId: 'esc-1',
+    protectedReference: 'LN-ESCROW-1',
+    escrowFeeAmount: 250,
+  });
+  assert.equal(linked.status, 'confirmed');
+  assert.equal(linked.protectedTransactionId, 'esc-1');
+  assert.equal(linked.protectedReference, 'LN-ESCROW-1');
+  assert.equal(linked.paymentReference, 'LN-ESCROW-1');
+  assert.equal(linked.escrowFeeAmount, 250);
+});
+
+test('reconcileEscrowStatus advances a booking to paid when escrow is funded_held', () => {
+  const service = new OrgCommerceService();
+  const booking = bookingFor(service);
+  service.attachEscrow(booking.id, { protectedTransactionId: 'esc-1' });
+  const paid = service.reconcileEscrowStatus(booking.id, 'funded_held');
+  assert.equal(paid.status, 'paid');
+  const completed = service.reconcileEscrowStatus(booking.id, 'released');
+  assert.equal(completed.status, 'completed');
+});
+
+test('reconcileEscrowStatus never regresses a booking (advance-only)', () => {
+  const service = new OrgCommerceService();
+  const booking = bookingFor(service);
+  service.attachEscrow(booking.id, { protectedTransactionId: 'esc-1' });
+  service.reconcileEscrowStatus(booking.id, 'released'); // → completed
+  const stillCompleted = service.reconcileEscrowStatus(booking.id, 'awaiting_payment');
+  assert.equal(stillCompleted.status, 'completed');
+});
+
+test('a reconciled paid booking is recognized in the sales summary', () => {
+  const service = new OrgCommerceService();
+  const booking = bookingFor(service);
+  service.attachEscrow(booking.id, { protectedTransactionId: 'esc-1' });
+  service.reconcileEscrowStatus(booking.id, 'funded_held');
+  const summary = service.salesSummary('org-1');
+  assert.equal(summary.bookingsCount, 1);
+  assert.equal(summary.grossNgn, 5000);
+});
