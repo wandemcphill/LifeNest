@@ -335,7 +335,7 @@ test('moderation case action endpoint attributes admin actor and audit history',
   assert.ok(Date.parse(actioned.history.at(-1).at));
 });
 
-test('consultation hold endpoint is idempotent, blocks conflicts, and releases slots', () => {
+test('consultation hold endpoint is idempotent, blocks conflicts, and releases slots', async () => {
   const controller = new ConsultationsController(new ConsultationService());
   const scheduledFor = tomorrowAt(9);
   const firstHold = controller.createSlotHold({
@@ -382,7 +382,7 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
     scheduledFor,
     durationMinutes: 30,
   }) as any;
-  const booking = controller.book({
+  const booking = await controller.book({
     holdId: secondHold.id,
     patientId: 'patient-hold-2',
   }) as any;
@@ -424,7 +424,7 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
 
 test('legacy consultation routes are scoped to participants, providers, and admins', async () => {
   const controller = new ConsultationsController(new ConsultationService());
-  const booking = controller.book({
+  const booking = await controller.book({
     patientId: 'patient-legacy-access',
     professionalId: 'provider-legacy-access',
     scheduledFor: tomorrowAt(10),
@@ -456,7 +456,7 @@ test('legacy consultation routes are scoped to participants, providers, and admi
 
 test('clinical continuity endpoints require consultation participants or admins', async () => {
   const controller = new ConsultationsController(new ConsultationService());
-  const booking = controller.book({
+  const booking = await controller.book({
     patientId: 'patient-clinical-access',
     professionalId: 'provider-clinical-access',
     scheduledFor: tomorrowAt(11),
@@ -559,7 +559,7 @@ test('clinical continuity endpoints require consultation participants or admins'
 test('clinical governance blocks cross-provider leakage and quarantined attachment access', async () => {
   const consultations = new ConsultationService();
   const controller = new ConsultationsController(consultations);
-  const booking = controller.book({
+  const booking = await controller.book({
     patientId: 'patient-governed-access',
     professionalId: 'provider-governed-access',
     scheduledFor: tomorrowAt(12),

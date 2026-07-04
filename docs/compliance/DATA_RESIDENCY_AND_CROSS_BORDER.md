@@ -1,6 +1,21 @@
 # Data Residency & Cross-Border Transfer
 
-Status: **Open decision** · Last updated: 2026-07
+Status: **Decided — data resident in Nigeria (Lagos)** · Last updated: 2026-07
+
+## Decision (2026-07)
+
+LifeNest personal/health data is to be **resident in Nigeria (Lagos)**. No
+cross-border transfer of Nigerian personal data is intended. This removes the
+NDPA cross-border concern **provided the hosting actually sits in-country.**
+
+> **Engineering follow-up (must verify, does not block Phase 1 build):** Render
+> and Supabase do not obviously offer a Lagos/Nigeria region — their defaults are
+> US/EU (Supabase's nearest is typically South Africa). To honour this decision,
+> confirm each component's real region and, where a Nigeria region isn't
+> available, plan migration to a Nigeria-capable host / local data centre before
+> sensitive donor/patient data is persisted at scale (Phase 1 step 3+). Until
+> verified in-country, treat the deployment as still transferring data offshore.
+
 
 Under NDPA, transferring Nigerian personal data **outside Nigeria** requires an
 adequate legal basis (adequacy decision, appropriate safeguards, or the data

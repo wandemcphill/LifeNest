@@ -105,10 +105,10 @@ class MemoryClinicalPersistence {
   }
 }
 
-test('unlinked minor is blocked from sensitive consultation booking', () => {
+test('unlinked minor is blocked from sensitive consultation booking', async () => {
   const controller = new ConsultationsController(new ConsultationService());
 
-  assert.throws(
+  await assert.rejects(
     () =>
       controller.book(
         {
@@ -127,7 +127,7 @@ test('unlinked minor is blocked from sensitive consultation booking', () => {
   );
 });
 
-test('guardian access is active-scope bounded to dependents only', () => {
+test('guardian access is active-scope bounded to dependents only', async () => {
   const service = new ConsultationService();
   const controller = new ConsultationsController(service);
   const guardian = {
@@ -139,7 +139,7 @@ test('guardian access is active-scope bounded to dependents only', () => {
     dependentIds: ['minor-linked'],
   };
 
-  const booking = controller.book(
+  const booking = await controller.book(
     {
       patientId: 'minor-linked',
       professionalId: 'provider-guardian',
@@ -150,7 +150,7 @@ test('guardian access is active-scope bounded to dependents only', () => {
 
   assert.equal(booking.patientId, 'minor-linked');
   assert.equal(controller.list('minor-linked', undefined, guardian).length, 1);
-  assert.throws(
+  await assert.rejects(
     () =>
       controller.book(
         {

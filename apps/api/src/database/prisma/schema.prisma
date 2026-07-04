@@ -3425,3 +3425,140 @@ model HospitalDirectoryEntry {
 
   @@index([verificationStatus, createdAt])
 }
+
+// ---------------------------------------------------------------------------
+// Institution OS — one verified Organization, capability-gated.
+// See platform-docs/LIFE_NETWORK_AND_INSTITUTION_OS.md and packages/contracts.
+// ---------------------------------------------------------------------------
+
+enum InstitutionKind {
+  hospital
+  clinic
+  pharmacy
+  laboratory
+  blood_bank
+  fertility_clinic
+  ngo
+  government_health
+  red_cross
+}
+
+enum OrgVerificationTier {
+  self_declared
+  document_verified
+  partnered
+}
+
+enum InstitutionPlanTier {
+  free
+  starter
+  professional
+  enterprise
+}
+
+enum OrgMemberRole {
+  owner
+  admin
+  ops
+  clinician
+  front_desk
+  pharmacist
+  lab_tech
+}
+
+enum OrgMembershipStatus {
+  invited
+  active
+  suspended
+  removed
+}
+
+enum OrgVerificationReviewStatus {
+  pending
+  approved
+  rejected
+}
+
+model Organization {
+  id               String              @id @default(uuid())
+  name             String
+  kind             InstitutionKind
+  verificationTier OrgVerificationTier @default(self_declared)
+  planTier         InstitutionPlanTier @default(free)
+  districtCode     DistrictCode?
+  ownerUserId      String
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  branches         OrganizationBranch[]
+  memberships      OrgMembership[]
+  capabilityGrants OrgCapabilityGrant[]
+  verifications    OrgVerificationSubmission[]
+
+  @@index([kind])
+  @@index([ownerUserId])
+}
+
+model OrganizationBranch {
+  id             String        @id @default(uuid())
+  organizationId String
+  name           String
+  isPrimary      Boolean       @default(false)
+  districtCode   DistrictCode?
+  address        String?
+  phone          String?
+  createdAt      DateTime      @default(now())
+
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+model OrgMembership {
+  id             String              @id @default(uuid())
+  organizationId String
+  branchId       String?
+  userId         String?
+  email          String
+  role           OrgMemberRole
+  status         OrgMembershipStatus @default(invited)
+  invitedAt      DateTime            @default(now())
+  joinedAt       DateTime?
+
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, email])
+  @@index([organizationId])
+  @@index([userId])
+}
+
+model OrgCapabilityGrant {
+  id             String       @id @default(uuid())
+  organizationId String
+  capability     String
+  grantedByPlan  Boolean      @default(true)
+  grantedAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, capability])
+  @@index([organizationId])
+}
+
+model OrgVerificationSubmission {
+  id             String                      @id @default(uuid())
+  organizationId String
+  requestedTier  OrgVerificationTier
+  documentUrl    String?
+  licenseNumber  String?
+  status         OrgVerificationReviewStatus @default(pending)
+  reviewerId     String?
+  reviewNote     String?
+  createdAt      DateTime                    @default(now())
+  reviewedAt     DateTime?
+
+  organization   Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([status])
+}

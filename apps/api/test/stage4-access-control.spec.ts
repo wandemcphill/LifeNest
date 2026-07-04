@@ -159,7 +159,7 @@ test('legacy consultation listing, detail, and lifecycle are scoped to patient, 
   const stranger = user('stranger-stage4-consult') as any;
   const admin = user('admin-stage4-consult', 'admin') as any;
 
-  const bookingA = controller.book(
+  const bookingA = await controller.book(
     {
       patientId: patientA.id,
       professionalId: providerA.id,
@@ -168,7 +168,7 @@ test('legacy consultation listing, detail, and lifecycle are scoped to patient, 
     },
     patientA,
   ) as any;
-  const bookingB = controller.book(
+  const bookingB = await controller.book(
     {
       patientId: patientB.id,
       professionalId: providerB.id,
