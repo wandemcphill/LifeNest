@@ -9,6 +9,7 @@ import '../core/widgets/lifenest_network_image.dart';
 import '../core/widgets/lifenest_primitives.dart';
 import '../features/awareness/ui/awareness_blood_shell.dart';
 import '../features/cart/ui/cart_screen.dart';
+import '../features/life_network/ui/donor_card_screen.dart';
 import '../features/life_network/ui/eligibility_checker_screen.dart';
 import '../features/feed/ui/fyp_reels_shell.dart';
 import '../features/health_vault/health_vault.dart';
@@ -263,6 +264,22 @@ class _AppShellState extends State<AppShell> {
                     openResource(
                       '/life/eligibility',
                       (_) => EligibilityCheckerScreen(
+                        repository: _providers.read(
+                          _providers.lifeNetworkRepository,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                _SafetyResourceTile(
+                  icon: Icons.badge_outlined,
+                  title: 'My donor card',
+                  body: 'Blood type, impact, responder status, and Life Credits.',
+                  onTap: () {
+                    openResource(
+                      '/donor/card',
+                      (_) => DonorCardScreen(
                         repository: _providers.read(
                           _providers.lifeNetworkRepository,
                         ),
