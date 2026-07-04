@@ -322,6 +322,36 @@ export function getSalesSummary(token: string, orgId: string, start?: string, en
   );
 }
 
+// --- assistant ("Ask LifeNest" / setup copilot) ---
+
+// Mirrors the backend AssistantReply shape (assistant.service.ts). The console
+// only ever calls it with the `institution_console` context.
+export type ConsoleAssistantContext = 'institution_console' | 'general';
+
+export interface AssistantSuggestedAction {
+  readonly label: string;
+  readonly route?: string;
+}
+
+export interface AssistantReply {
+  readonly reply: string;
+  readonly usedTools: readonly string[];
+  readonly disclaimers: readonly string[];
+  readonly suggestedActions: readonly AssistantSuggestedAction[];
+}
+
+export function askAssistant(
+  token: string,
+  message: string,
+  context: ConsoleAssistantContext = 'institution_console',
+) {
+  return consoleApiRequest<AssistantReply>(API_ENDPOINTS.assistant.message, {
+    method: 'POST',
+    body: { context, message },
+    token,
+  });
+}
+
 // Substitute `:param` path segments. Throws if a required param is missing so a
 // malformed URL never silently reaches the API.
 export function withParams(template: string, params: Record<string, string>): string {

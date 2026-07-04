@@ -48,6 +48,7 @@ export const API_ROUTES = {
   lifeCredits: '/life-credits',
   lifeEligibility: '/life/eligibility',
   donor: '/donor',
+  assistant: '/assistant',
 } as const;
 
 export type ApiRouteKey = keyof typeof API_ROUTES;
@@ -483,6 +484,9 @@ export const API_ENDPOINTS = {
   donor: {
     me: `${API_ROUTES.donor}/me`,
     eligibility: `${API_ROUTES.donor}/me/eligibility`,
+  },
+  assistant: {
+    message: `${API_ROUTES.assistant}/message`,
   },
 } as const;
 

@@ -7,6 +7,7 @@ import '../core/navigation/lifenest_route_dispatcher.dart';
 import '../core/providers/lifenest_providers.dart';
 import '../core/widgets/lifenest_network_image.dart';
 import '../core/widgets/lifenest_primitives.dart';
+import '../features/assistant/ui/ask_lifenest_screen.dart';
 import '../features/awareness/ui/awareness_blood_shell.dart';
 import '../features/cart/ui/cart_screen.dart';
 import '../features/life_network/ui/donor_card_screen.dart';
@@ -225,6 +226,22 @@ class _AppShellState extends State<AppShell> {
                       'Your private health tools and community support, always a tap away.',
                 ),
                 const SizedBox(height: 12),
+                _SafetyResourceTile(
+                  icon: Icons.forum_outlined,
+                  title: 'Ask LifeNest',
+                  body: 'Get grounded answers on donating, care, or a health topic.',
+                  onTap: () {
+                    openResource(
+                      '/assistant',
+                      (_) => AskLifeNestScreen(
+                        repository: _providers.read(
+                          _providers.assistantRepository,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
                 _SafetyResourceTile(
                   icon: Icons.enhanced_encryption_outlined,
                   title: 'Health Vault',

@@ -15,6 +15,7 @@ interface NavItem {
 // a Free org never sees commerce/inventory/analytics it cannot use.
 const NAV_ITEMS: readonly NavItem[] = [
   { href: '/console', label: 'Overview' },
+  { href: '/console/assistant', label: 'Setup copilot' },
   { href: '/console/profile', label: 'Profile & branches', capability: 'profile' },
   { href: '/console/staff', label: 'Staff & seats' },
   { href: '/console/services', label: 'Services & bookings', capability: 'bookings' },
