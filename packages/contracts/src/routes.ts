@@ -42,6 +42,12 @@ export const API_ROUTES = {
   treasury: '/admin/treasury',
   hospitals: '/admin/hospitals',
   supportEscalations: '/admin/support-escalations',
+  // Institution OS + Life Network (Phase 1). Org identity is capability-gated;
+  // these back the institution console and the mobile donor surfaces.
+  organizations: '/organizations',
+  lifeCredits: '/life-credits',
+  lifeEligibility: '/life/eligibility',
+  donor: '/donor',
 } as const;
 
 export type ApiRouteKey = keyof typeof API_ROUTES;
@@ -439,6 +445,37 @@ export const API_ENDPOINTS = {
     sessionLogs: `${API_ROUTES.visitSafety}/sessions/:id/logs`,
     noCheckoutDetection: `${API_ROUTES.visitSafety}/no-checkout/run`,
     adminNotes: `${API_ROUTES.visitSafety}/sessions/:id/admin-notes`,
+  },
+  organizations: {
+    create: API_ROUTES.organizations,
+    get: `${API_ROUTES.organizations}/:id`,
+    setPlan: `${API_ROUTES.organizations}/:id/plan`,
+    createBranch: `${API_ROUTES.organizations}/:id/branches`,
+    listBranches: `${API_ROUTES.organizations}/:id/branches`,
+    inviteMember: `${API_ROUTES.organizations}/:id/members`,
+    listMembers: `${API_ROUTES.organizations}/:id/members`,
+    acceptMember: `${API_ROUTES.organizations}/members/:membershipId/accept`,
+    setMemberRole: `${API_ROUTES.organizations}/members/:membershipId/role`,
+    removeMember: `${API_ROUTES.organizations}/members/:membershipId`,
+    submitVerification: `${API_ROUTES.organizations}/:id/verification`,
+    reviewVerification: `${API_ROUTES.organizations}/verification/:submissionId/review`,
+    capabilities: `${API_ROUTES.organizations}/:id/capabilities`,
+    inventory: `${API_ROUTES.organizations}/:orgId/inventory`,
+    inventoryAlerts: `${API_ROUTES.organizations}/:orgId/inventory/alerts`,
+    inventoryMovements: `${API_ROUTES.organizations}/:orgId/inventory/:itemId/movements`,
+  },
+  lifeCredits: {
+    balance: `${API_ROUTES.lifeCredits}/balance`,
+    ledger: API_ROUTES.lifeCredits,
+    earn: `${API_ROUTES.lifeCredits}/earn`,
+    redeem: `${API_ROUTES.lifeCredits}/redeem`,
+  },
+  lifeEligibility: {
+    check: `${API_ROUTES.lifeEligibility}/check`,
+  },
+  donor: {
+    me: `${API_ROUTES.donor}/me`,
+    eligibility: `${API_ROUTES.donor}/me/eligibility`,
   },
 } as const;
 

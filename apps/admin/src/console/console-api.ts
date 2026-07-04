@@ -1,0 +1,206 @@
+import {
+  API_ENDPOINTS,
+  type AuthResponseDto,
+  type CreateOrganizationInput,
+  type InstitutionPlanTier,
+  type InviteMemberInput,
+  type OrgCapability,
+  type OrganizationBranch,
+  type OrganizationSummary,
+  type OrgMembership,
+  type OrgMemberRole,
+  type RefreshSessionDto,
+} from '@lifenest/contracts';
+import { resolveAdminApiBaseUrl } from '../lib/admin-runtime-config';
+
+// The live auth endpoints return the refresh session alongside the tokens; the
+// base AuthResponseDto omits it (same gap the platform-admin layer works
+// around), so the console models the full payload explicitly.
+export interface ConsoleAuthResponse extends AuthResponseDto {
+  readonly session: RefreshSessionDto;
+}
+
+// A single fetch wrapper shared by the console. Mirrors the platform-admin
+// client's error semantics but is org-persona agnostic (no admin-role coupling).
+
+export class ConsoleApiError extends Error {
+  readonly status: number;
+  readonly details?: unknown;
+
+  constructor(message: string, status: number, details?: unknown) {
+    super(message);
+    this.name = 'ConsoleApiError';
+    this.status = status;
+    this.details = details;
+  }
+}
+
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+interface RequestOptions {
+  readonly method?: HttpMethod;
+  readonly body?: unknown;
+  readonly token?: string;
+}
+
+export async function consoleApiRequest<T>(
+  path: string,
+  { method = 'GET', body, token }: RequestOptions = {},
+): Promise<T> {
+  const response = await fetch(`${resolveAdminApiBaseUrl()}${path}`, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+
+  const payload = await parseResponse(response);
+
+  if (!response.ok) {
+    throw new ConsoleApiError(errorMessage(payload, response.status), response.status, payload);
+  }
+
+  return payload as T;
+}
+
+// --- auth ---
+
+export function consoleLogin(email: string, password: string, deviceId: string) {
+  return consoleApiRequest<ConsoleAuthResponse>(API_ENDPOINTS.auth.login, {
+    method: 'POST',
+    body: { email, password, deviceId },
+  });
+}
+
+export function consoleRefresh(refreshToken: string, deviceId?: string) {
+  return consoleApiRequest<ConsoleAuthResponse>(API_ENDPOINTS.auth.refresh, {
+    method: 'POST',
+    body: { refreshToken, deviceId },
+  });
+}
+
+export function consoleLogout(refreshToken: string) {
+  return consoleApiRequest<{ loggedOut: boolean }>(API_ENDPOINTS.auth.logout, {
+    method: 'POST',
+    body: { refreshToken },
+  });
+}
+
+// --- organizations ---
+
+export interface OrganizationCapabilitiesDto {
+  readonly organizationId: string;
+  readonly planTier: InstitutionPlanTier;
+  readonly verificationTier: string;
+  readonly capabilities: readonly OrgCapability[];
+}
+
+export function createOrganization(token: string, input: CreateOrganizationInput) {
+  return consoleApiRequest<OrganizationSummary>(API_ENDPOINTS.organizations.create, {
+    method: 'POST',
+    body: input,
+    token,
+  });
+}
+
+export function getOrganization(token: string, id: string) {
+  return consoleApiRequest<OrganizationSummary>(
+    withParams(API_ENDPOINTS.organizations.get, { id }),
+    { token },
+  );
+}
+
+export function getOrganizationCapabilities(token: string, id: string) {
+  return consoleApiRequest<OrganizationCapabilitiesDto>(
+    withParams(API_ENDPOINTS.organizations.capabilities, { id }),
+    { token },
+  );
+}
+
+export function listBranches(token: string, id: string) {
+  return consoleApiRequest<OrganizationBranch[]>(
+    withParams(API_ENDPOINTS.organizations.listBranches, { id }),
+    { token },
+  );
+}
+
+export function listMembers(token: string, id: string) {
+  return consoleApiRequest<OrgMembership[]>(
+    withParams(API_ENDPOINTS.organizations.listMembers, { id }),
+    { token },
+  );
+}
+
+export function inviteMember(token: string, input: InviteMemberInput) {
+  return consoleApiRequest<OrgMembership>(
+    withParams(API_ENDPOINTS.organizations.inviteMember, { id: input.organizationId }),
+    { method: 'POST', body: input, token },
+  );
+}
+
+export function setMemberRole(token: string, membershipId: string, role: OrgMemberRole) {
+  return consoleApiRequest<OrgMembership>(
+    withParams(API_ENDPOINTS.organizations.setMemberRole, { membershipId }),
+    { method: 'POST', body: { role }, token },
+  );
+}
+
+export function removeMember(token: string, membershipId: string) {
+  return consoleApiRequest<{ removed: boolean }>(
+    withParams(API_ENDPOINTS.organizations.removeMember, { membershipId }),
+    { method: 'DELETE', token },
+  );
+}
+
+// Substitute `:param` path segments. Throws if a required param is missing so a
+// malformed URL never silently reaches the API.
+export function withParams(template: string, params: Record<string, string>): string {
+  return template.replace(/:([a-zA-Z]+)/g, (_match, key: string) => {
+    const value = params[key];
+    if (value === undefined || value === '') {
+      throw new Error(`Missing path parameter "${key}" for ${template}`);
+    }
+    return encodeURIComponent(value);
+  });
+}
+
+async function parseResponse(response: Response) {
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    return response.text();
+  }
+  return response.json();
+}
+
+function errorMessage(payload: unknown, status: number): string {
+  const message = findMessage(payload);
+  if (message) {
+    return message;
+  }
+  if (status === 401) {
+    return 'Your console session is invalid or expired.';
+  }
+  if (status === 403) {
+    return 'You do not have access to this organization resource.';
+  }
+  return `Console API request failed with ${status}`;
+}
+
+function findMessage(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(findMessage).filter(Boolean).join(' ') || undefined;
+  }
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  return findMessage(record.message) || findMessage(record.error);
+}
