@@ -51,6 +51,22 @@ export class OrgCommerceController {
     return this.commerce.listListings(orgId);
   }
 
+  // Consumer-facing catalog: any signed-in user can see an org's ACTIVE services
+  // to book them. Not org-membership gated (buyers are not staff); the seller
+  // must hold the bookings capability.
+  @Get('catalog')
+  catalog(@Param('orgId') orgId: string, @CurrentUser() actor: RequestUser) {
+    if (!actor?.id) {
+      throw new ForbiddenException('Sign-in is required.');
+    }
+    const org = this.organizations.getOrganization(orgId);
+    this.organizations.assertCapability(orgId, 'bookings');
+    return {
+      organization: { id: org.id, name: org.name, kind: org.kind },
+      services: this.commerce.listListings(orgId).filter((service) => service.active),
+    };
+  }
+
   @Post('services/:serviceId')
   updateService(
     @Param('orgId') orgId: string,

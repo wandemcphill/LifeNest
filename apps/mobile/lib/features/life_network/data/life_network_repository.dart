@@ -33,6 +33,113 @@ class LifeNetworkRepository {
     final response = await _apiClient.get('/life-credits/balance');
     return ApiJson.intValue(ApiJson.map(response.body)['balance']);
   }
+
+  /// Consumer catalog: an organization's ACTIVE, bookable services.
+  Future<OrgCatalog> fetchCatalog(String organizationId) async {
+    final response = await _apiClient.get('/organizations/$organizationId/catalog');
+    return OrgCatalog.fromJson(ApiJson.map(response.body));
+  }
+
+  /// Book a service and open payment over the escrow rails. `reference` is an
+  /// idempotency key so a retried tap never double-books.
+  Future<BookingResult> bookService({
+    required String organizationId,
+    required String serviceId,
+    required String scheduledFor,
+    required String reference,
+  }) async {
+    final response = await _apiClient.post(
+      '/organizations/$organizationId/services/$serviceId/book',
+      body: {'scheduledFor': scheduledFor, 'reference': reference},
+    );
+    return BookingResult.fromJson(ApiJson.map(response.body));
+  }
+}
+
+class ServiceListing {
+  final String id;
+  final String name;
+  final String? description;
+  final int priceNgn;
+  final String category;
+  final int? durationMinutes;
+
+  const ServiceListing({
+    required this.id,
+    required this.name,
+    required this.priceNgn,
+    required this.category,
+    this.description,
+    this.durationMinutes,
+  });
+
+  factory ServiceListing.fromJson(Map<String, Object?> json) {
+    return ServiceListing(
+      id: ApiJson.stringValue(json['id']),
+      name: ApiJson.stringValue(json['name']),
+      description: ApiJson.optionalString(json['description']),
+      priceNgn: ApiJson.intValue(json['priceNgn']),
+      category: ApiJson.stringValue(json['category'], 'general'),
+      durationMinutes: json['durationMinutes'] == null
+          ? null
+          : ApiJson.intValue(json['durationMinutes']),
+    );
+  }
+}
+
+class OrgCatalog {
+  final String organizationId;
+  final String organizationName;
+  final List<ServiceListing> services;
+
+  const OrgCatalog({
+    required this.organizationId,
+    required this.organizationName,
+    required this.services,
+  });
+
+  factory OrgCatalog.fromJson(Map<String, Object?> json) {
+    final org = ApiJson.map(json['organization']);
+    return OrgCatalog(
+      organizationId: ApiJson.stringValue(org['id']),
+      organizationName: ApiJson.stringValue(org['name'], 'Institution'),
+      services: ApiJson.mapList(json['services'])
+          .map(ServiceListing.fromJson)
+          .toList(growable: false),
+    );
+  }
+}
+
+class BookingResult {
+  final String bookingId;
+  final String status;
+  final int amountNgn;
+  final String? protectedReference;
+  final String? authorizationUrl;
+
+  const BookingResult({
+    required this.bookingId,
+    required this.status,
+    required this.amountNgn,
+    this.protectedReference,
+    this.authorizationUrl,
+  });
+
+  factory BookingResult.fromJson(Map<String, Object?> json) {
+    final booking = ApiJson.map(json['booking']);
+    final checkout = ApiJson.optionalMap(json['checkout']) ?? const {};
+    final paymentIntent = ApiJson.optionalMap(checkout['paymentIntent']) ?? const {};
+    return BookingResult(
+      bookingId: ApiJson.stringValue(booking['id']),
+      status: ApiJson.stringValue(booking['status'], 'requested'),
+      amountNgn: ApiJson.intValue(booking['amountNgn']),
+      protectedReference: ApiJson.optionalString(booking['protectedReference']),
+      authorizationUrl: ApiJson.optionalString(paymentIntent['authorizationUrl']) ??
+          ApiJson.optionalString(paymentIntent['authorization_url']),
+    );
+  }
+
+  bool get isEscrowProtected => protectedReference != null;
 }
 
 class EligibilityResult {

@@ -11,6 +11,7 @@ import '../features/awareness/ui/awareness_blood_shell.dart';
 import '../features/cart/ui/cart_screen.dart';
 import '../features/life_network/ui/donor_card_screen.dart';
 import '../features/life_network/ui/eligibility_checker_screen.dart';
+import '../features/life_network/ui/service_booking_screen.dart';
 import '../features/feed/ui/fyp_reels_shell.dart';
 import '../features/health_vault/health_vault.dart';
 import '../features/home/ui/home_feed_shell.dart';
@@ -280,6 +281,22 @@ class _AppShellState extends State<AppShell> {
                     openResource(
                       '/donor/card',
                       (_) => DonorCardScreen(
+                        repository: _providers.read(
+                          _providers.lifeNetworkRepository,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                _SafetyResourceTile(
+                  icon: Icons.event_available_outlined,
+                  title: 'Book a service',
+                  body: 'Book care from a verified institution — protected by escrow.',
+                  onTap: () {
+                    openResource(
+                      '/life/book',
+                      (_) => ServiceBookingScreen(
                         repository: _providers.read(
                           _providers.lifeNetworkRepository,
                         ),

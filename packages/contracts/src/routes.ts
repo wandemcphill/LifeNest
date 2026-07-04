@@ -465,6 +465,7 @@ export const API_ENDPOINTS = {
     inventoryMovements: `${API_ROUTES.organizations}/:orgId/inventory/:itemId/movements`,
     services: `${API_ROUTES.organizations}/:orgId/services`,
     service: `${API_ROUTES.organizations}/:orgId/services/:serviceId`,
+    catalog: `${API_ROUTES.organizations}/:orgId/catalog`,
     bookService: `${API_ROUTES.organizations}/:orgId/services/:serviceId/book`,
     bookings: `${API_ROUTES.organizations}/:orgId/bookings`,
     bookingStatus: `${API_ROUTES.organizations}/:orgId/bookings/:bookingId/status`,
