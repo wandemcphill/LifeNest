@@ -34,6 +34,7 @@ import { TreasuryModule } from './modules/treasury/treasury.module';
 import { CreatorSubscribersModule } from './modules/creator-subscribers/creator-subscribers.module';
 import { PostingFeesModule } from './modules/posting-fees/posting-fees.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { EligibilityModule } from './modules/eligibility/eligibility.module';
 import { ObservabilityModule } from './modules/observability';
 import { OperationalOutboxModule } from './modules/operational-outbox';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -104,6 +105,7 @@ import { SupportEscalationsModule } from './modules/support-escalations/support-
     CreatorSubscribersModule,
     PostingFeesModule,
     OrganizationsModule,
+    EligibilityModule,
     StorageModule,
     StorefrontsModule,
     SubscriptionsModule,
