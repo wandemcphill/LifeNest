@@ -36,6 +36,7 @@ import { PostingFeesModule } from './modules/posting-fees/posting-fees.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { EligibilityModule } from './modules/eligibility/eligibility.module';
 import { LifeCreditsModule } from './modules/life-credits/life-credits.module';
+import { DonorModule } from './modules/donor/donor.module';
 import { ObservabilityModule } from './modules/observability';
 import { OperationalOutboxModule } from './modules/operational-outbox';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -108,6 +109,7 @@ import { SupportEscalationsModule } from './modules/support-escalations/support-
     OrganizationsModule,
     EligibilityModule,
     LifeCreditsModule,
+    DonorModule,
     StorageModule,
     StorefrontsModule,
     SubscriptionsModule,

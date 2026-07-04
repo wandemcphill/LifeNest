@@ -3588,3 +3588,24 @@ model LifeCreditEntry {
   @@unique([userId, reference])
   @@index([userId])
 }
+
+// ---------------------------------------------------------------------------
+// Donor foundation — blood type, emergency-responder opt-in, coarse location,
+// and donation history. Location is a COARSE bucket; exact coordinates never
+// leave the device. See platform-docs/LIFE_NETWORK_AND_INSTITUTION_OS.md.
+// ---------------------------------------------------------------------------
+
+model DonorProfile {
+  userId                     String    @id
+  bloodType                  String?
+  isEmergencyResponder       Boolean   @default(false)
+  locationBucket             String?
+  lastDonationAt             DateTime?
+  lifetimeDonations          Int       @default(0)
+  consentedEmergencyMatching Boolean   @default(false)
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  @@index([bloodType])
+  @@index([isEmergencyResponder])
+}
