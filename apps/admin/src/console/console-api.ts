@@ -2,9 +2,9 @@ import {
   API_ENDPOINTS,
   type AuthResponseDto,
   type CreateOrganizationInput,
-  type InstitutionPlanTier,
   type InviteMemberInput,
   type OrgCapability,
+  type OrgCapabilityGrant,
   type OrganizationBranch,
   type OrganizationSummary,
   type OrgMembership,
@@ -93,11 +93,17 @@ export function consoleLogout(refreshToken: string) {
 
 // --- organizations ---
 
+// Matches the organizations `:id/capabilities` controller response exactly.
 export interface OrganizationCapabilitiesDto {
-  readonly organizationId: string;
-  readonly planTier: InstitutionPlanTier;
-  readonly verificationTier: string;
   readonly capabilities: readonly OrgCapability[];
+  readonly grants: readonly OrgCapabilityGrant[];
+}
+
+export interface CreateBranchInput {
+  readonly name: string;
+  readonly districtCode?: string;
+  readonly address?: string;
+  readonly phone?: string;
 }
 
 export function createOrganization(token: string, input: CreateOrganizationInput) {
@@ -126,6 +132,13 @@ export function listBranches(token: string, id: string) {
   return consoleApiRequest<OrganizationBranch[]>(
     withParams(API_ENDPOINTS.organizations.listBranches, { id }),
     { token },
+  );
+}
+
+export function createBranch(token: string, id: string, input: CreateBranchInput) {
+  return consoleApiRequest<OrganizationBranch>(
+    withParams(API_ENDPOINTS.organizations.createBranch, { id }),
+    { method: 'POST', body: input, token },
   );
 }
 
