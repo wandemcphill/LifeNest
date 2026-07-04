@@ -2,6 +2,7 @@ import {
   API_ENDPOINTS,
   type AuthResponseDto,
   type CreateOrganizationInput,
+  type InstitutionPlanTier,
   type InventoryAlert,
   type InventoryItem,
   type InventoryMovement,
@@ -14,6 +15,7 @@ import {
   type OrgMembership,
   type OrgMemberRole,
   type RefreshSessionDto,
+  type VerificationTier,
 } from '@lifenest/contracts';
 import { resolveAdminApiBaseUrl } from '../lib/admin-runtime-config';
 
@@ -122,6 +124,34 @@ export function getOrganization(token: string, id: string) {
   return consoleApiRequest<OrganizationSummary>(
     withParams(API_ENDPOINTS.organizations.get, { id }),
     { token },
+  );
+}
+
+export function setOrganizationPlan(token: string, id: string, tier: InstitutionPlanTier) {
+  return consoleApiRequest<OrganizationSummary>(
+    withParams(API_ENDPOINTS.organizations.setPlan, { id }),
+    { method: 'POST', body: { tier }, token },
+  );
+}
+
+export interface VerificationSubmissionDto {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly requestedTier: VerificationTier;
+  readonly status: 'pending' | 'approved' | 'rejected';
+  readonly documentUrl?: string;
+  readonly licenseNumber?: string;
+  readonly createdAt: string;
+}
+
+export function submitVerification(
+  token: string,
+  id: string,
+  input: { requestedTier: VerificationTier; documentUrl?: string; licenseNumber?: string },
+) {
+  return consoleApiRequest<VerificationSubmissionDto>(
+    withParams(API_ENDPOINTS.organizations.submitVerification, { id }),
+    { method: 'POST', body: input, token },
   );
 }
 
