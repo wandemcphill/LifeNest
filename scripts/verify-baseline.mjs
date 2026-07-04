@@ -85,23 +85,26 @@ for (const modelName of [
   requireIncludes('apps/api/src/database/prisma/schema.prisma', schema, modelName);
 }
 
+// The settlement split is now resolved per category by CommissionPolicyService
+// (default 40/60, behaviour-preserving). Guard the new architecture: the wallet
+// must route through the policy, and the policy's default must still be 40%.
 const wallet = read('apps/api/src/modules/wallet/wallet.service.ts');
-requirePattern(
+requireIncludes(
   'apps/api/src/modules/wallet/wallet.service.ts',
   wallet,
-  /platformPercentage:\s*40/,
-  'expected 40% platform split',
-);
-requirePattern(
-  'apps/api/src/modules/wallet/wallet.service.ts',
-  wallet,
-  /recipientPercentage:\s*60/,
-  'expected 60% recipient split',
+  'commissionPolicy.resolve',
 );
 requireIncludes(
   'apps/api/src/modules/wallet/wallet.service.ts',
   wallet,
   'Stores cannot receive tips',
+);
+const commissionPolicy = read('apps/api/src/modules/commission-policy/commission-policy.service.ts');
+requirePattern(
+  'apps/api/src/modules/commission-policy/commission-policy.service.ts',
+  commissionPolicy,
+  /kind:\s*'percent',\s*pct:\s*40/,
+  'expected commission-policy default of 40% (behaviour-preserving)',
 );
 
 const support = read('apps/api/src/modules/support-groups/support-group.service.ts');

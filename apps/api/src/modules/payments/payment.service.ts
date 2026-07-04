@@ -7,6 +7,10 @@ import {
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ConsultationService } from '../consultations/consultation.service';
+import {
+  CommissionCategory,
+  CommissionPolicyService,
+} from '../commission-policy/commission-policy.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
 import { RealtimeEventService } from '../realtime/realtime-event.service';
 import {
@@ -78,8 +82,10 @@ export interface PaymentSplit {
   readonly grossAmount: number;
   readonly platformAmount: number;
   readonly recipientAmount: number;
-  readonly platformPercentage: 40;
-  readonly recipientPercentage: 60;
+  // Widened from the old literal 40/60 — resolved per category by
+  // CommissionPolicyService; defaults remain 40/60 until a category is re-priced.
+  readonly platformPercentage: number;
+  readonly recipientPercentage: number;
 }
 
 export interface PaymentReconciliationSettlementBreakdown {
@@ -347,6 +353,8 @@ export class PaymentService implements OnModuleInit {
   private coinPurchaseSettlementHandler?: CoinPurchaseSettlementHandler;
   private coinPurchaseReversalHandler?: CoinPurchaseReversalHandler;
 
+  private readonly commissionPolicy: CommissionPolicyService;
+
   constructor(
     private readonly wallet?: WalletService,
     @Optional() private readonly prisma?: PrismaService,
@@ -355,8 +363,11 @@ export class PaymentService implements OnModuleInit {
     @Optional() private readonly realtime?: RealtimeEventService,
     @Optional() private readonly consultations?: ConsultationService,
     @Optional() registry?: PaymentProviderRegistry,
+    @Optional() commissionPolicy?: CommissionPolicyService,
   ) {
     this.providerRegistry = registry ?? new PaymentProviderRegistry();
+    // Defaulted so `new PaymentService()` and the direct tests keep working.
+    this.commissionPolicy = commissionPolicy ?? new CommissionPolicyService();
   }
 
   getProviderRegistry(): PaymentProviderRegistry {
@@ -369,7 +380,7 @@ export class PaymentService implements OnModuleInit {
 
   calculatePlatformCommission(amount: number): number {
     this.assertPositiveAmount(amount);
-    return this.roundMoney(amount * 0.4);
+    return this.calculateSplit(amount).platformAmount;
   }
 
   registerProtectedSettlementHandler(handler: ProtectedPaymentSettlementHandler): void {
@@ -390,24 +401,29 @@ export class PaymentService implements OnModuleInit {
 
   calculateHostRevenue(amount: number): number {
     this.assertPositiveAmount(amount);
-    return this.roundMoney(amount * 0.6);
+    return this.calculateSplit(amount).recipientAmount;
   }
 
-  calculateSplit(amount: number): PaymentSplit {
+  calculateSplit(amount: number, category: CommissionCategory = 'other'): PaymentSplit {
     this.assertPositiveAmount(amount);
 
     const grossAmount = this.roundMoney(amount);
-    const platformAmount = this.calculatePlatformCommission(grossAmount);
+    const outcome = this.commissionPolicy.resolve(category, grossAmount);
+    const platformAmount = this.roundMoney(outcome.platformAmount);
     const recipientAmount = this.roundMoney(grossAmount - platformAmount);
+    const platformPercentage =
+      grossAmount > 0 ? this.roundMoney((platformAmount / grossAmount) * 100) : 0;
     const split = Object.freeze({
       grossAmount,
       platformAmount,
       recipientAmount,
-      platformPercentage: 40 as const,
-      recipientPercentage: 60 as const,
+      platformPercentage,
+      recipientPercentage: this.roundMoney(100 - platformPercentage),
     });
 
-    this.assertFortySixtySplit(split);
+    // resolve() already enforces the category ceiling for percent policies; here
+    // we only guard value conservation (platform + recipient == gross).
+    this.assertSplitConserves(split);
 
     return split;
   }
@@ -2534,13 +2550,11 @@ export class PaymentService implements OnModuleInit {
     }
   }
 
-  private assertFortySixtySplit(split: PaymentSplit): void {
-    if (
-      split.platformPercentage !== 40 ||
-      split.recipientPercentage !== 60 ||
-      this.roundMoney(split.platformAmount + split.recipientAmount) !== split.grossAmount
-    ) {
-      throw new Error('Payment split must remain 40/60 and balance to the gross amount');
+  // The split percentage is now category-driven (CommissionPolicyService); value
+  // must still be conserved: platform + recipient always equals gross.
+  private assertSplitConserves(split: PaymentSplit): void {
+    if (this.roundMoney(split.platformAmount + split.recipientAmount) !== split.grossAmount) {
+      throw new Error('Payment split must balance to the gross amount');
     }
   }
 
@@ -2875,12 +2889,18 @@ export class PaymentService implements OnModuleInit {
 
       if (principalAmount !== undefined && escrowFeeAmount !== undefined) {
         const principalSplit = this.calculateSplit(principalAmount);
+        const grossAmount = transaction.amount;
+        const platformAmount = this.roundMoney(principalSplit.platformAmount + escrowFeeAmount);
+        // Derive the percentage from the actual amounts (platform cut includes
+        // the escrow fee) rather than assuming a fixed 40/60.
+        const platformPercentage =
+          grossAmount > 0 ? this.roundMoney((platformAmount / grossAmount) * 100) : 0;
         return Object.freeze({
-          grossAmount: transaction.amount,
-          platformAmount: this.roundMoney(principalSplit.platformAmount + escrowFeeAmount),
+          grossAmount,
+          platformAmount,
           recipientAmount: principalSplit.recipientAmount,
-          platformPercentage: 40 as const,
-          recipientPercentage: 60 as const,
+          platformPercentage,
+          recipientPercentage: this.roundMoney(100 - platformPercentage),
         });
       }
     }

@@ -12,6 +12,10 @@ import { HealthcarePilotOperationsService } from '../healthcare-marketplace-ops/
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
 import { RealtimeEventService } from '../realtime/realtime-event.service';
 import {
+  CommissionCategory,
+  CommissionPolicyService,
+} from '../commission-policy/commission-policy.service';
+import {
   WALLET_DURABLE_BALANCE_STORE,
   type WalletDurableBalanceStore,
 } from './wallet-durable-balance-store.token';
@@ -71,8 +75,10 @@ export interface WalletSettlementPreview {
   readonly grossAmount: number;
   readonly platformFee: number;
   readonly creatorAmount: number;
-  readonly platformPercentage: 40;
-  readonly recipientPercentage: 60;
+  // Widened from the old literal 40/60 — the split is now resolved per category
+  // by CommissionPolicyService. Defaults remain 40/60 until a category is re-priced.
+  readonly platformPercentage: number;
+  readonly recipientPercentage: number;
 }
 
 export interface WalletSettlementInput {
@@ -292,6 +298,10 @@ export class WalletService implements OnModuleInit {
   // consistent across the store transaction's await boundary.
   private durableAppendChain: Promise<unknown> = Promise.resolve();
 
+  // The take-rate resolver. Defaulted so `new WalletService()` (and the direct
+  // tests) keep working; DI supplies the shared singleton in production.
+  private readonly commissionPolicy: CommissionPolicyService;
+
   constructor(
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly audit?: AuditService,
@@ -301,7 +311,10 @@ export class WalletService implements OnModuleInit {
     @Optional()
     @Inject(WALLET_DURABLE_BALANCE_STORE)
     private readonly durableStore?: WalletDurableBalanceStore,
-  ) {}
+    @Optional() commissionPolicy?: CommissionPolicyService,
+  ) {
+    this.commissionPolicy = commissionPolicy ?? new CommissionPolicyService();
+  }
 
   /**
    * True when a durable, cross-instance balance authority is configured. In this
@@ -543,7 +556,7 @@ export class WalletService implements OnModuleInit {
     this.assertLedgerIntegrity();
     this.assertStoresCannotReceiveTips(input.purpose, input.recipientType);
 
-    const settlement = this.buildSettlement(input.amount);
+    const settlement = this.buildSettlement(input.amount, input.purpose);
     const reference = this.normalizeReference(
       input.reference || this.createUniqueSettlementReference(),
     );
@@ -575,7 +588,7 @@ export class WalletService implements OnModuleInit {
       ...(input.metadata || {}),
       purpose: input.purpose || 'other',
       grossAmount: settlement.grossAmount,
-      split: '40/60',
+      split: `${settlement.platformPercentage}/${settlement.recipientPercentage}`,
     };
 
     const platformEntry = (await this.appendDurable({
@@ -935,7 +948,7 @@ export class WalletService implements OnModuleInit {
     this.assertLedgerIntegrity();
     this.assertStoresCannotReceiveTips(input.purpose, input.recipientType);
 
-    const settlement = this.buildSettlement(input.amount);
+    const settlement = this.buildSettlement(input.amount, input.purpose);
     const originalReference = this.normalizeReference(input.reference);
     const reversalReference = this.normalizeReference(
       input.reversalReference || `${originalReference}:reversal`,
@@ -947,7 +960,7 @@ export class WalletService implements OnModuleInit {
       reversalReference,
       purpose: input.purpose || 'other',
       grossAmount: settlement.grossAmount,
-      split: '40/60',
+      split: `${settlement.platformPercentage}/${settlement.recipientPercentage}`,
     };
     const platform = await this.reverseCredit({
       accountId: PLATFORM_ACCOUNT_ID,
@@ -1717,23 +1730,51 @@ export class WalletService implements OnModuleInit {
     };
   }
 
-  private buildSettlement(amount: number): WalletSettlementPreview {
+  private buildSettlement(
+    amount: number,
+    purpose?: WalletSettlementPurpose,
+  ): WalletSettlementPreview {
     this.assertPositiveAmount(amount);
 
     const grossAmount = this.roundMoney(amount);
-    const platformFee = this.roundMoney(grossAmount * 0.4);
+    const category = this.categoryForPurpose(purpose);
+    const outcome = this.commissionPolicy.resolve(category, grossAmount);
+    const platformFee = this.roundMoney(outcome.platformAmount);
     const creatorAmount = this.roundMoney(grossAmount - platformFee);
+    const platformPercentage =
+      grossAmount > 0 ? this.roundMoney((platformFee / grossAmount) * 100) : 0;
     const settlement = Object.freeze({
       grossAmount,
       platformFee,
       creatorAmount,
-      platformPercentage: 40 as const,
-      recipientPercentage: 60 as const,
+      platformPercentage,
+      recipientPercentage: this.roundMoney(100 - platformPercentage),
     });
 
-    this.assertFortySixtySettlement(settlement);
+    // resolve() already enforces the category ceiling for percent policies; here
+    // we only guard value conservation (platform + recipient == gross).
+    this.assertSettlementConserves(settlement);
 
     return settlement;
+  }
+
+  // Maps a settlement purpose to a commission category. Unknown/undefined →
+  // 'other' (40% default), so callers without a purpose are unchanged.
+  private categoryForPurpose(purpose?: WalletSettlementPurpose): CommissionCategory {
+    switch (purpose) {
+      case 'consultation':
+        return 'consultation';
+      case 'subscription':
+        return 'subscription';
+      case 'room_rental':
+        return 'room_rental';
+      case 'tip':
+        return 'tip';
+      case 'order':
+        return 'order';
+      default:
+        return 'other';
+    }
   }
 
   private assertStoresCannotReceiveTips(
@@ -1751,14 +1792,14 @@ export class WalletService implements OnModuleInit {
     }
   }
 
-  private assertFortySixtySettlement(settlement: WalletSettlementPreview): void {
+  // The split percentage is now category-driven (CommissionPolicyService), but
+  // value must still be conserved: platform + recipient always equals gross.
+  private assertSettlementConserves(settlement: WalletSettlementPreview): void {
     if (
-      settlement.platformPercentage !== 40 ||
-      settlement.recipientPercentage !== 60 ||
       this.roundMoney(settlement.platformFee + settlement.creatorAmount) !==
-        settlement.grossAmount
+      settlement.grossAmount
     ) {
-      throw new Error('Wallet settlement split must remain 40/60 and balance to the gross amount');
+      throw new Error('Wallet settlement must balance to the gross amount');
     }
   }
 
@@ -2252,12 +2293,16 @@ export class WalletService implements OnModuleInit {
       const grossAmount =
         this.numberFromPrisma((platformEntry.metadata as any)?.grossAmount) ||
         this.roundMoney(platformEntry.amount + recipientEntry.amount);
+      // Derive the percentage from the persisted amounts so a re-priced
+      // settlement hydrates with its real split, not a hardcoded 40/60.
+      const platformPercentage =
+        grossAmount > 0 ? this.roundMoney((platformEntry.amount / grossAmount) * 100) : 0;
       const settlement = Object.freeze({
         grossAmount,
         platformFee: platformEntry.amount,
         creatorAmount: recipientEntry.amount,
-        platformPercentage: 40 as const,
-        recipientPercentage: 60 as const,
+        platformPercentage,
+        recipientPercentage: this.roundMoney(100 - platformPercentage),
         reference,
         currency: platformEntry.currency,
         platformEntry,
