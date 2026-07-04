@@ -38,6 +38,7 @@ import { EligibilityModule } from './modules/eligibility/eligibility.module';
 import { LifeCreditsModule } from './modules/life-credits/life-credits.module';
 import { DonorModule } from './modules/donor/donor.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
+import { AssistantModule } from './modules/assistant/assistant.module';
 import { ObservabilityModule } from './modules/observability';
 import { OperationalOutboxModule } from './modules/operational-outbox';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -112,6 +113,7 @@ import { SupportEscalationsModule } from './modules/support-escalations/support-
     LifeCreditsModule,
     DonorModule,
     InventoryModule,
+    AssistantModule,
     StorageModule,
     StorefrontsModule,
     SubscriptionsModule,
