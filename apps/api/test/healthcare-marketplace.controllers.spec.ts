@@ -267,7 +267,9 @@ test('verification credential upload intent binds to current user and subject tr
       credentialType: 'professional_license',
       documentIds: [intent.document.id],
       evidence: { reviewerOnly: 'private-note' },
-      expiresAt: '2026-07-01T00:00:00.000Z',
+      // Relative future expiry so the subject-trust assertion does not rot once
+      // this calendar date elapses.
+      expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
     },
     provider as any,
   ) as any;

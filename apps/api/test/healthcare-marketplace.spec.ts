@@ -422,7 +422,9 @@ test("credential upload intents remain private and approvals produce trust badge
     submittedBy: "provider-1",
     credentialType: "professional_license",
     documentIds: [intent.document.id],
-    expiresAt: "2026-07-01T00:00:00.000Z",
+    // Relative future expiry (within the listExpiring(90) window) so the test
+    // does not rot once this calendar date elapses.
+    expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
   });
   verification.updateCredentialDocumentStatus(intent.document.id, {
     scanStatus: "passed",

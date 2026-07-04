@@ -24,7 +24,11 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # 24: the API direct-test runner executes native strip-types specs
+          # (eligibility, email-system, hospital-directory, push-notification)
+          # directly under `node --test`, which requires native TS type
+          # stripping (Node >= 23.6). Node 20 throws ERR_UNKNOWN_FILE_EXTENSION.
+          node-version: 24
 
       - name: Local infra canon checks
         run: node scripts/check-canon.mjs
