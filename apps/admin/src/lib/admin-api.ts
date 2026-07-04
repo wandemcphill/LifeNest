@@ -1255,6 +1255,35 @@ export function updateTippingCommission(token: string, percent: number) {
   });
 }
 
+// Aggregate admin economy settings (single read/write surface). Used here for
+// the org-commerce booking commission lever, which has no dedicated endpoint.
+export interface EconomySettingsDto {
+  tipCommissionPercent: number;
+  orgCommerceCommissionPercent: number;
+  coinConversionRate: number;
+  coinConversionFeePercent: number;
+  postingFees: { PHOTO: number; VIDEO: number; FEATURED: number };
+  providers: {
+    defaultProvider: 'paystack' | 'korapay';
+    autoFailover: boolean;
+    paystackEnabled: boolean;
+    korapayEnabled: boolean;
+  };
+}
+
+export function fetchEconomySettings(token: string) {
+  return adminApiRequest<EconomySettingsDto>(API_ENDPOINTS.adminEconomy.settings, { token });
+}
+
+export function updateOrgCommerceCommission(token: string, percent: number) {
+  return adminApiRequest<EconomySettingsDto>(API_ENDPOINTS.adminEconomy.settings, {
+    method: 'POST',
+    token,
+    body: { orgCommerceCommissionPercent: percent },
+    retries: 0,
+  });
+}
+
 export interface CoinConversionConfigDto {
   rate: number;
   feePercent: number;

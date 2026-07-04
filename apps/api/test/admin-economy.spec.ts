@@ -43,19 +43,27 @@ const { PostingFeeConfig } = require('../src/modules/posting-fees/posting-fee.co
 const { PostingFeeService } = require('../src/modules/posting-fees/posting-fee.service') as typeof import('../src/modules/posting-fees/posting-fee.service');
 const { CoinConversionService } = require('../src/modules/coins/coin-conversion.service') as typeof import('../src/modules/coins/coin-conversion.service');
 const { PaymentService } = require('../src/modules/payments/payment.service') as typeof import('../src/modules/payments/payment.service');
+const { OrgCommerceCommissionConfig } = require('../src/modules/org-commerce/org-commerce-commission.config') as typeof import('../src/modules/org-commerce/org-commerce-commission.config');
 
 function makeService() {
   const tip = new TipCommissionConfig(40);
   const conversions = new CoinConversionService(undefined as any, undefined as any, undefined as any);
   const postingFees = new PostingFeeService({} as any, new PostingFeeConfig({ PHOTO: 0, VIDEO: 0, FEATURED: 0 }));
   const payments = new PaymentService();
-  return { service: new AdminEconomyService(tip, conversions, postingFees, payments), tip, payments };
+  const orgCommission = new OrgCommerceCommissionConfig(10);
+  return {
+    service: new AdminEconomyService(tip, conversions, postingFees, payments, orgCommission),
+    tip,
+    payments,
+    orgCommission,
+  };
 }
 
 test('aggregates all economy settings', () => {
   const { service } = makeService();
   const settings = service.getSettings();
   assert.equal(settings.tipCommissionPercent, 40);
+  assert.equal(settings.orgCommerceCommissionPercent, 10);
   assert.equal(settings.providers.defaultProvider, 'paystack');
   assert.deepEqual(settings.postingFees, { PHOTO: 0, VIDEO: 0, FEATURED: 0 });
   assert.equal(typeof settings.coinConversionRate, 'number');
@@ -91,4 +99,20 @@ test('updates coin conversion rate and fee', () => {
 test('rejects invalid commission via the underlying config', () => {
   const { service } = makeService();
   assert.throws(() => service.updateSettings({ tipCommissionPercent: 150 }), /between 0 and 100/);
+});
+
+test('updates org-commerce commission and delegates to its config', () => {
+  const { service, orgCommission } = makeService();
+  const updated = service.updateSettings({ orgCommerceCommissionPercent: 15 });
+  assert.equal(updated.orgCommerceCommissionPercent, 15);
+  assert.equal(orgCommission.getPercent(), 15);
+  assert.equal(orgCommission.getRate(), 0.15);
+});
+
+test('rejects invalid org-commerce commission via the underlying config', () => {
+  const { service } = makeService();
+  assert.throws(
+    () => service.updateSettings({ orgCommerceCommissionPercent: -5 }),
+    /between 0 and 100/,
+  );
 });

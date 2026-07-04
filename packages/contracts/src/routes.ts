@@ -42,6 +42,7 @@ export const API_ROUTES = {
   treasury: '/admin/treasury',
   hospitals: '/admin/hospitals',
   supportEscalations: '/admin/support-escalations',
+  adminEconomy: '/admin/economy',
   // Institution OS + Life Network (Phase 1). Org identity is capability-gated;
   // these back the institution console and the mobile donor surfaces.
   organizations: '/organizations',
@@ -257,6 +258,9 @@ export const API_ENDPOINTS = {
     conversions: `${API_ROUTES.coins}/conversions`,
     conversionQuote: `${API_ROUTES.coins}/conversions/quote`,
     conversionConfig: `${API_ROUTES.coins}/conversions/config`,
+  },
+  adminEconomy: {
+    settings: API_ROUTES.adminEconomy,
   },
   analytics: {
     events: `${API_ROUTES.analytics}/events`,

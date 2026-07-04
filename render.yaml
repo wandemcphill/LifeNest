@@ -159,6 +159,8 @@ envVarGroups:
       # ---- Creator economy (Phase 6+) ----
       - key: TIP_COMMISSION_PERCENT
         value: "40"
+      - key: ORG_COMMERCE_COMMISSION_PERCENT
+        value: "10"
       - key: PHOTO_POST_FEE
         value: "0"
       - key: VIDEO_POST_FEE

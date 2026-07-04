@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { CoinConversionService } from '../coins/coin-conversion.service';
+import { OrgCommerceCommissionConfig } from '../org-commerce/org-commerce-commission.config';
 import { PaymentService } from '../payments/payment.service';
 import { PostingFeeService } from '../posting-fees/posting-fee.service';
 import { TipCommissionConfig } from '../tipping/tip-commission.config';
 
 export interface EconomySettings {
   tipCommissionPercent: number;
+  orgCommerceCommissionPercent: number;
   coinConversionRate: number;
   coinConversionFeePercent: number;
   postingFees: { PHOTO: number; VIDEO: number; FEATURED: number };
@@ -19,6 +21,7 @@ export interface EconomySettings {
 
 export interface EconomySettingsPatch {
   tipCommissionPercent?: number;
+  orgCommerceCommissionPercent?: number;
   coinConversionRate?: number;
   coinConversionFeePercent?: number;
   postingFees?: Partial<{ PHOTO: number; VIDEO: number; FEATURED: number }>;
@@ -41,6 +44,7 @@ export class AdminEconomyService {
     private readonly conversions: CoinConversionService,
     private readonly postingFees: PostingFeeService,
     private readonly payments: PaymentService,
+    private readonly orgCommerceCommission: OrgCommerceCommissionConfig,
   ) {}
 
   getSettings(): EconomySettings {
@@ -48,6 +52,7 @@ export class AdminEconomyService {
     const providers = this.payments.getProviderConfig();
     return {
       tipCommissionPercent: this.tipCommission.getPercent(),
+      orgCommerceCommissionPercent: this.orgCommerceCommission.getPercent(),
       coinConversionRate: conversion.rate,
       coinConversionFeePercent: conversion.feePercent,
       postingFees: this.postingFees.getFees(),
@@ -63,6 +68,9 @@ export class AdminEconomyService {
   updateSettings(patch: EconomySettingsPatch): EconomySettings {
     if (patch.tipCommissionPercent !== undefined) {
       this.tipCommission.setPercent(patch.tipCommissionPercent);
+    }
+    if (patch.orgCommerceCommissionPercent !== undefined) {
+      this.orgCommerceCommission.setPercent(patch.orgCommerceCommissionPercent);
     }
     if (patch.coinConversionRate !== undefined || patch.coinConversionFeePercent !== undefined) {
       this.conversions.setConfig({

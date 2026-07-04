@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { OrgCommerceCommissionConfig } from './org-commerce-commission.config';
 
 // Institution service catalog + bookings. Payments reuse the existing escrow /
 // protected-transactions rails (no new money path here). Bookings are
@@ -39,11 +40,6 @@ const BOOKING_TRANSITIONS: Record<OrgBookingStatus, OrgBookingStatus[]> = {
   cancelled: [],
   no_show: [],
 };
-
-// Default platform commission on booking revenue. Illustrative until wired to
-// the admin-editable economy config; the ledger/escrow remain the source of
-// truth for money actually moved.
-const PLATFORM_COMMISSION_RATE = 0.1;
 
 export interface ServiceListing {
   id: string;
@@ -124,7 +120,16 @@ export class OrgCommerceService {
   private readonly listings = new Map<string, ServiceListing>();
   private readonly bookings = new Map<string, OrgBooking>();
 
-  constructor(@Optional() private readonly prisma?: PrismaService) {}
+  private readonly commission: OrgCommerceCommissionConfig;
+
+  constructor(
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() commission?: OrgCommerceCommissionConfig,
+  ) {
+    // Default keeps `new OrgCommerceService()` (and the direct tests) working —
+    // seeds from ORG_COMMERCE_COMMISSION_PERCENT, default 10%.
+    this.commission = commission ?? new OrgCommerceCommissionConfig();
+  }
 
   // --- service listings ---
 
@@ -346,7 +351,7 @@ export class OrgCommerceService {
     });
 
     const grossNgn = recognized.reduce((sum, b) => sum + b.amountNgn, 0);
-    const commissionNgn = Math.round(grossNgn * PLATFORM_COMMISSION_RATE);
+    const commissionNgn = Math.round(grossNgn * this.commission.getRate());
 
     const byService = new Map<string, number>();
     for (const b of recognized) {

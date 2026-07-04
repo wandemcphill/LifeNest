@@ -4,10 +4,12 @@ import type { EscrowFeeTierDto } from '@lifenest/contracts';
 import {
   configureEscrowFeeTiers,
   fetchCoinConversionConfig,
+  fetchEconomySettings,
   fetchEscrowFeeTiers,
   fetchPostingFees,
   fetchTippingCommission,
   updateCoinConversionConfig,
+  updateOrgCommerceCommission,
   updatePostingFees,
   updateTippingCommission,
   type CoinConversionConfigDto,
@@ -44,6 +46,7 @@ export default function MonetizationPage() {
 
   const [postingFees, setPostingFees] = useState<PostingFeeMapDto | null>(null);
   const [commission, setCommission] = useState('');
+  const [orgCommission, setOrgCommission] = useState('');
   const [coinConfig, setCoinConfig] = useState<CoinConversionConfigDto | null>(null);
   const [tiers, setTiers] = useState<EditableTier[]>([]);
 
@@ -53,14 +56,16 @@ export default function MonetizationPage() {
   const load = useCallback(async () => {
     setState('loading');
     try {
-      const [fees, comm, coins, feeTiers] = await Promise.all([
+      const [fees, comm, coins, feeTiers, economy] = await Promise.all([
         authorizedRequest((token) => fetchPostingFees(token)),
         authorizedRequest((token) => fetchTippingCommission(token)),
         authorizedRequest((token) => fetchCoinConversionConfig(token)),
         authorizedRequest((token) => fetchEscrowFeeTiers(token)).catch(() => [] as EscrowFeeTierDto[]),
+        authorizedRequest((token) => fetchEconomySettings(token)),
       ]);
       setPostingFees(fees);
       setCommission(String(comm.tipCommissionPercent ?? ''));
+      setOrgCommission(String(economy.orgCommerceCommissionPercent ?? ''));
       setCoinConfig(coins);
       setTiers(feeTiers.map(tierToEditable));
       setState('ready');
@@ -115,6 +120,24 @@ export default function MonetizationPage() {
       setBusy(null);
     }
   }, [commission, authorizedRequest, flash]);
+
+  const saveOrgCommission = useCallback(async () => {
+    const percent = Number(orgCommission);
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+      flash('orgCommission', 'Enter a percent between 0 and 100.');
+      return;
+    }
+    setBusy('orgCommission');
+    try {
+      const updated = await authorizedRequest((token) => updateOrgCommerceCommission(token, percent));
+      setOrgCommission(String(updated.orgCommerceCommissionPercent));
+      flash('orgCommission', 'Institution booking commission saved.');
+    } catch (error) {
+      flash('orgCommission', error instanceof Error ? error.message : 'Save failed.');
+    } finally {
+      setBusy(null);
+    }
+  }, [orgCommission, authorizedRequest, flash]);
 
   const saveCoinConfig = useCallback(async () => {
     if (!coinConfig) return;
@@ -244,6 +267,22 @@ export default function MonetizationPage() {
               </Field>
             </div>
             <SaveRow busy={busy === 'commission'} onSave={() => void saveCommission()} msg={actionMsg.commission} />
+          </section>
+
+          {/* Institution booking commission (org-commerce) */}
+          <section style={cardStyle}>
+            <h2 style={cardTitleStyle}>Institution booking commission</h2>
+            <p style={hintStyle}>
+              Platform&rsquo;s percentage cut of institution service bookings. Drives the reported
+              commission/net split; escrow &amp; ledger remain the source of truth for money moved.
+            </p>
+            <div style={formGridStyle}>
+              <Field label="Commission percent (%)">
+                <input style={inputStyle} inputMode="decimal" value={orgCommission}
+                  onChange={(e) => setOrgCommission(e.target.value)} />
+              </Field>
+            </div>
+            <SaveRow busy={busy === 'orgCommission'} onSave={() => void saveOrgCommission()} msg={actionMsg.orgCommission} />
           </section>
 
           {/* Coin conversion */}
