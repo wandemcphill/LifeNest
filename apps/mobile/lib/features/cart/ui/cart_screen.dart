@@ -48,11 +48,28 @@ class LifeNestCart {
 
   static const int deliveryFeeNgn = 800;
 
+  // A discount applied by redeeming Life Credits (non-cashable → discount only).
+  // The redemption itself is recorded on the server ledger; this is the local
+  // cart application. 1 credit = ₦1 off, capped so the total never goes below 0.
+  static int lifeCreditsDiscountNgn = 0;
+  static String? lifeCreditsDiscountLabel;
+
   static int get itemCount => lines.fold(0, (sum, l) => sum + l.qty);
   static int get subtotalNgn =>
       lines.fold(0, (sum, l) => sum + l.unitPriceNgn * l.qty);
+
+  // Discount can never exceed the payable amount (subtotal + delivery).
+  static int get appliedDiscountNgn => lines.isEmpty
+      ? 0
+      : lifeCreditsDiscountNgn.clamp(0, subtotalNgn + deliveryFeeNgn);
+
   static int get totalNgn =>
-      lines.isEmpty ? 0 : subtotalNgn + deliveryFeeNgn;
+      lines.isEmpty ? 0 : subtotalNgn + deliveryFeeNgn - appliedDiscountNgn;
+
+  static void applyLifeCreditsDiscount(int amountNgn, String label) {
+    lifeCreditsDiscountNgn = amountNgn < 0 ? 0 : amountNgn;
+    lifeCreditsDiscountLabel = amountNgn > 0 ? label : null;
+  }
 }
 
 String formatNgn(int amount) {
@@ -356,6 +373,13 @@ class _CartSummaryBar extends StatelessWidget {
           _SummaryRow(label: 'Subtotal', value: formatNgn(subtotal)),
           const SizedBox(height: 6),
           _SummaryRow(label: 'Delivery', value: formatNgn(delivery)),
+          if (LifeNestCart.appliedDiscountNgn > 0) ...[
+            const SizedBox(height: 6),
+            _SummaryRow(
+              label: LifeNestCart.lifeCreditsDiscountLabel ?? 'Life Credits',
+              value: '−${formatNgn(LifeNestCart.appliedDiscountNgn)}',
+            ),
+          ],
           const Divider(height: 20),
           _SummaryRow(label: 'Total', value: formatNgn(total), bold: true),
           const SizedBox(height: 14),
@@ -431,6 +455,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 700));
     if (!mounted) return;
     LifeNestCart.lines.clear();
+    LifeNestCart.applyLifeCreditsDiscount(0, '');
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -522,6 +547,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     label: 'Delivery',
                     value: formatNgn(LifeNestCart.deliveryFeeNgn),
                   ),
+                  if (LifeNestCart.appliedDiscountNgn > 0) ...[
+                    const SizedBox(height: 6),
+                    _SummaryRow(
+                      label: LifeNestCart.lifeCreditsDiscountLabel ??
+                          'Life Credits',
+                      value: '−${formatNgn(LifeNestCart.appliedDiscountNgn)}',
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   _SummaryRow(
                     label: 'Total',

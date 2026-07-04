@@ -34,6 +34,28 @@ class LifeNetworkRepository {
     return ApiJson.intValue(ApiJson.map(response.body)['balance']);
   }
 
+  /// The Life Credits ledger (earn/redeem history), newest last (as stored).
+  Future<List<LifeCreditEntry>> fetchCreditLedger() async {
+    final response = await _apiClient.get('/life-credits');
+    return ApiJson.mapList(response.body)
+        .map(LifeCreditEntry.fromJson)
+        .toList(growable: false);
+  }
+
+  /// Redeem credits for a health-service discount. Non-cashable — credits only
+  /// ever become a discount, never NGN. `reference` is an idempotency key.
+  Future<LifeCreditEntry> redeemCredits({
+    required String redemption,
+    required int amount,
+    required String reference,
+  }) async {
+    final response = await _apiClient.post(
+      '/life-credits/redeem',
+      body: {'redemption': redemption, 'amount': amount, 'reference': reference},
+    );
+    return LifeCreditEntry.fromJson(ApiJson.map(response.body));
+  }
+
   /// Consumer catalog: an organization's ACTIVE, bookable services.
   Future<OrgCatalog> fetchCatalog(String organizationId) async {
     final response = await _apiClient.get('/organizations/$organizationId/catalog');
@@ -140,6 +162,41 @@ class BookingResult {
   }
 
   bool get isEscrowProtected => protectedReference != null;
+}
+
+/// One row of the non-cashable Life Credits ledger.
+class LifeCreditEntry {
+  final String id;
+  final String direction; // earn | redeem
+  final int amount;
+  final int balanceAfter;
+  final String? reason;
+  final String? redemption;
+  final String createdAt;
+
+  const LifeCreditEntry({
+    required this.id,
+    required this.direction,
+    required this.amount,
+    required this.balanceAfter,
+    required this.createdAt,
+    this.reason,
+    this.redemption,
+  });
+
+  bool get isEarn => direction == 'earn';
+
+  factory LifeCreditEntry.fromJson(Map<String, Object?> json) {
+    return LifeCreditEntry(
+      id: ApiJson.stringValue(json['id']),
+      direction: ApiJson.stringValue(json['direction'], 'earn'),
+      amount: ApiJson.intValue(json['amount']),
+      balanceAfter: ApiJson.intValue(json['balanceAfter']),
+      reason: ApiJson.optionalString(json['reason']),
+      redemption: ApiJson.optionalString(json['redemption']),
+      createdAt: ApiJson.stringValue(json['createdAt']),
+    );
+  }
 }
 
 class EligibilityResult {

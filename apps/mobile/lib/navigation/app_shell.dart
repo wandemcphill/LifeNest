@@ -10,9 +10,7 @@ import '../core/widgets/lifenest_primitives.dart';
 import '../features/assistant/ui/ask_lifenest_screen.dart';
 import '../features/awareness/ui/awareness_blood_shell.dart';
 import '../features/cart/ui/cart_screen.dart';
-import '../features/life_network/ui/donor_card_screen.dart';
-import '../features/life_network/ui/eligibility_checker_screen.dart';
-import '../features/life_network/ui/service_booking_screen.dart';
+import '../features/life_network/ui/life_network_home_screen.dart';
 import '../features/feed/ui/fyp_reels_shell.dart';
 import '../features/health_vault/health_vault.dart';
 import '../features/home/ui/home_feed_shell.dart';
@@ -275,47 +273,38 @@ class _AppShellState extends State<AppShell> {
                 ),
                 const SizedBox(height: 10),
                 _SafetyResourceTile(
-                  icon: Icons.bloodtype_outlined,
-                  title: 'Can I donate?',
-                  body: 'Check your blood-donation eligibility in a minute.',
+                  icon: Icons.diversity_1_outlined,
+                  title: 'Life Network',
+                  body:
+                      'Donate, book care, and redeem Life Credits — all in one place.',
                   onTap: () {
                     openResource(
-                      '/life/eligibility',
-                      (_) => EligibilityCheckerScreen(
+                      '/life',
+                      (_) => LifeNetworkHomeScreen(
                         repository: _providers.read(
                           _providers.lifeNetworkRepository,
                         ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                _SafetyResourceTile(
-                  icon: Icons.badge_outlined,
-                  title: 'My donor card',
-                  body: 'Blood type, impact, responder status, and Life Credits.',
-                  onTap: () {
-                    openResource(
-                      '/donor/card',
-                      (_) => DonorCardScreen(
-                        repository: _providers.read(
-                          _providers.lifeNetworkRepository,
+                        onOpenAwareness: () => rootNavigator.push(
+                          MaterialPageRoute<void>(
+                            settings: RouteSettings(
+                              name: LifeNestRouteDispatcher.awarenessPath,
+                            ),
+                            builder: (_) => AwarenessBloodShell(
+                              repository: _providers.read(
+                                _providers.awarenessRepository,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                _SafetyResourceTile(
-                  icon: Icons.event_available_outlined,
-                  title: 'Book a service',
-                  body: 'Book care from a verified institution — protected by escrow.',
-                  onTap: () {
-                    openResource(
-                      '/life/book',
-                      (_) => ServiceBookingScreen(
-                        repository: _providers.read(
-                          _providers.lifeNetworkRepository,
+                        onAskLifeNest: () => rootNavigator.push(
+                          MaterialPageRoute<void>(
+                            settings: const RouteSettings(name: '/assistant'),
+                            builder: (_) => AskLifeNestScreen(
+                              repository: _providers.read(
+                                _providers.assistantRepository,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     );
