@@ -9,6 +9,7 @@ import '../core/widgets/lifenest_network_image.dart';
 import '../core/widgets/lifenest_primitives.dart';
 import '../features/awareness/ui/awareness_blood_shell.dart';
 import '../features/cart/ui/cart_screen.dart';
+import '../features/life_network/ui/eligibility_checker_screen.dart';
 import '../features/feed/ui/fyp_reels_shell.dart';
 import '../features/health_vault/health_vault.dart';
 import '../features/home/ui/home_feed_shell.dart';
@@ -248,6 +249,22 @@ class _AppShellState extends State<AppShell> {
                       (_) => AwarenessBloodShell(
                         repository: _providers.read(
                           _providers.awarenessRepository,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                _SafetyResourceTile(
+                  icon: Icons.bloodtype_outlined,
+                  title: 'Can I donate?',
+                  body: 'Check your blood-donation eligibility in a minute.',
+                  onTap: () {
+                    openResource(
+                      '/life/eligibility',
+                      (_) => EligibilityCheckerScreen(
+                        repository: _providers.read(
+                          _providers.lifeNetworkRepository,
                         ),
                       ),
                     );

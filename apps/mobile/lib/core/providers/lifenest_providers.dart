@@ -14,6 +14,7 @@ import '../../features/live/data/support_group_repository.dart';
 import '../../features/medical/medical.dart';
 import '../../features/notifications/data/notifications_repository.dart';
 import '../../features/feed/data/nestreel_repository.dart';
+import '../../features/life_network/data/life_network_repository.dart';
 import '../../features/payments/data/payment_repository.dart';
 import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/search/data/search_repository.dart';
@@ -213,6 +214,11 @@ class LifeNestProviders {
         () => NestReelRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<LifeNetworkRepository> lifeNetworkRepository =
+      LifeNestProvider<LifeNetworkRepository>(
+        () => LifeNetworkRepository(apiClient.read()),
+      );
+
   late final LifeNestProvider<HealthVaultRepository> healthVaultRepository =
       LifeNestProvider<HealthVaultRepository>(
         () => HealthVaultRepository(apiClient.read()),
@@ -321,6 +327,7 @@ class LifeNestProviders {
     supportGroupRepository.reset();
     replayRepository.reset();
     nestReelRepository.reset();
+    lifeNetworkRepository.reset();
     healthVaultRepository.reset();
     awarenessRepository.reset();
     medicalProviderDiscoveryRepository.reset();
