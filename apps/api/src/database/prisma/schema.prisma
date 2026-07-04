@@ -3562,3 +3562,29 @@ model OrgVerificationSubmission {
   @@index([organizationId])
   @@index([status])
 }
+
+// ---------------------------------------------------------------------------
+// Life Credits — NON-CASHABLE ledger. Earned on health behaviours, redeemed for
+// discounts only. Deliberately isolated from the coin/NGN wallet; there is no
+// convert-to-cash path. See platform-docs/LIFE_NETWORK_AND_INSTITUTION_OS.md.
+// ---------------------------------------------------------------------------
+
+enum LifeCreditDirection {
+  earn
+  redeem
+}
+
+model LifeCreditEntry {
+  id           String              @id @default(uuid())
+  userId       String
+  direction    LifeCreditDirection
+  amount       Int
+  reason       String?
+  redemption   String?
+  reference    String
+  balanceAfter Int
+  createdAt    DateTime            @default(now())
+
+  @@unique([userId, reference])
+  @@index([userId])
+}
