@@ -3609,3 +3609,54 @@ model DonorProfile {
   @@index([bloodType])
   @@index([isEmergencyResponder])
 }
+
+// ---------------------------------------------------------------------------
+// Inventory as an append-only MOVEMENT LEDGER (not a mutable count). onHand is
+// the sum of movement deltas, so concurrent/offline edits merge naturally.
+// Movements are idempotent per (itemId, reference).
+// ---------------------------------------------------------------------------
+
+enum InventoryMovementKind {
+  restock
+  sale
+  dispense
+  adjustment
+  expiry
+  transfer
+}
+
+model InventoryItem {
+  id                   String    @id @default(uuid())
+  organizationId       String
+  branchId             String?
+  name                 String
+  sku                  String?
+  unitPriceNgn         Int       @default(0)
+  prescriptionRequired Boolean   @default(false)
+  lowStockThreshold    Int       @default(5)
+  expiresAt            DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  movements            InventoryMovement[]
+
+  @@index([organizationId])
+}
+
+model InventoryMovement {
+  id             String                @id @default(uuid())
+  itemId         String
+  organizationId String
+  kind           InventoryMovementKind
+  quantityDelta  Int
+  reference      String
+  balanceAfter   Int
+  actorId        String?
+  createdAt      DateTime              @default(now())
+
+  item           InventoryItem         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, reference])
+  @@index([itemId])
+  @@index([organizationId])
+}
