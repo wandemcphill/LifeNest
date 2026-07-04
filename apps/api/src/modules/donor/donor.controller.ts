@@ -1,10 +1,13 @@
 import { Body, Controller, Get, Post, Put, UseGuards } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RequireFeature } from '../feature-flags/feature-flag.decorator';
+import { FeatureFlagsGuard } from '../feature-flags/feature-flags.guard';
 import { BloodType, DonorService } from './donor.service';
 import { DonationKind, EligibilityAnswers } from '../eligibility/eligibility.core';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, FeatureFlagsGuard)
+@RequireFeature('life_network')
 @Controller('donor')
 export class DonorController {
   constructor(private readonly donor: DonorService) {}

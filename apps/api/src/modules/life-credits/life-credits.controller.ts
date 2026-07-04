@@ -10,13 +10,16 @@ import {
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { canManageSecurity } from '../../common/auth/roles';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RequireFeature } from '../feature-flags/feature-flag.decorator';
+import { FeatureFlagsGuard } from '../feature-flags/feature-flags.guard';
 import {
   LifeCreditReason,
   LifeCreditRedemption,
   LifeCreditsService,
 } from './life-credits.service';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, FeatureFlagsGuard)
+@RequireFeature('life_credits')
 @Controller('life-credits')
 export class LifeCreditsController {
   constructor(private readonly credits: LifeCreditsService) {}

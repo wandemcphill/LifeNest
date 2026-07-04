@@ -40,6 +40,7 @@ import { DonorModule } from './modules/donor/donor.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { OrgCommerceModule } from './modules/org-commerce/org-commerce.module';
 import { AssistantModule } from './modules/assistant/assistant.module';
+import { FeatureFlagsModule } from './modules/feature-flags/feature-flags.module';
 import { ObservabilityModule } from './modules/observability';
 import { OperationalOutboxModule } from './modules/operational-outbox';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -116,6 +117,7 @@ import { SupportEscalationsModule } from './modules/support-escalations/support-
     InventoryModule,
     OrgCommerceModule,
     AssistantModule,
+    FeatureFlagsModule,
     StorageModule,
     StorefrontsModule,
     SubscriptionsModule,

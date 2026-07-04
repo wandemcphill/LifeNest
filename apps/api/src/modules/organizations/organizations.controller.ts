@@ -11,6 +11,8 @@ import {
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { canManageSecurity } from '../../common/auth/roles';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RequireFeature } from '../feature-flags/feature-flag.decorator';
+import { FeatureFlagsGuard } from '../feature-flags/feature-flags.guard';
 import {
   InstitutionKind,
   OrganizationService,
@@ -18,7 +20,8 @@ import {
 } from './organization.service';
 import { InstitutionPlanTier, OrgVerificationTier } from './organizations.config';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, FeatureFlagsGuard)
+@RequireFeature('institution_console')
 @Controller('organizations')
 export class OrganizationsController {
   constructor(private readonly organizations: OrganizationService) {}

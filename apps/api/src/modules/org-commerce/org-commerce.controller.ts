@@ -11,12 +11,17 @@ import {
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { canManageSecurity } from '../../common/auth/roles';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RequireFeature } from '../feature-flags/feature-flag.decorator';
+import { FeatureFlagsGuard } from '../feature-flags/feature-flags.guard';
 import type { OrgCapability } from '../organizations/organizations.config';
 import { OrganizationService } from '../organizations/organization.service';
 import { ProtectedTransactionsService } from '../protected-transactions/protected-transactions.service';
 import { OrgBookingStatus, OrgCommerceService } from './org-commerce.service';
 
-@UseGuards(JwtAuthGuard)
+// Staff commerce is gated behind institution_console; the consumer-facing
+// catalog + book handlers override to life_network (buyers are not staff).
+@UseGuards(JwtAuthGuard, FeatureFlagsGuard)
+@RequireFeature('institution_console')
 @Controller('organizations/:orgId')
 export class OrgCommerceController {
   constructor(
@@ -55,6 +60,7 @@ export class OrgCommerceController {
   // to book them. Not org-membership gated (buyers are not staff); the seller
   // must hold the bookings capability.
   @Get('catalog')
+  @RequireFeature('life_network')
   catalog(@Param('orgId') orgId: string, @CurrentUser() actor: RequestUser) {
     if (!actor?.id) {
       throw new ForbiddenException('Sign-in is required.');
@@ -125,6 +131,7 @@ export class OrgCommerceController {
   // Not org-membership gated (the buyer is not staff) — only the seller org must
   // hold the bookings capability.
   @Post('services/:serviceId/book')
+  @RequireFeature('life_network')
   async bookService(
     @Param('orgId') orgId: string,
     @Param('serviceId') serviceId: string,

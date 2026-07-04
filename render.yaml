@@ -161,6 +161,15 @@ envVarGroups:
         value: "40"
       - key: ORG_COMMERCE_COMMISSION_PERCENT
         value: "10"
+      # ---- Ship-dark feature flags (default enabled; set false to hide) ----
+      - key: FEATURE_LIFE_NETWORK
+        value: "true"
+      - key: FEATURE_INSTITUTION_CONSOLE
+        value: "true"
+      - key: FEATURE_LIFE_CREDITS
+        value: "true"
+      - key: FEATURE_AI_ASSISTANT
+        value: "true"
       - key: PHOTO_POST_FEE
         value: "0"
       - key: VIDEO_POST_FEE
