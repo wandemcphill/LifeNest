@@ -13,6 +13,9 @@ const int _statusMultipleChoices = 300;
 const int _statusBadRequest = 400;
 const int _statusUnauthorized = 401;
 
+/// Canonical HTTP header name used to carry the bearer access token.
+const String authorizationHeader = 'Authorization';
+
 class ApiClient {
   final Uri baseUri;
   final Map<String, String> defaultHeaders;
@@ -40,7 +43,7 @@ class ApiClient {
   }) {
     return ApiClient(
       baseUri: baseUri,
-      defaultHeaders: {'Authorization': 'Bearer $accessToken'},
+      defaultHeaders: {authorizationHeader: 'Bearer $accessToken'},
       defaultTimeout: defaultTimeout,
       httpClient: httpClient,
     );
@@ -182,7 +185,7 @@ class ApiClient {
     };
     final accessToken = await _currentAccessToken();
     if (accessToken != null && accessToken.isNotEmpty) {
-      mergedHeaders['Authorization'] = 'Bearer $accessToken';
+      mergedHeaders[authorizationHeader] = 'Bearer $accessToken';
     }
 
     final httpRequest = http.Request(method.toUpperCase(), uri);
