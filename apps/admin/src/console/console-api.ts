@@ -12,9 +12,13 @@ import {
   type OrgCapabilityGrant,
   type OrganizationBranch,
   type OrganizationSummary,
+  type OrgBooking,
+  type OrgBookingStatus,
   type OrgMembership,
   type OrgMemberRole,
+  type OrgSalesSummary,
   type RefreshSessionDto,
+  type ServiceListing,
   type VerificationTier,
 } from '@lifenest/contracts';
 import { resolveAdminApiBaseUrl } from '../lib/admin-runtime-config';
@@ -247,6 +251,74 @@ export function recordInventoryMovement(
   return consoleApiRequest<InventoryMovement>(
     withParams(API_ENDPOINTS.organizations.inventoryMovements, { orgId, itemId }),
     { method: 'POST', body: input, token },
+  );
+}
+
+// --- services & bookings (org-commerce) ---
+
+export interface CreateServiceInput {
+  readonly name: string;
+  readonly priceNgn: number;
+  readonly category?: string;
+  readonly description?: string;
+  readonly branchId?: string;
+  readonly durationMinutes?: number;
+}
+
+export function listServices(token: string, orgId: string) {
+  return consoleApiRequest<ServiceListing[]>(
+    withParams(API_ENDPOINTS.organizations.services, { orgId }),
+    { token },
+  );
+}
+
+export function createService(token: string, orgId: string, input: CreateServiceInput) {
+  return consoleApiRequest<ServiceListing>(
+    withParams(API_ENDPOINTS.organizations.services, { orgId }),
+    { method: 'POST', body: input, token },
+  );
+}
+
+export function updateService(
+  token: string,
+  orgId: string,
+  serviceId: string,
+  input: Partial<CreateServiceInput> & { active?: boolean },
+) {
+  return consoleApiRequest<ServiceListing>(
+    withParams(API_ENDPOINTS.organizations.service, { orgId, serviceId }),
+    { method: 'POST', body: input, token },
+  );
+}
+
+export function listBookings(token: string, orgId: string) {
+  return consoleApiRequest<OrgBooking[]>(
+    withParams(API_ENDPOINTS.organizations.bookings, { orgId }),
+    { token },
+  );
+}
+
+export function updateBookingStatus(
+  token: string,
+  orgId: string,
+  bookingId: string,
+  status: OrgBookingStatus,
+  paymentReference?: string,
+) {
+  return consoleApiRequest<OrgBooking>(
+    withParams(API_ENDPOINTS.organizations.bookingStatus, { orgId, bookingId }),
+    { method: 'POST', body: { status, paymentReference }, token },
+  );
+}
+
+export function getSalesSummary(token: string, orgId: string, start?: string, end?: string) {
+  const query = new URLSearchParams();
+  if (start) query.set('start', start);
+  if (end) query.set('end', end);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return consoleApiRequest<OrgSalesSummary>(
+    `${withParams(API_ENDPOINTS.organizations.sales, { orgId })}${suffix}`,
+    { token },
   );
 }
 
