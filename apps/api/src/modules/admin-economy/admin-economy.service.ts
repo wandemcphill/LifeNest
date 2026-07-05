@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service';
 import { CoinConversionService } from '../coins/coin-conversion.service';
 import {
   CommissionCategory,
@@ -53,6 +54,7 @@ export class AdminEconomyService {
     private readonly payments: PaymentService,
     private readonly orgCommerceCommission: OrgCommerceCommissionConfig,
     private readonly commissionPolicy: CommissionPolicyService,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   getSettings(): EconomySettings {
@@ -74,7 +76,7 @@ export class AdminEconomyService {
     };
   }
 
-  updateSettings(patch: EconomySettingsPatch): EconomySettings {
+  updateSettings(patch: EconomySettingsPatch, actorId?: string): EconomySettings {
     if (patch.tipCommissionPercent !== undefined) {
       this.tipCommission.setPercent(patch.tipCommissionPercent);
     }
@@ -84,7 +86,19 @@ export class AdminEconomyService {
     if (patch.commissionPolicies) {
       for (const [category, policy] of Object.entries(patch.commissionPolicies)) {
         if (policy) {
+          // Change-log every take-rate change (who, category, from → to). Runtime
+          // overrides are ephemeral (env/render.yaml is the durable, git-audited
+          // source); this trail records who moved a rate and when — the governance
+          // requirement that healthcare pricing in particular carries.
+          const from = this.commissionPolicy.policyFor(category as CommissionCategory);
           this.commissionPolicy.setPolicy(category as CommissionCategory, policy);
+          this.audit?.log({
+            actorId: actorId ?? 'system',
+            action: 'economy.commission_policy.updated',
+            entityType: 'commission_policy',
+            entityId: category,
+            metadata: { category, from, to: policy },
+          });
         }
       }
     }
