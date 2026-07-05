@@ -53,12 +53,15 @@ function makeService() {
   const payments = new PaymentService();
   const orgCommission = new OrgCommerceCommissionConfig(10);
   const commissionPolicy = new CommissionPolicyService();
+  const auditLog: any[] = [];
+  const audit = { log: (e: any) => auditLog.push(e) } as any;
   return {
-    service: new AdminEconomyService(tip, conversions, postingFees, payments, orgCommission, commissionPolicy),
+    service: new AdminEconomyService(tip, conversions, postingFees, payments, orgCommission, commissionPolicy, audit),
     tip,
     payments,
     orgCommission,
     commissionPolicy,
+    auditLog,
   };
 }
 
@@ -81,6 +84,20 @@ test('re-prices a commission category through the panel', () => {
   });
   assert.deepEqual(updated.commissionPolicies.consultation, { kind: 'percent', pct: 12 });
   assert.equal(commissionPolicy.resolve('consultation', 1000).platformAmount, 120);
+});
+
+test('a commission-policy change is change-logged with actor and from → to', () => {
+  const { service, auditLog } = makeService();
+  service.updateSettings(
+    { commissionPolicies: { consultation: { kind: 'percent', pct: 12 } } },
+    'admin-7',
+  );
+  const entry = auditLog.find((e) => e.action === 'economy.commission_policy.updated');
+  assert.ok(entry, 'expected a commission-policy audit entry');
+  assert.equal(entry.actorId, 'admin-7');
+  assert.equal(entry.entityId, 'consultation');
+  assert.deepEqual(entry.metadata.from, { kind: 'percent', pct: 40 });
+  assert.deepEqual(entry.metadata.to, { kind: 'percent', pct: 12 });
 });
 
 test('updates tip commission, posting fees, and provider toggles together', () => {
