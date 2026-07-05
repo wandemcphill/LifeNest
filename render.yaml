@@ -157,8 +157,10 @@ envVarGroups:
         value: "3"
 
       # ---- Creator economy (Phase 6+) ----
+      # Tips + NGN livestream boosts. Impulse, high-frequency, low value — a lower
+      # take-rate than the legacy 40%. Code default stays 40% if unset.
       - key: TIP_COMMISSION_PERCENT
-        value: "40"
+        value: "25"
       - key: ORG_COMMERCE_COMMISSION_PERCENT
         value: "10"
       # ---- Commission policy per category (code default 40% if unset) ----
