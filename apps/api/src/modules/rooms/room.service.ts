@@ -645,6 +645,21 @@ export class RoomService {
     return (room as any).hostId === userId;
   }
 
+  // Paywall info for a one-time purchase: host (payment recipient), access type,
+  // and the SERVER-authoritative price. Not member-gated — a buyer must be able
+  // to see the price before they can access the room.
+  async getRoomAccessInfo(
+    roomId: string,
+  ): Promise<{ hostId: string; accessType: RoomAccessType; accessPriceNgn: number }> {
+    const room = await this.loadRoom(roomId);
+    const priceRaw = Number((room as any).accessPriceNgn);
+    return {
+      hostId: (room as any).hostId,
+      accessType: ((room as any).accessType as RoomAccessType) ?? 'FREE',
+      accessPriceNgn: Number.isFinite(priceRaw) && priceRaw > 0 ? priceRaw : 0,
+    };
+  }
+
   async joinRoom(roomId: string, data: any = {}) {
     this.assertNoDirectHealthcareMutation(data);
     const actorId = this.requireActorId(data);

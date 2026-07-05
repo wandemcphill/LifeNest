@@ -7,6 +7,7 @@ import { LiveKitModule } from '../livekit/livekit.module';
 import { ReplaysModule } from '../replays/replays.module';
 import { AuditModule } from '../audit/audit.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
+import { WalletModule } from '../wallet/wallet.module';
 import { RoomsController } from './controllers/rooms.controller';
 import { RoomAccessController } from './controllers/room-access.controller';
 import { RoomModerationController } from './controllers/room-moderation.controller';
@@ -27,6 +28,7 @@ import { LiveKitRoomAdminService } from '../livekit/services/livekit-room-admin.
     LiveKitModule,
     SubscriptionsModule,
     AuditModule,
+    WalletModule,
   ],
   controllers: [RoomsController, RoomAccessController, RoomModerationController, StageController],
   providers: [

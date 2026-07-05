@@ -22,10 +22,24 @@ moduleWithLoad._load = function loadWithStubs(request: string, parent: NodeModul
   if (request.includes('subscriptions/subscription.service')) {
     return { SubscriptionService: class SubscriptionService {} };
   }
+  // Wallet's transitive deps (WalletService is loaded for the settlement path).
+  if (request.includes('operational-outbox.service')) {
+    return { OperationalOutboxService: class OperationalOutboxService {} };
+  }
+  if (request === '../realtime' || request.endsWith('/realtime')) {
+    return { RealtimeEventService: class RealtimeEventService {} };
+  }
+  if (request.includes('healthcare-pilot-operations.service')) {
+    return { HealthcarePilotOperationsService: class HealthcarePilotOperationsService {} };
+  }
+  if (request.includes('notifications/notification.service')) {
+    return { NotificationService: class NotificationService {} };
+  }
   return originalLoad(request, parent, isMain);
 };
 
 const { RoomAccessService } = require('../src/modules/rooms/room-access.service') as typeof import('../src/modules/rooms/room-access.service');
+const { WalletService } = require('../src/modules/wallet/wallet.service') as typeof import('../src/modules/wallet/wallet.service');
 
 const HOST = 'host-1';
 const FAN = 'fan-1';
@@ -93,4 +107,32 @@ test('a purchase grant for one room does not unlock another', async () => {
   await svc.grantPurchase({ roomId: 'room-1', userId: FAN });
   const other = await svc.checkAccess({ roomId: 'room-2', hostId: HOST, accessType: 'ONE_TIME' }, { userId: FAN });
   assert.equal(other.allowed, false);
+});
+
+test('a priced purchase charges the buyer and pays the host at the room_access rate', async () => {
+  const wallet = new WalletService();
+  await wallet.recordCredit({ accountId: FAN, accountType: 'customer', amount: 1000, reference: 'seed' });
+  const svc = new RoomAccessService(undefined, undefined, undefined, wallet);
+
+  await svc.grantPurchase({ roomId: 'room-1', userId: FAN, hostId: HOST, amountNgn: 500, reference: 'pay-9' });
+
+  // buyer debited the full price; host credited the 60% share; platform the 40% cut.
+  assert.equal(wallet.getWallet(FAN, 'customer').availableBalance, 500);
+  assert.equal(wallet.getWallet(HOST, 'creator').availableBalance, 300);
+  assert.equal(wallet.getWallet('platform:fees', 'platform').availableBalance, 200);
+  // access is granted after the successful charge
+  assert.equal((await svc.checkAccess(room('ONE_TIME'), { userId: FAN })).allowed, true);
+});
+
+test('an unaffordable purchase aborts before any access is granted', async () => {
+  const wallet = new WalletService();
+  await wallet.recordCredit({ accountId: FAN, accountType: 'customer', amount: 100, reference: 'seed' });
+  const svc = new RoomAccessService(undefined, undefined, undefined, wallet);
+
+  await assert.rejects(
+    svc.grantPurchase({ roomId: 'room-1', userId: FAN, hostId: HOST, amountNgn: 500, reference: 'pay-x' }),
+    /negative available balance/,
+  );
+  assert.equal(wallet.getWallet(FAN, 'customer').availableBalance, 100);
+  assert.equal((await svc.checkAccess(room('ONE_TIME'), { userId: FAN })).allowed, false);
 });

@@ -3,6 +3,7 @@ import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { SubscriptionService } from '../subscriptions/subscription.service';
+import { WalletService } from '../wallet/wallet.service';
 
 export type RoomAccessType = 'FREE' | 'SUBSCRIPTION' | 'ONE_TIME' | 'INVITE_ONLY';
 export type RoomAccessGrantType = 'purchase' | 'invite';
@@ -58,6 +59,7 @@ export class RoomAccessService {
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly subscriptions?: SubscriptionService,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly wallet?: WalletService,
   ) {}
 
   async checkAccess(
@@ -106,11 +108,17 @@ export class RoomAccessService {
   async grantPurchase(input: {
     roomId: string;
     userId: string;
+    hostId?: string;
     reference?: string;
     amountNgn?: number;
     expiresAt?: Date;
     actorId?: string;
   }): Promise<void> {
+    // Settle payment FIRST so a failed charge (e.g. insufficient balance) aborts
+    // before any access is granted. Wallet-direct: debit the buyer, then split to
+    // the host at the room_access commission rate. Idempotent per reference.
+    await this.settlePurchase(input);
+
     await this.grant(input.roomId, input.userId, 'purchase', {
       reference: input.reference,
       amountNgn: input.amountNgn,
@@ -122,6 +130,42 @@ export class RoomAccessService {
       entityType: 'room_access_grant',
       entityId: `${input.roomId}:${input.userId}`,
       metadata: { roomId: input.roomId, userId: input.userId, amountNgn: input.amountNgn, reference: input.reference },
+    });
+  }
+
+  // Charges the buyer and pays the host (minus the room_access platform cut).
+  // No-op when unpriced or when the wallet/host isn't available, so a free or
+  // legacy grant still works.
+  private async settlePurchase(input: {
+    roomId: string;
+    userId: string;
+    hostId?: string;
+    amountNgn?: number;
+    reference?: string;
+  }): Promise<void> {
+    const amount = input.amountNgn;
+    if (!this.wallet || !input.hostId || !amount || amount <= 0) {
+      return;
+    }
+    if (input.hostId === input.userId) {
+      throw new Error('The host already has access to this room.');
+    }
+    const ref = input.reference || `room_access:${input.roomId}:${input.userId}`;
+    await this.wallet.recordDebit({
+      accountId: input.userId,
+      accountType: 'customer',
+      amount,
+      reference: `${ref}:debit`,
+      reason: 'adjustment',
+      metadata: { kind: 'room_access', roomId: input.roomId, hostId: input.hostId },
+    });
+    await this.wallet.settlePayment({
+      amount,
+      recipientId: input.hostId,
+      recipientType: 'creator',
+      reference: `${ref}:settle`,
+      purpose: 'room_access',
+      metadata: { roomId: input.roomId, buyerId: input.userId },
     });
   }
 
