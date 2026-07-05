@@ -45,6 +45,7 @@ export type WalletSettlementPurpose =
   | 'subscription'
   | 'room_rental'
   | 'room_access'
+  | 'content_license'
   | 'tip'
   | 'wallet_topup'
   | 'other';
@@ -1777,6 +1778,8 @@ export class WalletService implements OnModuleInit {
         return 'room_rental';
       case 'room_access':
         return 'room_access';
+      case 'content_license':
+        return 'content_license';
       case 'tip':
         return 'tip';
       case 'order':

@@ -179,6 +179,9 @@ envVarGroups:
         value: "100"
       - key: PRESCRIPTION_FEE_CAP
         value: "2000"
+      # Creator content licensing to institutions (B2B, one-off).
+      - key: CONTENT_LICENSE_COMMISSION_PERCENT
+        value: "18"
       # ---- Ship-dark feature flags (default enabled; set false to hide) ----
       - key: FEATURE_LIFE_NETWORK
         value: "true"

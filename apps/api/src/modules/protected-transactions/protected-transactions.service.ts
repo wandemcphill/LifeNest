@@ -36,6 +36,7 @@ export type ProtectedTransactionEntityType =
   | 'healthcare_booking'
   | 'provider_service'
   | 'lab_test_order'
+  | 'content_license'
   | 'product'
   | 'category'
   | 'platform';
@@ -2401,6 +2402,9 @@ export class ProtectedTransactionsService implements OnModuleInit {
     }
     if (entityType === 'lab_test_order') {
       return 'lab_order' as const;
+    }
+    if (entityType === 'content_license') {
+      return 'content_license' as const;
     }
 
     return 'order' as const;

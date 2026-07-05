@@ -75,3 +75,10 @@ test('setPolicy re-prices a category at runtime', () => {
   policy.setPolicy('consultation', { kind: 'percent', pct: 15 });
   assert.equal(policy.resolve('consultation', 1000).platformAmount, 150);
 });
+
+test('content_license prices B2B licensing at its configured rate', () => {
+  const policy = new CommissionPolicyService({ content_license: { kind: 'percent', pct: 18 } });
+  const outcome = policy.resolve('content_license', 1000);
+  assert.equal(outcome.platformAmount, 180);
+  assert.equal(outcome.recipientAmount, 820);
+});
