@@ -3717,3 +3717,50 @@ model OrgBooking {
   @@index([organizationId])
   @@index([serviceListingId])
 }
+
+// Creator→institution content licensing (content-license marketplace).
+model LicenseListing {
+  id            String             @id @default(uuid())
+  assetId       String
+  creatorId     String
+  title         String
+  priceNgn      Int                @default(0)
+  usageScope    String             @default("educational")
+  territory     String             @default("worldwide")
+  termDays      Int                @default(365)
+  exclusivity   String             @default("non_exclusive")
+  rightsCleared Boolean            @default(false)
+  active        Boolean            @default(false)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  agreements    LicenseAgreement[]
+
+  @@index([creatorId])
+  @@index([assetId])
+}
+
+model LicenseAgreement {
+  id                     String         @id @default(uuid())
+  listingId              String
+  assetId                String
+  creatorId              String
+  licenseeOrgId          String
+  amountNgn              Int            @default(0)
+  status                 String         @default("requested")
+  grantedRights          Json
+  reference              String
+  startsAt               DateTime
+  expiresAt              DateTime
+  protectedTransactionId String?
+  protectedReference     String?
+  escrowFeeAmount        Int?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  listing                LicenseListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, licenseeOrgId, reference])
+  @@index([licenseeOrgId])
+  @@index([assetId])
+}

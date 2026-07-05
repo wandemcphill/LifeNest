@@ -42,6 +42,7 @@ import { OrgCommerceModule } from './modules/org-commerce/org-commerce.module';
 import { AssistantModule } from './modules/assistant/assistant.module';
 import { FeatureFlagsModule } from './modules/feature-flags/feature-flags.module';
 import { CommissionPolicyModule } from './modules/commission-policy/commission-policy.module';
+import { ContentLicenseModule } from './modules/content-license/content-license.module';
 import { ObservabilityModule } from './modules/observability';
 import { OperationalOutboxModule } from './modules/operational-outbox';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -120,6 +121,7 @@ import { SupportEscalationsModule } from './modules/support-escalations/support-
     AssistantModule,
     FeatureFlagsModule,
     CommissionPolicyModule,
+    ContentLicenseModule,
     StorageModule,
     StorefrontsModule,
     SubscriptionsModule,
