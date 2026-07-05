@@ -1,8 +1,8 @@
 import { randomUUID } from 'crypto';
 import { Injectable, Optional } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
+import { CommissionPolicyService } from '../commission-policy/commission-policy.service';
 import { NotificationService } from '../notifications/notification.service';
-import { TipCommissionConfig } from '../tipping/tip-commission.config';
 import { normalizeTipTargetType, type TipTargetType } from '../tipping/tip-target-type';
 import { CoinLedgerService } from './coin-ledger.service';
 
@@ -33,20 +33,29 @@ export interface CoinTipResult {
 }
 
 /**
- * Phase 6 — coin-denominated universal tipping. Mirrors the NGN appreciation
- * flow (platform cut → creator credit → notification) against the authoritative,
- * hash-chained {@link CoinLedgerService}. Coins are conserved: the sender is
- * debited the full amount; creator + platform credits sum back to it. Idempotent
- * per reference via the coin ledger's idempotencyKey replay guard.
+ * Phase 6 — coin-denominated universal tipping against the authoritative,
+ * hash-chained {@link CoinLedgerService}. Idempotent per reference via the coin
+ * ledger's idempotencyKey replay guard.
+ *
+ * Coins are a CLOSED-LOOP currency: the platform's margin is taken at the on-ramp
+ * (the coin-purchase spread) and the off-ramp (the coin→NGN cashout fee), NOT on
+ * each tip. So a coin tip takes no platform cut — the creator receives the full
+ * amount (the CommissionPolicyService `coin_tip` category resolves to `none`).
+ * Charging a per-tip commission on top of the purchase spread would tax the same
+ * money twice and make coins a worse deal than a direct NGN tip.
  */
 @Injectable()
 export class CoinTippingService {
+  private readonly commissionPolicy: CommissionPolicyService;
+
   constructor(
     private readonly coins: CoinLedgerService,
-    @Optional() private readonly commission?: TipCommissionConfig,
+    @Optional() commissionPolicy?: CommissionPolicyService,
     @Optional() private readonly notifications?: NotificationService,
     @Optional() private readonly audit?: AuditService,
-  ) {}
+  ) {
+    this.commissionPolicy = commissionPolicy ?? new CommissionPolicyService();
+  }
 
   async sendCoinTip(input: SendCoinTipInput): Promise<CoinTipResult> {
     const senderId = this.requireText(input.senderId, 'senderId');
@@ -60,10 +69,12 @@ export class CoinTippingService {
 
     const reference = (input.idempotencyKey || input.reference || `coin_tip:${randomUUID()}`).trim();
     const targetType = normalizeTipTargetType(input.targetType) ?? 'REEL';
-    const platformPercentage = this.commission?.getPercent() ?? 40;
-    // floor keeps coin amounts integral; creator gets the remainder so coins are conserved.
-    const platformCut = Math.floor((input.coins * platformPercentage) / 100);
+    // Coins are closed-loop: `coin_tip` resolves to `none`, so the creator gets
+    // the full amount and no platform cut is taken here. floor keeps it integral.
+    const outcome = this.commissionPolicy.resolve('coin_tip', input.coins);
+    const platformCut = Math.floor(outcome.platformAmount);
     const creatorAmount = input.coins - platformCut;
+    const platformPercentage = outcome.effectivePercent;
 
     await this.coins.debit({
       userId: senderId,

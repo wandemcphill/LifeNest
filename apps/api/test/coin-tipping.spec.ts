@@ -27,19 +27,18 @@ moduleWithLoad._load = function loadWithStubs(request: string, parent: NodeModul
 
 const { CoinLedgerService } = require('../src/modules/coins/coin-ledger.service') as typeof import('../src/modules/coins/coin-ledger.service');
 const { CoinTippingService, PLATFORM_COINS_ACCOUNT } = require('../src/modules/coins/coin-tipping.service') as typeof import('../src/modules/coins/coin-tipping.service');
-const { TipCommissionConfig } = require('../src/modules/tipping/tip-commission.config') as typeof import('../src/modules/tipping/tip-commission.config');
 
 async function seed(ledger: any, userId: string, coins: number) {
   await ledger.credit({ userId, amount: coins, reason: 'purchase', idempotencyKey: `seed:${userId}:${coins}` });
 }
 
-test('coin tip splits with configurable commission, conserves coins, notifies', async () => {
+test('coin tip takes no platform cut — creator receives the full amount, notifies', async () => {
   const ledger = new CoinLedgerService();
   await seed(ledger, 'fan-1', 1000);
   const notes: any[] = [];
   const service = new CoinTippingService(
     ledger,
-    new TipCommissionConfig(40),
+    undefined,
     { enqueueDurable: async (n: any) => notes.push(n) } as any,
     { log() {} } as any,
   );
@@ -53,11 +52,13 @@ test('coin tip splits with configurable commission, conserves coins, notifies', 
 
   assert.equal(result.currency, 'COINS');
   assert.equal(result.targetType, 'VIDEO');
-  assert.equal(result.platformCut, 200);
-  assert.equal(result.creatorAmount, 300);
+  // Closed-loop: no cut at tip time (margin is the purchase spread + cashout fee).
+  assert.equal(result.platformCut, 0);
+  assert.equal(result.creatorAmount, 500);
+  assert.equal(result.platformPercentage, 0);
   assert.equal(ledger.getBalance('fan-1').balance, 500);
-  assert.equal(ledger.getBalance('creator-1').balance, 300);
-  assert.equal(ledger.getBalance(PLATFORM_COINS_ACCOUNT).balance, 200);
+  assert.equal(ledger.getBalance('creator-1').balance, 500);
+  assert.equal(ledger.getBalance(PLATFORM_COINS_ACCOUNT).balance, 0);
   // conservation: creator + platform == debited
   assert.equal(result.creatorAmount + result.platformCut, result.coins);
   assert.equal(notes.length, 1);
@@ -67,20 +68,20 @@ test('coin tip splits with configurable commission, conserves coins, notifies', 
 test('coin tip is idempotent per reference — no double debit', async () => {
   const ledger = new CoinLedgerService();
   await seed(ledger, 'fan-1', 1000);
-  const service = new CoinTippingService(ledger, new TipCommissionConfig(40));
+  const service = new CoinTippingService(ledger);
 
   const first = await service.sendCoinTip({ senderId: 'fan-1', recipientId: 'creator-1', coins: 500, reference: 'TIP-1' });
   const second = await service.sendCoinTip({ senderId: 'fan-1', recipientId: 'creator-1', coins: 500, reference: 'TIP-1' });
 
   assert.equal(first.reference, second.reference);
   assert.equal(ledger.getBalance('fan-1').balance, 500);
-  assert.equal(ledger.getBalance('creator-1').balance, 300);
+  assert.equal(ledger.getBalance('creator-1').balance, 500);
 });
 
 test('coin tip rejects insufficient balance without partial movement', async () => {
   const ledger = new CoinLedgerService();
   await seed(ledger, 'fan-1', 100);
-  const service = new CoinTippingService(ledger, new TipCommissionConfig(40));
+  const service = new CoinTippingService(ledger);
 
   await assert.rejects(
     service.sendCoinTip({ senderId: 'fan-1', recipientId: 'creator-1', coins: 500 }),
@@ -98,12 +99,11 @@ test('coin tip rejects self-tip and non-positive amounts', async () => {
   await assert.rejects(service.sendCoinTip({ senderId: 'a', recipientId: 'b', coins: 1.5 }), /positive integer/);
 });
 
-test('full commission to platform leaves creator zero but conserves coins', async () => {
+test('the platform coins account never accrues from tips (no double-dip on the spread)', async () => {
   const ledger = new CoinLedgerService();
   await seed(ledger, 'fan-1', 100);
-  const service = new CoinTippingService(ledger, new TipCommissionConfig(100));
-  const result = await service.sendCoinTip({ senderId: 'fan-1', recipientId: 'creator-1', coins: 100 });
-  assert.equal(result.platformCut, 100);
-  assert.equal(result.creatorAmount, 0);
-  assert.equal(ledger.getBalance(PLATFORM_COINS_ACCOUNT).balance, 100);
+  const service = new CoinTippingService(ledger);
+  await service.sendCoinTip({ senderId: 'fan-1', recipientId: 'creator-1', coins: 100 });
+  assert.equal(ledger.getBalance('creator-1').balance, 100);
+  assert.equal(ledger.getBalance(PLATFORM_COINS_ACCOUNT).balance, 0);
 });

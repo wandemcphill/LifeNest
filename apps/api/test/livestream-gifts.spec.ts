@@ -43,7 +43,7 @@ const { LivestreamBoostService } = require('../src/modules/livestream-boosts/liv
 async function setup() {
   const wallet = new WalletService();
   const coinLedger = new CoinLedgerService();
-  const coinTips = new CoinTippingService(coinLedger, new TipCommissionConfig(40));
+  const coinTips = new CoinTippingService(coinLedger);
   const notes: any[] = [];
   const service = new LivestreamBoostService(
     wallet,
@@ -75,7 +75,7 @@ test('NGN boost splits creator share + platform commission via wallet', async ()
   assert.equal(wallet.getWallet('platform:fees', 'platform').availableBalance, 400);
 });
 
-test('coin boost routes through the coin ledger with creator share + platform cut', async () => {
+test('coin boost routes through the coin ledger — creator gets the full amount (closed-loop)', async () => {
   const { coinLedger, service } = await setup();
   await coinLedger.credit({ userId: 'fan-1', amount: 1000, reason: 'purchase', idempotencyKey: 'seed-coins' });
 
@@ -88,10 +88,11 @@ test('coin boost routes through the coin ledger with creator share + platform cu
   });
 
   assert.equal(receipt.currency, 'COINS');
-  assert.equal(receipt.platformShare, 200);
-  assert.equal(receipt.creatorShare, 300);
+  // Coins are closed-loop: no cut at boost time (margin is purchase spread + cashout).
+  assert.equal(receipt.platformShare, 0);
+  assert.equal(receipt.creatorShare, 500);
   assert.equal(coinLedger.getBalance('fan-1').balance, 500);
-  assert.equal(coinLedger.getBalance('creator-1').balance, 300);
+  assert.equal(coinLedger.getBalance('creator-1').balance, 500);
 });
 
 test('boost appears in analytics totals and notifies the creator', async () => {
@@ -152,10 +153,10 @@ test('coin boost in a ROOM settles with creator share + platform cut', async () 
 
   assert.equal(receipt.surface, 'ROOM');
   assert.equal(receipt.currency, 'COINS');
-  assert.equal(receipt.platformShare, 200);
-  assert.equal(receipt.creatorShare, 300);
+  assert.equal(receipt.platformShare, 0);
+  assert.equal(receipt.creatorShare, 500);
   assert.equal(coinLedger.getBalance('fan-1').balance, 500);
-  assert.equal(coinLedger.getBalance('creator-1').balance, 300);
+  assert.equal(coinLedger.getBalance('creator-1').balance, 500);
 });
 
 test('NGN boost during a REPLAY splits creator share + platform commission', async () => {
