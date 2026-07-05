@@ -157,12 +157,35 @@ export class CommissionPolicyService {
 
   private defaultPolicy(category: CommissionCategory): CommissionPolicy {
     // A zero-ceiling category (coins are closed-loop; margin is the on-ramp
-    // spread) takes no cut. Everything else is behaviour-preserving 40% until
-    // re-priced.
+    // spread) takes no cut.
     if ((MAX_EFFECTIVE_PERCENT[category] ?? 60) === 0) {
       return { kind: 'none' };
     }
-    return { kind: 'percent', pct: 40 };
+    // Prescriptions are a capped % (floor so tiny orders still pay a service fee,
+    // cap so large ones never look predatory). Config via env; falls back to a
+    // 40% pass-through so behaviour is unchanged when unset.
+    if (category === 'prescription') {
+      const pct = this.envNumber('PRESCRIPTION_FEE_PERCENT');
+      const floor = this.envNumber('PRESCRIPTION_FEE_FLOOR');
+      const cap = this.envNumber('PRESCRIPTION_FEE_CAP');
+      if (pct !== undefined && floor !== undefined && cap !== undefined) {
+        return { kind: 'percent_capped', pct, floor, cap };
+      }
+      return { kind: 'percent', pct: 40 };
+    }
+    // Every other category: a percent, read from
+    // <CATEGORY>_COMMISSION_PERCENT, defaulting to the legacy 40%.
+    const envPct = this.envNumber(`${category.toUpperCase()}_COMMISSION_PERCENT`);
+    return { kind: 'percent', pct: envPct ?? 40 };
+  }
+
+  private envNumber(key: string): number | undefined {
+    const raw = process.env[key];
+    if (raw === undefined || raw.trim() === '') {
+      return undefined;
+    }
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : undefined;
   }
 
   private validatePolicy(category: CommissionCategory, policy: CommissionPolicy): CommissionPolicy {

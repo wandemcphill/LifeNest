@@ -1257,12 +1257,19 @@ export function updateTippingCommission(token: string, percent: number) {
 
 // Aggregate admin economy settings (single read/write surface). Used here for
 // the org-commerce booking commission lever, which has no dedicated endpoint.
+export type CommissionPolicyDto =
+  | { kind: 'percent'; pct: number }
+  | { kind: 'flat'; amount: number }
+  | { kind: 'percent_capped'; pct: number; floor: number; cap: number }
+  | { kind: 'none' };
+
 export interface EconomySettingsDto {
   tipCommissionPercent: number;
   orgCommerceCommissionPercent: number;
   coinConversionRate: number;
   coinConversionFeePercent: number;
   postingFees: { PHOTO: number; VIDEO: number; FEATURED: number };
+  commissionPolicies: Record<string, CommissionPolicyDto>;
   providers: {
     defaultProvider: 'paystack' | 'korapay';
     autoFailover: boolean;
@@ -1280,6 +1287,17 @@ export function updateOrgCommerceCommission(token: string, percent: number) {
     method: 'POST',
     token,
     body: { orgCommerceCommissionPercent: percent },
+    retries: 0,
+  });
+}
+
+// Re-price a single commission category (percent categories only from the UI;
+// capped/flat/none are shown read-only). Persisted to the shared policy singleton.
+export function updateCommissionCategory(token: string, category: string, pct: number) {
+  return adminApiRequest<EconomySettingsDto>(API_ENDPOINTS.adminEconomy.settings, {
+    method: 'POST',
+    token,
+    body: { commissionPolicies: { [category]: { kind: 'percent', pct } } },
     retries: 0,
   });
 }

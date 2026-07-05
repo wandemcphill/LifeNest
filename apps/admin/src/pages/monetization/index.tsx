@@ -9,10 +9,12 @@ import {
   fetchPostingFees,
   fetchTippingCommission,
   updateCoinConversionConfig,
+  updateCommissionCategory,
   updateOrgCommerceCommission,
   updatePostingFees,
   updateTippingCommission,
   type CoinConversionConfigDto,
+  type CommissionPolicyDto,
   type PostingFeeMapDto,
 } from '../../lib/admin-api';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
@@ -47,6 +49,7 @@ export default function MonetizationPage() {
   const [postingFees, setPostingFees] = useState<PostingFeeMapDto | null>(null);
   const [commission, setCommission] = useState('');
   const [orgCommission, setOrgCommission] = useState('');
+  const [commissionPolicies, setCommissionPolicies] = useState<Record<string, CommissionPolicyDto>>({});
   const [coinConfig, setCoinConfig] = useState<CoinConversionConfigDto | null>(null);
   const [tiers, setTiers] = useState<EditableTier[]>([]);
 
@@ -66,6 +69,7 @@ export default function MonetizationPage() {
       setPostingFees(fees);
       setCommission(String(comm.tipCommissionPercent ?? ''));
       setOrgCommission(String(economy.orgCommerceCommissionPercent ?? ''));
+      setCommissionPolicies(economy.commissionPolicies ?? {});
       setCoinConfig(coins);
       setTiers(feeTiers.map(tierToEditable));
       setState('ready');
@@ -138,6 +142,29 @@ export default function MonetizationPage() {
       setBusy(null);
     }
   }, [orgCommission, authorizedRequest, flash]);
+
+  const saveCategoryPercent = useCallback(
+    async (category: string, value: string) => {
+      const pct = Number(value);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+        flash(`cat:${category}`, 'Enter a percent between 0 and 100.');
+        return;
+      }
+      setBusy(`cat:${category}`);
+      try {
+        const updated = await authorizedRequest((token) =>
+          updateCommissionCategory(token, category, pct),
+        );
+        setCommissionPolicies(updated.commissionPolicies ?? {});
+        flash(`cat:${category}`, 'Saved.');
+      } catch (error) {
+        flash(`cat:${category}`, error instanceof Error ? error.message : 'Save failed.');
+      } finally {
+        setBusy(null);
+      }
+    },
+    [authorizedRequest, flash],
+  );
 
   const saveCoinConfig = useCallback(async () => {
     if (!coinConfig) return;
@@ -283,6 +310,58 @@ export default function MonetizationPage() {
               </Field>
             </div>
             <SaveRow busy={busy === 'orgCommission'} onSave={() => void saveOrgCommission()} msg={actionMsg.orgCommission} />
+          </section>
+
+          {/* Commission by category (the take-rate resolver) */}
+          <section style={cardStyle}>
+            <h2 style={cardTitleStyle}>Commission by category</h2>
+            <p style={hintStyle}>
+              Platform take-rate per economic category, resolved at settlement. Percent categories are
+              editable here; capped/flat/none policies (e.g. prescriptions) are shown read-only and set via env.
+            </p>
+            <table style={tableStyle}>
+              <thead>
+                <tr>
+                  <th style={thStyle}>Category</th>
+                  <th style={thStyle}>Policy</th>
+                  <th style={thStyle}>Value</th>
+                  <th style={thStyle}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(commissionPolicies).map(([category, policy]) => (
+                  <tr key={category}>
+                    <td style={tdStyle}>{category}</td>
+                    <td style={tdStyle}>{policy.kind}</td>
+                    <td style={tdStyle}>
+                      {policy.kind === 'percent' ? (
+                        <input
+                          style={{ ...cellInputStyle, width: 90 }}
+                          inputMode="decimal"
+                          defaultValue={policy.pct}
+                          onBlur={(e) => {
+                            if (Number(e.target.value) !== policy.pct) {
+                              void saveCategoryPercent(category, e.target.value);
+                            }
+                          }}
+                        />
+                      ) : policy.kind === 'percent_capped' ? (
+                        <span>{policy.pct}% · floor {policy.floor} · cap {policy.cap}</span>
+                      ) : policy.kind === 'flat' ? (
+                        <span>flat {policy.amount}</span>
+                      ) : (
+                        <span>—</span>
+                      )}
+                    </td>
+                    <td style={tdStyle}>
+                      {actionMsg[`cat:${category}`] && (
+                        <span style={{ fontSize: 12, color: '#5D665F' }}>{actionMsg[`cat:${category}`]}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </section>
 
           {/* Coin conversion */}

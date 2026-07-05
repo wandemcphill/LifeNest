@@ -44,6 +44,7 @@ const { PostingFeeService } = require('../src/modules/posting-fees/posting-fee.s
 const { CoinConversionService } = require('../src/modules/coins/coin-conversion.service') as typeof import('../src/modules/coins/coin-conversion.service');
 const { PaymentService } = require('../src/modules/payments/payment.service') as typeof import('../src/modules/payments/payment.service');
 const { OrgCommerceCommissionConfig } = require('../src/modules/org-commerce/org-commerce-commission.config') as typeof import('../src/modules/org-commerce/org-commerce-commission.config');
+const { CommissionPolicyService } = require('../src/modules/commission-policy/commission-policy.service') as typeof import('../src/modules/commission-policy/commission-policy.service');
 
 function makeService() {
   const tip = new TipCommissionConfig(40);
@@ -51,11 +52,13 @@ function makeService() {
   const postingFees = new PostingFeeService({} as any, new PostingFeeConfig({ PHOTO: 0, VIDEO: 0, FEATURED: 0 }));
   const payments = new PaymentService();
   const orgCommission = new OrgCommerceCommissionConfig(10);
+  const commissionPolicy = new CommissionPolicyService();
   return {
-    service: new AdminEconomyService(tip, conversions, postingFees, payments, orgCommission),
+    service: new AdminEconomyService(tip, conversions, postingFees, payments, orgCommission, commissionPolicy),
     tip,
     payments,
     orgCommission,
+    commissionPolicy,
   };
 }
 
@@ -67,6 +70,17 @@ test('aggregates all economy settings', () => {
   assert.equal(settings.providers.defaultProvider, 'paystack');
   assert.deepEqual(settings.postingFees, { PHOTO: 0, VIDEO: 0, FEATURED: 0 });
   assert.equal(typeof settings.coinConversionRate, 'number');
+  // Commission policy map is surfaced; consultation defaults to the 40% pass-through.
+  assert.deepEqual(settings.commissionPolicies.consultation, { kind: 'percent', pct: 40 });
+});
+
+test('re-prices a commission category through the panel', () => {
+  const { service, commissionPolicy } = makeService();
+  const updated = service.updateSettings({
+    commissionPolicies: { consultation: { kind: 'percent', pct: 12 } },
+  });
+  assert.deepEqual(updated.commissionPolicies.consultation, { kind: 'percent', pct: 12 });
+  assert.equal(commissionPolicy.resolve('consultation', 1000).platformAmount, 120);
 });
 
 test('updates tip commission, posting fees, and provider toggles together', () => {

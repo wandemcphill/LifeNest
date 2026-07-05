@@ -40,6 +40,8 @@ export type WalletLedgerReason =
 export type WalletSettlementPurpose =
   | 'order'
   | 'consultation'
+  | 'lab_order'
+  | 'healthcare_booking'
   | 'subscription'
   | 'room_rental'
   | 'tip'
@@ -1764,6 +1766,10 @@ export class WalletService implements OnModuleInit {
     switch (purpose) {
       case 'consultation':
         return 'consultation';
+      case 'lab_order':
+        return 'lab_order';
+      case 'healthcare_booking':
+        return 'healthcare_booking';
       case 'subscription':
         return 'subscription';
       case 'room_rental':

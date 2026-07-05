@@ -161,6 +161,22 @@ envVarGroups:
         value: "40"
       - key: ORG_COMMERCE_COMMISSION_PERCENT
         value: "10"
+      # ---- Commission policy per category (code default 40% if unset) ----
+      # Healthcare priced well below the creator-economy take-rate. Prescriptions
+      # are a capped % (floor so tiny orders still pay a service fee, cap so large
+      # ones never look predatory). These drive the actual escrow/wallet split.
+      - key: CONSULTATION_COMMISSION_PERCENT
+        value: "12"
+      - key: LAB_ORDER_COMMISSION_PERCENT
+        value: "10"
+      - key: HEALTHCARE_BOOKING_COMMISSION_PERCENT
+        value: "10"
+      - key: PRESCRIPTION_FEE_PERCENT
+        value: "5"
+      - key: PRESCRIPTION_FEE_FLOOR
+        value: "100"
+      - key: PRESCRIPTION_FEE_CAP
+        value: "2000"
       # ---- Ship-dark feature flags (default enabled; set false to hide) ----
       - key: FEATURE_LIFE_NETWORK
         value: "true"

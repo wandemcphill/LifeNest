@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { CoinConversionService } from '../coins/coin-conversion.service';
+import {
+  CommissionCategory,
+  CommissionPolicy,
+  CommissionPolicyService,
+} from '../commission-policy/commission-policy.service';
 import { OrgCommerceCommissionConfig } from '../org-commerce/org-commerce-commission.config';
 import { PaymentService } from '../payments/payment.service';
 import { PostingFeeService } from '../posting-fees/posting-fee.service';
@@ -11,6 +16,7 @@ export interface EconomySettings {
   coinConversionRate: number;
   coinConversionFeePercent: number;
   postingFees: { PHOTO: number; VIDEO: number; FEATURED: number };
+  commissionPolicies: Record<CommissionCategory, CommissionPolicy>;
   providers: {
     defaultProvider: 'paystack' | 'korapay';
     autoFailover: boolean;
@@ -25,6 +31,7 @@ export interface EconomySettingsPatch {
   coinConversionRate?: number;
   coinConversionFeePercent?: number;
   postingFees?: Partial<{ PHOTO: number; VIDEO: number; FEATURED: number }>;
+  commissionPolicies?: Partial<Record<CommissionCategory, CommissionPolicy>>;
   defaultProvider?: 'paystack' | 'korapay';
   autoFailover?: boolean;
   paystackEnabled?: boolean;
@@ -45,6 +52,7 @@ export class AdminEconomyService {
     private readonly postingFees: PostingFeeService,
     private readonly payments: PaymentService,
     private readonly orgCommerceCommission: OrgCommerceCommissionConfig,
+    private readonly commissionPolicy: CommissionPolicyService,
   ) {}
 
   getSettings(): EconomySettings {
@@ -56,6 +64,7 @@ export class AdminEconomyService {
       coinConversionRate: conversion.rate,
       coinConversionFeePercent: conversion.feePercent,
       postingFees: this.postingFees.getFees(),
+      commissionPolicies: this.commissionPolicy.getPolicies(),
       providers: {
         defaultProvider: providers.defaultProvider,
         autoFailover: providers.autoFailover,
@@ -71,6 +80,13 @@ export class AdminEconomyService {
     }
     if (patch.orgCommerceCommissionPercent !== undefined) {
       this.orgCommerceCommission.setPercent(patch.orgCommerceCommissionPercent);
+    }
+    if (patch.commissionPolicies) {
+      for (const [category, policy] of Object.entries(patch.commissionPolicies)) {
+        if (policy) {
+          this.commissionPolicy.setPolicy(category as CommissionCategory, policy);
+        }
+      }
     }
     if (patch.coinConversionRate !== undefined || patch.coinConversionFeePercent !== undefined) {
       this.conversions.setConfig({

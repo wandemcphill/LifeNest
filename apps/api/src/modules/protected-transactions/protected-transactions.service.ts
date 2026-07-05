@@ -2388,9 +2388,19 @@ export class ProtectedTransactionsService implements OnModuleInit {
     return recipientType;
   }
 
+  // Maps an escrow entity type to the wallet settlement purpose, which the
+  // wallet turns into a commission category. Distinct healthcare purposes let
+  // each be priced independently (e.g. consultations vs. institution bookings)
+  // instead of all falling through to the marketplace 'order' rate.
   private settlementPurposeFor(entityType: ProtectedTransactionEntityType) {
     if (entityType === 'consultation' || entityType === 'provider_service') {
       return 'consultation' as const;
+    }
+    if (entityType === 'healthcare_booking') {
+      return 'healthcare_booking' as const;
+    }
+    if (entityType === 'lab_test_order') {
+      return 'lab_order' as const;
     }
 
     return 'order' as const;
