@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
 
 // Creator→institution content licensing. Payment reuses the existing escrow /
 // protected-transactions rails (entityType 'content_license') exactly like org
@@ -103,6 +104,10 @@ export interface LicenseAgreement {
   protectedReference?: string;
   paymentReference?: string;
   escrowFeeAmount?: number;
+  // Set when the license is revoked (e.g. the creator withdrew consent). If funds
+  // had settled, refundRequired flags a reversal to run through the dispute rails.
+  revokedReason?: string;
+  refundRequired?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -125,7 +130,10 @@ export class ContentLicenseService {
   private readonly listings = new Map<string, LicenseListing>();
   private readonly agreements = new Map<string, LicenseAgreement>();
 
-  constructor(@Optional() private readonly prisma?: PrismaService) {}
+  constructor(
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly audit?: AuditService,
+  ) {}
 
   // --- listings ---
 
@@ -179,6 +187,13 @@ export class ContentLicenseService {
     };
     this.listings.set(listing.id, listing);
     void this.persistListing(listing);
+    this.audit?.log({
+      actorId: listing.creatorId,
+      action: 'content_license.listing.created',
+      entityType: 'license_listing',
+      entityId: listing.id,
+      metadata: { assetId: listing.assetId, priceNgn: listing.priceNgn, rightsCleared: listing.rightsCleared },
+    });
     return { ...listing };
   }
 
@@ -283,6 +298,19 @@ export class ContentLicenseService {
     };
     this.agreements.set(agreement.id, agreement);
     void this.persistAgreement(agreement);
+    this.audit?.log({
+      actorId: input.licenseeOrgId,
+      action: 'content_license.agreement.created',
+      entityType: 'license_agreement',
+      entityId: agreement.id,
+      metadata: {
+        listingId: listing.id,
+        assetId: agreement.assetId,
+        creatorId: agreement.creatorId,
+        amountNgn: agreement.amountNgn,
+        exclusivity: agreement.grantedRights.exclusivity,
+      },
+    });
     return { ...agreement };
   }
 
@@ -327,6 +355,52 @@ export class ContentLicenseService {
 
   getAgreement(agreementId: string): LicenseAgreement {
     return { ...this.requireAgreement(agreementId) };
+  }
+
+  // Revoke a single agreement (creator withdrew consent, takedown, dispute). The
+  // license ends immediately; if funds had settled (paid/granted), refundRequired
+  // flags a reversal to be run through the escrow dispute/refund rails.
+  revokeAgreement(agreementId: string, reason: string, actorId?: string): LicenseAgreement {
+    const agreement = this.requireAgreement(agreementId);
+    if (agreement.status === 'cancelled') {
+      return { ...agreement };
+    }
+    const settled = agreement.status === 'paid' || agreement.status === 'granted';
+    agreement.status = 'cancelled';
+    agreement.revokedReason = reason?.trim() || 'revoked';
+    agreement.refundRequired = settled;
+    agreement.updatedAt = new Date().toISOString();
+    void this.persistAgreement(agreement);
+    this.audit?.log({
+      actorId: actorId || agreement.creatorId,
+      action: 'content_license.agreement.revoked',
+      entityType: 'license_agreement',
+      entityId: agreement.id,
+      metadata: {
+        assetId: agreement.assetId,
+        licenseeOrgId: agreement.licenseeOrgId,
+        reason: agreement.revokedReason,
+        refundRequired: agreement.refundRequired,
+      },
+    });
+    return { ...agreement };
+  }
+
+  // Cascade: when a creator withdraws licensing consent for an asset, revoke every
+  // active license on it. Returns the agreements that were revoked.
+  revokeAgreementsForAsset(assetId: string, reason: string, actorId?: string): LicenseAgreement[] {
+    // Also pull the asset's listings out of the catalog.
+    for (const listing of this.listings.values()) {
+      if (listing.assetId === assetId && listing.active) {
+        listing.active = false;
+        listing.rightsCleared = false;
+        listing.updatedAt = new Date().toISOString();
+        void this.persistListing(listing);
+      }
+    }
+    return [...this.agreements.values()]
+      .filter((a) => a.assetId === assetId && a.status !== 'cancelled')
+      .map((a) => this.revokeAgreement(a.id, reason, actorId));
   }
 
   // Exclusivity is per-asset: an exclusive license locks the whole asset for its

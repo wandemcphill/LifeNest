@@ -16,6 +16,9 @@ moduleWithLoad._load = function loadWithStubs(request: string, parent: NodeModul
   if (request.includes('common/prisma/prisma.service')) {
     return { PrismaService: class PrismaService {} };
   }
+  if (request.includes('audit/audit.service')) {
+    return { AuditService: class AuditService {} };
+  }
   return originalLoad(request, parent, isMain);
 };
 
@@ -125,4 +128,52 @@ test('escrow attach confirms; funded advances to paid; released grants (advance-
   assert.equal(service.reconcileEscrowStatus(a.id, 'released').status, 'granted');
   // advance-only: a late awaiting_payment read cannot regress a granted agreement.
   assert.equal(service.reconcileEscrowStatus(a.id, 'awaiting_payment').status, 'granted');
+});
+
+test('revoking an unsettled agreement cancels it without flagging a refund', () => {
+  const service = new ContentLicenseService();
+  const l = listing(service);
+  const a = service.createAgreement({ listingId: l.id, licenseeOrgId: 'hospital-1', reference: 'rv-1' });
+
+  const revoked = service.revokeAgreement(a.id, 'creator withdrew consent');
+  assert.equal(revoked.status, 'cancelled');
+  assert.equal(revoked.revokedReason, 'creator withdrew consent');
+  assert.equal(revoked.refundRequired, false);
+});
+
+test('revoking a paid/granted agreement flags refundRequired', () => {
+  const service = new ContentLicenseService();
+  const l = listing(service);
+  const a = service.createAgreement({ listingId: l.id, licenseeOrgId: 'hospital-1', reference: 'rv-2' });
+  service.attachEscrow(a.id, { protectedTransactionId: 'pt-2' });
+  service.reconcileEscrowStatus(a.id, 'funded_held'); // -> paid
+
+  const revoked = service.revokeAgreement(a.id, 'takedown');
+  assert.equal(revoked.status, 'cancelled');
+  assert.equal(revoked.refundRequired, true);
+});
+
+test('revocation is idempotent — revoking an already-cancelled agreement is a no-op', () => {
+  const service = new ContentLicenseService();
+  const l = listing(service);
+  const a = service.createAgreement({ listingId: l.id, licenseeOrgId: 'hospital-1', reference: 'rv-3' });
+  service.revokeAgreement(a.id, 'first reason');
+  const second = service.revokeAgreement(a.id, 'second reason');
+  assert.equal(second.revokedReason, 'first reason');
+});
+
+test('revoking all licensing for an asset cascades to every agreement and pulls listings from the catalog', () => {
+  const service = new ContentLicenseService();
+  const l = listing(service, { exclusivity: 'non_exclusive' });
+  const a1 = service.createAgreement({ listingId: l.id, licenseeOrgId: 'hospital-1', reference: 'cx-1' });
+  assert.equal(service.catalog().length, 1);
+
+  const revoked = service.revokeAgreementsForAsset(l.assetId, 'creator withdrew all licensing consent');
+  assert.equal(revoked.length, 1);
+  assert.equal(revoked[0].id, a1.id);
+  assert.equal(revoked[0].status, 'cancelled');
+  // the listing is pulled out of the catalog and no longer rights-cleared.
+  assert.equal(service.catalog().length, 0);
+  assert.equal(service.listListingsByCreator('creator-1')[0].active, false);
+  assert.equal(service.listListingsByCreator('creator-1')[0].rightsCleared, false);
 });

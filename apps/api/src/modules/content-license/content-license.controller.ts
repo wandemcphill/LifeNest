@@ -13,12 +13,18 @@ import { CurrentUser, type RequestUser } from '../../common/auth/current-user.de
 import { canManageSecurity } from '../../common/auth/roles';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrganizationService } from '../organizations/organization.service';
+import { ConsentService } from '../privacy/consent.service';
 import { ProtectedTransactionsService } from '../protected-transactions/protected-transactions.service';
 import {
   ContentLicenseService,
   LicenseExclusivity,
   LicenseUsageScope,
 } from './content-license.service';
+
+// The creator must hold this consent (they own the rights, incl. any subject
+// consent) before an asset can be published as rights-cleared. Reuses the
+// granular consent ledger.
+const CONTENT_LICENSING_CONSENT = 'content_licensing';
 
 @UseGuards(JwtAuthGuard)
 @Controller('content-licenses')
@@ -27,12 +33,13 @@ export class ContentLicenseController {
     private readonly licenses: ContentLicenseService,
     private readonly organizations: OrganizationService,
     private readonly protectedTransactions: ProtectedTransactionsService,
+    private readonly consent: ConsentService,
   ) {}
 
   // --- creator: publish & manage listings ---
 
   @Post()
-  createListing(
+  async createListing(
     @Body()
     body: {
       assetId: string;
@@ -49,6 +56,12 @@ export class ContentLicenseController {
     if (!actor?.id) {
       throw new ForbiddenException('Sign-in is required.');
     }
+    // rightsCleared is the creator's attestation that they may license this asset
+    // (incl. any subject's consent); back it with a real grant on the consent
+    // ledger — an attestation with nothing behind it isn't a gate.
+    if (body.rightsCleared) {
+      await this.consent.requireConsent(actor.id, [CONTENT_LICENSING_CONSENT]);
+    }
     // The signed-in creator owns the listing.
     return this.licenses.createListing({ ...body, creatorId: actor.id });
   }
@@ -62,13 +75,64 @@ export class ContentLicenseController {
   }
 
   @Patch(':listingId')
-  updateListing(
+  async updateListing(
     @Param('listingId') listingId: string,
     @Body() body: { priceNgn?: number; rightsCleared?: boolean; active?: boolean },
     @CurrentUser() actor: RequestUser,
   ) {
     this.assertListingOwner(listingId, actor);
+    if (body.rightsCleared) {
+      await this.consent.requireConsent(actor.id as string, [CONTENT_LICENSING_CONSENT]);
+    }
     return this.licenses.updateListing(listingId, body);
+  }
+
+  // Withdraw licensing rights for a SINGLE asset (takedown of that content
+  // specifically): pulls every listing for it out of the catalog and revokes
+  // every active agreement (refundRequired flags any settled money for a
+  // reversal through the escrow dispute rails). Does not touch the creator's
+  // overall consent grant — see revokeAllLicensing for that.
+  @Post('assets/:assetId/revoke')
+  revokeAsset(
+    @Param('assetId') assetId: string,
+    @Body() body: { reason?: string },
+    @CurrentUser() actor: RequestUser,
+  ) {
+    if (!actor?.id) {
+      throw new ForbiddenException('Sign-in is required.');
+    }
+    const owns = this.licenses.listListingsByCreator(actor.id).some((l) => l.assetId === assetId);
+    if (!owns && !canManageSecurity(actor.role)) {
+      throw new ForbiddenException('You do not own this asset.');
+    }
+    const revoked = this.licenses.revokeAgreementsForAsset(
+      assetId,
+      body?.reason || 'asset licensing withdrawn',
+      actor.id,
+    );
+    return { assetId, revokedAgreements: revoked };
+  }
+
+  // Withdraw the creator's blanket licensing consent: revokes the consent grant
+  // (blocking any future rightsCleared listing) AND cascades to every asset the
+  // creator has listed, revoking every active agreement across all of them.
+  @Post('consent/revoke')
+  async revokeAllLicensing(@CurrentUser() actor: RequestUser) {
+    if (!actor?.id) {
+      throw new ForbiddenException('Sign-in is required.');
+    }
+    await this.consent.revoke(actor.id, CONTENT_LICENSING_CONSENT).catch(() => undefined);
+    const assetIds = new Set(
+      this.licenses.listListingsByCreator(actor.id).map((l) => l.assetId),
+    );
+    const revoked = [...assetIds].flatMap((assetId) =>
+      this.licenses.revokeAgreementsForAsset(
+        assetId,
+        'creator withdrew all licensing consent',
+        actor.id,
+      ),
+    );
+    return { revokedAgreements: revoked };
   }
 
   // --- discovery ---
