@@ -1,6 +1,7 @@
 export * from './appreciation';
 export * from './assistant';
 export * from './clinical-lifecycle';
+export * from './content-license';
 export * from './dto';
 export * from './enums';
 export * from './institution-plans';

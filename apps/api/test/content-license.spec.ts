@@ -177,3 +177,15 @@ test('revoking all licensing for an asset cascades to every agreement and pulls 
   assert.equal(service.listListingsByCreator('creator-1')[0].active, false);
   assert.equal(service.listListingsByCreator('creator-1')[0].rightsCleared, false);
 });
+
+test('listAgreementsForCreator returns a creator\'s sales across all their assets', () => {
+  const service = new ContentLicenseService();
+  const l1 = listing(service, { assetId: 'reel-1' });
+  const l2 = listing(service, { assetId: 'reel-2' });
+  service.createAgreement({ listingId: l1.id, licenseeOrgId: 'hospital-1', reference: 'a1' });
+  service.createAgreement({ listingId: l2.id, licenseeOrgId: 'hospital-2', reference: 'a2' });
+
+  const sales = service.listAgreementsForCreator('creator-1');
+  assert.equal(sales.length, 2);
+  assert.equal(service.listAgreementsForCreator('other-creator').length, 0);
+});

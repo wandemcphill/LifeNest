@@ -19,6 +19,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { href: '/console/profile', label: 'Profile & branches', capability: 'profile' },
   { href: '/console/staff', label: 'Staff & seats' },
   { href: '/console/services', label: 'Services & bookings', capability: 'bookings' },
+  { href: '/console/content-licenses', label: 'Content licensing', capability: 'commerce' },
   { href: '/console/inventory', label: 'Inventory', capability: 'inventory' },
   { href: '/console/analytics', label: 'Sales analytics', capability: 'analytics' },
   { href: '/console/verification', label: 'Verification' },

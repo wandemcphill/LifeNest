@@ -496,6 +496,7 @@ export const API_ENDPOINTS = {
   contentLicenses: {
     listings: API_ROUTES.contentLicenses,
     myListings: `${API_ROUTES.contentLicenses}/mine`,
+    myAgreements: `${API_ROUTES.contentLicenses}/mine/agreements`,
     listing: `${API_ROUTES.contentLicenses}/:listingId`,
     catalog: `${API_ROUTES.contentLicenses}/catalog`,
     purchase: `${API_ROUTES.contentLicenses}/:listingId/purchase`,

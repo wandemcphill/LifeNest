@@ -8,6 +8,8 @@ import {
   type InventoryMovement,
   type InventoryMovementKind,
   type InviteMemberInput,
+  type LicenseAgreement,
+  type LicenseListing,
   type OrgCapability,
   type OrgCapabilityGrant,
   type OrganizationBranch,
@@ -318,6 +320,33 @@ export function getSalesSummary(token: string, orgId: string, start?: string, en
   const suffix = query.toString() ? `?${query.toString()}` : '';
   return consoleApiRequest<OrgSalesSummary>(
     `${withParams(API_ENDPOINTS.organizations.sales, { orgId })}${suffix}`,
+    { token },
+  );
+}
+
+// --- content licensing (institution as licensee) ---
+
+// Browse the public catalog of rights-cleared listings available to license.
+export function browseLicenseCatalog(token: string) {
+  return consoleApiRequest<LicenseListing[]>(API_ENDPOINTS.contentLicenses.catalog, { token });
+}
+
+// Purchase a license: opens payment over the escrow rails (org's owner pays).
+export function purchaseLicense(
+  token: string,
+  listingId: string,
+  input: { organizationId: string; reference: string },
+) {
+  return consoleApiRequest<{ agreement: LicenseAgreement; checkout: unknown }>(
+    withParams(API_ENDPOINTS.contentLicenses.purchase, { listingId }),
+    { method: 'POST', body: input, token },
+  );
+}
+
+// The org's licenses (reconciled against escrow status server-side).
+export function listLicenseAgreements(token: string, organizationId: string) {
+  return consoleApiRequest<LicenseAgreement[]>(
+    `${API_ENDPOINTS.contentLicenses.agreements}?organizationId=${encodeURIComponent(organizationId)}`,
     { token },
   );
 }

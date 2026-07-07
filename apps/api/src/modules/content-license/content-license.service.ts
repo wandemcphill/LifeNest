@@ -353,6 +353,13 @@ export class ContentLicenseService {
       .map((a) => ({ ...a }));
   }
 
+  // A creator's sales — every agreement licensing their content, across all assets.
+  listAgreementsForCreator(creatorId: string): LicenseAgreement[] {
+    return [...this.agreements.values()]
+      .filter((a) => a.creatorId === creatorId)
+      .map((a) => ({ ...a }));
+  }
+
   getAgreement(agreementId: string): LicenseAgreement {
     return { ...this.requireAgreement(agreementId) };
   }

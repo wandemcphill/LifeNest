@@ -74,6 +74,24 @@ export class ContentLicenseController {
     return this.licenses.listListingsByCreator(actor.id);
   }
 
+  // A creator's sales: every agreement licensing their content, reconciled
+  // against escrow so the creator sees paid/granted status without a manual step.
+  @Get('mine/agreements')
+  myAgreements(@CurrentUser() actor: RequestUser) {
+    if (!actor?.id) {
+      throw new ForbiddenException('Sign-in is required.');
+    }
+    return this.licenses.listAgreementsForCreator(actor.id).map((agreement) => {
+      if (!agreement.protectedTransactionId) {
+        return agreement;
+      }
+      const escrow = this.protectedTransactions.getTransaction(agreement.protectedTransactionId);
+      return escrow
+        ? this.licenses.reconcileEscrowStatus(agreement.id, escrow.status)
+        : agreement;
+    });
+  }
+
   @Patch(':listingId')
   async updateListing(
     @Param('listingId') listingId: string,

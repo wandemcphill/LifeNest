@@ -10,6 +10,7 @@ import '../core/widgets/lifenest_primitives.dart';
 import '../features/assistant/ui/ask_lifenest_screen.dart';
 import '../features/awareness/ui/awareness_blood_shell.dart';
 import '../features/cart/ui/cart_screen.dart';
+import '../features/content_license/ui/creator_licensing_screen.dart';
 import '../features/life_network/ui/life_network_home_screen.dart';
 import '../features/feed/ui/fyp_reels_shell.dart';
 import '../features/health_vault/health_vault.dart';
@@ -305,6 +306,23 @@ class _AppShellState extends State<AppShell> {
                               ),
                             ),
                           ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                _SafetyResourceTile(
+                  icon: Icons.workspace_premium_outlined,
+                  title: 'Content licensing',
+                  body:
+                      'Creators: license your reels to hospitals, NGOs, and universities.',
+                  onTap: () {
+                    openResource(
+                      '/content-licenses',
+                      (_) => CreatorLicensingScreen(
+                        repository: _providers.read(
+                          _providers.contentLicenseRepository,
                         ),
                       ),
                     );
