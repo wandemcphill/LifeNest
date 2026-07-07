@@ -2140,6 +2140,7 @@ export class ConsultationService implements OnModuleInit {
   listPrescriptions(
     consultationId?: string,
     patientId?: string,
+    pharmacyId?: string,
   ): ReadonlyArray<ConsultationPrescription> {
     const prescriptions = Array.from(this.prescriptions.values())
       .filter(
@@ -2148,6 +2149,9 @@ export class ConsultationService implements OnModuleInit {
       )
       .filter(
         (prescription) => !patientId || prescription.patientId === patientId,
+      )
+      .filter(
+        (prescription) => !pharmacyId || prescription.pharmacyId === pharmacyId,
       );
 
     return Object.freeze(

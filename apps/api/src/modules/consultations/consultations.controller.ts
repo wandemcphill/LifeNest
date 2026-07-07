@@ -1,7 +1,8 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Optional, Param, Post, Query } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { canManageSecurity } from '../../common/auth/roles';
 import { ProtectedAction } from '../../common/decorators/protected-action.decorator';
+import { OrganizationService } from '../organizations/organization.service';
 import { PilotFreezeCheck } from '../healthcare-marketplace-ops/healthcare-pilot-freeze.decorator';
 import { isGuardianAccessStatus } from './clinical-lifecycle';
 import { ConsultationService } from './consultation.service';
@@ -22,7 +23,10 @@ interface ClinicalAccessRequestContext {
 
 @Controller('consultations')
 export class ConsultationsController {
-  constructor(private readonly consultations: ConsultationService) {}
+  constructor(
+    private readonly consultations: ConsultationService,
+    @Optional() private readonly organizations?: OrganizationService,
+  ) {}
 
   @Post()
   @PilotFreezeCheck('disable_consultations')
@@ -584,6 +588,18 @@ export class ConsultationsController {
     return prescription;
   }
 
+  // Pharmacy-side queue: every prescription sent to this organization, for a
+  // pharmacist to review and dispense. Distinct from the per-consultation
+  // listing below (that one is patient/clinician-scoped).
+  @Get('prescriptions/pharmacy')
+  listPrescriptionsForPharmacy(
+    @Query('organizationId') organizationId: string,
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    this.assertPharmacyOrgAccess(organizationId, currentUser);
+    return this.consultations.listPrescriptions(undefined, undefined, organizationId);
+  }
+
   @Get(':id/prescriptions')
   async listPrescriptions(
     @Param('id') id: string,
@@ -834,7 +850,7 @@ export class ConsultationsController {
       'POST /consultations/prescriptions/:prescriptionId/dispense',
       body,
     );
-    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
+    const prescription = await this.assertCanDispensePrescription(prescriptionId, currentUser, context);
     const updated = await this.consultations.markPrescriptionDispensedDurable(prescriptionId, {
       ...body,
       actorId: body?.actorId || currentUser?.id,
@@ -1305,6 +1321,91 @@ export class ConsultationsController {
       professionalId: prescription?.professionalId,
       consultationId: prescription?.consultationId,
     });
+  }
+
+  // Dispense is the one prescription action a PHARMACY (not the prescribing
+  // clinician) performs. Falls back to the same clinician/operational checks as
+  // assertCanManagePrescription, then additionally allows a member of the
+  // organization the prescription was sent to (prescription.pharmacyId), gated
+  // on that org holding the `prescriptions` capability.
+  private async assertCanDispensePrescription(
+    prescriptionId: string,
+    currentUser?: RequestUser,
+    context: ClinicalAccessRequestContext = { source: 'unknown' },
+  ): Promise<ConsultationPrescription> {
+    const prescription = this.consultations
+      .listPrescriptions()
+      .find((item) => item.id === prescriptionId);
+    if (!currentUser) {
+      return this.denyClinicalAccess('Clinical continuity access requires a signed-in user.', {
+        currentUser,
+        action: 'prescription_dispense',
+        context,
+        patientId: prescription?.patientId,
+        professionalId: prescription?.professionalId,
+        consultationId: prescription?.consultationId,
+      });
+    }
+    const clinicianOrOperational =
+      prescription &&
+      (currentUser.id === prescription.professionalId ||
+        this.hasOperationalClinicalAccess(currentUser, context) ||
+        currentUser.id === prescription.prescribingProviderId);
+    const pharmacyStaff =
+      prescription?.pharmacyId &&
+      this.isMemberOfPharmacyOrg(prescription.pharmacyId, currentUser.id);
+    if (clinicianOrOperational || pharmacyStaff) {
+      return prescription!;
+    }
+
+    return this.denyClinicalAccess('You do not have access to dispense this prescription.', {
+      currentUser,
+      action: 'prescription_dispense',
+      context,
+      patientId: prescription?.patientId,
+      professionalId: prescription?.professionalId,
+      consultationId: prescription?.consultationId,
+    });
+  }
+
+  // `prescription.pharmacyId` is the target organization's id (the org the
+  // prescription was sent to). hasCapability safely returns false — never
+  // throws — for an id that isn't a real organization, so this is safe to call
+  // with an arbitrary/legacy string.
+  private isMemberOfPharmacyOrg(pharmacyId: string, userId: string): boolean {
+    if (!this.organizations || !this.organizations.hasCapability(pharmacyId, 'prescriptions')) {
+      return false;
+    }
+    const org = this.organizations.getOrganization(pharmacyId);
+    return (
+      org.ownerUserId === userId ||
+      this.organizations.listMembers(pharmacyId).some((m) => m.userId === userId)
+    );
+  }
+
+  // Institution-side check for the pharmacy prescriptions list: signed-in,
+  // a member of the org, and the org holds the `prescriptions` capability.
+  private assertPharmacyOrgAccess(organizationId: string, currentUser?: RequestUser): void {
+    if (!currentUser?.id) {
+      throw new ForbiddenException('Sign-in is required.');
+    }
+    if (!organizationId) {
+      throw new ForbiddenException('An organization is required.');
+    }
+    if (!this.organizations) {
+      throw new ForbiddenException('Pharmacy prescriptions are not available.');
+    }
+    if (canManageSecurity(currentUser.role)) {
+      return;
+    }
+    this.organizations.assertCapability(organizationId, 'prescriptions');
+    const org = this.organizations.getOrganization(organizationId);
+    const isMember =
+      org.ownerUserId === currentUser.id ||
+      this.organizations.listMembers(organizationId).some((m) => m.userId === currentUser.id);
+    if (!isMember) {
+      throw new ForbiddenException('You are not a member of this organization.');
+    }
   }
 
   private async assertCanManageLabTestOrder(

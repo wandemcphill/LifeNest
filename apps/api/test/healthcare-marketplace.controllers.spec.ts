@@ -86,6 +86,9 @@ const { VerificationService } = require('../src/modules/verification/verificatio
 const { VerificationController } = require('../src/modules/verification/verification.controller') as typeof import(
   '../src/modules/verification/verification.controller'
 );
+const { OrganizationService } = require('../src/modules/organizations/organization.service') as typeof import(
+  '../src/modules/organizations/organization.service'
+);
 
 type TestUser = {
   id: string;
@@ -756,4 +759,74 @@ test('medical search endpoint keeps provider facets filterable without leaking p
   assert.doesNotMatch(serialized, /credential-document-search-private/);
   assert.doesNotMatch(serialized, /review-only-private/);
   assert.doesNotMatch(serialized, /\blicenseNumber\b|\bevidence\b|\breviewNotes\b/);
+});
+
+test('pharmacy organization members can view and dispense prescriptions sent to their pharmacy; outsiders cannot', async () => {
+  const orgs = new OrganizationService();
+  const consultations = new ConsultationService();
+  const controller = new ConsultationsController(consultations, orgs);
+
+  const owner = testUser('pharmacy-owner-1') as any;
+  const staff = testUser('pharmacy-staff-1') as any;
+  const stranger = testUser('unrelated-user-1') as any;
+  const provider = testUser('provider-dispense-1', 'doctor') as any;
+  const patient = testUser('patient-dispense-1') as any;
+
+  const pharmacy = await orgs.createOrganization({
+    name: 'Corner Pharmacy',
+    kind: 'pharmacy',
+    ownerUserId: owner.id,
+  });
+  // 'prescriptions' requires the professional plan tier + document_verified.
+  await orgs.setPlanTier(pharmacy.id, 'professional');
+  const submission = await orgs.requestVerification(pharmacy.id, {
+    requestedTier: 'document_verified',
+  });
+  await orgs.reviewVerification(submission.id, { approve: true, reviewerId: 'platform-admin' });
+  const invite = await orgs.inviteMember(pharmacy.id, { email: 'staff@corner-pharmacy.test', role: 'ops' });
+  await orgs.acceptInvite(invite.id, staff.id);
+
+  const booking = await controller.book({
+    patientId: patient.id,
+    professionalId: provider.id,
+    scheduledFor: tomorrowAt(9),
+    durationMinutes: 20,
+  }) as any;
+  const prescription = await controller.issuePrescription(
+    booking.id,
+    { items: [{ medicineName: 'Amoxicillin', dosage: '500mg' }], idempotencyKey: 'pharmacy-dispense-rx' },
+    provider,
+  ) as any;
+
+  // A stranger cannot see the pharmacy's queue before anything is sent to it.
+  assert.throws(
+    () => controller.listPrescriptionsForPharmacy(pharmacy.id, stranger),
+    TestForbiddenException,
+  );
+
+  await controller.sendPrescriptionToPharmacy(
+    prescription.id,
+    { pharmacyId: pharmacy.id, reason: 'nearest verified pharmacy', reviewerId: provider.id, reviewerRole: 'doctor' },
+    provider,
+  );
+
+  // Owner sees it queued.
+  const queue = await controller.listPrescriptionsForPharmacy(pharmacy.id, owner) as any;
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].id, prescription.id);
+  assert.equal(queue[0].status, 'sent_to_pharmacy');
+
+  // An unrelated user still cannot view or dispense it.
+  assert.throws(
+    () => controller.listPrescriptionsForPharmacy(pharmacy.id, stranger),
+    TestForbiddenException,
+  );
+  await assert.rejects(
+    () => controller.markPrescriptionDispensed(prescription.id, {}, stranger),
+    TestForbiddenException,
+  );
+
+  // A pharmacy STAFF member (not the owner, not the prescriber) can dispense it.
+  const dispensed = await controller.markPrescriptionDispensed(prescription.id, {}, staff) as any;
+  assert.equal(dispensed.status, 'dispensed');
 });

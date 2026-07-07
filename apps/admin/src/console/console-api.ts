@@ -351,6 +351,51 @@ export function listLicenseAgreements(token: string, organizationId: string) {
   );
 }
 
+// --- pharmacy prescriptions (institution as dispensing pharmacy) ---
+
+export interface PrescriptionItemDto {
+  readonly medicineName: string;
+  readonly dosage?: string;
+  readonly frequency?: string;
+  readonly duration?: string;
+  readonly quantity?: number;
+  readonly instructions?: string;
+}
+
+// Mirrors ConsultationPrescription (consultation.service.ts) — the fields the
+// pharmacy queue actually needs to display and act on.
+export interface PharmacyPrescriptionDto {
+  readonly id: string;
+  readonly consultationId: string;
+  readonly patientId: string;
+  readonly prescribingProviderId?: string;
+  readonly status: string;
+  readonly items: readonly PrescriptionItemDto[];
+  readonly dosage?: string;
+  readonly route?: string;
+  readonly duration?: string;
+  readonly diagnosis?: string;
+  readonly notes?: string;
+  readonly createdAt?: string;
+  readonly updatedAt?: string;
+}
+
+// Every prescription sent to this pharmacy organization (any status).
+export function listPharmacyPrescriptions(token: string, organizationId: string) {
+  return consoleApiRequest<PharmacyPrescriptionDto[]>(
+    `${API_ENDPOINTS.consultations.pharmacyPrescriptions}?organizationId=${encodeURIComponent(organizationId)}`,
+    { token },
+  );
+}
+
+// Mark a prescription fulfilled. Valid from sent_to_pharmacy or issued.
+export function dispensePrescription(token: string, prescriptionId: string) {
+  return consoleApiRequest<PharmacyPrescriptionDto>(
+    withParams(API_ENDPOINTS.consultations.dispensePrescription, { prescriptionId }),
+    { method: 'POST', body: {}, token },
+  );
+}
+
 // --- assistant ("Ask LifeNest" / setup copilot) ---
 
 // Mirrors the backend AssistantReply shape (assistant.service.ts). The console

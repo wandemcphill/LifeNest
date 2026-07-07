@@ -223,6 +223,8 @@ export const API_ENDPOINTS = {
     cancel: `${API_ROUTES.consultations}/:id/cancel`,
     reschedule: `${API_ROUTES.consultations}/:id/reschedule`,
     prescriptions: `${API_ROUTES.consultations}/:id/prescriptions`,
+    pharmacyPrescriptions: `${API_ROUTES.consultations}/prescriptions/pharmacy`,
+    dispensePrescription: `${API_ROUTES.consultations}/prescriptions/:prescriptionId/dispense`,
     cancelPrescription: `${API_ROUTES.consultations}/prescriptions/:prescriptionId/cancel`,
     tests: `${API_ROUTES.consultations}/:id/tests`,
     testStatus: `${API_ROUTES.consultations}/tests/:orderId/status`,
