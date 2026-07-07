@@ -514,10 +514,10 @@ export class StorefrontService implements OnModuleInit {
     });
   }
 
-  listStorefronts(): ReadonlyArray<StorefrontRecord> {
-    return Object.freeze(
-      Array.from(this.storefronts.values()).map((storefront) => this.cloneStorefront(storefront)),
-    );
+  listStorefronts(ownerId?: string): ReadonlyArray<StorefrontRecord> {
+    const all = Array.from(this.storefronts.values());
+    const filtered = ownerId ? all.filter((s) => s.ownerId === ownerId) : all;
+    return Object.freeze(filtered.map((storefront) => this.cloneStorefront(storefront)));
   }
 
   getStorefront(storefrontId: string): StorefrontRecord {
@@ -1057,6 +1057,16 @@ export class StorefrontService implements OnModuleInit {
       : Array.from(this.orders.values());
 
     return Object.freeze(orders.map((order) => this.cloneOrder(order)));
+  }
+
+  // The order-status/logistics routes only carry an orderId; this resolves the
+  // owning storefront so the controller can authorize the caller before mutating.
+  getOrder(orderId: string): StorefrontOrder {
+    const order = this.orders.get(orderId);
+    if (!order) {
+      throw new Error('Storefront order not found');
+    }
+    return this.cloneOrder(order);
   }
 
   async attachProtectedCheckoutMetadata(
