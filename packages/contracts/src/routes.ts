@@ -347,6 +347,7 @@ export const API_ENDPOINTS = {
   storefronts: {
     tippingRules: `${API_ROUTES.storefronts}/rules/tipping`,
     list: API_ROUTES.storefronts,
+    mine: `${API_ROUTES.storefronts}/mine`,
     create: API_ROUTES.storefronts,
     detail: `${API_ROUTES.storefronts}/:id`,
     products: `${API_ROUTES.storefronts}/:id/products`,

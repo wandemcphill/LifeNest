@@ -2,9 +2,10 @@ import type { AppProps } from 'next/app';
 import { useRouter } from 'next/router';
 import { AdminAuthProvider, AdminRouteGuard, type GuardedAdminPage } from '../modules/auth/admin-auth';
 import { ConsoleAuthProvider, ConsoleRouteGuard, type ConsolePage } from '../console/console-auth';
+import { StoreAuthProvider, StoreRouteGuard, type StorePage } from '../store/store-auth';
 
 type AdminAppProps = AppProps & {
-  Component: GuardedAdminPage & ConsolePage;
+  Component: GuardedAdminPage & ConsolePage & StorePage;
 };
 
 export default function AdminApp({ Component, pageProps }: AdminAppProps) {
@@ -20,6 +21,18 @@ export default function AdminApp({ Component, pageProps }: AdminAppProps) {
           <Component {...pageProps} />
         </ConsoleRouteGuard>
       </ConsoleAuthProvider>
+    );
+  }
+
+  // The storefront-owner persona — any signed-in user managing their own
+  // storefront(s). Not org-scoped (unlike Console); lives under /store/*.
+  if (router.pathname.startsWith('/store')) {
+    return (
+      <StoreAuthProvider>
+        <StoreRouteGuard Component={Component}>
+          <Component {...pageProps} />
+        </StoreRouteGuard>
+      </StoreAuthProvider>
     );
   }
 
