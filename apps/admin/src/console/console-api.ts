@@ -369,6 +369,7 @@ export interface PharmacyPrescriptionDto {
   readonly consultationId: string;
   readonly patientId: string;
   readonly prescribingProviderId?: string;
+  readonly pharmacyId?: string;
   readonly status: string;
   readonly items: readonly PrescriptionItemDto[];
   readonly dosage?: string;
@@ -393,6 +394,32 @@ export function dispensePrescription(token: string, prescriptionId: string) {
   return consoleApiRequest<PharmacyPrescriptionDto>(
     withParams(API_ENDPOINTS.consultations.dispensePrescription, { prescriptionId }),
     { method: 'POST', body: {}, token },
+  );
+}
+
+// --- clinic prescription routing (institution as prescribing clinic) ---
+
+// Every prescription written by a clinician who belongs to this clinic org, in
+// any status. The upstream half of dispensing: a clinic routes from here, the
+// pharmacy dispenses from its own queue.
+export function listClinicPrescriptions(token: string, organizationId: string) {
+  return consoleApiRequest<PharmacyPrescriptionDto[]>(
+    `${API_ENDPOINTS.consultations.clinicPrescriptions}?organizationId=${encodeURIComponent(organizationId)}`,
+    { token },
+  );
+}
+
+// Route a prescription to a pharmacy organization. `providerOrganizationId` is
+// the clinic acting on its clinician's behalf; the backend verifies the
+// prescription was written by one of that clinic's members.
+export function sendPrescriptionToPharmacy(
+  token: string,
+  prescriptionId: string,
+  input: { pharmacyId: string; providerOrganizationId: string; reason?: string },
+) {
+  return consoleApiRequest<PharmacyPrescriptionDto>(
+    withParams(API_ENDPOINTS.consultations.sendPrescriptionToPharmacy, { prescriptionId }),
+    { method: 'POST', body: input, token },
   );
 }
 

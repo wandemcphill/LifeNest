@@ -510,6 +510,10 @@ class LifeNestApiEndpoints {
     return '${LifeNestApiRoutes.consultations}/prescriptions/${_segment(prescriptionId)}/cancel';
   }
 
+  static String consultationPrescriptionSendToPharmacy(String prescriptionId) {
+    return '${LifeNestApiRoutes.consultations}/prescriptions/${_segment(prescriptionId)}/send-to-pharmacy';
+  }
+
   static String consultationTests(String id) {
     return '${consultation(id)}/tests';
   }

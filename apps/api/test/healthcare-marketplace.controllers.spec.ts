@@ -830,3 +830,92 @@ test('pharmacy organization members can view and dispense prescriptions sent to 
   const dispensed = await controller.markPrescriptionDispensed(prescription.id, {}, staff) as any;
   assert.equal(dispensed.status, 'dispensed');
 });
+
+test('clinic organization members can route their clinicians prescriptions to a pharmacy from the Console; outsiders cannot', async () => {
+  const orgs = new OrganizationService();
+  const consultations = new ConsultationService();
+  const controller = new ConsultationsController(consultations, orgs);
+
+  const clinicOwner = testUser('clinic-owner-1') as any;
+  const clinician = testUser('clinic-doctor-1', 'doctor') as any; // member + prescriber
+  const coordinator = testUser('clinic-coordinator-1') as any; // member, not the prescriber
+  const stranger = testUser('clinic-stranger-1') as any;
+  const patient = testUser('clinic-patient-1') as any;
+
+  // A verified clinic that runs consultations (telemedicine capability).
+  const clinic = await orgs.createOrganization({
+    name: 'Riverside Clinic',
+    kind: 'clinic',
+    ownerUserId: clinicOwner.id,
+  });
+  await orgs.setPlanTier(clinic.id, 'professional');
+  const clinicVer = await orgs.requestVerification(clinic.id, { requestedTier: 'document_verified' });
+  await orgs.reviewVerification(clinicVer.id, { approve: true, reviewerId: 'platform-admin' });
+  const clinicianInvite = await orgs.inviteMember(clinic.id, { email: 'doctor@riverside.test', role: 'ops' });
+  await orgs.acceptInvite(clinicianInvite.id, clinician.id);
+  const coordinatorInvite = await orgs.inviteMember(clinic.id, { email: 'coord@riverside.test', role: 'ops' });
+  await orgs.acceptInvite(coordinatorInvite.id, coordinator.id);
+
+  // A verified pharmacy to receive the routed prescription.
+  const pharmacy = await orgs.createOrganization({
+    name: 'Riverside Pharmacy',
+    kind: 'pharmacy',
+    ownerUserId: testUser('rx-owner-1').id,
+  });
+  await orgs.setPlanTier(pharmacy.id, 'professional');
+  const rxVer = await orgs.requestVerification(pharmacy.id, { requestedTier: 'document_verified' });
+  await orgs.reviewVerification(rxVer.id, { approve: true, reviewerId: 'platform-admin' });
+
+  const booking = await controller.book({
+    patientId: patient.id,
+    professionalId: clinician.id,
+    scheduledFor: tomorrowAt(10),
+    durationMinutes: 20,
+  }) as any;
+  const prescription = await controller.issuePrescription(
+    booking.id,
+    { items: [{ medicineName: 'Lisinopril', dosage: '10mg' }], idempotencyKey: 'clinic-route-rx' },
+    clinician,
+  ) as any;
+
+  // The clinic's routing queue surfaces the prescription its clinician wrote.
+  const clinicQueue = controller.listPrescriptionsForClinic(clinic.id, coordinator) as any;
+  assert.equal(clinicQueue.length, 1);
+  assert.equal(clinicQueue[0].id, prescription.id);
+
+  // A stranger cannot view the clinic's routing queue.
+  assert.throws(
+    () => controller.listPrescriptionsForClinic(clinic.id, stranger),
+    TestForbiddenException,
+  );
+
+  // A clinic COORDINATOR (member, not the prescriber) can route on the
+  // clinic's behalf by naming the acting clinic org.
+  const routed = await controller.sendPrescriptionToPharmacy(
+    prescription.id,
+    { pharmacyId: pharmacy.id, providerOrganizationId: clinic.id, reason: 'patient preferred pharmacy' },
+    coordinator,
+  ) as any;
+  assert.equal(routed.status, 'sent_to_pharmacy');
+  assert.equal(routed.pharmacyId, pharmacy.id);
+
+  // It now appears in the pharmacy's dispensing queue — the loop is closed.
+  const pharmacyQueue = controller.listPrescriptionsForPharmacy(pharmacy.id, testUser('rx-owner-1')) as any;
+  assert.equal(pharmacyQueue.length, 1);
+  assert.equal(pharmacyQueue[0].id, prescription.id);
+
+  // A stranger with no clinic membership cannot route, even naming the clinic.
+  const other = await controller.issuePrescription(
+    booking.id,
+    { items: [{ medicineName: 'Metformin', dosage: '500mg' }], idempotencyKey: 'clinic-route-rx-2' },
+    clinician,
+  ) as any;
+  await assert.rejects(
+    () => controller.sendPrescriptionToPharmacy(
+      other.id,
+      { pharmacyId: pharmacy.id, providerOrganizationId: clinic.id },
+      stranger,
+    ),
+    TestForbiddenException,
+  );
+});

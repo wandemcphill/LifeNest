@@ -600,6 +600,25 @@ export class ConsultationsController {
     return this.consultations.listPrescriptions(undefined, undefined, organizationId);
   }
 
+  // Clinic-side routing queue: prescriptions written by clinicians who belong to
+  // this organization and are ready to be sent to a pharmacy (approved/issued,
+  // not yet routed or dispensed). This is the upstream half of the dispensing
+  // flow — a clinic routes here, the pharmacy dispenses from the queue above.
+  @Get('prescriptions/clinic')
+  listPrescriptionsForClinic(
+    @Query('organizationId') organizationId: string,
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    this.assertClinicOrgAccess(organizationId, currentUser);
+    const memberIds = this.clinicPrescriberIds(organizationId);
+    return this.consultations
+      .listPrescriptions()
+      .filter((p) => {
+        const prescriber = p.prescribingProviderId || p.professionalId;
+        return Boolean(prescriber && memberIds.has(prescriber));
+      });
+  }
+
   @Get(':id/prescriptions')
   async listPrescriptions(
     @Param('id') id: string,
@@ -821,7 +840,12 @@ export class ConsultationsController {
       'POST /consultations/prescriptions/:prescriptionId/send-to-pharmacy',
       body,
     );
-    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
+    const prescription = await this.assertCanRoutePrescriptionToPharmacy(
+      prescriptionId,
+      currentUser,
+      context,
+      body?.providerOrganizationId,
+    );
     const updated = await this.consultations.sendPrescriptionToPharmacyDurable(prescriptionId, {
       ...body,
       actorId: body?.actorId || currentUser?.id,
@@ -1406,6 +1430,96 @@ export class ConsultationsController {
     if (!isMember) {
       throw new ForbiddenException('You are not a member of this organization.');
     }
+  }
+
+  // Clinic-side check for the routing queue: signed-in, a member of the org, and
+  // the org holds the `telemedicine` capability (a clinic/hospital that runs
+  // consultations). Symmetric to assertPharmacyOrgAccess, but for the upstream
+  // (routing) half rather than the downstream (dispensing) half.
+  private assertClinicOrgAccess(organizationId: string, currentUser?: RequestUser): void {
+    if (!currentUser?.id) {
+      throw new ForbiddenException('Sign-in is required.');
+    }
+    if (!organizationId) {
+      throw new ForbiddenException('An organization is required.');
+    }
+    if (!this.organizations) {
+      throw new ForbiddenException('Clinic prescriptions are not available.');
+    }
+    if (canManageSecurity(currentUser.role)) {
+      return;
+    }
+    this.organizations.assertCapability(organizationId, 'telemedicine');
+    const org = this.organizations.getOrganization(organizationId);
+    const isMember =
+      org.ownerUserId === currentUser.id ||
+      this.organizations.listMembers(organizationId).some((m) => m.userId === currentUser.id);
+    if (!isMember) {
+      throw new ForbiddenException('You are not a member of this organization.');
+    }
+  }
+
+  // The user ids that count as prescribers for a clinic org: the owner plus all
+  // members. A prescription belongs on this clinic's routing queue when the
+  // clinician who wrote it is one of these.
+  private clinicPrescriberIds(organizationId: string): Set<string> {
+    const ids = new Set<string>();
+    if (!this.organizations) {
+      return ids;
+    }
+    const org = this.organizations.getOrganization(organizationId);
+    if (org.ownerUserId) {
+      ids.add(org.ownerUserId);
+    }
+    for (const member of this.organizations.listMembers(organizationId)) {
+      if (member.userId) {
+        ids.add(member.userId);
+      }
+    }
+    return ids;
+  }
+
+  // Routing authorization: the prescribing clinician (or a security operator)
+  // may always route. Additionally, a member of a `telemedicine` org may route a
+  // prescription written by one of that org's own clinicians — this is what
+  // lets a clinic route from the web Console. `providerOrganizationId` names the
+  // clinic acting on the clinician's behalf.
+  private async assertCanRoutePrescriptionToPharmacy(
+    prescriptionId: string,
+    currentUser?: RequestUser,
+    context: ClinicalAccessRequestContext = { source: 'unknown' },
+    providerOrganizationId?: string,
+  ): Promise<ConsultationPrescription> {
+    const prescription = this.consultations
+      .listPrescriptions()
+      .find((item) => item.id === prescriptionId);
+    const clinicianOrOperational =
+      currentUser &&
+      prescription &&
+      (currentUser.id === prescription.professionalId ||
+        this.hasOperationalClinicalAccess(currentUser, context) ||
+        currentUser.id === prescription.prescribingProviderId);
+    if (clinicianOrOperational) {
+      return prescription!;
+    }
+    if (currentUser?.id && prescription && providerOrganizationId) {
+      this.assertClinicOrgAccess(providerOrganizationId, currentUser);
+      const prescriber = prescription.prescribingProviderId || prescription.professionalId;
+      if (prescriber && this.clinicPrescriberIds(providerOrganizationId).has(prescriber)) {
+        return prescription;
+      }
+      throw new ForbiddenException(
+        'This prescription was not written by a clinician in this organization.',
+      );
+    }
+    return this.denyClinicalAccess('You do not have access to this prescription action.', {
+      currentUser,
+      action: 'prescription_action',
+      context,
+      patientId: prescription?.patientId,
+      professionalId: prescription?.professionalId,
+      consultationId: prescription?.consultationId,
+    });
   }
 
   private async assertCanManageLabTestOrder(
