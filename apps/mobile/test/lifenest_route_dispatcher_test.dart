@@ -49,15 +49,15 @@ void main() {
       statusCounts.update(route.effectiveStatus, (count) => count + 1);
     }
 
-    expect(summary.totalRoutes, 85);
-    expect(summary.scaffoldedRoutes, 38);
+    expect(summary.totalRoutes, 86);
+    expect(summary.scaffoldedRoutes, 39);
     expect(summary.plannedPreviewRoutes, 40);
     expect(summary.reviewGatedPlaceholderRoutes, 7);
     expect(summary.previewRoutes, 47);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '38 scaffolded / 40 planned previews / 7 review-gated',
+      '39 scaffolded / 40 planned previews / 7 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -234,7 +234,7 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(38));
+    expect(scaffoldedRoutes, hasLength(39));
 
     for (final route in scaffoldedRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -560,7 +560,7 @@ void main() {
     );
 
     expect(find.text('LifeNest Screen Map'), findsOneWidget);
-    expect(find.text('85-screen navigable prototype'), findsOneWidget);
+    expect(find.text('86-screen navigable prototype'), findsOneWidget);
 
     await tester.scrollUntilVisible(walletRouteCard, 400);
     await tester.ensureVisible(walletRouteCard);

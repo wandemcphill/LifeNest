@@ -130,6 +130,7 @@ class LifeNestRouteDispatcher {
     'S067',
     'S068',
     'S071',
+    'S086',
     'S074',
     'S075',
     'S076',
@@ -507,6 +508,14 @@ class LifeNestRouteDispatcher {
           'consultationId',
         ),
       ),
+      'S086' => PrescriptionRoutingScreen(
+        consultationId:
+            _routeParameter(route.path, routeLocation, 'consultationId') ??
+            'demo',
+        repository:
+            dependencies?.prescriptionRoutingRepository ??
+            _defaultRouteDependencies.prescriptionRoutingRepository!,
+      ),
       'S067' => const HospitalDirectoryScreen(),
       'S071' => ProfessionalReviewTriageScreen(
         query: ProfessionalReviewTriageQuery.fromLocation(
@@ -708,6 +717,7 @@ class LifeNestRouteDependencies {
     ProfessionalReviewTriageRepository? professionalReviewTriageRepository,
     ProtectedTransactionsRepository? protectedTransactionsRepository,
     ConsultationBookingRepository? consultationBookingRepository,
+    PrescriptionRoutingRepository? prescriptionRoutingRepository,
     LifeNestAuthSessionController? authSessionController,
     this.notificationUserId = 'demo-user',
     this.healthcareProviderProfessionalId = 'professional:demo',
@@ -722,6 +732,7 @@ class LifeNestRouteDependencies {
             professionalReviewTriageRepository,
        _protectedTransactionsRepository = protectedTransactionsRepository,
        _consultationBookingRepository = consultationBookingRepository,
+       _prescriptionRoutingRepository = prescriptionRoutingRepository,
        _authSessionController = authSessionController;
 
   factory LifeNestRouteDependencies.fromProviders(
@@ -744,6 +755,7 @@ class LifeNestRouteDependencies {
   final ProfessionalReviewTriageRepository? _professionalReviewTriageRepository;
   final ProtectedTransactionsRepository? _protectedTransactionsRepository;
   final ConsultationBookingRepository? _consultationBookingRepository;
+  final PrescriptionRoutingRepository? _prescriptionRoutingRepository;
   final LifeNestAuthSessionController? _authSessionController;
   final String notificationUserId;
   final String healthcareProviderProfessionalId;
@@ -847,6 +859,20 @@ class LifeNestRouteDependencies {
     }
 
     return providers.read(providers.consultationBookingRepository);
+  }
+
+  PrescriptionRoutingRepository? get prescriptionRoutingRepository {
+    final repository = _prescriptionRoutingRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.prescriptionRoutingRepository);
   }
 
   LifeNestAuthSessionController? get authSessionController {

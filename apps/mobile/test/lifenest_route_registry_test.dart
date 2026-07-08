@@ -2,10 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_mobile/core/navigation/lifenest_route_registry.dart';
 
 void main() {
-  test('registry carries the 85-screen LifeNest UI map', () {
-    expect(LifeNestUiRouteRegistry.routes, hasLength(85));
+  test('registry carries the 86-screen LifeNest UI map', () {
+    expect(LifeNestUiRouteRegistry.routes, hasLength(86));
 
-    for (var index = 1; index <= 85; index += 1) {
+    for (var index = 1; index <= 86; index += 1) {
       final screenId = 'S${index.toString().padLeft(3, '0')}';
       expect(
         LifeNestUiRouteRegistry.findByScreenId(screenId),
@@ -24,9 +24,9 @@ void main() {
       counts.update(route.effectiveStatus, (count) => count + 1);
     }
 
-    expect(LifeNestUiRouteRegistry.routes, hasLength(85));
+    expect(LifeNestUiRouteRegistry.routes, hasLength(86));
     expect(counts, <LifeNestUiRouteStatus, int>{
-      LifeNestUiRouteStatus.scaffolded: 38,
+      LifeNestUiRouteStatus.scaffolded: 39,
       LifeNestUiRouteStatus.sourceOnlyPlanned: 40,
       LifeNestUiRouteStatus.reviewGatedPlaceholder: 7,
     });

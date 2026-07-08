@@ -752,6 +752,14 @@ class LifeNestUiRouteRegistry {
       status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
+      screenId: 'S086',
+      wave: 'Wave 5',
+      screenName: 'Prescription Routing (Send to Pharmacy)',
+      path: '/consultations/:consultationId/route-to-pharmacy',
+      sourceArea: 'consultations',
+      status: LifeNestUiRouteStatus.scaffolded,
+    ),
+    LifeNestUiRoute(
       screenId: 'S067',
       wave: 'Wave 5',
       screenName: 'Healthcare Facility Directory',
