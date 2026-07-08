@@ -1,0 +1,14 @@
+# Served by nginx:alpine; ${PORT} is substituted at container start (Render sets
+# it). Single-page app: unknown paths fall back to index.html so Flutter's
+# client-side router handles deep links.
+server {
+    listen       ${PORT};
+    server_name  _;
+
+    root   /usr/share/nginx/html;
+    index  index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

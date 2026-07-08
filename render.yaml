@@ -69,13 +69,14 @@ envVarGroups:
       # ---- CORS / origins ----
       # localhost:8094 / 127.0.0.1:8094 are the local Flutter web preview
       # origins (npm run start:mobile-web). Remove them once web testing is done.
-      # lifenest-console.onrender.com is the institution/admin web app (apps/admin)
-      # — it makes credentialed cross-origin calls to this API, so its origin
-      # must be whitelisted here. Update if the console gets a custom domain.
+      # Web frontends that make credentialed cross-origin calls to this API and
+      # must be whitelisted: lifenest-console (institution/admin, apps/admin) and
+      # lifenest-web (Flutter consumer app, apps/mobile). Update if either gets a
+      # custom domain.
       - key: CORS_ORIGINS
-        value: https://lifenest-api.onrender.com,https://lifenest-console.onrender.com,http://localhost:8094,http://127.0.0.1:8094
+        value: https://lifenest-api.onrender.com,https://lifenest-console.onrender.com,https://lifenest-web.onrender.com,http://localhost:8094,http://127.0.0.1:8094
       - key: ALLOWED_ORIGINS
-        value: https://lifenest-api.onrender.com,https://lifenest-console.onrender.com,http://localhost:8094,http://127.0.0.1:8094
+        value: https://lifenest-api.onrender.com,https://lifenest-console.onrender.com,https://lifenest-web.onrender.com,http://localhost:8094,http://127.0.0.1:8094
       - key: PUBLIC_API_BASE_URL
         value: https://lifenest-api.onrender.com
       - key: API_PUBLIC_URL
@@ -553,3 +554,20 @@ services:
         value: production
       - key: NEXT_PUBLIC_LIFENEST_API_BASE_URL
         value: https://lifenest-api.onrender.com
+
+  # ---- Web App: Flutter consumer app (Docker) ----
+  # The patient/creator app compiled to Flutter web. Render has no native
+  # Flutter runtime, so this is a Docker service: a multi-stage build compiles
+  # the web bundle and serves it with nginx on $PORT. The build context is the
+  # repo root because apps/mobile depends on packages/design-system by path.
+  # The app targets the deployed API via --dart-define baked at image build; its
+  # origin is whitelisted in CORS_ORIGINS above.
+  - type: web
+    name: lifenest-web
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    autoDeploy: true
+    dockerfilePath: apps/mobile/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
