@@ -562,6 +562,11 @@ services:
   # repo root because apps/mobile depends on packages/design-system by path.
   # The app targets the deployed API via --dart-define baked at image build; its
   # origin is whitelisted in CORS_ORIGINS above.
+  # Web push (FCM) is off until a Web app is registered in the Firebase
+  # console — fill the ARG defaults in apps/mobile/Dockerfile once you have
+  # them (see the comment there). Render blueprints don't pass custom
+  # --build-arg values to Docker services, so those defaults are the only
+  # place to set them.
   - type: web
     name: lifenest-web
     runtime: docker
