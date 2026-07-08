@@ -32,6 +32,7 @@ class LifeNestApiRoutes {
   static const verification = '/verification';
   static const awareness = '/awareness';
   static const notifications = '/notifications';
+  static const featureFlags = '/feature-flags';
 
   static const all = <String>[
     livekit,
@@ -67,6 +68,7 @@ class LifeNestApiRoutes {
     verification,
     awareness,
     notifications,
+    featureFlags,
   ];
 
   const LifeNestApiRoutes._();
@@ -94,6 +96,8 @@ class LifeNestDistrictCodes {
 
 class LifeNestApiEndpoints {
   const LifeNestApiEndpoints._();
+
+  static const featureFlags = LifeNestApiRoutes.featureFlags;
 
   static const livekitToken = '${LifeNestApiRoutes.livekit}/token';
   static const aiMedicineRecognition =

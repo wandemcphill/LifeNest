@@ -5,6 +5,8 @@ import '../core/config/lifenest_imagery.dart';
 import '../core/navigation/lifenest_navigation_shell.dart';
 import '../core/navigation/lifenest_route_dispatcher.dart';
 import '../core/providers/lifenest_providers.dart';
+import '../core/services/feature_flags_repository.dart';
+import '../core/widgets/feature_gate.dart';
 import '../core/widgets/lifenest_network_image.dart';
 import '../core/widgets/lifenest_primitives.dart';
 import '../features/assistant/ui/ask_lifenest_screen.dart';
@@ -232,9 +234,15 @@ class _AppShellState extends State<AppShell> {
                   onTap: () {
                     openResource(
                       '/assistant',
-                      (_) => AskLifeNestScreen(
+                      (_) => FeatureGate(
                         repository: _providers.read(
-                          _providers.assistantRepository,
+                          _providers.featureFlagsRepository,
+                        ),
+                        flag: LifeNestFeatureFlags.aiAssistant,
+                        child: AskLifeNestScreen(
+                          repository: _providers.read(
+                            _providers.assistantRepository,
+                          ),
                         ),
                       ),
                     );
@@ -281,28 +289,43 @@ class _AppShellState extends State<AppShell> {
                   onTap: () {
                     openResource(
                       '/life',
-                      (_) => LifeNetworkHomeScreen(
+                      (_) => FeatureGate(
                         repository: _providers.read(
-                          _providers.lifeNetworkRepository,
+                          _providers.featureFlagsRepository,
                         ),
-                        onOpenAwareness: () => rootNavigator.push(
-                          MaterialPageRoute<void>(
-                            settings: RouteSettings(
-                              name: LifeNestRouteDispatcher.awarenessPath,
-                            ),
-                            builder: (_) => AwarenessBloodShell(
-                              repository: _providers.read(
-                                _providers.awarenessRepository,
+                        flag: LifeNestFeatureFlags.lifeNetwork,
+                        child: LifeNetworkHomeScreen(
+                          repository: _providers.read(
+                            _providers.lifeNetworkRepository,
+                          ),
+                          featureFlagsRepository: _providers.read(
+                            _providers.featureFlagsRepository,
+                          ),
+                          onOpenAwareness: () => rootNavigator.push(
+                            MaterialPageRoute<void>(
+                              settings: RouteSettings(
+                                name: LifeNestRouteDispatcher.awarenessPath,
+                              ),
+                              builder: (_) => AwarenessBloodShell(
+                                repository: _providers.read(
+                                  _providers.awarenessRepository,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        onAskLifeNest: () => rootNavigator.push(
-                          MaterialPageRoute<void>(
-                            settings: const RouteSettings(name: '/assistant'),
-                            builder: (_) => AskLifeNestScreen(
-                              repository: _providers.read(
-                                _providers.assistantRepository,
+                          onAskLifeNest: () => rootNavigator.push(
+                            MaterialPageRoute<void>(
+                              settings: const RouteSettings(name: '/assistant'),
+                              builder: (_) => FeatureGate(
+                                repository: _providers.read(
+                                  _providers.featureFlagsRepository,
+                                ),
+                                flag: LifeNestFeatureFlags.aiAssistant,
+                                child: AskLifeNestScreen(
+                                  repository: _providers.read(
+                                    _providers.assistantRepository,
+                                  ),
+                                ),
                               ),
                             ),
                           ),

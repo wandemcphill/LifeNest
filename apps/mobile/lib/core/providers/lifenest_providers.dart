@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../features/awareness/data/awareness_repository.dart';
 import '../../features/auth/auth.dart';
 import '../services/fcm_notification_service.dart';
+import '../services/feature_flags_repository.dart';
 import '../services/notification_router.dart';
 import '../../features/consultations/consultations.dart';
 import '../../features/discovery/data/marketplace_discovery_repository.dart';
@@ -226,6 +227,11 @@ class LifeNestProviders {
         () => AssistantRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<FeatureFlagsRepository> featureFlagsRepository =
+      LifeNestProvider<FeatureFlagsRepository>(
+        () => FeatureFlagsRepository(apiClient.read()),
+      );
+
   late final LifeNestProvider<ContentLicenseRepository> contentLicenseRepository =
       LifeNestProvider<ContentLicenseRepository>(
         () => ContentLicenseRepository(apiClient.read()),
@@ -347,6 +353,7 @@ class LifeNestProviders {
     nestReelRepository.reset();
     lifeNetworkRepository.reset();
     assistantRepository.reset();
+    featureFlagsRepository.reset();
     contentLicenseRepository.reset();
     healthVaultRepository.reset();
     awarenessRepository.reset();

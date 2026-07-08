@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/services/feature_flags_repository.dart';
+import '../../../core/widgets/feature_gate.dart';
 import '../data/life_network_repository.dart';
 import 'donor_card_screen.dart';
 import 'eligibility_checker_screen.dart';
@@ -14,11 +16,17 @@ class LifeNetworkHomeScreen extends StatefulWidget {
   const LifeNetworkHomeScreen({
     super.key,
     required this.repository,
+    this.featureFlagsRepository,
     this.onOpenAwareness,
     this.onAskLifeNest,
   });
 
   final LifeNetworkRepository repository;
+  // Optional so existing/test callers that don't pass one keep working
+  // ungated. When present, gates the Life Credits screen behind the
+  // `life_credits` flag (a narrower flag than the `life_network` one this
+  // whole screen is already reached behind).
+  final FeatureFlagsRepository? featureFlagsRepository;
   final VoidCallback? onOpenAwareness;
   final VoidCallback? onAskLifeNest;
 
@@ -62,6 +70,19 @@ class _LifeNetworkHomeScreenState extends State<LifeNetworkHomeScreen> {
         .then((_) => _loadBalance());
   }
 
+  Widget _lifeCreditsScreen() {
+    final screen = LifeCreditsScreen(repository: widget.repository);
+    final flags = widget.featureFlagsRepository;
+    if (flags == null) {
+      return screen;
+    }
+    return FeatureGate(
+      repository: flags,
+      flag: LifeNestFeatureFlags.lifeCredits,
+      child: screen,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -77,7 +98,7 @@ class _LifeNetworkHomeScreenState extends State<LifeNetworkHomeScreen> {
               balance: _balance,
               loading: _loadingBalance,
               onTap: () => _push(
-                LifeCreditsScreen(repository: repository),
+                _lifeCreditsScreen(),
                 '/life/credits',
               ),
             ),
@@ -126,7 +147,7 @@ class _LifeNetworkHomeScreenState extends State<LifeNetworkHomeScreen> {
               title: 'Life Credits',
               body: 'See your balance and redeem for a health-service discount.',
               onTap: () => _push(
-                LifeCreditsScreen(repository: repository),
+                _lifeCreditsScreen(),
                 '/life/credits',
               ),
             ),
