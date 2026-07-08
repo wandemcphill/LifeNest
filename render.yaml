@@ -69,10 +69,13 @@ envVarGroups:
       # ---- CORS / origins ----
       # localhost:8094 / 127.0.0.1:8094 are the local Flutter web preview
       # origins (npm run start:mobile-web). Remove them once web testing is done.
+      # lifenest-console.onrender.com is the institution/admin web app (apps/admin)
+      # — it makes credentialed cross-origin calls to this API, so its origin
+      # must be whitelisted here. Update if the console gets a custom domain.
       - key: CORS_ORIGINS
-        value: https://lifenest-api.onrender.com,http://localhost:8094,http://127.0.0.1:8094
+        value: https://lifenest-api.onrender.com,https://lifenest-console.onrender.com,http://localhost:8094,http://127.0.0.1:8094
       - key: ALLOWED_ORIGINS
-        value: https://lifenest-api.onrender.com,http://localhost:8094,http://127.0.0.1:8094
+        value: https://lifenest-api.onrender.com,https://lifenest-console.onrender.com,http://localhost:8094,http://127.0.0.1:8094
       - key: PUBLIC_API_BASE_URL
         value: https://lifenest-api.onrender.com
       - key: API_PUBLIC_URL
@@ -525,3 +528,28 @@ services:
           name: lifenest-redis
           type: redis
           property: connectionString
+
+  # ---- Console: Institution/Admin Web App (Next.js) ----
+  # One Next.js app (apps/admin) serving all browser personas behind login:
+  #   - Platform admin  (/analytics, /moderation, /treasury, /security, …)
+  #   - Institution Console for pharmacies/clinics (/console/*: inventory,
+  #     prescriptions, prescription routing, staff, billing, …)
+  #   - Store owners    (/store/*)
+  # NEXT_PUBLIC_LIFENEST_API_BASE_URL is baked at build time (client-side fetch
+  # target), so it must be present during buildCommand — Render exposes service
+  # env vars to the build. The API whitelists this service's origin via
+  # CORS_ORIGINS in the lifenest-prod-shared group.
+  - type: web
+    name: lifenest-console
+    runtime: node
+    plan: starter
+    region: frankfurt
+    autoDeploy: true
+    buildCommand: npm run render:build:console
+    startCommand: npm run render:start:console
+    healthCheckPath: /console/login
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_LIFENEST_API_BASE_URL
+        value: https://lifenest-api.onrender.com

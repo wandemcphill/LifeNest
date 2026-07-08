@@ -58,6 +58,8 @@
     "check": "node scripts/run-checks.mjs",
     "check:strict": "node scripts/run-checks.mjs --strict",
     "render:build:api": "npm ci --workspace lifenest-api --include-workspace-root && npm run prisma:generate && npm --workspace apps/api run build",
+    "render:build:console": "npm ci --workspace lifenest-admin --include-workspace-root && npm --workspace apps/admin run build",
+    "render:start:console": "npm --workspace apps/admin run start",
     "render:predeploy:prisma": "node scripts/verify-subscription-migration.mjs && npm exec --workspace apps/api -- prisma validate --schema src/database/prisma/schema.prisma && npm exec --workspace apps/api -- prisma migrate deploy --schema src/database/prisma/schema.prisma",
     "render:predeploy:api": "npm run render:predeploy:prisma",
     "render:start:api": "npm --workspace apps/api run start",
