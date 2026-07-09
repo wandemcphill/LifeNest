@@ -1,5 +1,6 @@
 import { Inject, Injectable, Optional, type OnModuleInit } from '@nestjs/common';
 import { logRuntimeEvent } from '../../common/observability/runtime-logger';
+import { CommissionPolicyService } from '../commission-policy/commission-policy.service';
 import {
   InMemoryStorefrontDurableStore,
   InsufficientInventoryError,
@@ -192,8 +193,8 @@ export interface StorefrontOrder {
   readonly settlement: {
     readonly platformAmount: number;
     readonly merchantAmount: number;
-    readonly platformPercentage: 40;
-    readonly merchantPercentage: 60;
+    readonly platformPercentage: number;
+    readonly merchantPercentage: number;
   };
   readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
   readonly createdAt: string;
@@ -317,13 +318,17 @@ export class StorefrontService implements OnModuleInit {
    * single-instance in-memory store when no durable store is injected.
    */
   private readonly store: StorefrontDurableStore;
+  private readonly commissionPolicy: CommissionPolicyService;
 
   constructor(
     @Optional()
     @Inject(STOREFRONT_DURABLE_STORE)
     store?: StorefrontDurableStore,
+    @Optional()
+    commissionPolicy?: CommissionPolicyService,
   ) {
     this.store = store ?? new InMemoryStorefrontDurableStore();
+    this.commissionPolicy = commissionPolicy ?? new CommissionPolicyService();
   }
 
   async onModuleInit(): Promise<void> {
@@ -905,7 +910,6 @@ export class StorefrontService implements OnModuleInit {
     this.assertNonNegativeAmount(logisticsFee, 'Logistics fee');
 
     const totalAmount = this.roundMoney(subtotalAmount + logisticsFee);
-    const platformAmount = this.roundMoney(totalAmount * 0.4);
     const now = new Date().toISOString();
     const orderId = this.createId('order');
     const order = Object.freeze({
@@ -926,12 +930,7 @@ export class StorefrontService implements OnModuleInit {
         deliveryAddress: input.deliveryAddress,
         logisticsFee,
       }),
-      settlement: Object.freeze({
-        platformAmount,
-        merchantAmount: this.roundMoney(totalAmount - platformAmount),
-        platformPercentage: 40 as const,
-        merchantPercentage: 60 as const,
-      }),
+      settlement: this.calculateSettlement(totalAmount),
       protectedCheckout: this.resolveProtectedCheckoutMetadata(input, orderId),
       createdAt: now,
       updatedAt: now,
@@ -1512,14 +1511,18 @@ export class StorefrontService implements OnModuleInit {
     });
   }
 
+  // Routes through the commission-policy engine ('order' category) instead of
+  // a hardcoded 40/60 split — see CommissionPolicyService for the per-category
+  // rails. Falls back to the engine's own 40% default when unconfigured, so
+  // behaviour is unchanged until ORDER_COMMISSION_PERCENT is set.
   private calculateSettlement(totalAmount: number): StorefrontOrder['settlement'] {
-    const platformAmount = this.roundMoney(totalAmount * 0.4);
+    const outcome = this.commissionPolicy.resolve('order', totalAmount);
 
     return Object.freeze({
-      platformAmount,
-      merchantAmount: this.roundMoney(totalAmount - platformAmount),
-      platformPercentage: 40,
-      merchantPercentage: 60,
+      platformAmount: outcome.platformAmount,
+      merchantAmount: outcome.recipientAmount,
+      platformPercentage: outcome.effectivePercent,
+      merchantPercentage: 100 - outcome.effectivePercent,
     });
   }
 

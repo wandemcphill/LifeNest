@@ -680,6 +680,64 @@ test('clinical governance blocks cross-provider leakage and quarantined attachme
   assert.equal(deletion.legalRetentionOverride, true);
 });
 
+test('a patient can file and list their own data-governance requests; strangers cannot', async () => {
+  const consultations = new ConsultationService();
+  const controller = new ConsultationsController(consultations);
+  const patient = testUser('patient-governance-list') as any;
+  const stranger = testUser('stranger-governance-list') as any;
+
+  // Nothing filed yet.
+  assert.deepEqual(
+    await controller.listPatientContinuityGovernanceRequests(
+      'patient-governance-list',
+      patient,
+    ),
+    [],
+  );
+
+  const exportRequest = await controller.requestPatientContinuityExport(
+    'patient-governance-list',
+    { reason: 'personal records request', idempotencyKey: 'export-list-1' },
+    patient,
+  ) as any;
+  assert.equal(exportRequest.requestType, 'export');
+
+  const deletionRequest = await controller.requestPatientContinuityDeletion(
+    'patient-governance-list',
+    { reason: 'account closure', idempotencyKey: 'delete-list-1' },
+    patient,
+  ) as any;
+  assert.equal(deletionRequest.requestType, 'delete');
+
+  const listed = await controller.listPatientContinuityGovernanceRequests(
+    'patient-governance-list',
+    patient,
+  ) as any;
+  assert.equal(listed.length, 2);
+  assert.deepEqual(
+    listed.map((r: any) => r.requestType).sort(),
+    ['delete', 'export'],
+  );
+
+  // A stranger with no relationship to this patient cannot see the requests.
+  await assert.rejects(
+    () =>
+      controller.listPatientContinuityGovernanceRequests(
+        'patient-governance-list',
+        stranger,
+      ),
+    TestForbiddenException,
+  );
+  await assert.rejects(
+    () =>
+      controller.listPatientContinuityGovernanceRequests(
+        'patient-governance-list',
+        undefined as any,
+      ),
+    TestForbiddenException,
+  );
+});
+
 test('medical search endpoint keeps provider facets filterable without leaking private credential data', async () => {
   const { controller, professionals } = createMedicalController();
   const professional = await professionals.onboardProfessional('visiting_nurse', {
@@ -916,6 +974,42 @@ test('clinic organization members can route their clinicians prescriptions to a 
       { pharmacyId: pharmacy.id, providerOrganizationId: clinic.id },
       stranger,
     ),
+    TestForbiddenException,
+  );
+});
+
+test('an operator can list emergency clinical access grants they issued; a non-operator cannot', async () => {
+  const consultations = new ConsultationService();
+  const controller = new ConsultationsController(consultations);
+  const admin = testUser('emergency-grants-admin', 'admin') as any;
+  const provider = testUser('emergency-grants-provider', 'doctor') as any;
+
+  assert.deepEqual(
+    await controller.listEmergencyClinicalAccess(admin, { accessReason: 'audit review' }),
+    [],
+  );
+
+  await controller.grantEmergencyClinicalAccess(
+    {
+      actorId: provider.id,
+      actorRole: 'doctor',
+      patientId: 'patient-emergency-grants-list',
+      reason: 'break-glass continuity review',
+      accessReason: 'break-glass continuity review',
+      idempotencyKey: 'emergency-grants-list-1',
+    },
+    admin,
+  );
+
+  const grants = await controller.listEmergencyClinicalAccess(
+    admin,
+    { accessReason: 'audit review', patientId: 'patient-emergency-grants-list' },
+  ) as any;
+  assert.equal(grants.length, 1);
+  assert.equal(grants[0].patientId, 'patient-emergency-grants-list');
+
+  await assert.rejects(
+    () => controller.listEmergencyClinicalAccess(provider, { accessReason: 'not an operator' }),
     TestForbiddenException,
   );
 });
