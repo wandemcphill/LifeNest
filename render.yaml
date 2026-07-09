@@ -92,6 +92,15 @@ envVarGroups:
       - key: REFRESH_TOKEN_EXPIRES_IN_DAYS
         value: "30"
 
+      # ---- Admin bootstrap ----
+      # Registration always sets role: 'user' and there is no endpoint that
+      # promotes anyone to 'admin' (by design). Set this to the email of an
+      # account you've already registered normally, and every API boot
+      # promotes it to admin if it isn't already -- idempotent, safe to leave
+      # set permanently. See apps/api/src/modules/auth/admin-bootstrap.service.ts.
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+
       # ---- Encryption ----
       - key: ENCRYPTION_KEY_ID
         value: prod-v1
