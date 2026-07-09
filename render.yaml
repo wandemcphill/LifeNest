@@ -100,6 +100,15 @@ envVarGroups:
       # set permanently. See apps/api/src/modules/auth/admin-bootstrap.service.ts.
       - key: BOOTSTRAP_ADMIN_EMAIL
         sync: false
+      # Companion password-recovery lever for the same account. This app has
+      # no logged-in "change password" endpoint, only an SMTP-dependent
+      # forgot/reset email flow -- with SMTP unconfigured, this is the only
+      # way to change/recover the admin password. Unlike the email above,
+      # this is re-enforced on EVERY boot while set (not one-time), so remove
+      # it (or leave it -- only Render dashboard access can use it) once
+      # you've confirmed login with the new password.
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
 
       # ---- Encryption ----
       - key: ENCRYPTION_KEY_ID
