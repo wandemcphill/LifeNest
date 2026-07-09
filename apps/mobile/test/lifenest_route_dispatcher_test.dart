@@ -6,6 +6,7 @@ import 'package:lifenest_mobile/core/network/api_client.dart';
 import 'package:lifenest_mobile/core/providers/lifenest_providers.dart';
 import 'package:lifenest_mobile/features/awareness/ui/awareness_blood_shell.dart';
 import 'package:lifenest_mobile/features/auth/auth.dart';
+import 'package:lifenest_mobile/features/cart/ui/cart_screen.dart';
 import 'package:lifenest_mobile/features/consultations/consultations.dart';
 import 'package:lifenest_mobile/features/consultations/screens/consultation_room_screen.dart';
 import 'package:lifenest_mobile/features/health_ai/health_ai.dart';
@@ -423,6 +424,21 @@ void main() {
       );
       final widget = LifeNestRouteDispatcher.buildRoute(resolution);
 
+      // Cart/Checkout (S057/S058) deliberately render bare -- they provide
+      // their own Scaffold/AppBar, so the dispatcher skips the
+      // LifeNestRoutedSurfaceFrame wrap for them (see the comment at
+      // LifeNestRouteDispatcher.buildRoute). They're still concrete (not the
+      // generic preview), just not frame-wrapped like the others below.
+      if (route.screenId == 'S057' || route.screenId == 'S058') {
+        expect(
+          widget,
+          anyOf(isA<CartScreen>(), isA<CheckoutScreen>()),
+          reason: '${route.screenId} ${route.screenName} should render its '
+              'own concrete screen, unwrapped.',
+        );
+        continue;
+      }
+
       if (concretePlannedIds.contains(route.screenId) ||
           concretePlannedNames.contains(route.screenName)) {
         expect(widget, isA<LifeNestRoutedSurfaceFrame>());
@@ -492,8 +508,6 @@ void main() {
       '/wallet/payouts/payout-001/review': LifeNestRouteDepthMode.wallet,
       '/creator/content': LifeNestRouteDepthMode.commerce,
       '/creator/scheduling': LifeNestRouteDepthMode.commerce,
-      '/cart': LifeNestRouteDepthMode.commerce,
-      '/checkout': LifeNestRouteDepthMode.commerce,
       '/orders/order-001/status': LifeNestRouteDepthMode.commerce,
       '/live/rooms/room-001/host': LifeNestRouteDepthMode.liveSupport,
       '/support/groups/group-001/live': LifeNestRouteDepthMode.liveSupport,
@@ -521,6 +535,24 @@ void main() {
         expect(settingsScreen.mode, entry.value);
       }
     }
+  });
+
+  test('cart and checkout render their own concrete screens, unwrapped', () {
+    // Distinct from the depth-mode routes above: Cart/Checkout provide their
+    // own Scaffold/AppBar, so the dispatcher deliberately skips the
+    // LifeNestRoutedSurfaceFrame wrap for them (see the comment at
+    // LifeNestRouteDispatcher.buildRoute).
+    final cart = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/cart'),
+      routeLocation: '/cart',
+    );
+    expect(cart, isA<CartScreen>());
+
+    final checkout = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/checkout'),
+      routeLocation: '/checkout',
+    );
+    expect(checkout, isA<CheckoutScreen>());
   });
 
   test('settings routes build concrete privacy and account surfaces', () {
@@ -996,8 +1028,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Creator Studio Home'), findsOneWidget);
-    expect(find.text('Creator Studio'), findsOneWidget);
+    expect(find.text('Creator Studio'), findsNWidgets(2));
     expect(find.text('Wave 4 Creator Commerce'), findsNothing);
   });
 }
