@@ -27,6 +27,11 @@ class RoutablePrescription {
       (status == 'approved' || status == 'issued') &&
       (pharmacyId == null || pharmacyId!.isEmpty);
 
+  /// Still under review — a revision can be requested (sends it back to the
+  /// prescribing clinician) at these stages, before it is approved.
+  bool get canRequestRevision =>
+      status == 'review_requested' || status == 'clinician_review';
+
   factory RoutablePrescription.fromJson(Map<String, Object?> json) {
     final items = ApiJson.mapList(json['items'])
         .map((item) => ApiJson.stringValue(item['medicineName']))
@@ -71,6 +76,23 @@ class PrescriptionRoutingRepository {
       LifeNestApiEndpoints.consultationPrescriptionSendToPharmacy(prescriptionId),
       body: <String, Object?>{
         'pharmacyId': pharmacyId,
+        if (reason != null && reason.isNotEmpty) 'reason': reason,
+      },
+    );
+    final body = ApiJson.map(response.body);
+    final data = ApiJson.optionalMap(body['data']) ?? body;
+    return RoutablePrescription.fromJson(data);
+  }
+
+  /// Sends a prescription still under review back to the prescribing
+  /// clinician for changes, rather than approving it as written.
+  Future<RoutablePrescription> requestRevision(
+    String prescriptionId, {
+    String? reason,
+  }) async {
+    final response = await _apiClient.post(
+      LifeNestApiEndpoints.consultationPrescriptionRequestRevision(prescriptionId),
+      body: <String, Object?>{
         if (reason != null && reason.isNotEmpty) 'reason': reason,
       },
     );

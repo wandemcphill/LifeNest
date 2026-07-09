@@ -1525,6 +1525,63 @@ export function fetchSecurityRateLimits(token: string, key?: string) {
   });
 }
 
+// --- Clinical emergency access (break-glass) ---
+//
+// Grants an operator time-boxed access to a patient's clinical continuity
+// timeline outside the normal patient/prescriber relationship — e.g. a
+// clinician covering for someone unavailable during an active emergency.
+// Every grant is reviewRequired: true and audit-logged (clinical access
+// lineage); this is the operator-facing audit trail for that log.
+
+export interface EmergencyClinicalAccessGrantDto {
+  id: string;
+  actorId: string;
+  actorRole?: string;
+  patientId?: string;
+  consultationId?: string;
+  professionalId?: string;
+  reason: string;
+  grantedById?: string;
+  grantedByRole?: string;
+  startsAt: string;
+  expiresAt: string;
+  status: string;
+  reviewRequired: boolean;
+  reviewedAt?: string;
+  reviewNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function fetchEmergencyClinicalAccessGrants(
+  token: string,
+  accessReason: string,
+  patientId?: string,
+) {
+  return adminApiRequest<EmergencyClinicalAccessGrantDto[]>(API_ENDPOINTS.consultations.emergencyAccess, {
+    token,
+    query: patientId ? { accessReason, patientId } : { accessReason },
+  });
+}
+
+export function grantEmergencyClinicalAccess(
+  token: string,
+  input: {
+    actorId: string;
+    actorRole?: string;
+    patientId?: string;
+    consultationId?: string;
+    professionalId?: string;
+    reason: string;
+  },
+) {
+  return adminApiRequest<EmergencyClinicalAccessGrantDto>(API_ENDPOINTS.consultations.emergencyAccess, {
+    method: 'POST',
+    body: { ...input, accessReason: input.reason },
+    token,
+  });
+}
+
 // --- Platform analytics ---
 
 export interface AnalyticsReportDto {

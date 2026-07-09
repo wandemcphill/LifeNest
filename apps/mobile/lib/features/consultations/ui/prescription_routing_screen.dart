@@ -26,6 +26,7 @@ class _PrescriptionRoutingScreenState extends State<PrescriptionRoutingScreen> {
   String? _error;
   List<RoutablePrescription> _prescriptions = const [];
   final Map<String, TextEditingController> _pharmacyControllers = {};
+  final Map<String, TextEditingController> _revisionControllers = {};
   String? _busyId;
   final Map<String, String> _rowError = {};
 
@@ -40,11 +41,17 @@ class _PrescriptionRoutingScreenState extends State<PrescriptionRoutingScreen> {
     for (final controller in _pharmacyControllers.values) {
       controller.dispose();
     }
+    for (final controller in _revisionControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
   TextEditingController _controllerFor(String id) =>
       _pharmacyControllers.putIfAbsent(id, () => TextEditingController());
+
+  TextEditingController _revisionControllerFor(String id) =>
+      _revisionControllers.putIfAbsent(id, () => TextEditingController());
 
   Future<void> _load() async {
     setState(() {
@@ -93,12 +100,42 @@ class _PrescriptionRoutingScreenState extends State<PrescriptionRoutingScreen> {
     }
   }
 
+  Future<void> _requestRevision(RoutablePrescription prescription) async {
+    final reason = _revisionControllerFor(prescription.id).text.trim();
+    setState(() {
+      _busyId = prescription.id;
+      _rowError.remove(prescription.id);
+    });
+    try {
+      await widget.repository.requestRevision(
+        prescription.id,
+        reason: reason.isEmpty ? null : reason,
+      );
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Revision requested.')),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _rowError[prescription.id] =
+          'Could not request a revision. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final routable =
         _prescriptions.where((p) => p.isRoutable).toList(growable: false);
-    final other =
-        _prescriptions.where((p) => !p.isRoutable).toList(growable: false);
+    final revisable = _prescriptions
+        .where((p) => p.canRequestRevision)
+        .toList(growable: false);
+    final other = _prescriptions
+        .where((p) => !p.isRoutable && !p.canRequestRevision)
+        .toList(growable: false);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F6F1),
@@ -127,6 +164,11 @@ class _PrescriptionRoutingScreenState extends State<PrescriptionRoutingScreen> {
                         _muted('Nothing to route yet. Approved prescriptions appear here.')
                       else
                         ...routable.map(_routableCard),
+                      if (revisable.isNotEmpty) ...[
+                        const SizedBox(height: 20),
+                        _sectionTitle('Needs revision review'),
+                        ...revisable.map(_revisableCard),
+                      ],
                       const SizedBox(height: 20),
                       _sectionTitle('Other prescriptions'),
                       if (other.isEmpty)
@@ -203,6 +245,61 @@ class _PrescriptionRoutingScreenState extends State<PrescriptionRoutingScreen> {
                           strokeWidth: 2, color: Colors.white),
                     )
                   : const Text('Send to pharmacy'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _revisableCard(RoutablePrescription prescription) {
+    final busy = _busyId == prescription.id;
+    final error = _rowError[prescription.id];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE7EBE7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            prescription.medicines.isEmpty
+                ? 'Prescription'
+                : prescription.medicines.join(', '),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text('Patient ${_short(prescription.patientId)}',
+              style: const TextStyle(color: Color(0xFF8A938D), fontSize: 12)),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _revisionControllerFor(prescription.id),
+            decoration: const InputDecoration(
+              labelText: 'What needs to change (optional)',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 8),
+            Text(error, style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12)),
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: busy ? null : () => _requestRevision(prescription),
+              child: busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Request revision'),
             ),
           ),
         ],

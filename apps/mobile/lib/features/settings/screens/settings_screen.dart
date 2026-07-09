@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/widgets/lifenest_primitives.dart';
 import '../../auth/auth.dart';
+import '../../consultations/data/clinical_data_governance_repository.dart';
+import '../../consultations/ui/data_governance_requests_screen.dart';
 
 enum LifeNestSettingsMode {
   home,
@@ -14,11 +16,15 @@ class LifeNestSettingsScreen extends StatefulWidget {
     required this.controller,
     this.mode = LifeNestSettingsMode.home,
     this.onSignedOut,
+    this.dataGovernanceRepository,
   });
 
   final LifeNestAuthSessionController controller;
   final LifeNestSettingsMode mode;
   final VoidCallback? onSignedOut;
+  // Optional so existing/test callers that don't pass one keep working —
+  // the "Your data" shortcut simply doesn't render without it.
+  final ClinicalDataGovernanceRepository? dataGovernanceRepository;
 
   @override
   State<LifeNestSettingsScreen> createState() => _LifeNestSettingsScreenState();
@@ -163,6 +169,23 @@ class _LifeNestSettingsScreenState extends State<LifeNestSettingsScreen> {
     }
   }
 
+  void _openDataRequests() {
+    final repository = widget.dataGovernanceRepository;
+    final session = _session;
+    if (repository == null || session == null) {
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/settings/data-requests'),
+        builder: (_) => DataGovernanceRequestsScreen(
+          repository: repository,
+          patientId: session.user.id,
+        ),
+      ),
+    );
+  }
+
   String _titleForMode() {
     return switch (widget.mode) {
       LifeNestSettingsMode.home => 'Settings',
@@ -249,6 +272,10 @@ class _LifeNestSettingsScreenState extends State<LifeNestSettingsScreen> {
                   setState(() => _readReceipts = value);
                 },
               ),
+              if (widget.dataGovernanceRepository != null && _session != null) ...[
+                const SizedBox(height: 16),
+                _DataRequestsCard(onOpen: _openDataRequests),
+              ],
               const SizedBox(height: 16),
               _TrustedDevicesCard(
                 devices: _trustedDevices,
@@ -517,6 +544,38 @@ class _TrustedDeviceRow extends StatelessWidget {
             onPressed: saving ? null : () => onRevoke(device),
             icon: const Icon(Icons.logout_outlined),
             label: const Text('Revoke'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DataRequestsCard extends StatelessWidget {
+  const _DataRequestsCard({required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return LifeNestSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Your data',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Request a copy of your clinical record, or request it be deleted.',
+          ),
+          const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+            key: const ValueKey('open-data-requests'),
+            onPressed: onOpen,
+            icon: const Icon(Icons.folder_shared_outlined),
+            label: const Text('Manage your data requests'),
           ),
         ],
       ),

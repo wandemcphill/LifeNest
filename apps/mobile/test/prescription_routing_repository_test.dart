@@ -80,6 +80,52 @@ void main() {
     expect(routed.isRoutable, isFalse);
   });
 
+  test('canRequestRevision is true only while under review', () {
+    final routable = RoutablePrescription.fromJson({
+      'id': 'rx_1',
+      'status': 'issued',
+      'patientId': 'patient_1',
+    });
+    final inReview = RoutablePrescription.fromJson({
+      'id': 'rx_2',
+      'status': 'review_requested',
+      'patientId': 'patient_1',
+    });
+    final clinicianReview = RoutablePrescription.fromJson({
+      'id': 'rx_3',
+      'status': 'clinician_review',
+      'patientId': 'patient_1',
+    });
+
+    expect(routable.canRequestRevision, isFalse);
+    expect(inReview.canRequestRevision, isTrue);
+    expect(clinicianReview.canRequestRevision, isTrue);
+  });
+
+  test('requestRevision posts to the request-revision endpoint', () async {
+    final api = _FakeApiClient(
+      postBody: {
+        'id': 'rx_2',
+        'status': 'revision_requested',
+        'patientId': 'patient_1',
+        'items': [
+          {'medicineName': 'Amoxicillin'},
+        ],
+      },
+    );
+    final repo = PrescriptionRoutingRepository(api);
+
+    final updated = await repo.requestRevision('rx_2', reason: 'wrong dosage');
+
+    expect(
+      api.lastPostPath,
+      LifeNestApiEndpoints.consultationPrescriptionRequestRevision('rx_2'),
+    );
+    expect(api.lastPostBody?['reason'], 'wrong dosage');
+    expect(updated.status, 'revision_requested');
+    expect(updated.canRequestRevision, isFalse);
+  });
+
   test('listForConsultation accepts an enveloped { data: [...] } response', () async {
     final api = _FakeApiClient(
       getBody: {

@@ -231,6 +231,7 @@ export const API_ENDPOINTS = {
     tests: `${API_ROUTES.consultations}/:id/tests`,
     testStatus: `${API_ROUTES.consultations}/tests/:orderId/status`,
     triageSpecialist: `${API_ROUTES.consultations}/triage/specialist`,
+    emergencyAccess: `${API_ROUTES.consultations}/governance/emergency-access`,
   },
   subscriptions: {
     list: API_ROUTES.subscriptions,

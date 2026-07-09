@@ -423,6 +423,19 @@ export class ConsultationsController {
     });
   }
 
+  // Same gap as the governance-requests list below: the service always
+  // supported listing grants, nothing exposed it, so an operator could grant
+  // break-glass access but never see the audit trail of grants afterward.
+  @Get('governance/emergency-access')
+  async listEmergencyClinicalAccess(
+    @CurrentUser() currentUser?: RequestUser,
+    @Query() query: any = {},
+  ) {
+    const context = this.accessContext('GET /consultations/governance/emergency-access', query);
+    await this.assertOperationalClinicalAccess(currentUser, context);
+    return this.consultations.listEmergencyClinicalAccessGrants(query?.patientId);
+  }
+
   @Post('patients/:patientId/export-requests')
   @ProtectedAction({ purpose: 'clinical_export_request' })
   async requestPatientContinuityExport(
@@ -459,6 +472,24 @@ export class ConsultationsController {
       actorRole: currentUser!.role,
       reason: body?.reason || context.accessReason,
     });
+  }
+
+  // The export/deletion POST endpoints above had no way to check the
+  // resulting request's status afterward — the service always supported
+  // listing them, nothing exposed it. Same authorization as filing one: the
+  // patient themselves, a guardian acting for them, or operational access.
+  @Get('patients/:patientId/governance-requests')
+  async listPatientContinuityGovernanceRequests(
+    @Param('patientId') patientId: string,
+    @CurrentUser() currentUser?: RequestUser,
+    @Query() query: any = {},
+  ) {
+    const context = this.accessContext(
+      'GET /consultations/patients/:patientId/governance-requests',
+      query,
+    );
+    await this.assertCanGovernPatientData(patientId, currentUser, context);
+    return this.consultations.listClinicalDataGovernanceRequests(patientId);
   }
 
   @Get(':id')

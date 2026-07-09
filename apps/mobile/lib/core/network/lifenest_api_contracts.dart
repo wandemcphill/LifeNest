@@ -518,6 +518,22 @@ class LifeNestApiEndpoints {
     return '${LifeNestApiRoutes.consultations}/prescriptions/${_segment(prescriptionId)}/send-to-pharmacy';
   }
 
+  static String consultationPrescriptionRequestRevision(String prescriptionId) {
+    return '${LifeNestApiRoutes.consultations}/prescriptions/${_segment(prescriptionId)}/request-revision';
+  }
+
+  static String consultationPatientExportRequests(String patientId) {
+    return '${LifeNestApiRoutes.consultations}/patients/${_segment(patientId)}/export-requests';
+  }
+
+  static String consultationPatientDeletionRequests(String patientId) {
+    return '${LifeNestApiRoutes.consultations}/patients/${_segment(patientId)}/deletion-requests';
+  }
+
+  static String consultationPatientGovernanceRequests(String patientId) {
+    return '${LifeNestApiRoutes.consultations}/patients/${_segment(patientId)}/governance-requests';
+  }
+
   static String consultationTests(String id) {
     return '${consultation(id)}/tests';
   }

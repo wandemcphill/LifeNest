@@ -299,6 +299,12 @@ class LifeNestProviders {
         () => PrescriptionRoutingRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<ClinicalDataGovernanceRepository>
+  dataGovernanceRepository =
+      LifeNestProvider<ClinicalDataGovernanceRepository>(
+        () => ClinicalDataGovernanceRepository(apiClient.read()),
+      );
+
   final GlobalKey<NavigatorState>? navigatorKey;
 
   late final LifeNestProvider<NotificationRouter> notificationRouter =
@@ -366,6 +372,7 @@ class LifeNestProviders {
     paymentRepository.reset();
     consultationBookingRepository.reset();
     prescriptionRoutingRepository.reset();
+    dataGovernanceRepository.reset();
     notificationRouter.reset();
     fcmNotificationService.reset();
   }
