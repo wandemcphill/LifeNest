@@ -3,7 +3,7 @@
 # Architecture:
 #   - lifenest-api     : Web Service        (Starter $7)  healthCheck /api/ready
 #   - lifenest-worker  : Background Worker   (Starter $7)  WORKER_HEALTH_PORT 3001
-#   - lifenest-redis   : Render Redis        (Free)        injects REDIS_URL
+#   - lifenest-redis   : Render Redis        (Starter $10) injects REDIS_URL
 #   - Database         : Supabase PostgreSQL (external, DATABASE_URL + DIRECT_URL)
 #   - Object storage   : Cloudflare R2       (external)
 #   - Realtime         : LiveKit Cloud       (external)
@@ -455,10 +455,10 @@ envVarGroups:
         value: "true"
 
 services:
-  # ---- Render Redis (Free) ----
+  # ---- Render Redis (Starter) ----
   - type: redis
     name: lifenest-redis
-    plan: free
+    plan: starter
     region: frankfurt
     maxmemoryPolicy: noeviction
     ipAllowList: []
