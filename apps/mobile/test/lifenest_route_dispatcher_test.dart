@@ -16,12 +16,18 @@ import 'package:lifenest_mobile/features/hospitals/screens/hospital_directory_sc
 import 'package:lifenest_mobile/features/medical/medical.dart';
 import 'package:lifenest_mobile/features/notifications/data/notifications_repository.dart';
 import 'package:lifenest_mobile/features/notifications/models/lifenest_notification.dart';
+import 'package:lifenest_mobile/features/payments/ui/add_money_screen.dart';
+import 'package:lifenest_mobile/features/payments/ui/payment_provider_choice_screen.dart';
+import 'package:lifenest_mobile/features/payments/ui/payment_status_screen.dart';
 import 'package:lifenest_mobile/features/protected_transactions/protected_transactions.dart';
 import 'package:lifenest_mobile/features/search/ui/global_search_shell.dart';
 import 'package:lifenest_mobile/features/route_previews/route_previews.dart';
 import 'package:lifenest_mobile/features/route_depth/screens/route_depth_screen.dart';
 import 'package:lifenest_mobile/features/settings/settings.dart';
 import 'package:lifenest_mobile/features/verification/screens/verification_screen.dart';
+import 'package:lifenest_mobile/features/wallet/screens/appreciation_history_screen.dart';
+import 'package:lifenest_mobile/features/wallet/screens/payout_review_status_screen.dart';
+import 'package:lifenest_mobile/features/wallet/screens/transaction_detail_screen.dart';
 import 'package:lifenest_mobile/features/wave5/ui/healthcare_shells.dart';
 import 'package:lifenest_mobile/navigation/app_shell.dart';
 
@@ -424,22 +430,41 @@ void main() {
       );
       final widget = LifeNestRouteDispatcher.buildRoute(resolution);
 
-      // Self-scaffolded screens (Cart/Checkout/Verification/Messages)
-      // deliberately render bare -- they provide their own Scaffold/AppBar,
-      // so the dispatcher skips the LifeNestRoutedSurfaceFrame wrap for them
-      // (see LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
+      // Self-scaffolded screens (payments/wallet detail screens, Cart,
+      // Checkout, Verification, Messages) deliberately render bare -- they
+      // provide their own Scaffold/AppBar, so the dispatcher skips the
+      // LifeNestRoutedSurfaceFrame wrap for them (see
+      // LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
       // They're still concrete (not the generic preview), just not
       // frame-wrapped like the others below.
-      const selfScaffoldedIds = {'S057', 'S058', 'S069', 'S070', 'S080'};
+      const selfScaffoldedIds = {
+        'S046',
+        'S047',
+        'S048',
+        'S049',
+        'S050',
+        'S053',
+        'S057',
+        'S058',
+        'S069',
+        'S070',
+        'S080',
+      };
       if (selfScaffoldedIds.contains(route.screenId)) {
         expect(
           widget,
-          anyOf(
+          anyOf(<Matcher>[
+            isA<AddMoneyScreen>(),
+            isA<PaymentProviderChoiceScreen>(),
+            isA<PaymentStatusScreen>(),
+            isA<TransactionDetailScreen>(),
+            isA<AppreciationHistoryScreen>(),
+            isA<PayoutReviewStatusScreen>(),
             isA<CartScreen>(),
             isA<CheckoutScreen>(),
             isA<VerificationScreen>(),
             isA<ChatScreen>(),
-          ),
+          ]),
           reason: '${route.screenId} ${route.screenName} should render its '
               'own concrete screen, unwrapped.',
         );
@@ -510,9 +535,6 @@ void main() {
       '/feed/for-you': LifeNestRouteDepthMode.discovery,
       '/discovery/highlights': LifeNestRouteDepthMode.discovery,
       '/districts/vively': LifeNestRouteDepthMode.discovery,
-      '/wallet/add-money': LifeNestRouteDepthMode.wallet,
-      '/wallet/payments/providers': LifeNestRouteDepthMode.wallet,
-      '/wallet/payouts/payout-001/review': LifeNestRouteDepthMode.wallet,
       '/creator/content': LifeNestRouteDepthMode.commerce,
       '/creator/scheduling': LifeNestRouteDepthMode.commerce,
       '/orders/order-001/status': LifeNestRouteDepthMode.commerce,
@@ -577,6 +599,53 @@ void main() {
       routeLocation: '/messages',
     );
     expect(messages, isA<ChatScreen>());
+  });
+
+  test('payment and wallet detail routes render their own concrete screens, unwrapped', () {
+    final addMoney = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/wallet/add-money'),
+      routeLocation: '/wallet/add-money',
+    );
+    expect(addMoney, isA<AddMoneyScreen>());
+
+    final providerChoice = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/wallet/payments/providers'),
+      routeLocation: '/wallet/payments/providers',
+    );
+    expect(providerChoice, isA<PaymentProviderChoiceScreen>());
+
+    final paymentStatus = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/wallet/payments/status/payment-demo'),
+      routeLocation: '/wallet/payments/status/payment-demo',
+    );
+    expect(paymentStatus, isA<PaymentStatusScreen>());
+    expect(
+      (paymentStatus as PaymentStatusScreen).paymentReference,
+      'payment-demo',
+    );
+
+    final transactionDetail = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/wallet/transactions/transaction-demo'),
+      routeLocation: '/wallet/transactions/transaction-demo',
+    );
+    expect(transactionDetail, isA<TransactionDetailScreen>());
+    expect(
+      (transactionDetail as TransactionDetailScreen).transactionId,
+      'transaction-demo',
+    );
+
+    final appreciationHistory = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/wallet/tips'),
+      routeLocation: '/wallet/tips',
+    );
+    expect(appreciationHistory, isA<AppreciationHistoryScreen>());
+
+    final payoutReview = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/wallet/payouts/payout-demo/review'),
+      routeLocation: '/wallet/payouts/payout-demo/review',
+    );
+    expect(payoutReview, isA<PayoutReviewStatusScreen>());
+    expect((payoutReview as PayoutReviewStatusScreen).payoutId, 'payout-demo');
   });
 
   test('settings routes build concrete privacy and account surfaces', () {

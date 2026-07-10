@@ -328,6 +328,8 @@ class LifeNestApiEndpoints {
   static const replayJobs = '${LifeNestApiRoutes.replays}/jobs';
 
   static const paymentIntents = '${LifeNestApiRoutes.payments}/intents';
+  static const paymentProviderStatus =
+      '${LifeNestApiRoutes.payments}/providers/status';
   static const paymentTransactions =
       '${LifeNestApiRoutes.payments}/transactions';
   static const paymentWebhookReceipts =

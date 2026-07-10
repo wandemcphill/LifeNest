@@ -15,6 +15,10 @@ import '../../features/medical/medical.dart';
 import '../../features/route_depth/screens/route_depth_screen.dart';
 import '../../features/notifications/data/notifications_repository.dart';
 import '../../features/notifications/notification_screen.dart';
+import '../../features/payments/data/payment_repository.dart';
+import '../../features/payments/ui/add_money_screen.dart';
+import '../../features/payments/ui/payment_provider_choice_screen.dart';
+import '../../features/payments/ui/payment_status_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/route_previews/route_previews.dart';
@@ -25,6 +29,9 @@ import '../../features/settings/settings.dart';
 import '../../features/storefronts/storefront_screen.dart';
 import '../../features/wallet/data/wallet_repository.dart';
 import '../../features/wallet/wallet_screen.dart';
+import '../../features/wallet/screens/appreciation_history_screen.dart';
+import '../../features/wallet/screens/payout_review_status_screen.dart';
+import '../../features/wallet/screens/transaction_detail_screen.dart';
 import '../../features/wallet/screens/withdraw_screen.dart';
 import '../../features/wave3/ui/community_learning_shells.dart';
 import '../../features/wave5/ui/healthcare_shells.dart';
@@ -205,8 +212,16 @@ class LifeNestRouteDispatcher {
 
   // Screens that render their own Scaffold/AppBar and so must not be
   // double-wrapped in LifeNestRoutedSurfaceFrame by buildRoute() below:
-  // Cart, Checkout, Verification (submit/appeal), Direct Messages.
+  // Add Money, Payment Provider Choice, Payment Status, Transaction Detail,
+  // Appreciation History, Payout Review Status, Cart, Checkout, Verification
+  // (submit/appeal), Direct Messages.
   static const _selfScaffoldedScreenIds = <String>{
+    'S046',
+    'S047',
+    'S048',
+    'S049',
+    'S050',
+    'S053',
     'S057',
     'S058',
     'S069',
@@ -446,12 +461,48 @@ class LifeNestRouteDispatcher {
           route: route,
           routeLocation: routeLocation,
         ),
-      'S046' || 'S047' || 'S048' || 'S049' || 'S050' || 'S053' =>
-        LifeNestRouteDepthScreen(
-          mode: LifeNestRouteDepthMode.wallet,
-          route: route,
-          routeLocation: routeLocation,
-        ),
+      'S046' => AddMoneyScreen(
+        repository:
+            dependencies?.paymentRepository ??
+            _defaultRouteDependencies.paymentRepository!,
+      ),
+      'S047' => PaymentProviderChoiceScreen(
+        repository:
+            dependencies?.paymentRepository ??
+            _defaultRouteDependencies.paymentRepository!,
+      ),
+      'S048' => PaymentStatusScreen(
+        repository:
+            dependencies?.paymentRepository ??
+            _defaultRouteDependencies.paymentRepository!,
+        paymentReference:
+            _routeParameter(route.path, routeLocation, 'paymentId') ?? '',
+      ),
+      'S049' => TransactionDetailScreen(
+        repository:
+            dependencies?.walletRepository ??
+            _defaultRouteDependencies.walletRepository!,
+        accountId:
+            dependencies?.notificationUserId ??
+            _defaultRouteDependencies.notificationUserId,
+        transactionId:
+            _routeParameter(route.path, routeLocation, 'transactionId') ?? '',
+      ),
+      'S050' => AppreciationHistoryScreen(
+        repository:
+            dependencies?.walletRepository ??
+            _defaultRouteDependencies.walletRepository!,
+        accountId:
+            dependencies?.notificationUserId ??
+            _defaultRouteDependencies.notificationUserId,
+      ),
+      'S053' => PayoutReviewStatusScreen(
+        repository:
+            dependencies?.walletRepository ??
+            _defaultRouteDependencies.walletRepository!,
+        payoutId:
+            _routeParameter(route.path, routeLocation, 'payoutId') ?? '',
+      ),
       'S029' ||
       'S030' ||
       'S032' ||
@@ -743,6 +794,7 @@ class LifeNestRouteDependencies {
     ClinicalDataGovernanceRepository? dataGovernanceRepository,
     LifeNestAuthSessionController? authSessionController,
     WalletRepository? walletRepository,
+    PaymentRepository? paymentRepository,
     String? notificationUserId,
     this.healthcareProviderProfessionalId = 'professional:demo',
   }) : _providers = providers,
@@ -760,7 +812,8 @@ class LifeNestRouteDependencies {
        _prescriptionRoutingRepository = prescriptionRoutingRepository,
        _dataGovernanceRepository = dataGovernanceRepository,
        _authSessionController = authSessionController,
-       _walletRepository = walletRepository;
+       _walletRepository = walletRepository,
+       _paymentRepository = paymentRepository;
 
   factory LifeNestRouteDependencies.fromProviders(
     LifeNestProviders providers, {
@@ -786,6 +839,7 @@ class LifeNestRouteDependencies {
   final ClinicalDataGovernanceRepository? _dataGovernanceRepository;
   final LifeNestAuthSessionController? _authSessionController;
   final WalletRepository? _walletRepository;
+  final PaymentRepository? _paymentRepository;
   final String? _notificationUserIdOverride;
   final String healthcareProviderProfessionalId;
 
@@ -950,6 +1004,20 @@ class LifeNestRouteDependencies {
     }
 
     return providers.read(providers.walletRepository);
+  }
+
+  PaymentRepository? get paymentRepository {
+    final repository = _paymentRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.paymentRepository);
   }
 
   ProtectedTransactionsRepository? get protectedTransactionsRepository {
