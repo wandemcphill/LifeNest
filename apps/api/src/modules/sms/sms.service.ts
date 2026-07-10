@@ -86,7 +86,9 @@ export class SmsService implements OnModuleInit, OnModuleDestroy {
   private normalizeInput(input: SmsSendInput): SmsQueuePayload {
     return {
       ...input,
-      messageId: input.messageId || `sms:${randomUUID()}`,
+      // BullMQ rejects custom job IDs containing ':' (Job.validateOptions),
+      // so this can't reuse the 'channel:uuid' convention used elsewhere.
+      messageId: input.messageId || `sms-${randomUUID()}`,
       requestedAt: new Date().toISOString(),
     };
   }
