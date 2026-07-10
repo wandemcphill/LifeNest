@@ -67,6 +67,7 @@ import { VisitSafetyModule } from './modules/visit-safety/visit-safety.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { FirebaseModule } from './modules/firebase/firebase.module';
 import { EmailModule } from './modules/email/email.module';
+import { SmsModule } from './modules/sms/sms.module';
 import { HospitalsModule } from './modules/hospitals/hospitals.module';
 import { SupportEscalationsModule } from './modules/support-escalations/support-escalations.module';
 
@@ -76,6 +77,7 @@ import { SupportEscalationsModule } from './modules/support-escalations/support-
     RedisModule,
     FirebaseModule,
     EmailModule,
+    SmsModule,
     RealtimeModule,
     PrivacyModule,
     OperationalOutboxModule,
