@@ -19,6 +19,7 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { SecurityService } from '../security/security.service';
 import { EmailService } from '../email/email.service';
+import { SmsService } from '../sms/sms.service';
 import {
   deviceSessionRevocationReason,
   isRefreshSessionActive,
@@ -160,6 +161,7 @@ export class AuthService {
     @Optional() private readonly auditService?: AuditService,
     @Optional() private readonly securityService?: SecurityService,
     @Optional() private readonly emailService?: EmailService,
+    @Optional() private readonly smsService?: SmsService,
   ) {}
 
   private readonly emailVerificationTtlMs = Number(
@@ -559,9 +561,11 @@ export class AuthService {
 
     // Deliver the code to the user. Without this the challenge row is created
     // but the code never reaches the user in production (devCode is only
-    // returned outside production). Email is the OTP transport (challenges are
-    // keyed by email); failures are non-fatal so the flow still returns.
-    let delivered = false;
+    // returned outside production). Email is the primary OTP transport
+    // (challenges are keyed by email); SMS is a redundant second channel when
+    // the account has a phone on file. Failures on either channel are
+    // non-fatal so the flow still returns.
+    let emailDelivered = false;
     try {
       await this.emailService?.sendTransactionalEmail({
         to: { email },
@@ -570,20 +574,50 @@ export class AuthService {
         bodyText: `Your LifeNest ${purpose} code is ${code}. It expires in 10 minutes. If you did not request this, you can safely ignore this email.`,
         dedupeKey: `otp:${purpose}:${email}:${expiresAt.getTime()}`,
       });
-      delivered = Boolean(this.emailService);
+      emailDelivered = Boolean(this.emailService);
     } catch (error) {
       this.auditService?.logAuthEvent('auth.otp.delivery_failed', undefined, {
         email,
         purpose,
+        channel: 'email',
         reason: error instanceof Error ? error.message : 'unknown',
       });
+    }
+
+    let smsDelivered = false;
+    if (this.smsService) {
+      try {
+        const user = await this.prisma.user.findUnique({
+          where: { email },
+          select: { phone: true },
+        });
+        if (user?.phone) {
+          const result = await this.smsService.sendOtp(user.phone, code);
+          smsDelivered = result.accepted;
+          if (!result.accepted) {
+            this.auditService?.logAuthEvent('auth.otp.delivery_failed', undefined, {
+              email,
+              purpose,
+              channel: 'sms',
+              reason: result.failureState ?? 'unknown',
+            });
+          }
+        }
+      } catch (error) {
+        this.auditService?.logAuthEvent('auth.otp.delivery_failed', undefined, {
+          email,
+          purpose,
+          channel: 'sms',
+          reason: error instanceof Error ? error.message : 'unknown',
+        });
+      }
     }
 
     return {
       email,
       purpose,
       expiresAt: expiresAt.toISOString(),
-      delivered,
+      delivered: emailDelivered || smsDelivered,
       devCode: process.env.NODE_ENV === 'production' ? undefined : code,
       optional: true,
     };
