@@ -126,8 +126,16 @@ class LifeNestApp extends StatelessWidget {
         ).resolvedLocale;
       },
       home: LifeNestStartupGate(providers: appProviders),
+      // Bind route generation to the SAME providers instance the user signs
+      // in through. `LifeNestRouteDispatcher.onGenerateRoute` (the fallback)
+      // is bound to its own separate LifeNestProviders.fromEnvironment(),
+      // which never sees this session's access token -- any named-route
+      // push (search, settings, cart, wallet, etc. all call
+      // Navigator.pushNamed without explicit arguments) would silently hit
+      // the API with no auth and an empty session store.
       onGenerateRoute:
-          onGenerateRoute ?? LifeNestRouteDispatcher.onGenerateRoute,
+          onGenerateRoute ??
+          LifeNestRouteDispatcher.onGenerateRouteWithProviders(appProviders),
     );
   }
 }

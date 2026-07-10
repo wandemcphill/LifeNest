@@ -7,6 +7,7 @@ import 'package:lifenest_mobile/core/providers/lifenest_providers.dart';
 import 'package:lifenest_mobile/features/awareness/ui/awareness_blood_shell.dart';
 import 'package:lifenest_mobile/features/auth/auth.dart';
 import 'package:lifenest_mobile/features/cart/ui/cart_screen.dart';
+import 'package:lifenest_mobile/features/chat/screens/chat_screen.dart';
 import 'package:lifenest_mobile/features/consultations/consultations.dart';
 import 'package:lifenest_mobile/features/consultations/screens/consultation_room_screen.dart';
 import 'package:lifenest_mobile/features/health_ai/health_ai.dart';
@@ -20,6 +21,7 @@ import 'package:lifenest_mobile/features/search/ui/global_search_shell.dart';
 import 'package:lifenest_mobile/features/route_previews/route_previews.dart';
 import 'package:lifenest_mobile/features/route_depth/screens/route_depth_screen.dart';
 import 'package:lifenest_mobile/features/settings/settings.dart';
+import 'package:lifenest_mobile/features/verification/screens/verification_screen.dart';
 import 'package:lifenest_mobile/features/wave5/ui/healthcare_shells.dart';
 import 'package:lifenest_mobile/navigation/app_shell.dart';
 
@@ -207,8 +209,6 @@ void main() {
       '/districts/herbalnest': LifeNestRouteDepthMode.policyReview,
       '/storefronts/products/product-demo': LifeNestRouteDepthMode.policyReview,
       '/healthcare/facilities/facility-demo': LifeNestRouteDepthMode.clinicalReview,
-      '/verification/submit': LifeNestRouteDepthMode.policyReview,
-      '/verification/appeals/appeal-demo': LifeNestRouteDepthMode.policyReview,
       '/reports/new': LifeNestRouteDepthMode.policyReview,
       '/moderation/cases/case-demo': LifeNestRouteDepthMode.policyReview,
     };
@@ -424,15 +424,22 @@ void main() {
       );
       final widget = LifeNestRouteDispatcher.buildRoute(resolution);
 
-      // Cart/Checkout (S057/S058) deliberately render bare -- they provide
-      // their own Scaffold/AppBar, so the dispatcher skips the
-      // LifeNestRoutedSurfaceFrame wrap for them (see the comment at
-      // LifeNestRouteDispatcher.buildRoute). They're still concrete (not the
-      // generic preview), just not frame-wrapped like the others below.
-      if (route.screenId == 'S057' || route.screenId == 'S058') {
+      // Self-scaffolded screens (Cart/Checkout/Verification/Messages)
+      // deliberately render bare -- they provide their own Scaffold/AppBar,
+      // so the dispatcher skips the LifeNestRoutedSurfaceFrame wrap for them
+      // (see LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
+      // They're still concrete (not the generic preview), just not
+      // frame-wrapped like the others below.
+      const selfScaffoldedIds = {'S057', 'S058', 'S069', 'S070', 'S080'};
+      if (selfScaffoldedIds.contains(route.screenId)) {
         expect(
           widget,
-          anyOf(isA<CartScreen>(), isA<CheckoutScreen>()),
+          anyOf(
+            isA<CartScreen>(),
+            isA<CheckoutScreen>(),
+            isA<VerificationScreen>(),
+            isA<ChatScreen>(),
+          ),
           reason: '${route.screenId} ${route.screenName} should render its '
               'own concrete screen, unwrapped.',
         );
@@ -512,7 +519,6 @@ void main() {
       '/live/rooms/room-001/host': LifeNestRouteDepthMode.liveSupport,
       '/support/groups/group-001/live': LifeNestRouteDepthMode.liveSupport,
       '/replays/replay-001/processing': LifeNestRouteDepthMode.liveSupport,
-      '/messages': LifeNestRouteDepthMode.messages,
       '/admin': LifeNestRouteDepthMode.admin,
     };
 
@@ -537,11 +543,11 @@ void main() {
     }
   });
 
-  test('cart and checkout render their own concrete screens, unwrapped', () {
-    // Distinct from the depth-mode routes above: Cart/Checkout provide their
-    // own Scaffold/AppBar, so the dispatcher deliberately skips the
-    // LifeNestRoutedSurfaceFrame wrap for them (see the comment at
-    // LifeNestRouteDispatcher.buildRoute).
+  test('self-scaffolded routes render their own concrete screens, unwrapped', () {
+    // Cart, Checkout, Verification (submit/appeal), and Direct Messages all
+    // provide their own Scaffold/AppBar, so the dispatcher deliberately skips
+    // the LifeNestRoutedSurfaceFrame wrap for them (see
+    // LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
     final cart = LifeNestRouteDispatcher.buildRoute(
       LifeNestUiRouteRegistry.resolve('/cart'),
       routeLocation: '/cart',
@@ -553,6 +559,24 @@ void main() {
       routeLocation: '/checkout',
     );
     expect(checkout, isA<CheckoutScreen>());
+
+    final verificationSubmit = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/verification/submit'),
+      routeLocation: '/verification/submit',
+    );
+    expect(verificationSubmit, isA<VerificationScreen>());
+
+    final verificationAppeal = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/verification/appeals/appeal-demo'),
+      routeLocation: '/verification/appeals/appeal-demo',
+    );
+    expect(verificationAppeal, isA<VerificationScreen>());
+
+    final messages = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/messages'),
+      routeLocation: '/messages',
+    );
+    expect(messages, isA<ChatScreen>());
   });
 
   test('settings routes build concrete privacy and account surfaces', () {
@@ -602,8 +626,10 @@ void main() {
     await tester.tap(walletRouteCard);
     await tester.pumpAndSettle();
 
-    expect(find.text('Wallet Overview'), findsOneWidget);
-    expect(find.text('Wave 4 Creator Commerce'), findsOneWidget);
+    // S045 now renders the real WalletScreen (previously the static
+    // Wave4CommerceCreatorShell placeholder).
+    expect(find.text('Wallet'), findsOneWidget);
+    expect(find.text('Recent activity'), findsOneWidget);
   });
 
   testWidgets('review-gated routes render locked placeholders', (tester) async {

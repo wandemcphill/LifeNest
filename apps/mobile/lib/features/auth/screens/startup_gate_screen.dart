@@ -23,6 +23,7 @@ class LifeNestStartupGate extends StatefulWidget {
 class _LifeNestStartupGateState extends State<LifeNestStartupGate> {
   bool _loading = true;
   bool _restoredSession = false;
+  String? _currentUserId;
   LifeNestAuthFlowMode _authMode = LifeNestAuthFlowMode.welcome;
   String? _error;
 
@@ -46,8 +47,10 @@ class _LifeNestStartupGateState extends State<LifeNestStartupGate> {
         await widget.providers.clearRealtimeSession();
       }
 
+      widget.providers.currentUserId = session?.user.id;
       setState(() {
         _restoredSession = session != null;
+        _currentUserId = session?.user.id;
         _loading = false;
       });
     } catch (error) {
@@ -74,14 +77,16 @@ class _LifeNestStartupGateState extends State<LifeNestStartupGate> {
     });
   }
 
-  Future<void> _handleAuthenticated(LifeNestAuthSession _) async {
+  Future<void> _handleAuthenticated(LifeNestAuthSession session) async {
     await widget.providers.connectRealtimeSession();
     if (!mounted) {
       return;
     }
 
+    widget.providers.currentUserId = session.user.id;
     setState(() {
       _restoredSession = true;
+      _currentUserId = session.user.id;
     });
   }
 
@@ -91,8 +96,10 @@ class _LifeNestStartupGateState extends State<LifeNestStartupGate> {
       return;
     }
 
+    widget.providers.currentUserId = null;
     setState(() {
       _restoredSession = false;
+      _currentUserId = null;
       _authMode = LifeNestAuthFlowMode.welcome;
     });
   }
@@ -146,7 +153,7 @@ class _LifeNestStartupGateState extends State<LifeNestStartupGate> {
     if (_restoredSession) {
       return AppShell(
         providers: widget.providers,
-        notificationUserId: widget.notificationUserId,
+        notificationUserId: _currentUserId ?? widget.notificationUserId,
         onSignedOut: _handleSignedOut,
       );
     }

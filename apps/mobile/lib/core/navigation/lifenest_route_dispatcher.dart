@@ -20,10 +20,15 @@ import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/route_previews/route_previews.dart';
 import '../../features/search/ui/global_search_shell.dart';
 import '../../features/cart/ui/cart_screen.dart';
+import '../../features/chat/screens/chat_screen.dart';
 import '../../features/settings/settings.dart';
+import '../../features/storefronts/storefront_screen.dart';
+import '../../features/wallet/data/wallet_repository.dart';
+import '../../features/wallet/wallet_screen.dart';
+import '../../features/wallet/screens/withdraw_screen.dart';
 import '../../features/wave3/ui/community_learning_shells.dart';
-import '../../features/wave4/ui/commerce_creator_shells.dart';
 import '../../features/wave5/ui/healthcare_shells.dart';
+import '../../features/verification/screens/verification_screen.dart';
 import '../../navigation/app_shell.dart';
 import '../providers/lifenest_providers.dart';
 import '../widgets/lifenest_primitives.dart';
@@ -198,6 +203,17 @@ class LifeNestRouteDispatcher {
     'S059',
   };
 
+  // Screens that render their own Scaffold/AppBar and so must not be
+  // double-wrapped in LifeNestRoutedSurfaceFrame by buildRoute() below:
+  // Cart, Checkout, Verification (submit/appeal), Direct Messages.
+  static const _selfScaffoldedScreenIds = <String>{
+    'S057',
+    'S058',
+    'S069',
+    'S070',
+    'S080',
+  };
+
   static const _policyReviewConcreteSurfaceScreenIds = <String>{
     'S008',
     'S019',
@@ -232,7 +248,7 @@ class LifeNestRouteDispatcher {
 
   static Route<dynamic> Function(RouteSettings) onGenerateRouteWithProviders(
     LifeNestProviders providers, {
-    String notificationUserId = 'demo-user',
+    String? notificationUserId,
   }) {
     return onGenerateRouteWithDependencies(
       LifeNestRouteDependencies.fromProviders(
@@ -331,8 +347,7 @@ class LifeNestRouteDispatcher {
     }
 
     if (route.screenId == LifeNestUiRouteRegistry.searchOverlayScreenId ||
-        route.screenId == 'S057' ||
-        route.screenId == 'S058') {
+        _selfScaffoldedScreenIds.contains(route.screenId)) {
       // These provide their own Scaffold/AppBar; don't double-wrap them.
       return surface;
     }
@@ -463,22 +478,19 @@ class LifeNestRouteDispatcher {
         route: route,
         routeLocation: routeLocation,
       ),
-      'S019' || 'S021' || 'S056' || 'S069' || 'S070' || 'S072' || 'S073' =>
+      'S019' || 'S021' || 'S056' || 'S072' || 'S073' =>
         LifeNestRouteDepthScreen(
           mode: LifeNestRouteDepthMode.policyReview,
           route: route,
           routeLocation: routeLocation,
         ),
+      'S069' || 'S070' => const VerificationScreen(),
       'S068' => LifeNestRouteDepthScreen(
         mode: LifeNestRouteDepthMode.clinicalReview,
         route: route,
         routeLocation: routeLocation,
       ),
-      'S080' => LifeNestRouteDepthScreen(
-        mode: LifeNestRouteDepthMode.messages,
-        route: route,
-        routeLocation: routeLocation,
-      ),
+      'S080' => const ChatScreen(),
       'S020' || 'S060' || 'S066' => const Wave5HealthcareShell(),
       'S017' || 'S018' || 'S022' => Wave3CommunityLearningShell.districtHomes(
         selectedDistrictToken: _districtTokenForRoute(route),
@@ -525,11 +537,19 @@ class LifeNestRouteDispatcher {
       ),
       'S025' => const ProfileScreen(),
       'S042' => const CreatorStudioScreen(),
-      'S045' ||
-      'S051' ||
-      'S052' ||
-      'S054' ||
-      'S055' => const Wave4CommerceCreatorShell(),
+      'S045' => WalletScreen(
+        repository: dependencies?.walletRepository,
+        accountId: dependencies?.notificationUserId,
+      ),
+      'S051' || 'S052' => WithdrawScreen(
+        repository:
+            dependencies?.walletRepository ??
+            _defaultRouteDependencies.walletRepository!,
+        accountId:
+            dependencies?.notificationUserId ??
+            _defaultRouteDependencies.notificationUserId,
+      ),
+      'S054' || 'S055' => const StorefrontScreen(),
       'S075' || 'S076' => const _AnalyticsRouteShell(),
       'S027' || 'S028' || 'S031' => const Wave3CommunityLearningShell.rooms(),
       'S033' => const Wave3CommunityLearningShell.supportGroups(),
@@ -722,9 +742,11 @@ class LifeNestRouteDependencies {
     PrescriptionRoutingRepository? prescriptionRoutingRepository,
     ClinicalDataGovernanceRepository? dataGovernanceRepository,
     LifeNestAuthSessionController? authSessionController,
-    this.notificationUserId = 'demo-user',
+    WalletRepository? walletRepository,
+    String? notificationUserId,
     this.healthcareProviderProfessionalId = 'professional:demo',
   }) : _providers = providers,
+       _notificationUserIdOverride = notificationUserId,
        _marketplaceDiscoveryRepository = marketplaceDiscoveryRepository,
        _notificationsRepository = notificationsRepository,
        _reportInterpretationRepository = reportInterpretationRepository,
@@ -737,11 +759,12 @@ class LifeNestRouteDependencies {
        _consultationBookingRepository = consultationBookingRepository,
        _prescriptionRoutingRepository = prescriptionRoutingRepository,
        _dataGovernanceRepository = dataGovernanceRepository,
-       _authSessionController = authSessionController;
+       _authSessionController = authSessionController,
+       _walletRepository = walletRepository;
 
   factory LifeNestRouteDependencies.fromProviders(
     LifeNestProviders providers, {
-    String notificationUserId = 'demo-user',
+    String? notificationUserId,
   }) {
     return LifeNestRouteDependencies(
       providers: providers,
@@ -762,8 +785,15 @@ class LifeNestRouteDependencies {
   final PrescriptionRoutingRepository? _prescriptionRoutingRepository;
   final ClinicalDataGovernanceRepository? _dataGovernanceRepository;
   final LifeNestAuthSessionController? _authSessionController;
-  final String notificationUserId;
+  final WalletRepository? _walletRepository;
+  final String? _notificationUserIdOverride;
   final String healthcareProviderProfessionalId;
+
+  /// Prefers an explicit override, then the providers' live signed-in user
+  /// (kept current by the startup gate), then a demo fallback for contexts
+  /// with no session at all (e.g. previews, tests).
+  String get notificationUserId =>
+      _notificationUserIdOverride ?? _providers?.currentUserId ?? 'demo-user';
 
   LifeNestProviders? get providers => _providers;
 
@@ -906,6 +936,20 @@ class LifeNestRouteDependencies {
     }
 
     return providers.read(providers.authSessionController);
+  }
+
+  WalletRepository? get walletRepository {
+    final repository = _walletRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.walletRepository);
   }
 
   ProtectedTransactionsRepository? get protectedTransactionsRepository {

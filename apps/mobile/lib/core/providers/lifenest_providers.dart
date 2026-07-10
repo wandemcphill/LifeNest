@@ -137,6 +137,13 @@ class LifeNestProvider<T> {
 class LifeNestProviders {
   final LifeNestServiceConfig config;
 
+  /// The signed-in user's id, kept in sync by the startup gate on
+  /// restore/login/sign-out. Route building is synchronous and can't await
+  /// the auth session store, so this is the single mutable source of truth
+  /// screens reached via named routes (no explicit dependencies) resolve
+  /// their "current user" against.
+  String? currentUserId;
+
   late final LifeNestProvider<LifeNestAuthSessionStore> authSessionStore =
       LifeNestProvider<LifeNestAuthSessionStore>(
         MemoryLifeNestAuthSessionStore.new,

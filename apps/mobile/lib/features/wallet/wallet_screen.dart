@@ -4,9 +4,21 @@ import 'data/wallet_repository.dart';
 import 'widgets/balance_card.dart';
 
 class WalletScreen extends StatelessWidget {
-  const WalletScreen({super.key, this.supportIntents = _defaultSupportIntents});
+  const WalletScreen({
+    super.key,
+    this.supportIntents = _defaultSupportIntents,
+    this.repository,
+    this.accountId,
+    this.accountType = WalletAccountTypes.customer,
+  });
 
   final List<WalletSupportIntent> supportIntents;
+
+  /// When [repository] and [accountId] are both set, the balance card fetches
+  /// live data instead of showing the static placeholder amounts below.
+  final WalletRepository? repository;
+  final String? accountId;
+  final String accountType;
 
   static const _defaultSupportIntents = <WalletSupportIntent>[
     WalletSupportIntent.appreciation(
@@ -40,10 +52,10 @@ class WalletScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
         children: [
-          const BalanceCard(
-            amount: '₦240,000',
-            coins: '1,240',
-            heldAmount: '₦12,000',
+          _BalanceSection(
+            repository: repository,
+            accountId: accountId,
+            accountType: accountType,
           ),
           const SizedBox(height: 20),
           const _WalletQuickActions(),
@@ -53,6 +65,51 @@ class WalletScreen extends StatelessWidget {
           const _RecentActivity(),
         ],
       ),
+    );
+  }
+}
+
+class _BalanceSection extends StatelessWidget {
+  const _BalanceSection({
+    required this.repository,
+    required this.accountId,
+    required this.accountType,
+  });
+
+  final WalletRepository? repository;
+  final String? accountId;
+  final String accountType;
+
+  @override
+  Widget build(BuildContext context) {
+    final repository = this.repository;
+    final accountId = this.accountId;
+    if (repository == null || accountId == null) {
+      return const BalanceCard(
+        amount: '₦240,000',
+        coins: '1,240',
+        heldAmount: '₦12,000',
+      );
+    }
+
+    return FutureBuilder<WalletBalance>(
+      future: repository.getWallet(accountId, accountType: accountType),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const BalanceCard(amount: 'Loading…');
+        }
+        if (snapshot.hasError) {
+          return const BalanceCard(amount: 'Unavailable');
+        }
+
+        final balance = snapshot.data!;
+        return BalanceCard(
+          amount: '${balance.currency} ${balance.availableBalance.toStringAsFixed(2)}',
+          heldAmount: balance.pendingBalance > 0
+              ? '${balance.currency} ${balance.pendingBalance.toStringAsFixed(2)}'
+              : null,
+        );
+      },
     );
   }
 }
