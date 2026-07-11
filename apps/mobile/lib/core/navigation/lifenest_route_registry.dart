@@ -410,7 +410,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Live Room Host',
       path: '/live/rooms/:roomId/host',
       sourceArea: 'live',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S030',
@@ -457,7 +457,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Support Group Detail',
       path: '/support/groups/:groupId',
       sourceArea: 'support/community',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S035',
@@ -500,7 +500,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Replay Detail',
       path: '/replays/:replayId',
       sourceArea: 'replays/live',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       canonicalTerms: <LifeNestCanonicalTerm>[LifeNestCanonicalTerm.tips],
     ),
     LifeNestUiRoute(
@@ -509,7 +509,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Replay Processing',
       path: '/replays/:replayId/processing',
       sourceArea: 'replays/live',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S041',
@@ -517,7 +517,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Replay Locked',
       path: '/replays/:replayId/locked',
       sourceArea: 'replays/live',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S042',

@@ -15,6 +15,9 @@ import 'package:lifenest_mobile/features/feed/ui/following_feed_screen.dart';
 import 'package:lifenest_mobile/features/health_ai/health_ai.dart';
 import 'package:lifenest_mobile/features/health_vault/health_vault.dart';
 import 'package:lifenest_mobile/features/hospitals/screens/hospital_directory_screen.dart';
+import 'package:lifenest_mobile/features/live/screens/live_room_host_screen.dart';
+import 'package:lifenest_mobile/features/live/screens/replay_detail_screen.dart';
+import 'package:lifenest_mobile/features/live/screens/support_group_detail_screen.dart';
 import 'package:lifenest_mobile/features/medical/medical.dart';
 import 'package:lifenest_mobile/features/notifications/data/notifications_repository.dart';
 import 'package:lifenest_mobile/features/notifications/models/lifenest_notification.dart';
@@ -63,14 +66,14 @@ void main() {
     }
 
     expect(summary.totalRoutes, 86);
-    expect(summary.scaffoldedRoutes, 51);
-    expect(summary.plannedPreviewRoutes, 28);
+    expect(summary.scaffoldedRoutes, 56);
+    expect(summary.plannedPreviewRoutes, 23);
     expect(summary.reviewGatedPlaceholderRoutes, 7);
-    expect(summary.previewRoutes, 35);
+    expect(summary.previewRoutes, 30);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '51 scaffolded / 28 planned previews / 7 review-gated',
+      '56 scaffolded / 23 planned previews / 7 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -244,7 +247,7 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(51));
+    expect(scaffoldedRoutes, hasLength(56));
 
     // These provide their own Scaffold/AppBar, so the dispatcher skips the
     // LifeNestRoutedSurfaceFrame wrap for them (see
@@ -252,6 +255,11 @@ void main() {
     const selfScaffoldedIds = {
       'S014',
       'S015',
+      'S029',
+      'S034',
+      'S039',
+      'S040',
+      'S041',
       'S046',
       'S047',
       'S048',
@@ -400,16 +408,11 @@ void main() {
       'S023',
       'S024',
       'S026',
-      'S029',
       'S030',
       'S032',
-      'S034',
       'S035',
       'S036',
       'S037',
-      'S039',
-      'S040',
-      'S041',
       'S068',
       'S072',
       'S073',
@@ -433,9 +436,9 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(plannedRoutes, hasLength(28));
+    expect(plannedRoutes, hasLength(23));
     expect(reviewGatedRoutes, hasLength(7));
-    expect(placeholderRoutes, hasLength(35));
+    expect(placeholderRoutes, hasLength(30));
 
     for (final route in placeholderRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -530,9 +533,7 @@ void main() {
       '/districts/vively': LifeNestRouteDepthMode.discovery,
       '/creator/content': LifeNestRouteDepthMode.commerce,
       '/creator/scheduling': LifeNestRouteDepthMode.commerce,
-      '/live/rooms/room-001/host': LifeNestRouteDepthMode.liveSupport,
       '/support/groups/group-001/live': LifeNestRouteDepthMode.liveSupport,
-      '/replays/replay-001/processing': LifeNestRouteDepthMode.liveSupport,
       '/admin': LifeNestRouteDepthMode.admin,
     };
 
@@ -668,6 +669,35 @@ void main() {
     );
     expect(orderStatus, isA<OrderStatusScreen>());
     expect((orderStatus as OrderStatusScreen).orderId, 'order-demo');
+  });
+
+  test('live room host, support group detail, and replay routes render their own concrete screens, unwrapped', () {
+    final roomHost = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/live/rooms/room-demo/host'),
+      routeLocation: '/live/rooms/room-demo/host',
+    );
+    expect(roomHost, isA<LiveRoomHostScreen>());
+    expect((roomHost as LiveRoomHostScreen).roomId, 'room-demo');
+
+    final groupDetail = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/support/groups/group-demo'),
+      routeLocation: '/support/groups/group-demo',
+    );
+    expect(groupDetail, isA<SupportGroupDetailScreen>());
+    expect((groupDetail as SupportGroupDetailScreen).groupId, 'group-demo');
+
+    for (final path in [
+      '/replays/replay-demo',
+      '/replays/replay-demo/processing',
+      '/replays/replay-demo/locked',
+    ]) {
+      final replay = LifeNestRouteDispatcher.buildRoute(
+        LifeNestUiRouteRegistry.resolve(path),
+        routeLocation: path,
+      );
+      expect(replay, isA<ReplayDetailScreen>());
+      expect((replay as ReplayDetailScreen).replayId, 'replay-demo');
+    }
   });
 
   test('settings routes build concrete privacy and account surfaces', () {

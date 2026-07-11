@@ -38,6 +38,14 @@ class ReplayRepository {
     ).map(ReplayRecord.fromJson).toList(growable: false);
   }
 
+  Future<ReplayRecord> getReplay(String replayId) async {
+    final response = await _apiClient.get(
+      LifeNestApiEndpoints.replay(replayId),
+    );
+
+    return ReplayRecord.fromJson(ApiJson.map(response.body));
+  }
+
   Future<ReplayRecord> saveReplay(SaveReplayRequest request) async {
     final response = await _apiClient.post(
       LifeNestApiRoutes.replays,

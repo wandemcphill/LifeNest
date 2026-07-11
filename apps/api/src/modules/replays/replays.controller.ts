@@ -45,6 +45,14 @@ export class ReplaysController {
     return this.queue.listReplayJobs();
   }
 
+  // Must stay registered after the 'jobs' literal route above -- Nest
+  // matches routes in declaration order, and this dynamic segment would
+  // otherwise shadow it (treating "jobs" as an :id).
+  @Get(':id')
+  get(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    return this.replays.getReplay(id, { currentUser });
+  }
+
   private assertReplayOperator(currentUser?: RequestUser) {
     if (!currentUser || !canManageSecurity(currentUser.role)) {
       throw new ForbiddenException('Replay operations require security access.');

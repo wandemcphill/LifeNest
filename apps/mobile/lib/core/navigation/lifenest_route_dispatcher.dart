@@ -14,6 +14,12 @@ import '../../features/home/ui/home_feed_shell.dart';
 import '../../features/creator_studio/screens/creator_studio_screen.dart';
 import '../../features/health_vault/health_vault.dart';
 import '../../features/hospitals/screens/hospital_directory_screen.dart';
+import '../../features/live/data/live_room_repository.dart';
+import '../../features/live/data/replay_repository.dart';
+import '../../features/live/data/support_group_repository.dart';
+import '../../features/live/screens/live_room_host_screen.dart';
+import '../../features/live/screens/replay_detail_screen.dart';
+import '../../features/live/screens/support_group_detail_screen.dart';
 import '../../features/medical/medical.dart';
 import '../../features/route_depth/screens/route_depth_screen.dart';
 import '../../features/notifications/data/notifications_repository.dart';
@@ -131,9 +137,14 @@ class LifeNestRouteDispatcher {
     'S025',
     'S027',
     'S028',
+    'S029',
     'S031',
     'S033',
+    'S034',
     'S038',
+    'S039',
+    'S040',
+    'S041',
     'S042',
     'S045',
     'S046',
@@ -233,10 +244,17 @@ class LifeNestRouteDispatcher {
   // double-wrapped in LifeNestRoutedSurfaceFrame by buildRoute() below:
   // Add Money, Payment Provider Choice, Payment Status, Transaction Detail,
   // Appreciation History, Payout Review Status, Cart, Checkout, Verification
-  // (submit/appeal), Direct Messages, For You / Following feeds.
+  // (submit/appeal), Direct Messages, For You / Following feeds, storefront
+  // Product Detail / Order Status, Live Room Host, Support Group Detail,
+  // Replay Detail/Processing/Locked.
   static const _selfScaffoldedScreenIds = <String>{
     'S014',
     'S015',
+    'S029',
+    'S034',
+    'S039',
+    'S040',
+    'S041',
     'S046',
     'S047',
     'S048',
@@ -536,16 +554,31 @@ class LifeNestRouteDispatcher {
         payoutId:
             _routeParameter(route.path, routeLocation, 'payoutId') ?? '',
       ),
-      'S029' ||
-      'S030' ||
-      'S032' ||
-      'S034' ||
-      'S035' ||
-      'S036' ||
-      'S037' ||
-      'S039' ||
-      'S040' ||
-      'S041' => LifeNestRouteDepthScreen(
+      'S029' => LiveRoomHostScreen(
+        repository:
+            dependencies?.liveRoomRepository ??
+            _defaultRouteDependencies.liveRoomRepository!,
+        roomId: _routeParameter(route.path, routeLocation, 'roomId') ?? '',
+        hostUserId:
+            dependencies?.notificationUserId ??
+            _defaultRouteDependencies.notificationUserId,
+      ),
+      'S034' => SupportGroupDetailScreen(
+        repository:
+            dependencies?.supportGroupRepository ??
+            _defaultRouteDependencies.supportGroupRepository!,
+        groupId: _routeParameter(route.path, routeLocation, 'groupId') ?? '',
+        currentUserId:
+            dependencies?.notificationUserId ??
+            _defaultRouteDependencies.notificationUserId,
+      ),
+      'S039' || 'S040' || 'S041' => ReplayDetailScreen(
+        repository:
+            dependencies?.replayRepository ??
+            _defaultRouteDependencies.replayRepository!,
+        replayId: _routeParameter(route.path, routeLocation, 'replayId') ?? '',
+      ),
+      'S030' || 'S032' || 'S035' || 'S036' || 'S037' => LifeNestRouteDepthScreen(
         mode: LifeNestRouteDepthMode.liveSupport,
         route: route,
         routeLocation: routeLocation,
@@ -843,6 +876,9 @@ class LifeNestRouteDependencies {
     FeedRepository? feedRepository,
     SubscriptionRepository? subscriptionRepository,
     StorefrontRepository? storefrontRepository,
+    SupportGroupRepository? supportGroupRepository,
+    LiveRoomRepository? liveRoomRepository,
+    ReplayRepository? replayRepository,
     String? notificationUserId,
     this.healthcareProviderProfessionalId = 'professional:demo',
   }) : _providers = providers,
@@ -864,7 +900,10 @@ class LifeNestRouteDependencies {
        _paymentRepository = paymentRepository,
        _feedRepository = feedRepository,
        _subscriptionRepository = subscriptionRepository,
-       _storefrontRepository = storefrontRepository;
+       _storefrontRepository = storefrontRepository,
+       _supportGroupRepository = supportGroupRepository,
+       _liveRoomRepository = liveRoomRepository,
+       _replayRepository = replayRepository;
 
   factory LifeNestRouteDependencies.fromProviders(
     LifeNestProviders providers, {
@@ -894,6 +933,9 @@ class LifeNestRouteDependencies {
   final FeedRepository? _feedRepository;
   final SubscriptionRepository? _subscriptionRepository;
   final StorefrontRepository? _storefrontRepository;
+  final SupportGroupRepository? _supportGroupRepository;
+  final LiveRoomRepository? _liveRoomRepository;
+  final ReplayRepository? _replayRepository;
   final String? _notificationUserIdOverride;
   final String healthcareProviderProfessionalId;
 
@@ -1114,6 +1156,48 @@ class LifeNestRouteDependencies {
     }
 
     return providers.read(providers.storefrontRepository);
+  }
+
+  SupportGroupRepository? get supportGroupRepository {
+    final repository = _supportGroupRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.supportGroupRepository);
+  }
+
+  LiveRoomRepository? get liveRoomRepository {
+    final repository = _liveRoomRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.liveRoomRepository);
+  }
+
+  ReplayRepository? get replayRepository {
+    final repository = _replayRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.replayRepository);
   }
 
   ProtectedTransactionsRepository? get protectedTransactionsRepository {
