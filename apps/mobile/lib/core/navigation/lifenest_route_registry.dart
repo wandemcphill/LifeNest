@@ -268,7 +268,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'For You Feed',
       path: '/feed/for-you',
       sourceArea: 'feed/discovery',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       aliases: <String>['/feed'],
     ),
     LifeNestUiRoute(
@@ -277,7 +277,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Following Feed',
       path: '/feed/following',
       sourceArea: 'feed',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S016',
@@ -558,7 +558,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Add Money / Payment Method',
       path: '/wallet/add-money',
       sourceArea: 'wallet',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       canonicalTerms: <LifeNestCanonicalTerm>[
         LifeNestCanonicalTerm.korapay,
         LifeNestCanonicalTerm.paystack,
@@ -570,7 +570,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Payment Provider Choice',
       path: '/wallet/payments/providers',
       sourceArea: 'wallet',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       canonicalTerms: <LifeNestCanonicalTerm>[
         LifeNestCanonicalTerm.korapay,
         LifeNestCanonicalTerm.paystack,
@@ -582,7 +582,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Payment Status',
       path: '/wallet/payments/status/:paymentId',
       sourceArea: 'wallet',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       aliases: <String>['/payments/:paymentId/status'],
       canonicalTerms: <LifeNestCanonicalTerm>[
         LifeNestCanonicalTerm.korapay,
@@ -595,7 +595,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Transaction Detail',
       path: '/wallet/transactions/:transactionId',
       sourceArea: 'wallet',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       canonicalTerms: <LifeNestCanonicalTerm>[
         LifeNestCanonicalTerm.korapay,
         LifeNestCanonicalTerm.paystack,
@@ -607,7 +607,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Appreciation History',
       path: '/wallet/tips',
       sourceArea: 'wallet/tipping',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       canonicalTerms: <LifeNestCanonicalTerm>[
         LifeNestCanonicalTerm.tips,
         LifeNestCanonicalTerm.tipping,
@@ -635,7 +635,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Payout Review Status',
       path: '/wallet/payouts/:payoutId/review',
       sourceArea: 'wallet/creator_economy',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S054',
@@ -786,7 +786,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Verification Submission',
       path: '/verification/submit',
       sourceArea: 'trust/moderation',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S070',
@@ -794,7 +794,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Verification Appeal',
       path: '/verification/appeals/:appealId',
       sourceArea: 'trust/moderation',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S071',
@@ -876,7 +876,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Direct Messages',
       path: '/messages',
       sourceArea: 'profile/notifications',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S081',

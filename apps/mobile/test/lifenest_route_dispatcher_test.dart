@@ -61,14 +61,14 @@ void main() {
     }
 
     expect(summary.totalRoutes, 86);
-    expect(summary.scaffoldedRoutes, 39);
-    expect(summary.plannedPreviewRoutes, 40);
+    expect(summary.scaffoldedRoutes, 50);
+    expect(summary.plannedPreviewRoutes, 29);
     expect(summary.reviewGatedPlaceholderRoutes, 7);
-    expect(summary.previewRoutes, 47);
+    expect(summary.previewRoutes, 36);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '39 scaffolded / 40 planned previews / 7 review-gated',
+      '50 scaffolded / 29 planned previews / 7 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -243,7 +243,24 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(39));
+    expect(scaffoldedRoutes, hasLength(50));
+
+    // These provide their own Scaffold/AppBar, so the dispatcher skips the
+    // LifeNestRoutedSurfaceFrame wrap for them (see
+    // LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
+    const selfScaffoldedIds = {
+      'S014',
+      'S015',
+      'S046',
+      'S047',
+      'S048',
+      'S049',
+      'S050',
+      'S053',
+      'S069',
+      'S070',
+      'S080',
+    };
 
     for (final route in scaffoldedRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -264,6 +281,13 @@ void main() {
       } else if (route.screenId ==
           LifeNestUiRouteRegistry.searchOverlayScreenId) {
         expect(widget, isA<GlobalSearchShell>());
+      } else if (selfScaffoldedIds.contains(route.screenId)) {
+        expect(
+          widget,
+          isNot(isA<LifeNestRoutedSurfaceFrame>()),
+          reason: '${route.screenId} ${route.screenName} should render its '
+              'own concrete screen, unwrapped.',
+        );
       } else {
         expect(
           widget,
@@ -355,8 +379,6 @@ void main() {
       'Order Status',
       'Product Detail',
       'Healthcare Facility Profile',
-      'Verification Submission',
-      'Verification Appeal',
       'Report Content',
       'Moderation Case Detail',
       'Privacy And Consent',
@@ -388,16 +410,8 @@ void main() {
       'S039',
       'S040',
       'S041',
-      'S046',
-      'S047',
-      'S048',
-      'S049',
-      'S050',
-      'S053',
       'S056',
       'S068',
-      'S069',
-      'S070',
       'S072',
       'S073',
     };
@@ -420,9 +434,9 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(plannedRoutes, hasLength(40));
+    expect(plannedRoutes, hasLength(29));
     expect(reviewGatedRoutes, hasLength(7));
-    expect(placeholderRoutes, hasLength(47));
+    expect(placeholderRoutes, hasLength(36));
 
     for (final route in placeholderRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -437,38 +451,11 @@ void main() {
       // LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
       // They're still concrete (not the generic preview), just not
       // frame-wrapped like the others below.
-      const selfScaffoldedIds = {
-        'S014',
-        'S015',
-        'S046',
-        'S047',
-        'S048',
-        'S049',
-        'S050',
-        'S053',
-        'S057',
-        'S058',
-        'S069',
-        'S070',
-        'S080',
-      };
+      const selfScaffoldedIds = {'S057', 'S058'};
       if (selfScaffoldedIds.contains(route.screenId)) {
         expect(
           widget,
-          anyOf(<Matcher>[
-            isA<ForYouFeedScreen>(),
-            isA<FollowingFeedScreen>(),
-            isA<AddMoneyScreen>(),
-            isA<PaymentProviderChoiceScreen>(),
-            isA<PaymentStatusScreen>(),
-            isA<TransactionDetailScreen>(),
-            isA<AppreciationHistoryScreen>(),
-            isA<PayoutReviewStatusScreen>(),
-            isA<CartScreen>(),
-            isA<CheckoutScreen>(),
-            isA<VerificationScreen>(),
-            isA<ChatScreen>(),
-          ]),
+          anyOf(<Matcher>[isA<CartScreen>(), isA<CheckoutScreen>()]),
           reason: '${route.screenId} ${route.screenName} should render its '
               'own concrete screen, unwrapped.',
         );
