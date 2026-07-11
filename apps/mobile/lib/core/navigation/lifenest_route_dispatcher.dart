@@ -6,6 +6,9 @@ import '../../features/auth/auth.dart';
 import '../../features/consultations/consultations.dart';
 import '../../features/consultations/screens/consultation_room_screen.dart';
 import '../../features/discovery/data/marketplace_discovery_repository.dart';
+import '../../features/feed/data/feed_repository.dart';
+import '../../features/feed/ui/for_you_feed_screen.dart';
+import '../../features/feed/ui/following_feed_screen.dart';
 import '../../features/health_ai/health_ai.dart';
 import '../../features/home/ui/home_feed_shell.dart';
 import '../../features/creator_studio/screens/creator_studio_screen.dart';
@@ -27,6 +30,7 @@ import '../../features/cart/ui/cart_screen.dart';
 import '../../features/chat/screens/chat_screen.dart';
 import '../../features/settings/settings.dart';
 import '../../features/storefronts/storefront_screen.dart';
+import '../../features/subscriptions/data/subscription_repository.dart';
 import '../../features/wallet/data/wallet_repository.dart';
 import '../../features/wallet/wallet_screen.dart';
 import '../../features/wallet/screens/appreciation_history_screen.dart';
@@ -214,8 +218,10 @@ class LifeNestRouteDispatcher {
   // double-wrapped in LifeNestRoutedSurfaceFrame by buildRoute() below:
   // Add Money, Payment Provider Choice, Payment Status, Transaction Detail,
   // Appreciation History, Payout Review Status, Cart, Checkout, Verification
-  // (submit/appeal), Direct Messages.
+  // (submit/appeal), Direct Messages, For You / Following feeds.
   static const _selfScaffoldedScreenIds = <String>{
+    'S014',
+    'S015',
     'S046',
     'S047',
     'S048',
@@ -455,12 +461,22 @@ class LifeNestRouteDispatcher {
         route: route,
         routeLocation: routeLocation,
       ),
-      'S014' || 'S015' || 'S016' || 'S023' || 'S024' || 'S026' =>
-        LifeNestRouteDepthScreen(
-          mode: LifeNestRouteDepthMode.discovery,
-          route: route,
-          routeLocation: routeLocation,
-        ),
+      'S014' => ForYouFeedScreen(
+        repository:
+            dependencies?.feedRepository ??
+            _defaultRouteDependencies.feedRepository!,
+        userId: dependencies?.notificationUserId,
+      ),
+      'S015' => FollowingFeedScreen(
+        repository:
+            dependencies?.subscriptionRepository ??
+            _defaultRouteDependencies.subscriptionRepository!,
+      ),
+      'S016' || 'S023' || 'S024' || 'S026' => LifeNestRouteDepthScreen(
+        mode: LifeNestRouteDepthMode.discovery,
+        route: route,
+        routeLocation: routeLocation,
+      ),
       'S046' => AddMoneyScreen(
         repository:
             dependencies?.paymentRepository ??
@@ -795,6 +811,8 @@ class LifeNestRouteDependencies {
     LifeNestAuthSessionController? authSessionController,
     WalletRepository? walletRepository,
     PaymentRepository? paymentRepository,
+    FeedRepository? feedRepository,
+    SubscriptionRepository? subscriptionRepository,
     String? notificationUserId,
     this.healthcareProviderProfessionalId = 'professional:demo',
   }) : _providers = providers,
@@ -813,7 +831,9 @@ class LifeNestRouteDependencies {
        _dataGovernanceRepository = dataGovernanceRepository,
        _authSessionController = authSessionController,
        _walletRepository = walletRepository,
-       _paymentRepository = paymentRepository;
+       _paymentRepository = paymentRepository,
+       _feedRepository = feedRepository,
+       _subscriptionRepository = subscriptionRepository;
 
   factory LifeNestRouteDependencies.fromProviders(
     LifeNestProviders providers, {
@@ -840,6 +860,8 @@ class LifeNestRouteDependencies {
   final LifeNestAuthSessionController? _authSessionController;
   final WalletRepository? _walletRepository;
   final PaymentRepository? _paymentRepository;
+  final FeedRepository? _feedRepository;
+  final SubscriptionRepository? _subscriptionRepository;
   final String? _notificationUserIdOverride;
   final String healthcareProviderProfessionalId;
 
@@ -1018,6 +1040,34 @@ class LifeNestRouteDependencies {
     }
 
     return providers.read(providers.paymentRepository);
+  }
+
+  FeedRepository? get feedRepository {
+    final repository = _feedRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.feedRepository);
+  }
+
+  SubscriptionRepository? get subscriptionRepository {
+    final repository = _subscriptionRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.subscriptionRepository);
   }
 
   ProtectedTransactionsRepository? get protectedTransactionsRepository {

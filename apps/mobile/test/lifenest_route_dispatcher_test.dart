@@ -10,6 +10,8 @@ import 'package:lifenest_mobile/features/cart/ui/cart_screen.dart';
 import 'package:lifenest_mobile/features/chat/screens/chat_screen.dart';
 import 'package:lifenest_mobile/features/consultations/consultations.dart';
 import 'package:lifenest_mobile/features/consultations/screens/consultation_room_screen.dart';
+import 'package:lifenest_mobile/features/feed/ui/for_you_feed_screen.dart';
+import 'package:lifenest_mobile/features/feed/ui/following_feed_screen.dart';
 import 'package:lifenest_mobile/features/health_ai/health_ai.dart';
 import 'package:lifenest_mobile/features/health_vault/health_vault.dart';
 import 'package:lifenest_mobile/features/hospitals/screens/hospital_directory_screen.dart';
@@ -372,8 +374,6 @@ void main() {
       'S006',
       'S019',
       'S021',
-      'S014',
-      'S015',
       'S016',
       'S023',
       'S024',
@@ -438,6 +438,8 @@ void main() {
       // They're still concrete (not the generic preview), just not
       // frame-wrapped like the others below.
       const selfScaffoldedIds = {
+        'S014',
+        'S015',
         'S046',
         'S047',
         'S048',
@@ -454,6 +456,8 @@ void main() {
         expect(
           widget,
           anyOf(<Matcher>[
+            isA<ForYouFeedScreen>(),
+            isA<FollowingFeedScreen>(),
             isA<AddMoneyScreen>(),
             isA<PaymentProviderChoiceScreen>(),
             isA<PaymentStatusScreen>(),
@@ -532,7 +536,6 @@ void main() {
 
   test('depth routes build concrete discovery wallet and support surfaces', () {
     final expectations = <String, Object>{
-      '/feed/for-you': LifeNestRouteDepthMode.discovery,
       '/discovery/highlights': LifeNestRouteDepthMode.discovery,
       '/districts/vively': LifeNestRouteDepthMode.discovery,
       '/creator/content': LifeNestRouteDepthMode.commerce,
@@ -599,6 +602,20 @@ void main() {
       routeLocation: '/messages',
     );
     expect(messages, isA<ChatScreen>());
+  });
+
+  test('feed tab routes render their own concrete screens, unwrapped', () {
+    final forYou = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/feed/for-you'),
+      routeLocation: '/feed/for-you',
+    );
+    expect(forYou, isA<ForYouFeedScreen>());
+
+    final following = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/feed/following'),
+      routeLocation: '/feed/following',
+    );
+    expect(following, isA<FollowingFeedScreen>());
   });
 
   test('payment and wallet detail routes render their own concrete screens, unwrapped', () {

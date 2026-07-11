@@ -14,6 +14,7 @@ import '../../features/live/data/replay_repository.dart';
 import '../../features/live/data/support_group_repository.dart';
 import '../../features/medical/medical.dart';
 import '../../features/notifications/data/notifications_repository.dart';
+import '../../features/feed/data/feed_repository.dart';
 import '../../features/feed/data/nestreel_repository.dart';
 import '../../features/assistant/data/assistant_repository.dart';
 import '../../features/content_license/data/content_license_repository.dart';
@@ -21,6 +22,7 @@ import '../../features/life_network/data/life_network_repository.dart';
 import '../../features/payments/data/payment_repository.dart';
 import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/search/data/search_repository.dart';
+import '../../features/subscriptions/data/subscription_repository.dart';
 import '../../features/wallet/data/wallet_repository.dart';
 import '../network/api_client.dart';
 import '../network/lifenest_websocket_client.dart';
@@ -294,6 +296,16 @@ class LifeNestProviders {
         () => PaymentRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<FeedRepository> feedRepository =
+      LifeNestProvider<FeedRepository>(
+        () => FeedRepository(apiClient.read()),
+      );
+
+  late final LifeNestProvider<SubscriptionRepository>
+  subscriptionRepository = LifeNestProvider<SubscriptionRepository>(
+    () => SubscriptionRepository(apiClient.read()),
+  );
+
   late final LifeNestProvider<ConsultationBookingRepository>
   consultationBookingRepository =
       LifeNestProvider<ConsultationBookingRepository>(
@@ -377,6 +389,8 @@ class LifeNestProviders {
     notificationsRepository.reset();
     protectedTransactionsRepository.reset();
     paymentRepository.reset();
+    feedRepository.reset();
+    subscriptionRepository.reset();
     consultationBookingRepository.reset();
     prescriptionRoutingRepository.reset();
     dataGovernanceRepository.reset();
