@@ -26,6 +26,8 @@ import 'package:lifenest_mobile/features/search/ui/global_search_shell.dart';
 import 'package:lifenest_mobile/features/route_previews/route_previews.dart';
 import 'package:lifenest_mobile/features/route_depth/screens/route_depth_screen.dart';
 import 'package:lifenest_mobile/features/settings/settings.dart';
+import 'package:lifenest_mobile/features/storefronts/screens/order_status_screen.dart';
+import 'package:lifenest_mobile/features/storefronts/screens/product_detail_screen.dart';
 import 'package:lifenest_mobile/features/verification/screens/verification_screen.dart';
 import 'package:lifenest_mobile/features/wallet/screens/appreciation_history_screen.dart';
 import 'package:lifenest_mobile/features/wallet/screens/payout_review_status_screen.dart';
@@ -61,14 +63,14 @@ void main() {
     }
 
     expect(summary.totalRoutes, 86);
-    expect(summary.scaffoldedRoutes, 50);
-    expect(summary.plannedPreviewRoutes, 29);
+    expect(summary.scaffoldedRoutes, 51);
+    expect(summary.plannedPreviewRoutes, 28);
     expect(summary.reviewGatedPlaceholderRoutes, 7);
-    expect(summary.previewRoutes, 36);
+    expect(summary.previewRoutes, 35);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '50 scaffolded / 29 planned previews / 7 review-gated',
+      '51 scaffolded / 28 planned previews / 7 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -215,7 +217,6 @@ void main() {
       '/districts/picker': LifeNestRouteDepthMode.policyReview,
       '/districts/nextgen': LifeNestRouteDepthMode.policyReview,
       '/districts/herbalnest': LifeNestRouteDepthMode.policyReview,
-      '/storefronts/products/product-demo': LifeNestRouteDepthMode.policyReview,
       '/healthcare/facilities/facility-demo': LifeNestRouteDepthMode.clinicalReview,
       '/reports/new': LifeNestRouteDepthMode.policyReview,
       '/moderation/cases/case-demo': LifeNestRouteDepthMode.policyReview,
@@ -243,7 +244,7 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(50));
+    expect(scaffoldedRoutes, hasLength(51));
 
     // These provide their own Scaffold/AppBar, so the dispatcher skips the
     // LifeNestRoutedSurfaceFrame wrap for them (see
@@ -257,6 +258,7 @@ void main() {
       'S049',
       'S050',
       'S053',
+      'S059',
       'S069',
       'S070',
       'S080',
@@ -376,8 +378,6 @@ void main() {
       'Creator Scheduling',
       'Cart',
       'Checkout',
-      'Order Status',
-      'Product Detail',
       'Healthcare Facility Profile',
       'Report Content',
       'Moderation Case Detail',
@@ -410,7 +410,6 @@ void main() {
       'S039',
       'S040',
       'S041',
-      'S056',
       'S068',
       'S072',
       'S073',
@@ -434,9 +433,9 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(plannedRoutes, hasLength(29));
+    expect(plannedRoutes, hasLength(28));
     expect(reviewGatedRoutes, hasLength(7));
-    expect(placeholderRoutes, hasLength(36));
+    expect(placeholderRoutes, hasLength(35));
 
     for (final route in placeholderRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -451,11 +450,15 @@ void main() {
       // LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
       // They're still concrete (not the generic preview), just not
       // frame-wrapped like the others below.
-      const selfScaffoldedIds = {'S057', 'S058'};
+      const selfScaffoldedIds = {'S056', 'S057', 'S058'};
       if (selfScaffoldedIds.contains(route.screenId)) {
         expect(
           widget,
-          anyOf(<Matcher>[isA<CartScreen>(), isA<CheckoutScreen>()]),
+          anyOf(<Matcher>[
+            isA<ProductDetailScreen>(),
+            isA<CartScreen>(),
+            isA<CheckoutScreen>(),
+          ]),
           reason: '${route.screenId} ${route.screenName} should render its '
               'own concrete screen, unwrapped.',
         );
@@ -527,7 +530,6 @@ void main() {
       '/districts/vively': LifeNestRouteDepthMode.discovery,
       '/creator/content': LifeNestRouteDepthMode.commerce,
       '/creator/scheduling': LifeNestRouteDepthMode.commerce,
-      '/orders/order-001/status': LifeNestRouteDepthMode.commerce,
       '/live/rooms/room-001/host': LifeNestRouteDepthMode.liveSupport,
       '/support/groups/group-001/live': LifeNestRouteDepthMode.liveSupport,
       '/replays/replay-001/processing': LifeNestRouteDepthMode.liveSupport,
@@ -652,6 +654,22 @@ void main() {
     expect((payoutReview as PayoutReviewStatusScreen).payoutId, 'payout-demo');
   });
 
+  test('storefront product and order routes render their own concrete screens, unwrapped', () {
+    final productDetail = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/storefronts/products/product-demo'),
+      routeLocation: '/storefronts/products/product-demo',
+    );
+    expect(productDetail, isA<ProductDetailScreen>());
+    expect((productDetail as ProductDetailScreen).productId, 'product-demo');
+
+    final orderStatus = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/orders/order-demo/status'),
+      routeLocation: '/orders/order-demo/status',
+    );
+    expect(orderStatus, isA<OrderStatusScreen>());
+    expect((orderStatus as OrderStatusScreen).orderId, 'order-demo');
+  });
+
   test('settings routes build concrete privacy and account surfaces', () {
     final expectations = <String, LifeNestSettingsMode>{
       '/settings': LifeNestSettingsMode.home,
@@ -741,7 +759,6 @@ void main() {
       'S021',
       'S026',
       'S036',
-      'S056',
       'S068',
     };
     const concreteReviewGatedModes = <String, LifeNestRouteDepthMode>{
@@ -750,13 +767,31 @@ void main() {
       'S021': LifeNestRouteDepthMode.policyReview,
       'S026': LifeNestRouteDepthMode.discovery,
       'S036': LifeNestRouteDepthMode.liveSupport,
-      'S056': LifeNestRouteDepthMode.policyReview,
       'S068': LifeNestRouteDepthMode.clinicalReview,
     };
 
     expect(reviewGatedRoutes, hasLength(7));
 
     for (final route in reviewGatedRoutes) {
+      if (route.screenId == 'S056') {
+        // Now self-scaffolded (renders the live-data ProductDetailScreen, not
+        // the generic depth-screen template), so it doesn't fit either the
+        // concrete-depth-screen or locked-preview shape this loop checks.
+        // Covered directly in 'self-scaffolded routes render their own
+        // concrete screens, unwrapped'; just confirm the review gate itself
+        // is still intact.
+        final resolution = LifeNestUiRouteRegistry.resolve(
+          LifeNestRouteDispatcher.demoLocationFor(route),
+        );
+        final widget = LifeNestRouteDispatcher.buildRoute(
+          resolution,
+          routeLocation: LifeNestRouteDispatcher.demoLocationFor(route),
+        );
+        expect(widget, isA<ProductDetailScreen>());
+        expect(resolution.isReviewGated, isTrue);
+        continue;
+      }
+
       await tester.pumpWidget(
         MaterialApp(
           key: ValueKey('review-gated-${route.screenId}'),

@@ -596,6 +596,16 @@ export class StorefrontService implements OnModuleInit {
     return this.cloneProduct(stored);
   }
 
+  // The product-detail route only carries a productId (no storefrontId), so
+  // this resolves a single product independent of its owning storefront.
+  getProduct(productId: string): StorefrontProduct {
+    const product = this.products.get(productId);
+    if (!product) {
+      throw new Error('Storefront product not found');
+    }
+    return this.cloneProduct(product);
+  }
+
   listCatalog(
     storefrontId: string,
     options: { readonly includeUnapproved?: boolean; readonly includeInactive?: boolean } = {},

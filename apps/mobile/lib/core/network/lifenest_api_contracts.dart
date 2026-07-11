@@ -771,8 +771,16 @@ class LifeNestApiEndpoints {
     return '${storefront(id)}/orders';
   }
 
+  static String storefrontOrder(String orderId) {
+    return '${LifeNestApiRoutes.storefronts}/orders/${_segment(orderId)}';
+  }
+
   static String storefrontOrderStatus(String orderId) {
     return '${LifeNestApiRoutes.storefronts}/orders/${_segment(orderId)}/status';
+  }
+
+  static String storefrontProduct(String productId) {
+    return '${LifeNestApiRoutes.storefronts}/products/${_segment(productId)}';
   }
 
   static String storefrontOrderLogistics(String orderId) {

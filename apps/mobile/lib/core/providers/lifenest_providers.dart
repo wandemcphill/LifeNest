@@ -22,6 +22,7 @@ import '../../features/life_network/data/life_network_repository.dart';
 import '../../features/payments/data/payment_repository.dart';
 import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/search/data/search_repository.dart';
+import '../../features/storefronts/data/storefront_repository.dart';
 import '../../features/subscriptions/data/subscription_repository.dart';
 import '../../features/wallet/data/wallet_repository.dart';
 import '../network/api_client.dart';
@@ -306,6 +307,11 @@ class LifeNestProviders {
     () => SubscriptionRepository(apiClient.read()),
   );
 
+  late final LifeNestProvider<StorefrontRepository> storefrontRepository =
+      LifeNestProvider<StorefrontRepository>(
+        () => StorefrontRepository(apiClient.read()),
+      );
+
   late final LifeNestProvider<ConsultationBookingRepository>
   consultationBookingRepository =
       LifeNestProvider<ConsultationBookingRepository>(
@@ -391,6 +397,7 @@ class LifeNestProviders {
     paymentRepository.reset();
     feedRepository.reset();
     subscriptionRepository.reset();
+    storefrontRepository.reset();
     consultationBookingRepository.reset();
     prescriptionRoutingRepository.reset();
     dataGovernanceRepository.reset();

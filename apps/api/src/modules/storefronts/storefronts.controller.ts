@@ -274,6 +274,27 @@ export class StorefrontsController {
     return this.storefronts.listOrders(storefrontId);
   }
 
+  @Get('orders/:orderId')
+  getOrder(@Param('orderId') orderId: string, @CurrentUser() currentUser?: RequestUser) {
+    if (!currentUser?.id) {
+      throw new ForbiddenException('Sign-in is required.');
+    }
+    const order = this.storefronts.getOrder(orderId);
+    const isCustomer = order.customerId === currentUser.id;
+    const isOwner =
+      !isCustomer &&
+      this.storefronts.getStorefront(order.storefrontId).ownerId === currentUser.id;
+    if (!isCustomer && !isOwner && !canManageSecurity(currentUser.role)) {
+      throw new ForbiddenException('You cannot view this order.');
+    }
+    return order;
+  }
+
+  @Get('products/:productId')
+  getProduct(@Param('productId') productId: string) {
+    return this.storefronts.getProduct(productId);
+  }
+
   @Post('orders/:orderId/status')
   updateOrderStatus(
     @Param('orderId') orderId: string,

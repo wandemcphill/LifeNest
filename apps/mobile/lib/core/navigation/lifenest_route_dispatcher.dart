@@ -29,6 +29,9 @@ import '../../features/search/ui/global_search_shell.dart';
 import '../../features/cart/ui/cart_screen.dart';
 import '../../features/chat/screens/chat_screen.dart';
 import '../../features/settings/settings.dart';
+import '../../features/storefronts/data/storefront_repository.dart';
+import '../../features/storefronts/screens/order_status_screen.dart';
+import '../../features/storefronts/screens/product_detail_screen.dart';
 import '../../features/storefronts/storefront_screen.dart';
 import '../../features/subscriptions/data/subscription_repository.dart';
 import '../../features/wallet/data/wallet_repository.dart';
@@ -144,6 +147,7 @@ class LifeNestRouteDispatcher {
     'S054',
     'S055',
     'S056',
+    'S059',
     'S060',
     'S061',
     'S062',
@@ -239,8 +243,10 @@ class LifeNestRouteDispatcher {
     'S049',
     'S050',
     'S053',
+    'S056',
     'S057',
     'S058',
+    'S059',
     'S069',
     'S070',
     'S080',
@@ -546,7 +552,13 @@ class LifeNestRouteDispatcher {
       ),
       'S057' => const CartScreen(),
       'S058' => const CheckoutScreen(),
-      'S043' || 'S044' || 'S059' => LifeNestRouteDepthScreen(
+      'S059' => OrderStatusScreen(
+        repository:
+            dependencies?.storefrontRepository ??
+            _defaultRouteDependencies.storefrontRepository!,
+        orderId: _routeParameter(route.path, routeLocation, 'orderId') ?? '',
+      ),
+      'S043' || 'S044' => LifeNestRouteDepthScreen(
         mode: LifeNestRouteDepthMode.commerce,
         route: route,
         routeLocation: routeLocation,
@@ -556,12 +568,18 @@ class LifeNestRouteDispatcher {
         route: route,
         routeLocation: routeLocation,
       ),
-      'S019' || 'S021' || 'S056' || 'S072' || 'S073' =>
-        LifeNestRouteDepthScreen(
-          mode: LifeNestRouteDepthMode.policyReview,
-          route: route,
-          routeLocation: routeLocation,
-        ),
+      'S056' => ProductDetailScreen(
+        repository:
+            dependencies?.storefrontRepository ??
+            _defaultRouteDependencies.storefrontRepository!,
+        productId:
+            _routeParameter(route.path, routeLocation, 'productId') ?? '',
+      ),
+      'S019' || 'S021' || 'S072' || 'S073' => LifeNestRouteDepthScreen(
+        mode: LifeNestRouteDepthMode.policyReview,
+        route: route,
+        routeLocation: routeLocation,
+      ),
       'S069' || 'S070' => const VerificationScreen(),
       'S068' => LifeNestRouteDepthScreen(
         mode: LifeNestRouteDepthMode.clinicalReview,
@@ -824,6 +842,7 @@ class LifeNestRouteDependencies {
     PaymentRepository? paymentRepository,
     FeedRepository? feedRepository,
     SubscriptionRepository? subscriptionRepository,
+    StorefrontRepository? storefrontRepository,
     String? notificationUserId,
     this.healthcareProviderProfessionalId = 'professional:demo',
   }) : _providers = providers,
@@ -844,7 +863,8 @@ class LifeNestRouteDependencies {
        _walletRepository = walletRepository,
        _paymentRepository = paymentRepository,
        _feedRepository = feedRepository,
-       _subscriptionRepository = subscriptionRepository;
+       _subscriptionRepository = subscriptionRepository,
+       _storefrontRepository = storefrontRepository;
 
   factory LifeNestRouteDependencies.fromProviders(
     LifeNestProviders providers, {
@@ -873,6 +893,7 @@ class LifeNestRouteDependencies {
   final PaymentRepository? _paymentRepository;
   final FeedRepository? _feedRepository;
   final SubscriptionRepository? _subscriptionRepository;
+  final StorefrontRepository? _storefrontRepository;
   final String? _notificationUserIdOverride;
   final String healthcareProviderProfessionalId;
 
@@ -1079,6 +1100,20 @@ class LifeNestRouteDependencies {
     }
 
     return providers.read(providers.subscriptionRepository);
+  }
+
+  StorefrontRepository? get storefrontRepository {
+    final repository = _storefrontRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.storefrontRepository);
   }
 
   ProtectedTransactionsRepository? get protectedTransactionsRepository {

@@ -659,7 +659,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Product Detail',
       path: '/storefronts/products/:productId',
       sourceArea: 'storefronts',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       reviewGates: <LifeNestRouteReviewGate>[
         LifeNestRouteReviewGate.regulatory,
       ],
@@ -692,7 +692,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Order Status',
       path: '/orders/:orderId/status',
       sourceArea: 'storefronts/wallet',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S060',
