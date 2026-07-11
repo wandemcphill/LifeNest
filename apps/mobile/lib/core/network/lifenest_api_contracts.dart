@@ -28,6 +28,7 @@ class LifeNestApiRoutes {
   static const nestReel = '/nestreel';
   static const nestPulse = '/nestpulse';
   static const moderation = '/moderation';
+  static const creatorContent = '/creator-content';
   static const analytics = '/analytics';
   static const verification = '/verification';
   static const awareness = '/awareness';
@@ -64,6 +65,7 @@ class LifeNestApiRoutes {
     nestReel,
     nestPulse,
     moderation,
+    creatorContent,
     analytics,
     verification,
     awareness,
@@ -894,6 +896,30 @@ class LifeNestApiEndpoints {
 
   static String moderationCase(String id) {
     return '$moderationCases/${_segment(id)}';
+  }
+
+  static const moderationReports = '${LifeNestApiRoutes.moderation}/reports';
+
+  static const creatorContentItems = LifeNestApiRoutes.creatorContent;
+
+  static String creatorContentItem(String id) {
+    return '$creatorContentItems/${_segment(id)}';
+  }
+
+  static String creatorContentSchedule(String id) {
+    return '${creatorContentItem(id)}/schedule';
+  }
+
+  static String creatorContentUnschedule(String id) {
+    return '${creatorContentItem(id)}/unschedule';
+  }
+
+  static String creatorContentPublish(String id) {
+    return '${creatorContentItem(id)}/publish';
+  }
+
+  static String creatorContentArchive(String id) {
+    return '${creatorContentItem(id)}/archive';
   }
 
   static const awarenessPolicy = '${LifeNestApiRoutes.awareness}/policy';

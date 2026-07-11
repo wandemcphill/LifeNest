@@ -12,6 +12,7 @@ import '../../features/health_vault/health_vault.dart';
 import '../../features/live/data/live_room_repository.dart';
 import '../../features/live/data/replay_repository.dart';
 import '../../features/live/data/support_group_repository.dart';
+import '../../features/creator_studio/data/creator_content_repository.dart';
 import '../../features/moderation/data/moderation_repository.dart';
 import '../../features/medical/medical.dart';
 import '../../features/notifications/data/notifications_repository.dart';
@@ -228,6 +229,11 @@ class LifeNestProviders {
         () => ModerationRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<CreatorContentRepository>
+  creatorContentRepository = LifeNestProvider<CreatorContentRepository>(
+    () => CreatorContentRepository(apiClient.read()),
+  );
+
   late final LifeNestProvider<NestReelRepository> nestReelRepository =
       LifeNestProvider<NestReelRepository>(
         () => NestReelRepository(apiClient.read()),
@@ -388,6 +394,7 @@ class LifeNestProviders {
     supportGroupRepository.reset();
     replayRepository.reset();
     moderationRepository.reset();
+    creatorContentRepository.reset();
     nestReelRepository.reset();
     lifeNetworkRepository.reset();
     assistantRepository.reset();

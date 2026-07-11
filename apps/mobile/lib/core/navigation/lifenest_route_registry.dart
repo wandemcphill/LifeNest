@@ -533,7 +533,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Creator Content Manager',
       path: '/creator/content',
       sourceArea: 'creator/creator_studio',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S044',
@@ -541,7 +541,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Creator Scheduling',
       path: '/creator/scheduling',
       sourceArea: 'creator/creator_studio',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S045',
@@ -811,7 +811,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Report Content',
       path: '/reports/new',
       sourceArea: 'moderation/trust',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S073',

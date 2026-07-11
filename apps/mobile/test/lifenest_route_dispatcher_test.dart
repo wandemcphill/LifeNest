@@ -19,8 +19,11 @@ import 'package:lifenest_mobile/features/live/screens/live_room_host_screen.dart
 import 'package:lifenest_mobile/features/live/screens/replay_detail_screen.dart';
 import 'package:lifenest_mobile/features/live/screens/support_group_detail_screen.dart';
 import 'package:lifenest_mobile/features/live/screens/support_group_live_session_screen.dart';
+import 'package:lifenest_mobile/features/creator_studio/screens/creator_content_manager_screen.dart';
+import 'package:lifenest_mobile/features/creator_studio/screens/creator_scheduling_screen.dart';
 import 'package:lifenest_mobile/features/moderation/screens/moderation_case_detail_screen.dart';
 import 'package:lifenest_mobile/features/moderation/screens/moderator_queue_screen.dart';
+import 'package:lifenest_mobile/features/moderation/screens/report_content_screen.dart';
 import 'package:lifenest_mobile/features/medical/medical.dart';
 import 'package:lifenest_mobile/features/notifications/data/notifications_repository.dart';
 import 'package:lifenest_mobile/features/notifications/models/lifenest_notification.dart';
@@ -69,14 +72,14 @@ void main() {
     }
 
     expect(summary.totalRoutes, 86);
-    expect(summary.scaffoldedRoutes, 58);
-    expect(summary.plannedPreviewRoutes, 21);
+    expect(summary.scaffoldedRoutes, 61);
+    expect(summary.plannedPreviewRoutes, 18);
     expect(summary.reviewGatedPlaceholderRoutes, 7);
-    expect(summary.previewRoutes, 28);
+    expect(summary.previewRoutes, 25);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '58 scaffolded / 21 planned previews / 7 review-gated',
+      '61 scaffolded / 18 planned previews / 7 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -174,15 +177,12 @@ void main() {
       'S050',
       'S053',
       'S056',
-      'S043',
-      'S044',
       'S057',
       'S058',
       'S059',
       'S068',
       'S069',
       'S070',
-      'S072',
       'S073',
       'S074',
       'S078',
@@ -224,7 +224,6 @@ void main() {
       '/districts/nextgen': LifeNestRouteDepthMode.policyReview,
       '/districts/herbalnest': LifeNestRouteDepthMode.policyReview,
       '/healthcare/facilities/facility-demo': LifeNestRouteDepthMode.clinicalReview,
-      '/reports/new': LifeNestRouteDepthMode.policyReview,
     };
 
     for (final entry in expectations.entries) {
@@ -249,7 +248,7 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(58));
+    expect(scaffoldedRoutes, hasLength(61));
 
     // These provide their own Scaffold/AppBar, so the dispatcher skips the
     // LifeNestRoutedSurfaceFrame wrap for them (see
@@ -263,6 +262,8 @@ void main() {
       'S039',
       'S040',
       'S041',
+      'S043',
+      'S044',
       'S046',
       'S047',
       'S048',
@@ -272,6 +273,7 @@ void main() {
       'S059',
       'S069',
       'S070',
+      'S072',
       'S073',
       'S080',
     };
@@ -386,12 +388,9 @@ void main() {
       'District Picker',
       'NextGen Home',
       'HerbalNest Home',
-      'Creator Content Manager',
-      'Creator Scheduling',
       'Cart',
       'Checkout',
       'Healthcare Facility Profile',
-      'Report Content',
       'Moderation Case Detail',
       'Privacy And Consent',
       'Direct Messages',
@@ -417,7 +416,6 @@ void main() {
       'S035',
       'S036',
       'S068',
-      'S072',
     };
     final plannedRoutes = LifeNestUiRouteRegistry.routes
         .where(
@@ -438,9 +436,9 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(plannedRoutes, hasLength(21));
+    expect(plannedRoutes, hasLength(18));
     expect(reviewGatedRoutes, hasLength(7));
-    expect(placeholderRoutes, hasLength(28));
+    expect(placeholderRoutes, hasLength(25));
 
     for (final route in placeholderRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -534,8 +532,6 @@ void main() {
     final expectations = <String, Object>{
       '/discovery/highlights': LifeNestRouteDepthMode.discovery,
       '/districts/vively': LifeNestRouteDepthMode.discovery,
-      '/creator/content': LifeNestRouteDepthMode.commerce,
-      '/creator/scheduling': LifeNestRouteDepthMode.commerce,
       '/admin': LifeNestRouteDepthMode.admin,
     };
 
@@ -725,6 +721,28 @@ void main() {
     );
     expect(caseDetail, isA<ModerationCaseDetailScreen>());
     expect((caseDetail as ModerationCaseDetailScreen).caseId, 'case-demo');
+  });
+
+  test('creator content manager, creator scheduling, and report content routes render their own concrete screens, unwrapped', () {
+    final contentManager = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/creator/content'),
+      routeLocation: '/creator/content',
+    );
+    expect(contentManager, isA<CreatorContentManagerScreen>());
+
+    final scheduling = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/creator/scheduling'),
+      routeLocation: '/creator/scheduling',
+    );
+    expect(scheduling, isA<CreatorSchedulingScreen>());
+
+    final report = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/reports/new'),
+      routeLocation: '/reports/new?targetId=post-demo&targetType=post',
+    );
+    expect(report, isA<ReportContentScreen>());
+    expect((report as ReportContentScreen).request.targetId, 'post-demo');
+    expect(report.request.targetType, 'post');
   });
 
   test('settings routes build concrete privacy and account surfaces', () {

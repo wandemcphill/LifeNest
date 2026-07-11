@@ -25,6 +25,70 @@ class ModerationRepository {
 
     return ModerationCase.fromJson(ApiJson.map(response.body));
   }
+
+  Future<ModerationReportResult> reportContent(
+    ModerationReportCommand command,
+  ) async {
+    final response = await _apiClient.post(
+      LifeNestApiEndpoints.moderationReports,
+      body: command.toJson(),
+    );
+
+    return ModerationReportResult.fromJson(ApiJson.map(response.body));
+  }
+}
+
+class ModerationReportCommand {
+  final String reason;
+  final String? content;
+  final String? targetId;
+  final String? targetType;
+
+  const ModerationReportCommand({
+    required this.reason,
+    this.content,
+    this.targetId,
+    this.targetType,
+  });
+
+  Map<String, Object?> toJson() {
+    return {
+      'reason': reason,
+      if (content != null) 'content': content,
+      if (targetId != null) 'targetId': targetId,
+      if (targetType != null) 'targetType': targetType,
+    };
+  }
+}
+
+class ModerationReportResult {
+  final bool caseCreated;
+  final String severity;
+  final bool escalationRequired;
+  final String publicGuidance;
+  final String? moderationCaseId;
+
+  const ModerationReportResult({
+    required this.caseCreated,
+    required this.severity,
+    required this.escalationRequired,
+    required this.publicGuidance,
+    this.moderationCaseId,
+  });
+
+  factory ModerationReportResult.fromJson(Map<String, Object?> json) {
+    final caseJson = ApiJson.optionalMap(json['case']);
+
+    return ModerationReportResult(
+      caseCreated: ApiJson.boolValue(json['caseCreated']),
+      severity: ApiJson.stringValue(json['severity']),
+      escalationRequired: ApiJson.boolValue(json['escalationRequired']),
+      publicGuidance: ApiJson.stringValue(json['publicGuidance']),
+      moderationCaseId: caseJson == null
+          ? null
+          : ApiJson.stringValue(caseJson['id']),
+    );
+  }
 }
 
 class ModerationCase {
