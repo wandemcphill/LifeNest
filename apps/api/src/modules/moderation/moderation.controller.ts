@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
 import {
   ModerationCaseActionInput,
   CreatorUploadMetadataInput,
   ModerationCaseStatus,
+  ModerationReportInput,
   ModerationService,
 } from './moderation.service';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
@@ -30,6 +31,18 @@ export class ModerationController {
   @Post('creator-upload-submissions')
   submitCreatorUploadMetadata(@Body() body: CreatorUploadMetadataInput = {}) {
     return this.moderation.submitCreatorUploadMetadata(body);
+  }
+
+  @Post('reports')
+  reportContent(
+    @Body() body: ModerationReportInput = {},
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    if (!currentUser?.id) {
+      throw new ForbiddenException('Sign-in is required.');
+    }
+
+    return this.moderation.ingestReport({ ...body, reporterId: currentUser.id });
   }
 
   @Get('cases')

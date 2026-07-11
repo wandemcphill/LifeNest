@@ -14,6 +14,7 @@ import { AwarenessModule } from './modules/awareness/awareness.module';
 import { CommunityModule } from './modules/community/community.module';
 import { ConsultationsModule } from './modules/consultations/consultations.module';
 import { CoinsModule } from './modules/coins/coins.module';
+import { CreatorContentModule } from './modules/creator-content/creator-content.module';
 import { CreatorEconomyModule } from './modules/creator-economy/creator-economy.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { FeedsModule } from './modules/feeds/feeds.module';
@@ -104,6 +105,7 @@ import { SupportEscalationsModule } from './modules/support-escalations/support-
     ConsultationsModule,
     HealthcareMarketplaceOpsModule,
     CreatorEconomyModule,
+    CreatorContentModule,
     MedicalModule,
     VerificationModule,
     NotificationsModule,
