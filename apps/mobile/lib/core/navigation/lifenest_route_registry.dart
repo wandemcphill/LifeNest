@@ -473,7 +473,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Support Group Live Session',
       path: '/support/groups/:groupId/live',
       sourceArea: 'support/live',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.crisis],
       reviewNote:
           'Support live crisis escalation affordances stay as placeholder metadata until safety routing is approved.',
@@ -484,7 +484,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Support Moderator Queue',
       path: '/support/moderation',
       sourceArea: 'support/moderation',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S038',
@@ -819,7 +819,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Moderation Case Detail',
       path: '/moderation/cases/:caseId',
       sourceArea: 'moderation/trust',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S074',

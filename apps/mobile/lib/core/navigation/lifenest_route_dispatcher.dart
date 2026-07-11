@@ -17,9 +17,13 @@ import '../../features/hospitals/screens/hospital_directory_screen.dart';
 import '../../features/live/data/live_room_repository.dart';
 import '../../features/live/data/replay_repository.dart';
 import '../../features/live/data/support_group_repository.dart';
+import '../../features/moderation/data/moderation_repository.dart';
 import '../../features/live/screens/live_room_host_screen.dart';
 import '../../features/live/screens/replay_detail_screen.dart';
 import '../../features/live/screens/support_group_detail_screen.dart';
+import '../../features/live/screens/support_group_live_session_screen.dart';
+import '../../features/moderation/screens/moderation_case_detail_screen.dart';
+import '../../features/moderation/screens/moderator_queue_screen.dart';
 import '../../features/medical/medical.dart';
 import '../../features/route_depth/screens/route_depth_screen.dart';
 import '../../features/notifications/data/notifications_repository.dart';
@@ -157,6 +161,7 @@ class LifeNestRouteDispatcher {
     'S053',
     'S054',
     'S055',
+    'S037',
     'S056',
     'S059',
     'S060',
@@ -171,6 +176,7 @@ class LifeNestRouteDispatcher {
     'S069',
     'S070',
     'S071',
+    'S073',
     'S080',
     'S086',
     'S074',
@@ -252,6 +258,8 @@ class LifeNestRouteDispatcher {
     'S015',
     'S029',
     'S034',
+    'S036',
+    'S037',
     'S039',
     'S040',
     'S041',
@@ -267,6 +275,7 @@ class LifeNestRouteDispatcher {
     'S059',
     'S069',
     'S070',
+    'S073',
     'S080',
   };
 
@@ -578,7 +587,21 @@ class LifeNestRouteDispatcher {
             _defaultRouteDependencies.replayRepository!,
         replayId: _routeParameter(route.path, routeLocation, 'replayId') ?? '',
       ),
-      'S030' || 'S032' || 'S035' || 'S036' || 'S037' => LifeNestRouteDepthScreen(
+      'S036' => SupportGroupLiveSessionScreen(
+        repository:
+            dependencies?.supportGroupRepository ??
+            _defaultRouteDependencies.supportGroupRepository!,
+        groupId: _routeParameter(route.path, routeLocation, 'groupId') ?? '',
+        currentUserId:
+            dependencies?.notificationUserId ??
+            _defaultRouteDependencies.notificationUserId,
+      ),
+      'S037' => ModeratorQueueScreen(
+        repository:
+            dependencies?.moderationRepository ??
+            _defaultRouteDependencies.moderationRepository!,
+      ),
+      'S030' || 'S032' || 'S035' => LifeNestRouteDepthScreen(
         mode: LifeNestRouteDepthMode.liveSupport,
         route: route,
         routeLocation: routeLocation,
@@ -608,7 +631,13 @@ class LifeNestRouteDispatcher {
         productId:
             _routeParameter(route.path, routeLocation, 'productId') ?? '',
       ),
-      'S019' || 'S021' || 'S072' || 'S073' => LifeNestRouteDepthScreen(
+      'S073' => ModerationCaseDetailScreen(
+        repository:
+            dependencies?.moderationRepository ??
+            _defaultRouteDependencies.moderationRepository!,
+        caseId: _routeParameter(route.path, routeLocation, 'caseId') ?? '',
+      ),
+      'S019' || 'S021' || 'S072' => LifeNestRouteDepthScreen(
         mode: LifeNestRouteDepthMode.policyReview,
         route: route,
         routeLocation: routeLocation,
@@ -879,6 +908,7 @@ class LifeNestRouteDependencies {
     SupportGroupRepository? supportGroupRepository,
     LiveRoomRepository? liveRoomRepository,
     ReplayRepository? replayRepository,
+    ModerationRepository? moderationRepository,
     String? notificationUserId,
     this.healthcareProviderProfessionalId = 'professional:demo',
   }) : _providers = providers,
@@ -903,7 +933,8 @@ class LifeNestRouteDependencies {
        _storefrontRepository = storefrontRepository,
        _supportGroupRepository = supportGroupRepository,
        _liveRoomRepository = liveRoomRepository,
-       _replayRepository = replayRepository;
+       _replayRepository = replayRepository,
+       _moderationRepository = moderationRepository;
 
   factory LifeNestRouteDependencies.fromProviders(
     LifeNestProviders providers, {
@@ -936,6 +967,7 @@ class LifeNestRouteDependencies {
   final SupportGroupRepository? _supportGroupRepository;
   final LiveRoomRepository? _liveRoomRepository;
   final ReplayRepository? _replayRepository;
+  final ModerationRepository? _moderationRepository;
   final String? _notificationUserIdOverride;
   final String healthcareProviderProfessionalId;
 
@@ -1198,6 +1230,20 @@ class LifeNestRouteDependencies {
     }
 
     return providers.read(providers.replayRepository);
+  }
+
+  ModerationRepository? get moderationRepository {
+    final repository = _moderationRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.moderationRepository);
   }
 
   ProtectedTransactionsRepository? get protectedTransactionsRepository {

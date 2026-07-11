@@ -38,6 +38,12 @@ export class ModerationController {
     return this.moderation.listCases(status);
   }
 
+  @Get('cases/:id')
+  @Roles('admin', 'moderator')
+  getCase(@Param('id') id: string) {
+    return this.moderation.getCase(id);
+  }
+
   @Post('cases/:id/status')
   @Roles('admin', 'moderator')
   transitionCase(

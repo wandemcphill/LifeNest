@@ -892,6 +892,10 @@ class LifeNestApiEndpoints {
     return '$moderationCases/${_segment(id)}/status';
   }
 
+  static String moderationCase(String id) {
+    return '$moderationCases/${_segment(id)}';
+  }
+
   static const awarenessPolicy = '${LifeNestApiRoutes.awareness}/policy';
   static const awarenessCampaigns = '${LifeNestApiRoutes.awareness}/campaigns';
   static const awarenessImpactSummary =
