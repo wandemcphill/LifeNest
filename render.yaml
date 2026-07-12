@@ -1,9 +1,21 @@
 # LifeNest — Production Render Blueprint
 #
-# Architecture:
-#   - lifenest-api     : Web Service        (Starter $7)  healthCheck /api/ready
-#   - lifenest-worker  : Background Worker   (Starter $7)  WORKER_HEALTH_PORT 3001
-#   - lifenest-redis   : Render Redis        (Starter $10) injects REDIS_URL
+# Architecture (cost-reduced):
+#   - lifenest-api     : Web Service        (Starter $7)   healthCheck /api/ready
+#                        Runs BOTH the API and the queue worker/scheduler in one
+#                        process (QUEUE_RUNTIME_ROLE below includes worker+
+#                        scheduler). Render has no free tier for `type: worker`,
+#                        so the standalone lifenest-worker service was removed
+#                        to avoid a second paid instance — this is the only way
+#                        to get worker-role cost to $0 on Render.
+#   - lifenest-redis   : Render Key Value    (Free)         injects REDIS_URL
+#                        Free tier: 25MB, no persistence guarantee, resets to a
+#                        fresh empty instance after 30 days. Fine for queues/
+#                        rate-limit counters/cache; do not store anything that
+#                        must survive a reset. Non-critical, short-lived reads
+#                        (e.g. hot lookups already backed by Postgres) should
+#                        prefer an in-process (in-memory) cache over Redis so a
+#                        reset or eviction never causes a user-visible miss.
 #   - Database         : Supabase PostgreSQL (external, DATABASE_URL + DIRECT_URL)
 #   - Object storage   : Cloudflare R2       (external)
 #   - Realtime         : LiveKit Cloud       (external)
@@ -473,15 +485,20 @@ envVarGroups:
         value: "true"
 
 services:
-  # ---- Render Redis (Starter) ----
+  # ---- Render Key Value (Free) ----
   - type: redis
     name: lifenest-redis
-    plan: starter
+    plan: free
     region: frankfurt
     maxmemoryPolicy: noeviction
     ipAllowList: []
 
-  # ---- API: Web Service (Starter) ----
+  # ---- API + Worker: Web Service (Starter) ----
+  # Combined process: serves the API and also runs the BullMQ worker +
+  # scheduler in-process (no standalone lifenest-worker service — see the
+  # architecture note at the top of this file). maxShutdownDelaySeconds is
+  # raised from the API-only 120s to the former worker's 300s so in-flight
+  # jobs get the same graceful-drain window a dedicated worker had.
   - type: web
     name: lifenest-api
     runtime: node
@@ -492,56 +509,25 @@ services:
     preDeployCommand: npm run render:predeploy:prisma
     startCommand: npm run render:start:api
     healthCheckPath: /api/ready
-    maxShutdownDelaySeconds: 120
+    maxShutdownDelaySeconds: 300
     envVars:
       - fromGroup: lifenest-prod-shared
       - key: PORT
         value: "10000"
       - key: LIFENEST_QUEUE_RUNTIME_ROLE
-        value: api
+        value: api,worker,scheduler
       - key: QUEUE_RUNTIME_ROLE
-        value: api
+        value: api,worker,scheduler
       - key: QUEUE_ROLE
         value: api
       - key: LIFENEST_INSTANCE_ID
         value: lifenest-api
+      - key: LIFENEST_LEASE_OWNER_ID
+        value: lifenest-api
       - key: WEB_CONCURRENCY_INSTANCE
         value: "1"
-      - key: REDIS_URL
-        fromService:
-          name: lifenest-redis
-          type: redis
-          property: connectionString
-
-  # ---- Worker: Background Worker (Starter) ----
-  - type: worker
-    name: lifenest-worker
-    runtime: node
-    plan: starter
-    region: frankfurt
-    autoDeploy: true
-    buildCommand: npm run render:build:api
-    preDeployCommand: npm run render:predeploy:prisma
-    startCommand: npm run render:start:worker
-    maxShutdownDelaySeconds: 300
-    envVars:
-      - fromGroup: lifenest-prod-shared
       - key: WORKER_HEALTH_PORT
         value: "3001"
-      - key: PORT
-        value: "3001"
-      - key: LIFENEST_QUEUE_RUNTIME_ROLE
-        value: worker,scheduler
-      - key: QUEUE_RUNTIME_ROLE
-        value: worker,scheduler
-      - key: QUEUE_ROLE
-        value: worker
-      - key: LIFENEST_INSTANCE_ID
-        value: lifenest-worker
-      - key: LIFENEST_LEASE_OWNER_ID
-        value: lifenest-worker
-      - key: LIFENEST_ALLOW_LOCAL_LEASES
-        value: "false"
       - key: REDIS_URL
         fromService:
           name: lifenest-redis
