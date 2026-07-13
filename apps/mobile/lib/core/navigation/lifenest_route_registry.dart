@@ -360,7 +360,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Topic Detail',
       path: '/topics/:topicId',
       sourceArea: 'discovery',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S025',

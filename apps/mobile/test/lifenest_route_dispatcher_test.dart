@@ -12,6 +12,7 @@ import 'package:lifenest_mobile/features/chat/screens/chat_screen.dart';
 import 'package:lifenest_mobile/features/consultations/consultations.dart';
 import 'package:lifenest_mobile/features/consultations/screens/consultation_room_screen.dart';
 import 'package:lifenest_mobile/features/discovery/screens/discovery_highlights_screen.dart';
+import 'package:lifenest_mobile/features/discovery/screens/topic_detail_screen.dart';
 import 'package:lifenest_mobile/features/feed/ui/for_you_feed_screen.dart';
 import 'package:lifenest_mobile/features/feed/ui/following_feed_screen.dart';
 import 'package:lifenest_mobile/features/health_ai/health_ai.dart';
@@ -80,14 +81,14 @@ void main() {
     }
 
     expect(summary.totalRoutes, 86);
-    expect(summary.scaffoldedRoutes, 77);
-    expect(summary.plannedPreviewRoutes, 2);
+    expect(summary.scaffoldedRoutes, 78);
+    expect(summary.plannedPreviewRoutes, 1);
     expect(summary.reviewGatedPlaceholderRoutes, 7);
-    expect(summary.previewRoutes, 9);
+    expect(summary.previewRoutes, 8);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '77 scaffolded / 2 planned previews / 7 review-gated',
+      '78 scaffolded / 1 planned previews / 7 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -159,7 +160,6 @@ void main() {
       'S014',
       'S015',
       'S023',
-      'S024',
       'S026',
       'S029',
       'S030',
@@ -242,7 +242,7 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(77));
+    expect(scaffoldedRoutes, hasLength(78));
 
     // These provide their own Scaffold/AppBar, so the dispatcher skips the
     // LifeNestRoutedSurfaceFrame wrap for them (see
@@ -253,6 +253,7 @@ void main() {
       'S014',
       'S015',
       'S016',
+      'S024',
       'S029',
       'S030',
       'S032',
@@ -401,7 +402,6 @@ void main() {
       'S019',
       'S021',
       'S023',
-      'S024',
       'S026',
       'S030',
       'S032',
@@ -427,9 +427,9 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(plannedRoutes, hasLength(2));
+    expect(plannedRoutes, hasLength(1));
     expect(reviewGatedRoutes, hasLength(7));
-    expect(placeholderRoutes, hasLength(9));
+    expect(placeholderRoutes, hasLength(8));
 
     for (final route in placeholderRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -522,7 +522,7 @@ void main() {
 
   test('depth routes build concrete discovery wallet and support surfaces', () {
     final expectations = <String, Object>{
-      '/topics/topic-demo': LifeNestRouteDepthMode.discovery,
+      '/content/content-demo': LifeNestRouteDepthMode.discovery,
     };
 
     for (final entry in expectations.entries) {
@@ -645,6 +645,13 @@ void main() {
       (anonymousThread as AnonymousSupportThreadScreen).threadId,
       'thread-demo',
     );
+
+    final topicDetail = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/topics/topic-demo'),
+      routeLocation: '/topics/topic-demo',
+    );
+    expect(topicDetail, isA<TopicDetailScreen>());
+    expect((topicDetail as TopicDetailScreen).topicId, 'topic-demo');
   });
 
   test('feed tab routes render their own concrete screens, unwrapped', () {

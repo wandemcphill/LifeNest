@@ -286,6 +286,41 @@ export class DiscoveryCoreService {
     });
   }
 
+  getTopicDetail(topicId: string, input: DiscoveryCoreQuery = {}) {
+    const title = this.titleFromTopicId(topicId);
+    const related = this.discoverMarketplace({
+      ...input,
+      query: title,
+      limit: input.limit ?? 12,
+    });
+
+    return Object.freeze({
+      topicId,
+      title,
+      description: `Marketplace results related to ${title}.`,
+      generatedAt: related.generatedAt,
+      relatedCards: related.results,
+      rails: related.rails,
+      safetyCopy: DISCOVERY_SAFETY_COPY,
+    });
+  }
+
+  private titleFromTopicId(topicId: string) {
+    const words = topicId
+      .replace(/[-_]+/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+
+    if (!words.length) {
+      return 'Topic';
+    }
+
+    return words
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  }
+
   private medicalSearchResults(
     filters: NormalizedDiscoveryFilters,
     searchFilters: SearchFilters,

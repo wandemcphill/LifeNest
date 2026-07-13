@@ -198,6 +198,10 @@ class LifeNestApiEndpoints {
   static const discoveryHome = LifeNestApiRoutes.discovery;
   static const discoveryMarketplace =
       '${LifeNestApiRoutes.discovery}/marketplace';
+
+  static String discoveryTopic(String topicId) {
+    return '${LifeNestApiRoutes.discovery}/topics/${_segment(topicId)}';
+  }
   static const communitySupportThreads =
       '${LifeNestApiRoutes.community}/support-threads';
 

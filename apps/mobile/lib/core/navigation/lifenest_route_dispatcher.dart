@@ -9,6 +9,7 @@ import '../../features/consultations/consultations.dart';
 import '../../features/consultations/screens/consultation_room_screen.dart';
 import '../../features/discovery/data/marketplace_discovery_repository.dart';
 import '../../features/discovery/screens/discovery_highlights_screen.dart';
+import '../../features/discovery/screens/topic_detail_screen.dart';
 import '../../features/feed/data/feed_repository.dart';
 import '../../features/feed/ui/for_you_feed_screen.dart';
 import '../../features/feed/ui/following_feed_screen.dart';
@@ -154,6 +155,7 @@ class LifeNestRouteDispatcher {
     'S013',
     'S016',
     'S023',
+    'S024',
     'S030',
     'S032',
     'S014',
@@ -292,6 +294,7 @@ class LifeNestRouteDispatcher {
     'S014',
     'S015',
     'S016',
+    'S024',
     'S030',
     'S032',
     'S074',
@@ -574,7 +577,13 @@ class LifeNestRouteDispatcher {
             dependencies?.marketplaceDiscoveryRepository ??
             _defaultRouteDependencies.marketplaceDiscoveryRepository!,
       ),
-      'S024' || 'S026' => LifeNestRouteDepthScreen(
+      'S024' => TopicDetailScreen(
+        repository:
+            dependencies?.marketplaceDiscoveryRepository ??
+            _defaultRouteDependencies.marketplaceDiscoveryRepository!,
+        topicId: _routeParameter(route.path, routeLocation, 'topicId') ?? '',
+      ),
+      'S026' => LifeNestRouteDepthScreen(
         mode: LifeNestRouteDepthMode.discovery,
         route: route,
         routeLocation: routeLocation,
