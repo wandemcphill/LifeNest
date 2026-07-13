@@ -26,6 +26,7 @@ import '../../features/live/data/support_group_repository.dart';
 import '../../features/creator_studio/data/creator_content_repository.dart';
 import '../../features/hospitals/data/hospital_facility_repository.dart';
 import '../../features/moderation/data/moderation_repository.dart';
+import '../../features/live/screens/anonymous_support_thread_screen.dart';
 import '../../features/live/screens/live_reconnect_screen.dart';
 import '../../features/live/screens/live_room_host_screen.dart';
 import '../../features/live/screens/request_to_speak_screen.dart';
@@ -170,6 +171,7 @@ class LifeNestRouteDispatcher {
     'S031',
     'S033',
     'S034',
+    'S035',
     'S038',
     'S039',
     'S040',
@@ -295,6 +297,7 @@ class LifeNestRouteDispatcher {
     'S074',
     'S029',
     'S034',
+    'S035',
     'S036',
     'S037',
     'S039',
@@ -673,10 +676,14 @@ class LifeNestRouteDispatcher {
             dependencies?.notificationUserId ??
             _defaultRouteDependencies.notificationUserId,
       ),
-      'S035' => LifeNestRouteDepthScreen(
-        mode: LifeNestRouteDepthMode.liveSupport,
-        route: route,
-        routeLocation: routeLocation,
+      'S035' => AnonymousSupportThreadScreen(
+        repository:
+            dependencies?.supportGroupRepository ??
+            _defaultRouteDependencies.supportGroupRepository!,
+        threadId: _routeParameter(route.path, routeLocation, 'threadId') ?? '',
+        userId:
+            dependencies?.notificationUserId ??
+            _defaultRouteDependencies.notificationUserId,
       ),
       'S057' => const CartScreen(),
       'S058' => const CheckoutScreen(),

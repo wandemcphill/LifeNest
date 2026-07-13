@@ -57,6 +57,18 @@ class SupportGroupRepository {
 
     return SupportThreadMessageResult.fromJson(ApiJson.map(response.body));
   }
+
+  Future<SupportThreadMessageResult> createAnonymousMessage(
+    String groupId,
+    SupportThreadMessageCommand command,
+  ) async {
+    final response = await _apiClient.post(
+      LifeNestApiEndpoints.supportGroupAnonymousMessages(groupId),
+      body: command.toJson(),
+    );
+
+    return SupportThreadMessageResult.fromJson(ApiJson.map(response.body));
+  }
 }
 
 class CreateSupportGroupRequest {

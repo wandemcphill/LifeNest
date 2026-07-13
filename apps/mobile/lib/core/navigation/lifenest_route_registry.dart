@@ -465,7 +465,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Anonymous Support Thread',
       path: '/support/threads/:threadId/anonymous',
       sourceArea: 'support/community',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S036',

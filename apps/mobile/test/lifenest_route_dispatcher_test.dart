@@ -19,6 +19,7 @@ import 'package:lifenest_mobile/features/health_vault/health_vault.dart';
 import 'package:lifenest_mobile/features/hospitals/screens/facility_profile_screen.dart';
 import 'package:lifenest_mobile/features/hospitals/screens/hospital_directory_screen.dart';
 import 'package:lifenest_mobile/features/home/ui/home_feed_shell.dart';
+import 'package:lifenest_mobile/features/live/screens/anonymous_support_thread_screen.dart';
 import 'package:lifenest_mobile/features/live/screens/live_reconnect_screen.dart';
 import 'package:lifenest_mobile/features/live/screens/live_room_host_screen.dart';
 import 'package:lifenest_mobile/features/live/screens/replay_detail_screen.dart';
@@ -79,14 +80,14 @@ void main() {
     }
 
     expect(summary.totalRoutes, 86);
-    expect(summary.scaffoldedRoutes, 76);
-    expect(summary.plannedPreviewRoutes, 3);
+    expect(summary.scaffoldedRoutes, 77);
+    expect(summary.plannedPreviewRoutes, 2);
     expect(summary.reviewGatedPlaceholderRoutes, 7);
-    expect(summary.previewRoutes, 10);
+    expect(summary.previewRoutes, 9);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '76 scaffolded / 3 planned previews / 7 review-gated',
+      '77 scaffolded / 2 planned previews / 7 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -164,7 +165,6 @@ void main() {
       'S030',
       'S032',
       'S034',
-      'S035',
       'S036',
       'S037',
       'S039',
@@ -242,7 +242,7 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(76));
+    expect(scaffoldedRoutes, hasLength(77));
 
     // These provide their own Scaffold/AppBar, so the dispatcher skips the
     // LifeNestRoutedSurfaceFrame wrap for them (see
@@ -257,6 +257,7 @@ void main() {
       'S030',
       'S032',
       'S034',
+      'S035',
       'S037',
       'S039',
       'S040',
@@ -404,7 +405,6 @@ void main() {
       'S026',
       'S030',
       'S032',
-      'S035',
       'S036',
       'S068',
     };
@@ -427,9 +427,9 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(plannedRoutes, hasLength(3));
+    expect(plannedRoutes, hasLength(2));
     expect(reviewGatedRoutes, hasLength(7));
-    expect(placeholderRoutes, hasLength(10));
+    expect(placeholderRoutes, hasLength(9));
 
     for (final route in placeholderRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -635,6 +635,16 @@ void main() {
       routeLocation: '/profile/setup',
     );
     expect(profileSetup, isA<ProfileSetupScreen>());
+
+    final anonymousThread = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/support/threads/thread-demo/anonymous'),
+      routeLocation: '/support/threads/thread-demo/anonymous',
+    );
+    expect(anonymousThread, isA<AnonymousSupportThreadScreen>());
+    expect(
+      (anonymousThread as AnonymousSupportThreadScreen).threadId,
+      'thread-demo',
+    );
   });
 
   test('feed tab routes render their own concrete screens, unwrapped', () {
