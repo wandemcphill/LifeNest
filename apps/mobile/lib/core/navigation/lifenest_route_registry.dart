@@ -167,7 +167,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Auth Welcome',
       path: '/auth/welcome',
       sourceArea: 'account',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S003',
@@ -175,7 +175,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Sign In',
       path: '/auth/sign-in',
       sourceArea: 'account',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S004',
@@ -183,7 +183,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Create Account',
       path: '/auth/create-account',
       sourceArea: 'account',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S005',
@@ -191,7 +191,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Verify Contact',
       path: '/auth/verify-contact',
       sourceArea: 'account',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S006',
@@ -199,7 +199,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Password Recovery',
       path: '/auth/password-recovery',
       sourceArea: 'account',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S007',
@@ -672,7 +672,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Cart',
       path: '/cart',
       sourceArea: 'storefronts',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S058',
@@ -680,7 +680,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Checkout',
       path: '/checkout',
       sourceArea: 'storefronts/wallet',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       canonicalTerms: <LifeNestCanonicalTerm>[
         LifeNestCanonicalTerm.korapay,
         LifeNestCanonicalTerm.paystack,
@@ -860,7 +860,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Privacy And Consent',
       path: '/settings/privacy-consent',
       sourceArea: 'settings/profile',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S079',

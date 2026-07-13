@@ -79,14 +79,14 @@ void main() {
     }
 
     expect(summary.totalRoutes, 86);
-    expect(summary.scaffoldedRoutes, 68);
-    expect(summary.plannedPreviewRoutes, 11);
+    expect(summary.scaffoldedRoutes, 76);
+    expect(summary.plannedPreviewRoutes, 3);
     expect(summary.reviewGatedPlaceholderRoutes, 7);
-    expect(summary.previewRoutes, 18);
+    expect(summary.previewRoutes, 10);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '68 scaffolded / 11 planned previews / 7 review-gated',
+      '76 scaffolded / 3 planned previews / 7 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -153,11 +153,6 @@ void main() {
     const concretePlannedIds = <String>{
       'S001',
       'S008',
-      'S002',
-      'S003',
-      'S004',
-      'S005',
-      'S006',
       'S019',
       'S021',
       'S014',
@@ -182,15 +177,12 @@ void main() {
       'S050',
       'S053',
       'S056',
-      'S057',
-      'S058',
       'S059',
       'S068',
       'S069',
       'S070',
       'S073',
       'S074',
-      'S078',
       'S080',
     };
     for (final route in LifeNestUiRouteRegistry.routes) {
@@ -250,7 +242,7 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(68));
+    expect(scaffoldedRoutes, hasLength(76));
 
     // These provide their own Scaffold/AppBar, so the dispatcher skips the
     // LifeNestRoutedSurfaceFrame wrap for them (see
@@ -277,6 +269,8 @@ void main() {
       'S049',
       'S050',
       'S053',
+      'S057',
+      'S058',
       'S059',
       'S069',
       'S070',
@@ -395,22 +389,14 @@ void main() {
       'District Picker',
       'NextGen Home',
       'HerbalNest Home',
-      'Cart',
-      'Checkout',
       'Healthcare Facility Profile',
       'Moderation Case Detail',
-      'Privacy And Consent',
       'Direct Messages',
       'Admin Dashboard',
     };
     const concretePlannedIds = <String>{
       'S001',
       'S008',
-      'S002',
-      'S003',
-      'S004',
-      'S005',
-      'S006',
       'S019',
       'S021',
       'S023',
@@ -441,9 +427,9 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(plannedRoutes, hasLength(11));
+    expect(plannedRoutes, hasLength(3));
     expect(reviewGatedRoutes, hasLength(7));
-    expect(placeholderRoutes, hasLength(18));
+    expect(placeholderRoutes, hasLength(10));
 
     for (final route in placeholderRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -458,7 +444,7 @@ void main() {
       // LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
       // They're still concrete (not the generic preview), just not
       // frame-wrapped like the others below.
-      const selfScaffoldedIds = {'S056', 'S057', 'S058', 'S036', 'S068'};
+      const selfScaffoldedIds = {'S056', 'S036', 'S068'};
       if (selfScaffoldedIds.contains(route.screenId)) {
         expect(
           widget,

@@ -143,6 +143,11 @@ class LifeNestRouteDispatcher {
     LifeNestUiRouteRegistry.rootShellScreenId,
     LifeNestUiRouteRegistry.searchOverlayScreenId,
     'S001',
+    'S002',
+    'S003',
+    'S004',
+    'S005',
+    'S006',
     'S011',
     'S007',
     'S013',
@@ -185,6 +190,8 @@ class LifeNestRouteDispatcher {
     'S055',
     'S037',
     'S056',
+    'S057',
+    'S058',
     'S059',
     'S060',
     'S061',
@@ -212,6 +219,7 @@ class LifeNestRouteDispatcher {
     'S084',
     'S085',
     'S079',
+    'S078',
   };
 
   static const _launchConcreteSurfaceScreenIds = <String>{
