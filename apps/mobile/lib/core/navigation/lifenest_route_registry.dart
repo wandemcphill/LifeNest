@@ -207,7 +207,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Profile Setup',
       path: '/profile/setup',
       sourceArea: 'profile',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S008',
@@ -285,7 +285,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Discovery Highlights',
       path: '/discovery/highlights',
       sourceArea: 'discovery',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S017',

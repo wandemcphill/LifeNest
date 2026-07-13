@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../features/admin/data/admin_economy_repository.dart';
+import '../../features/profile/data/user_profile_repository.dart';
 import '../../features/awareness/data/awareness_repository.dart';
 import '../../features/auth/auth.dart';
 import '../services/fcm_notification_service.dart';
@@ -211,6 +212,11 @@ class LifeNestProviders {
         () => MarketplaceDiscoveryRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<UserProfileRepository> userProfileRepository =
+      LifeNestProvider<UserProfileRepository>(
+        () => UserProfileRepository(apiClient.read()),
+      );
+
   late final LifeNestProvider<LiveRoomRepository> liveRoomRepository =
       LifeNestProvider<LiveRoomRepository>(
         () => LiveRoomRepository(apiClient.read()),
@@ -407,6 +413,7 @@ class LifeNestProviders {
     replayRepository.reset();
     moderationRepository.reset();
     adminEconomyRepository.reset();
+    userProfileRepository.reset();
     creatorContentRepository.reset();
     hospitalFacilityRepository.reset();
     nestReelRepository.reset();

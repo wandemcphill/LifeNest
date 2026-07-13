@@ -8,6 +8,7 @@ import '../../features/auth/auth.dart';
 import '../../features/consultations/consultations.dart';
 import '../../features/consultations/screens/consultation_room_screen.dart';
 import '../../features/discovery/data/marketplace_discovery_repository.dart';
+import '../../features/discovery/screens/discovery_highlights_screen.dart';
 import '../../features/feed/data/feed_repository.dart';
 import '../../features/feed/ui/for_you_feed_screen.dart';
 import '../../features/feed/ui/following_feed_screen.dart';
@@ -43,7 +44,9 @@ import '../../features/payments/data/payment_repository.dart';
 import '../../features/payments/ui/add_money_screen.dart';
 import '../../features/payments/ui/payment_provider_choice_screen.dart';
 import '../../features/payments/ui/payment_status_screen.dart';
+import '../../features/profile/data/user_profile_repository.dart';
 import '../../features/profile/profile_screen.dart';
+import '../../features/profile/ui/profile_setup_screen.dart';
 import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/route_previews/route_previews.dart';
 import '../../features/search/ui/global_search_shell.dart';
@@ -141,7 +144,9 @@ class LifeNestRouteDispatcher {
     LifeNestUiRouteRegistry.searchOverlayScreenId,
     'S001',
     'S011',
+    'S007',
     'S013',
+    'S016',
     'S023',
     'S030',
     'S032',
@@ -273,8 +278,10 @@ class LifeNestRouteDispatcher {
   // Replay Detail/Processing/Locked.
   static const _selfScaffoldedScreenIds = <String>{
     'S001',
+    'S007',
     'S014',
     'S015',
+    'S016',
     'S030',
     'S032',
     'S074',
@@ -522,10 +529,13 @@ class LifeNestRouteDispatcher {
               Navigator.of(context).pushReplacementNamed('/home'),
         ),
       ),
-      'S007' => LifeNestRouteDepthScreen(
-        mode: LifeNestRouteDepthMode.profile,
-        route: route,
-        routeLocation: routeLocation,
+      'S007' => ProfileSetupScreen(
+        repository:
+            dependencies?.userProfileRepository ??
+            _defaultRouteDependencies.userProfileRepository!,
+        userId:
+            dependencies?.notificationUserId ??
+            _defaultRouteDependencies.notificationUserId,
       ),
       'S008' => LifeNestRouteDepthScreen(
         mode: LifeNestRouteDepthMode.policyReview,
@@ -548,7 +558,12 @@ class LifeNestRouteDispatcher {
           _routeParameter(route.path, routeLocation, 'districtId') ?? '',
         ),
       ),
-      'S016' || 'S024' || 'S026' => LifeNestRouteDepthScreen(
+      'S016' => DiscoveryHighlightsScreen(
+        repository:
+            dependencies?.marketplaceDiscoveryRepository ??
+            _defaultRouteDependencies.marketplaceDiscoveryRepository!,
+      ),
+      'S024' || 'S026' => LifeNestRouteDepthScreen(
         mode: LifeNestRouteDepthMode.discovery,
         route: route,
         routeLocation: routeLocation,
@@ -978,6 +993,7 @@ class LifeNestRouteDependencies {
     CreatorContentRepository? creatorContentRepository,
     HospitalFacilityRepository? hospitalFacilityRepository,
     AdminEconomyRepository? adminEconomyRepository,
+    UserProfileRepository? userProfileRepository,
     String? notificationUserId,
     this.healthcareProviderProfessionalId = 'professional:demo',
   }) : _providers = providers,
@@ -1006,7 +1022,8 @@ class LifeNestRouteDependencies {
        _moderationRepository = moderationRepository,
        _creatorContentRepository = creatorContentRepository,
        _hospitalFacilityRepository = hospitalFacilityRepository,
-       _adminEconomyRepository = adminEconomyRepository;
+       _adminEconomyRepository = adminEconomyRepository,
+       _userProfileRepository = userProfileRepository;
 
   factory LifeNestRouteDependencies.fromProviders(
     LifeNestProviders providers, {
@@ -1043,6 +1060,7 @@ class LifeNestRouteDependencies {
   final CreatorContentRepository? _creatorContentRepository;
   final HospitalFacilityRepository? _hospitalFacilityRepository;
   final AdminEconomyRepository? _adminEconomyRepository;
+  final UserProfileRepository? _userProfileRepository;
   final String? _notificationUserIdOverride;
   final String healthcareProviderProfessionalId;
 
@@ -1363,6 +1381,20 @@ class LifeNestRouteDependencies {
     return providers.read(providers.adminEconomyRepository);
   }
 
+  UserProfileRepository? get userProfileRepository {
+    final repository = _userProfileRepository;
+    if (repository != null) {
+      return repository;
+    }
+
+    final providers = _providers;
+    if (providers == null) {
+      return null;
+    }
+
+    return providers.read(providers.userProfileRepository);
+  }
+
   ProtectedTransactionsRepository? get protectedTransactionsRepository {
     final repository = _protectedTransactionsRepository;
     if (repository != null) {
@@ -1385,6 +1417,9 @@ class LifeNestRouteDependencies {
       ),
       MarketplaceDiscoveryRepository repository => LifeNestRouteDependencies(
         marketplaceDiscoveryRepository: repository,
+      ),
+      UserProfileRepository repository => LifeNestRouteDependencies(
+        userProfileRepository: repository,
       ),
       NotificationsRepository repository => LifeNestRouteDependencies(
         notificationsRepository: repository,
