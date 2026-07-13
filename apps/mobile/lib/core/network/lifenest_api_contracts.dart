@@ -29,6 +29,7 @@ class LifeNestApiRoutes {
   static const nestPulse = '/nestpulse';
   static const moderation = '/moderation';
   static const creatorContent = '/creator-content';
+  static const hospitals = '/hospitals';
   static const analytics = '/analytics';
   static const verification = '/verification';
   static const awareness = '/awareness';
@@ -66,6 +67,7 @@ class LifeNestApiRoutes {
     nestPulse,
     moderation,
     creatorContent,
+    hospitals,
     analytics,
     verification,
     awareness,
@@ -920,6 +922,12 @@ class LifeNestApiEndpoints {
 
   static String creatorContentArchive(String id) {
     return '${creatorContentItem(id)}/archive';
+  }
+
+  static const hospitalFacilities = LifeNestApiRoutes.hospitals;
+
+  static String hospitalFacility(String id) {
+    return '$hospitalFacilities/${_segment(id)}';
   }
 
   static const awarenessPolicy = '${LifeNestApiRoutes.awareness}/policy';

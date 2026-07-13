@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../features/admin/data/admin_economy_repository.dart';
 import '../../features/awareness/data/awareness_repository.dart';
 import '../../features/auth/auth.dart';
 import '../services/fcm_notification_service.dart';
@@ -13,6 +14,7 @@ import '../../features/live/data/live_room_repository.dart';
 import '../../features/live/data/replay_repository.dart';
 import '../../features/live/data/support_group_repository.dart';
 import '../../features/creator_studio/data/creator_content_repository.dart';
+import '../../features/hospitals/data/hospital_facility_repository.dart';
 import '../../features/moderation/data/moderation_repository.dart';
 import '../../features/medical/medical.dart';
 import '../../features/notifications/data/notifications_repository.dart';
@@ -229,9 +231,19 @@ class LifeNestProviders {
         () => ModerationRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<AdminEconomyRepository> adminEconomyRepository =
+      LifeNestProvider<AdminEconomyRepository>(
+        () => AdminEconomyRepository(apiClient.read()),
+      );
+
   late final LifeNestProvider<CreatorContentRepository>
   creatorContentRepository = LifeNestProvider<CreatorContentRepository>(
     () => CreatorContentRepository(apiClient.read()),
+  );
+
+  late final LifeNestProvider<HospitalFacilityRepository>
+  hospitalFacilityRepository = LifeNestProvider<HospitalFacilityRepository>(
+    () => HospitalFacilityRepository(apiClient.read()),
   );
 
   late final LifeNestProvider<NestReelRepository> nestReelRepository =
@@ -394,7 +406,9 @@ class LifeNestProviders {
     supportGroupRepository.reset();
     replayRepository.reset();
     moderationRepository.reset();
+    adminEconomyRepository.reset();
     creatorContentRepository.reset();
+    hospitalFacilityRepository.reset();
     nestReelRepository.reset();
     lifeNetworkRepository.reset();
     assistantRepository.reset();

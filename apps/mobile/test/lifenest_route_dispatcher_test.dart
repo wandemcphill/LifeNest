@@ -4,6 +4,7 @@ import 'package:lifenest_mobile/core/navigation/lifenest_route_dispatcher.dart';
 import 'package:lifenest_mobile/core/navigation/lifenest_route_registry.dart';
 import 'package:lifenest_mobile/core/network/api_client.dart';
 import 'package:lifenest_mobile/core/providers/lifenest_providers.dart';
+import 'package:lifenest_mobile/features/admin/screens/admin_economy_screen.dart';
 import 'package:lifenest_mobile/features/awareness/ui/awareness_blood_shell.dart';
 import 'package:lifenest_mobile/features/auth/auth.dart';
 import 'package:lifenest_mobile/features/cart/ui/cart_screen.dart';
@@ -14,7 +15,10 @@ import 'package:lifenest_mobile/features/feed/ui/for_you_feed_screen.dart';
 import 'package:lifenest_mobile/features/feed/ui/following_feed_screen.dart';
 import 'package:lifenest_mobile/features/health_ai/health_ai.dart';
 import 'package:lifenest_mobile/features/health_vault/health_vault.dart';
+import 'package:lifenest_mobile/features/hospitals/screens/facility_profile_screen.dart';
 import 'package:lifenest_mobile/features/hospitals/screens/hospital_directory_screen.dart';
+import 'package:lifenest_mobile/features/home/ui/home_feed_shell.dart';
+import 'package:lifenest_mobile/features/live/screens/live_reconnect_screen.dart';
 import 'package:lifenest_mobile/features/live/screens/live_room_host_screen.dart';
 import 'package:lifenest_mobile/features/live/screens/replay_detail_screen.dart';
 import 'package:lifenest_mobile/features/live/screens/support_group_detail_screen.dart';
@@ -30,6 +34,7 @@ import 'package:lifenest_mobile/features/notifications/models/lifenest_notificat
 import 'package:lifenest_mobile/features/payments/ui/add_money_screen.dart';
 import 'package:lifenest_mobile/features/payments/ui/payment_provider_choice_screen.dart';
 import 'package:lifenest_mobile/features/payments/ui/payment_status_screen.dart';
+import 'package:lifenest_mobile/features/live/screens/request_to_speak_screen.dart';
 import 'package:lifenest_mobile/features/protected_transactions/protected_transactions.dart';
 import 'package:lifenest_mobile/features/search/ui/global_search_shell.dart';
 import 'package:lifenest_mobile/features/route_previews/route_previews.dart';
@@ -72,14 +77,14 @@ void main() {
     }
 
     expect(summary.totalRoutes, 86);
-    expect(summary.scaffoldedRoutes, 61);
-    expect(summary.plannedPreviewRoutes, 18);
+    expect(summary.scaffoldedRoutes, 66);
+    expect(summary.plannedPreviewRoutes, 13);
     expect(summary.reviewGatedPlaceholderRoutes, 7);
-    expect(summary.previewRoutes, 25);
+    expect(summary.previewRoutes, 20);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '61 scaffolded / 18 planned previews / 7 review-gated',
+      '66 scaffolded / 13 planned previews / 7 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -218,12 +223,10 @@ void main() {
     tester,
   ) async {
     final expectations = <String, LifeNestRouteDepthMode>{
-      '/launch': LifeNestRouteDepthMode.launch,
       '/profile/setup': LifeNestRouteDepthMode.profile,
       '/districts/picker': LifeNestRouteDepthMode.policyReview,
       '/districts/nextgen': LifeNestRouteDepthMode.policyReview,
       '/districts/herbalnest': LifeNestRouteDepthMode.policyReview,
-      '/healthcare/facilities/facility-demo': LifeNestRouteDepthMode.clinicalReview,
     };
 
     for (final entry in expectations.entries) {
@@ -248,15 +251,18 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(61));
+    expect(scaffoldedRoutes, hasLength(66));
 
     // These provide their own Scaffold/AppBar, so the dispatcher skips the
     // LifeNestRoutedSurfaceFrame wrap for them (see
     // LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
     const selfScaffoldedIds = {
+      'S001',
       'S014',
       'S015',
       'S029',
+      'S030',
+      'S032',
       'S034',
       'S037',
       'S039',
@@ -275,6 +281,7 @@ void main() {
       'S070',
       'S072',
       'S073',
+      'S074',
       'S080',
     };
 
@@ -436,9 +443,9 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(plannedRoutes, hasLength(18));
+    expect(plannedRoutes, hasLength(13));
     expect(reviewGatedRoutes, hasLength(7));
-    expect(placeholderRoutes, hasLength(25));
+    expect(placeholderRoutes, hasLength(20));
 
     for (final route in placeholderRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -453,7 +460,7 @@ void main() {
       // LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
       // They're still concrete (not the generic preview), just not
       // frame-wrapped like the others below.
-      const selfScaffoldedIds = {'S056', 'S057', 'S058', 'S036'};
+      const selfScaffoldedIds = {'S056', 'S057', 'S058', 'S036', 'S068'};
       if (selfScaffoldedIds.contains(route.screenId)) {
         expect(
           widget,
@@ -462,6 +469,7 @@ void main() {
             isA<CartScreen>(),
             isA<CheckoutScreen>(),
             isA<SupportGroupLiveSessionScreen>(),
+            isA<FacilityProfileScreen>(),
           ]),
           reason: '${route.screenId} ${route.screenName} should render its '
               'own concrete screen, unwrapped.',
@@ -531,8 +539,6 @@ void main() {
   test('depth routes build concrete discovery wallet and support surfaces', () {
     final expectations = <String, Object>{
       '/discovery/highlights': LifeNestRouteDepthMode.discovery,
-      '/districts/vively': LifeNestRouteDepthMode.discovery,
-      '/admin': LifeNestRouteDepthMode.admin,
     };
 
     for (final entry in expectations.entries) {
@@ -554,6 +560,22 @@ void main() {
         expect(settingsScreen.mode, entry.value);
       }
     }
+  });
+
+  test('district detail route renders the district-scoped home feed, frame-wrapped', () {
+    // 'vively' has no dedicated static /districts/<name> route (unlike
+    // thrivemen/nextgen/medsphere/herbalnest/fitcircle/wellness), so it's the
+    // one that actually falls through to the dynamic S023 pattern below.
+    final widget = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/districts/vively'),
+      routeLocation: '/districts/vively',
+    );
+
+    expect(widget, isA<LifeNestRoutedSurfaceFrame>());
+    final frame = widget as LifeNestRoutedSurfaceFrame;
+    expect(frame.child, isA<HomeFeedShell>());
+    final shell = frame.child as HomeFeedShell;
+    expect(shell.activeDistrict.id, 'vively');
   });
 
   test('self-scaffolded routes render their own concrete screens, unwrapped', () {
@@ -590,6 +612,33 @@ void main() {
       routeLocation: '/messages',
     );
     expect(messages, isA<ChatScreen>());
+  });
+
+  test('splash, admin dashboard, request-to-speak, and live reconnect routes render their own concrete screens, unwrapped', () {
+    final splash = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/launch'),
+      routeLocation: '/launch',
+    );
+    expect(splash, isA<Builder>());
+
+    final admin = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/admin'),
+      routeLocation: '/admin',
+    );
+    expect(admin, isA<AdminEconomyScreen>());
+
+    final requestToSpeak = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/live/rooms/room-demo/request-to-speak'),
+      routeLocation: '/live/rooms/room-demo/request-to-speak',
+    );
+    expect(requestToSpeak, isA<RequestToSpeakScreen>());
+    expect((requestToSpeak as RequestToSpeakScreen).roomId, 'room-demo');
+
+    final liveReconnect = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/live/reconnect'),
+      routeLocation: '/live/reconnect',
+    );
+    expect(liveReconnect, isA<LiveReconnectScreen>());
   });
 
   test('feed tab routes render their own concrete screens, unwrapped', () {
@@ -745,6 +794,15 @@ void main() {
     expect(report.request.targetType, 'post');
   });
 
+  test('healthcare facility profile route renders its own concrete screen, unwrapped', () {
+    final profile = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/healthcare/facilities/facility-demo'),
+      routeLocation: '/healthcare/facilities/facility-demo',
+    );
+    expect(profile, isA<FacilityProfileScreen>());
+    expect((profile as FacilityProfileScreen).facilityId, 'facility-demo');
+  });
+
   test('settings routes build concrete privacy and account surfaces', () {
     final expectations = <String, LifeNestSettingsMode>{
       '/settings': LifeNestSettingsMode.home,
@@ -833,18 +891,17 @@ void main() {
       'S019',
       'S021',
       'S026',
-      'S068',
     };
     const concreteReviewGatedModes = <String, LifeNestRouteDepthMode>{
       'S008': LifeNestRouteDepthMode.policyReview,
       'S019': LifeNestRouteDepthMode.policyReview,
       'S021': LifeNestRouteDepthMode.policyReview,
       'S026': LifeNestRouteDepthMode.discovery,
-      'S068': LifeNestRouteDepthMode.clinicalReview,
     };
     const selfScaffoldedReviewGatedTypes = <String, Type>{
       'S056': ProductDetailScreen,
       'S036': SupportGroupLiveSessionScreen,
+      'S068': FacilityProfileScreen,
     };
 
     expect(reviewGatedRoutes, hasLength(7));

@@ -159,7 +159,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Splash / Launch',
       path: '/launch',
       sourceArea: 'app shell',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S002',
@@ -352,7 +352,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'District Detail',
       path: '/districts/:districtId',
       sourceArea: 'districts',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S024',
@@ -418,7 +418,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Request To Speak',
       path: '/live/rooms/:roomId/request-to-speak',
       sourceArea: 'live',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S031',
@@ -441,7 +441,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Live Reconnect',
       path: '/live/reconnect',
       sourceArea: 'live',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S033',
@@ -774,7 +774,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Healthcare Facility Profile',
       path: '/healthcare/facilities/:facilityId',
       sourceArea: 'hospitals/laboratories/professionals',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
       aliases: <String>['/medical/facilities/:facilityId'],
       reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
       reviewNote:
@@ -827,7 +827,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'Admin Dashboard',
       path: '/admin',
       sourceArea: 'moderation/trust/analytics',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S075',
