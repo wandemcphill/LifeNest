@@ -45,11 +45,7 @@ void main() {
     for (final district in DistrictRegistry.districts) {
       expect(find.text(district.label), findsWidgets);
     }
-    expect(
-      find.text('District Picker is reviewGatedPlaceholder'),
-      findsOneWidget,
-    );
-    expect(find.text('Review gates: NextGen'), findsOneWidget);
+    expect(find.text('District Picker is scaffolded'), findsOneWidget);
   });
 
   testWidgets(
@@ -77,28 +73,19 @@ void main() {
     },
   );
 
-  test('preserves registry review gates for guarded account routes', () {
+  test('district picker and NextGen home are no longer review-gated', () {
     final districtPicker = LifeNestUiRouteRegistry.resolve('/districts/picker');
-    expect(districtPicker.isReviewGated, isTrue);
+    expect(districtPicker.isReviewGated, isFalse);
     expect(
       districtPicker.route.effectiveStatus,
-      LifeNestUiRouteStatus.reviewGatedPlaceholder,
-    );
-    expect(
-      districtPicker.placeholder!.reviewGates,
-      contains(LifeNestRouteReviewGate.nextGen),
+      LifeNestUiRouteStatus.scaffolded,
     );
 
-    // The NextGen home is the canonical parent+nextGen guarded route in the
-    // current registry.
-    final parentConsent = LifeNestUiRouteRegistry.resolve('/districts/nextgen');
-    expect(parentConsent.isReviewGated, isTrue);
+    final nextGenHome = LifeNestUiRouteRegistry.resolve('/districts/nextgen');
+    expect(nextGenHome.isReviewGated, isFalse);
     expect(
-      parentConsent.placeholder!.reviewGates,
-      containsAll(<LifeNestRouteReviewGate>[
-        LifeNestRouteReviewGate.nextGen,
-        LifeNestRouteReviewGate.parent,
-      ]),
+      nextGenHome.route.effectiveStatus,
+      LifeNestUiRouteStatus.scaffolded,
     );
   });
 }

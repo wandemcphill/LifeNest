@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifenest_design_system/districts/district_registry.dart';
 import 'package:lifenest_mobile/core/navigation/lifenest_route_dispatcher.dart';
 import 'package:lifenest_mobile/core/navigation/lifenest_route_registry.dart';
 import 'package:lifenest_mobile/core/network/api_client.dart';
@@ -31,6 +32,7 @@ import 'package:lifenest_mobile/features/creator_studio/screens/creator_scheduli
 import 'package:lifenest_mobile/features/moderation/screens/moderation_case_detail_screen.dart';
 import 'package:lifenest_mobile/features/moderation/screens/moderator_queue_screen.dart';
 import 'package:lifenest_mobile/features/moderation/screens/report_content_screen.dart';
+import 'package:lifenest_mobile/features/onboarding/screens/district_picker_screen.dart';
 import 'package:lifenest_mobile/features/medical/medical.dart';
 import 'package:lifenest_mobile/features/notifications/data/notifications_repository.dart';
 import 'package:lifenest_mobile/features/notifications/models/lifenest_notification.dart';
@@ -50,6 +52,7 @@ import 'package:lifenest_mobile/features/verification/screens/verification_scree
 import 'package:lifenest_mobile/features/wallet/screens/appreciation_history_screen.dart';
 import 'package:lifenest_mobile/features/wallet/screens/payout_review_status_screen.dart';
 import 'package:lifenest_mobile/features/wallet/screens/transaction_detail_screen.dart';
+import 'package:lifenest_mobile/features/wave3/ui/community_learning_shells.dart';
 import 'package:lifenest_mobile/features/wave5/ui/healthcare_shells.dart';
 import 'package:lifenest_mobile/navigation/app_shell.dart';
 
@@ -81,14 +84,14 @@ void main() {
     }
 
     expect(summary.totalRoutes, 86);
-    expect(summary.scaffoldedRoutes, 83);
-    expect(summary.plannedPreviewRoutes, 3);
+    expect(summary.scaffoldedRoutes, 84);
+    expect(summary.plannedPreviewRoutes, 2);
     expect(summary.reviewGatedPlaceholderRoutes, 0);
-    expect(summary.previewRoutes, 3);
+    expect(summary.previewRoutes, 2);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '83 scaffolded / 3 planned previews / 0 review-gated',
+      '84 scaffolded / 2 planned previews / 0 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -154,7 +157,6 @@ void main() {
   test('dispatcher preview decision follows effective route status', () {
     const concretePlannedIds = <String>{
       'S001',
-      'S008',
       'S019',
       'S021',
       'S014',
@@ -211,30 +213,6 @@ void main() {
     }
   });
 
-  testWidgets('launch profile and locked review routes build concrete depth surfaces', (
-    tester,
-  ) async {
-    final expectations = <String, LifeNestRouteDepthMode>{
-      '/districts/picker': LifeNestRouteDepthMode.policyReview,
-      '/districts/nextgen': LifeNestRouteDepthMode.policyReview,
-      '/districts/herbalnest': LifeNestRouteDepthMode.policyReview,
-    };
-
-    for (final entry in expectations.entries) {
-      final resolution = LifeNestUiRouteRegistry.resolve(entry.key);
-      final widget = LifeNestRouteDispatcher.buildRoute(
-        resolution,
-        routeLocation: entry.key,
-      );
-
-      expect(widget, isA<LifeNestRoutedSurfaceFrame>());
-      final frame = widget as LifeNestRoutedSurfaceFrame;
-      expect(frame.child, isA<LifeNestRouteDepthScreen>());
-      final depth = frame.child as LifeNestRouteDepthScreen;
-      expect(depth.mode, entry.value);
-    }
-  });
-
   test('all effective scaffolded routes build concrete surfaces', () {
     final scaffoldedRoutes = LifeNestUiRouteRegistry.routes
         .where(
@@ -242,7 +220,7 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(83));
+    expect(scaffoldedRoutes, hasLength(84));
 
     // These provide their own Scaffold/AppBar, so the dispatcher skips the
     // LifeNestRoutedSurfaceFrame wrap for them (see
@@ -250,6 +228,7 @@ void main() {
     const selfScaffoldedIds = {
       'S001',
       'S007',
+      'S008',
       'S014',
       'S015',
       'S016',
@@ -391,14 +370,12 @@ void main() {
   test('all planned and review-gated routes build route previews', () {
     const concretePlannedNames = <String>{
       'Splash / Launch',
-      'District Picker',
       'Moderation Case Detail',
       'Direct Messages',
       'Admin Dashboard',
     };
     const concretePlannedIds = <String>{
       'S001',
-      'S008',
       'S023',
       'S026',
       'S030',
@@ -423,9 +400,9 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(plannedRoutes, hasLength(3));
+    expect(plannedRoutes, hasLength(2));
     expect(reviewGatedRoutes, hasLength(0));
-    expect(placeholderRoutes, hasLength(3));
+    expect(placeholderRoutes, hasLength(2));
 
     for (final route in placeholderRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -632,6 +609,12 @@ void main() {
     );
     expect(topicDetail, isA<TopicDetailScreen>());
     expect((topicDetail as TopicDetailScreen).topicId, 'topic-demo');
+
+    final districtPicker = LifeNestRouteDispatcher.buildRoute(
+      LifeNestUiRouteRegistry.resolve('/districts/picker'),
+      routeLocation: '/districts/picker',
+    );
+    expect(districtPicker, isA<DistrictPickerScreen>());
   });
 
   test('feed tab routes render their own concrete screens, unwrapped', () {
@@ -849,136 +832,42 @@ void main() {
     expect(find.text('Recent activity'), findsOneWidget);
   });
 
-  testWidgets('review-gated routes render locked placeholders', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        initialRoute: '/districts/nextgen',
-        onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
-      ),
-    );
-
-    expect(find.text('NextGen Home'), findsWidgets);
-    expect(find.byType(LifeNestRouteDepthScreen), findsOneWidget);
-    final depth = tester.widget<LifeNestRouteDepthScreen>(
-      find.byType(LifeNestRouteDepthScreen),
-    );
-    expect(depth.mode, LifeNestRouteDepthMode.policyReview);
-    expect(find.text('Policy review locked surface'), findsOneWidget);
-    expect(find.text('Action state'), findsOneWidget);
-    expect(find.text('Locked policy review surface'), findsOneWidget);
-  });
-
-  testWidgets('all review-gated routes render gate labels and locked copy', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1200, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
+  test('no routes remain review-gated', () {
     final reviewGatedRoutes = LifeNestUiRouteRegistry.routes
         .where((route) => route.isReviewGated)
         .toList(growable: false);
-    const concreteReviewGatedIds = <String>{
-      'S008',
-      'S019',
-      'S021',
-      'S026',
-    };
-    const concreteReviewGatedModes = <String, LifeNestRouteDepthMode>{
-      'S008': LifeNestRouteDepthMode.policyReview,
-      'S019': LifeNestRouteDepthMode.policyReview,
-      'S021': LifeNestRouteDepthMode.policyReview,
-      'S026': LifeNestRouteDepthMode.discovery,
-    };
-    const selfScaffoldedReviewGatedTypes = <String, Type>{
-      'S056': ProductDetailScreen,
-      'S036': SupportGroupLiveSessionScreen,
-      'S068': FacilityProfileScreen,
-    };
 
     expect(reviewGatedRoutes, hasLength(0));
+  });
 
-    for (final route in reviewGatedRoutes) {
-      if (selfScaffoldedReviewGatedTypes.containsKey(route.screenId)) {
-        // Now self-scaffolded (renders the live-data screen directly, not
-        // the generic depth-screen template), so it doesn't fit either the
-        // concrete-depth-screen or locked-preview shape this loop checks.
-        // Covered directly in the dedicated self-scaffolded tests; just
-        // confirm the review gate itself is still intact.
-        final resolution = LifeNestUiRouteRegistry.resolve(
-          LifeNestRouteDispatcher.demoLocationFor(route),
-        );
+  testWidgets(
+    'NextGen and HerbalNest district homes render the community learning shell',
+    (tester) async {
+      for (final entry in {
+        '/districts/nextgen': LifeNestDistrictToken.nextGen,
+        '/districts/herbalnest': LifeNestDistrictToken.herbalNest,
+      }.entries) {
+        final resolution = LifeNestUiRouteRegistry.resolve(entry.key);
         final widget = LifeNestRouteDispatcher.buildRoute(
           resolution,
-          routeLocation: LifeNestRouteDispatcher.demoLocationFor(route),
+          routeLocation: entry.key,
         );
-        expect(
-          widget.runtimeType,
-          selfScaffoldedReviewGatedTypes[route.screenId],
-        );
-        expect(resolution.isReviewGated, isTrue);
-        continue;
-      }
 
-      await tester.pumpWidget(
-        MaterialApp(
-          key: ValueKey('review-gated-${route.screenId}'),
-          initialRoute: LifeNestRouteDispatcher.demoLocationFor(route),
-          onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
-        ),
-      );
-
-      expect(find.text(route.screenName), findsWidgets);
-      final resolution = LifeNestUiRouteRegistry.resolve(
-        LifeNestRouteDispatcher.demoLocationFor(route),
-      );
-      final widget = LifeNestRouteDispatcher.buildRoute(
-        resolution,
-        routeLocation: LifeNestRouteDispatcher.demoLocationFor(route),
-      );
-
-      if (concreteReviewGatedIds.contains(route.screenId)) {
         expect(widget, isA<LifeNestRoutedSurfaceFrame>());
         final frame = widget as LifeNestRoutedSurfaceFrame;
-        expect(frame.child, isA<LifeNestRouteDepthScreen>());
-        final depth = frame.child as LifeNestRouteDepthScreen;
-        expect(depth.mode, concreteReviewGatedModes[route.screenId]);
-        expect(resolution.isReviewGated, isTrue);
-        continue;
+        expect(frame.child, isA<Wave3CommunityLearningShell>());
+        final shell = frame.child as Wave3CommunityLearningShell;
+        expect(shell.selectedDistrictToken, entry.value);
       }
-
-      expect(
-        find.byType(LifeNestRoutePreviewScreen),
-        findsWidgets,
-        reason:
-            '${route.screenId} ${route.screenName} should stay on the route preview surface. ',
-      );
-      expect(resolution.isReviewGated, isTrue);
-      expect(resolution.placeholder, isNotNull);
-      expect(
-        resolution.placeholder!.reviewGates,
-        hasLength(route.reviewGates.length),
-      );
-
-      for (final gate in route.reviewGates) {
-        expect(
-          find.text(gate.label),
-          findsWidgets,
-          reason:
-              '${route.screenId} ${route.screenName} should expose '
-              '${gate.label} approval evidence.',
-        );
-      }
-    }
-  });
+    },
+  );
 
   testWidgets('planned routes render complete prototype state matrix', (
     tester,
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        initialRoute: '/districts/picker',
+        initialRoute: '/content/content-demo',
         onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
       ),
     );
@@ -987,9 +876,8 @@ void main() {
     final depth = tester.widget<LifeNestRouteDepthScreen>(
       find.byType(LifeNestRouteDepthScreen),
     );
-    expect(depth.mode, LifeNestRouteDepthMode.policyReview);
-    expect(find.text('Policy review locked surface'), findsOneWidget);
-    expect(find.text('Locked policy review surface'), findsOneWidget);
+    expect(depth.mode, LifeNestRouteDepthMode.discovery);
+    expect(find.text('Discovery surfaces'), findsOneWidget);
   });
 
   testWidgets(

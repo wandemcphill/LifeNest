@@ -215,7 +215,7 @@ class LifeNestUiRouteRegistry {
       screenName: 'District Picker',
       path: '/districts/picker',
       sourceArea: 'districts',
-      status: LifeNestUiRouteStatus.sourceOnlyPlanned,
+      status: LifeNestUiRouteStatus.scaffolded,
     ),
     LifeNestUiRoute(
       screenId: 'S009',

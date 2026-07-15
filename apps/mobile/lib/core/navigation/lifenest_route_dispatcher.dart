@@ -37,6 +37,7 @@ import '../../features/live/screens/support_group_live_session_screen.dart';
 import '../../features/moderation/screens/moderation_case_detail_screen.dart';
 import '../../features/moderation/screens/moderator_queue_screen.dart';
 import '../../features/moderation/screens/report_content_screen.dart';
+import '../../features/onboarding/screens/district_picker_screen.dart';
 import '../../features/medical/medical.dart';
 import '../../features/route_depth/screens/route_depth_screen.dart';
 import '../../features/splash/splash_screen.dart';
@@ -152,6 +153,7 @@ class LifeNestRouteDispatcher {
     'S006',
     'S011',
     'S007',
+    'S008',
     'S013',
     'S016',
     'S023',
@@ -292,6 +294,7 @@ class LifeNestRouteDispatcher {
   static const _selfScaffoldedScreenIds = <String>{
     'S001',
     'S007',
+    'S008',
     'S014',
     'S015',
     'S016',
@@ -552,10 +555,13 @@ class LifeNestRouteDispatcher {
             dependencies?.notificationUserId ??
             _defaultRouteDependencies.notificationUserId,
       ),
-      'S008' => LifeNestRouteDepthScreen(
-        mode: LifeNestRouteDepthMode.policyReview,
-        route: route,
-        routeLocation: routeLocation,
+      'S008' => DistrictPickerScreen(
+        repository:
+            dependencies?.userProfileRepository ??
+            _defaultRouteDependencies.userProfileRepository!,
+        userId:
+            dependencies?.notificationUserId ??
+            _defaultRouteDependencies.notificationUserId,
       ),
       'S014' => ForYouFeedScreen(
         repository:
@@ -737,11 +743,6 @@ class LifeNestRouteDispatcher {
             _defaultRouteDependencies.moderationRepository!,
         request: ReportContentRequest.fromLocation(routeLocation),
       ),
-      'S019' || 'S021' => LifeNestRouteDepthScreen(
-        mode: LifeNestRouteDepthMode.policyReview,
-        route: route,
-        routeLocation: routeLocation,
-      ),
       'S069' || 'S070' => const VerificationScreen(),
       'S068' => FacilityProfileScreen(
         repository:
@@ -752,7 +753,11 @@ class LifeNestRouteDispatcher {
       ),
       'S080' => const ChatScreen(),
       'S020' || 'S060' || 'S066' => const Wave5HealthcareShell(),
-      'S017' || 'S018' || 'S022' => Wave3CommunityLearningShell.districtHomes(
+      'S017' ||
+      'S018' ||
+      'S019' ||
+      'S021' ||
+      'S022' => Wave3CommunityLearningShell.districtHomes(
         selectedDistrictToken: _districtTokenForRoute(route),
       ),
       'S061' => HealthcareProviderMarketplaceScreen(

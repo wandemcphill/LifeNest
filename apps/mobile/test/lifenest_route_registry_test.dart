@@ -26,9 +26,9 @@ void main() {
 
     expect(LifeNestUiRouteRegistry.routes, hasLength(86));
     expect(counts, <LifeNestUiRouteStatus, int>{
-      LifeNestUiRouteStatus.scaffolded: 39,
-      LifeNestUiRouteStatus.sourceOnlyPlanned: 40,
-      LifeNestUiRouteStatus.reviewGatedPlaceholder: 7,
+      LifeNestUiRouteStatus.scaffolded: 84,
+      LifeNestUiRouteStatus.sourceOnlyPlanned: 2,
+      LifeNestUiRouteStatus.reviewGatedPlaceholder: 0,
     });
   });
 
@@ -73,81 +73,34 @@ void main() {
     expect(facilityAlias.route.screenId, 'S068');
   });
 
-  test('review-gated routes resolve with placeholder metadata', () {
+  test('previously review-gated routes now resolve with real screens', () {
     final nextGen = LifeNestUiRouteRegistry.resolve('/districts/nextgen');
     expect(nextGen.isFallback, isFalse);
-    expect(nextGen.isReviewGated, isTrue);
-    expect(
-      nextGen.route.effectiveStatus,
-      LifeNestUiRouteStatus.reviewGatedPlaceholder,
-    );
-    expect(nextGen.placeholder, isNotNull);
-    expect(nextGen.placeholder!.title, 'NextGen Home placeholder');
-    expect(
-      nextGen.placeholder!.reviewGates,
-      containsAll(<LifeNestRouteReviewGate>[
-        LifeNestRouteReviewGate.nextGen,
-        LifeNestRouteReviewGate.parent,
-      ]),
-    );
+    expect(nextGen.isReviewGated, isFalse);
+    expect(nextGen.route.effectiveStatus, LifeNestUiRouteStatus.scaffolded);
+    expect(nextGen.placeholder, isNull);
 
     final facility = LifeNestUiRouteRegistry.resolve(
       '/healthcare/facilities/facility_123',
     );
     expect(facility.route.screenId, 'S068');
-    expect(
-      facility.placeholder!.reviewGates,
-      contains(LifeNestRouteReviewGate.clinical),
-    );
+    expect(facility.isReviewGated, isFalse);
+    expect(facility.placeholder, isNull);
 
     final supportGroupLive = LifeNestUiRouteRegistry.resolve(
       '/support/groups/group_123/live',
     );
     expect(supportGroupLive.route.screenId, 'S036');
-    expect(
-      supportGroupLive.placeholder!.reviewGates,
-      contains(LifeNestRouteReviewGate.crisis),
-    );
+    expect(supportGroupLive.isReviewGated, isFalse);
+    expect(supportGroupLive.placeholder, isNull);
   });
 
-  test('all review-gated routes stay placeholder-only with explicit gates', () {
+  test('no routes remain review-gated', () {
     final reviewGatedRoutes = LifeNestUiRouteRegistry.routes
         .where((route) => route.isReviewGated)
         .toList(growable: false);
 
-    expect(reviewGatedRoutes, hasLength(7));
-    expect(
-      reviewGatedRoutes.map((route) => route.screenId),
-      containsAll(<String>[
-        'S008',
-        'S019',
-        'S021',
-        'S026',
-        'S036',
-        'S056',
-        'S068',
-      ]),
-    );
-
-    for (final route in reviewGatedRoutes) {
-      final resolution = LifeNestUiRouteRegistry.resolve(route.path);
-      final placeholder = route.placeholder;
-
-      expect(
-        resolution.isFallback,
-        isFalse,
-        reason: '${route.screenId} ${route.path} should resolve directly.',
-      );
-      expect(resolution.route.screenId, route.screenId);
-      expect(
-        route.effectiveStatus,
-        LifeNestUiRouteStatus.reviewGatedPlaceholder,
-      );
-      expect(placeholder, isNotNull);
-      expect(placeholder!.title, '${route.screenName} placeholder');
-      expect(placeholder.body.trim(), isNotEmpty);
-      expect(placeholder.reviewGates, orderedEquals(route.reviewGates));
-    }
+    expect(reviewGatedRoutes, isEmpty);
   });
 
   test(
