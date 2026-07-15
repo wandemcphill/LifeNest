@@ -81,14 +81,14 @@ void main() {
     }
 
     expect(summary.totalRoutes, 86);
-    expect(summary.scaffoldedRoutes, 78);
-    expect(summary.plannedPreviewRoutes, 1);
-    expect(summary.reviewGatedPlaceholderRoutes, 7);
-    expect(summary.previewRoutes, 8);
+    expect(summary.scaffoldedRoutes, 83);
+    expect(summary.plannedPreviewRoutes, 3);
+    expect(summary.reviewGatedPlaceholderRoutes, 0);
+    expect(summary.previewRoutes, 3);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '78 scaffolded / 1 planned previews / 7 review-gated',
+      '83 scaffolded / 3 planned previews / 0 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -242,7 +242,7 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(78));
+    expect(scaffoldedRoutes, hasLength(83));
 
     // These provide their own Scaffold/AppBar, so the dispatcher skips the
     // LifeNestRoutedSurfaceFrame wrap for them (see
@@ -271,9 +271,12 @@ void main() {
       'S049',
       'S050',
       'S053',
+      'S056',
       'S057',
       'S058',
       'S059',
+      'S036',
+      'S068',
       'S069',
       'S070',
       'S072',
@@ -389,9 +392,6 @@ void main() {
     const concretePlannedNames = <String>{
       'Splash / Launch',
       'District Picker',
-      'NextGen Home',
-      'HerbalNest Home',
-      'Healthcare Facility Profile',
       'Moderation Case Detail',
       'Direct Messages',
       'Admin Dashboard',
@@ -399,14 +399,10 @@ void main() {
     const concretePlannedIds = <String>{
       'S001',
       'S008',
-      'S019',
-      'S021',
       'S023',
       'S026',
       'S030',
       'S032',
-      'S036',
-      'S068',
     };
     final plannedRoutes = LifeNestUiRouteRegistry.routes
         .where(
@@ -427,9 +423,9 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(plannedRoutes, hasLength(1));
-    expect(reviewGatedRoutes, hasLength(7));
-    expect(placeholderRoutes, hasLength(8));
+    expect(plannedRoutes, hasLength(3));
+    expect(reviewGatedRoutes, hasLength(0));
+    expect(placeholderRoutes, hasLength(3));
 
     for (final route in placeholderRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -444,22 +440,6 @@ void main() {
       // LifeNestRouteDispatcher._selfScaffoldedScreenIds / buildRoute).
       // They're still concrete (not the generic preview), just not
       // frame-wrapped like the others below.
-      const selfScaffoldedIds = {'S056', 'S036', 'S068'};
-      if (selfScaffoldedIds.contains(route.screenId)) {
-        expect(
-          widget,
-          anyOf(<Matcher>[
-            isA<ProductDetailScreen>(),
-            isA<CartScreen>(),
-            isA<CheckoutScreen>(),
-            isA<SupportGroupLiveSessionScreen>(),
-            isA<FacilityProfileScreen>(),
-          ]),
-          reason: '${route.screenId} ${route.screenName} should render its '
-              'own concrete screen, unwrapped.',
-        );
-        continue;
-      }
 
       if (concretePlannedIds.contains(route.screenId) ||
           concretePlannedNames.contains(route.screenName)) {
@@ -917,7 +897,7 @@ void main() {
       'S068': FacilityProfileScreen,
     };
 
-    expect(reviewGatedRoutes, hasLength(7));
+    expect(reviewGatedRoutes, hasLength(0));
 
     for (final route in reviewGatedRoutes) {
       if (selfScaffoldedReviewGatedTypes.containsKey(route.screenId)) {

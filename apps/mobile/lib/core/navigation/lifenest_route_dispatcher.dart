@@ -192,6 +192,7 @@ class LifeNestRouteDispatcher {
     'S053',
     'S054',
     'S055',
+    'S036',
     'S037',
     'S056',
     'S057',

@@ -216,9 +216,6 @@ class LifeNestUiRouteRegistry {
       path: '/districts/picker',
       sourceArea: 'districts',
       status: LifeNestUiRouteStatus.sourceOnlyPlanned,
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.nextGen],
-      reviewNote:
-          'NextGen selection remains guarded until entitlement and consent policy is approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S009',
@@ -310,12 +307,6 @@ class LifeNestUiRouteRegistry {
       path: '/districts/nextgen',
       sourceArea: 'districts',
       status: LifeNestUiRouteStatus.scaffolded,
-      reviewGates: <LifeNestRouteReviewGate>[
-        LifeNestRouteReviewGate.nextGen,
-        LifeNestRouteReviewGate.parent,
-      ],
-      reviewNote:
-          'Minor and parent flows remain placeholder metadata until child-safety review is approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S020',
@@ -332,11 +323,6 @@ class LifeNestUiRouteRegistry {
       path: '/districts/herbalnest',
       sourceArea: 'districts/storefronts',
       status: LifeNestUiRouteStatus.scaffolded,
-      reviewGates: <LifeNestRouteReviewGate>[
-        LifeNestRouteReviewGate.regulatory,
-      ],
-      reviewNote:
-          'Herbal wellness copy uses regulatory placeholder metadata until product-claim review is approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S022',
@@ -378,9 +364,6 @@ class LifeNestUiRouteRegistry {
       path: '/content/:contentId',
       sourceArea: 'feed',
       status: LifeNestUiRouteStatus.sourceOnlyPlanned,
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
-      reviewNote:
-          'Health content detail routes stay in placeholder mode until clinical review status is available.',
     ),
     LifeNestUiRoute(
       screenId: 'S027',
@@ -474,9 +457,6 @@ class LifeNestUiRouteRegistry {
       path: '/support/groups/:groupId/live',
       sourceArea: 'support/live',
       status: LifeNestUiRouteStatus.scaffolded,
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.crisis],
-      reviewNote:
-          'Support live crisis escalation affordances stay as placeholder metadata until safety routing is approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S037',
@@ -660,11 +640,6 @@ class LifeNestUiRouteRegistry {
       path: '/storefronts/products/:productId',
       sourceArea: 'storefronts',
       status: LifeNestUiRouteStatus.scaffolded,
-      reviewGates: <LifeNestRouteReviewGate>[
-        LifeNestRouteReviewGate.regulatory,
-      ],
-      reviewNote:
-          'Product claim copy remains regulatory placeholder metadata until review is approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S057',
@@ -776,9 +751,6 @@ class LifeNestUiRouteRegistry {
       sourceArea: 'hospitals/laboratories/professionals',
       status: LifeNestUiRouteStatus.scaffolded,
       aliases: <String>['/medical/facilities/:facilityId'],
-      reviewGates: <LifeNestRouteReviewGate>[LifeNestRouteReviewGate.clinical],
-      reviewNote:
-          'Facility profile routes remain placeholders until clinical directory metadata is approved.',
     ),
     LifeNestUiRoute(
       screenId: 'S069',
