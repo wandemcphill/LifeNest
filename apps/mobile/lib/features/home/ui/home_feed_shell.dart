@@ -255,29 +255,33 @@ class _HomeHero extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
-      child: SizedBox(
-        height: 260,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 260),
         child: Stack(
-          fit: StackFit.expand,
           children: [
-            LifeNestNetworkImage(
-              imageUrl: LifeNestImagery.homeHero,
-              fallbackColor: accent,
-              fallbackIcon: Icons.favorite_rounded,
+            Positioned.fill(
+              child: LifeNestNetworkImage(
+                imageUrl: LifeNestImagery.homeHero,
+                fallbackColor: accent,
+                fallbackIcon: Icons.favorite_rounded,
+              ),
             ),
             // Legibility scrim.
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [Color(0xE6000000), Color(0x66000000), Color(0x1A000000)],
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [Color(0xE6000000), Color(0x66000000), Color(0x1A000000)],
+                  ),
                 ),
               ),
             ),
             Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
