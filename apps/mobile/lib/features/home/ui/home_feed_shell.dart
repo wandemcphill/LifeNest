@@ -59,6 +59,17 @@ class HomeFeedShell extends StatelessWidget {
       accessibilityStates: ['verified herbalist'],
       stateBadges: ['Verified'],
     ),
+    _FeedItem(
+      title: 'Talking to your teen about screen time',
+      meta: 'Submitted by a NextGen community contributor',
+      district: DistrictRegistry.nextGen,
+      icon: Icons.school_outlined,
+      imageUrl: LifeNestImagery.wellnessVideo,
+      kind: 'Article',
+      routePath: '/districts/nextgen',
+      reviewRequired: true,
+      accessibilityStates: ['pending clinical review'],
+    ),
   ];
 
   static final List<_CompactItem> _rooms = [

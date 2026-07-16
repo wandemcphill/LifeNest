@@ -91,6 +91,14 @@ void main() {
     expect(find.text('Doctor reviewed'), findsWidgets);
 
     await tester.scrollUntilVisible(
+      find.text('Talking to your teen about screen time'),
+      360,
+      scrollable: mainScroll(),
+    );
+
+    expect(find.text('Review required'), findsWidgets);
+
+    await tester.scrollUntilVisible(
       find.text('State Coverage'),
       640,
       scrollable: mainScroll(),
