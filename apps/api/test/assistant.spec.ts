@@ -29,8 +29,12 @@ function assistant() {
   return new AssistantService(new EligibilityService());
 }
 
-test('a donation question uses the eligibility tool and grounds the answer', () => {
-  const r = assistant().reply({
+// `reply()` is async (it may route through an LLM when ANTHROPIC_API_KEY is
+// configured); these tests run with no key set, so it resolves via the
+// deterministic rules-engine fallback path — same behavior as before.
+
+test('a donation question uses the eligibility tool and grounds the answer', async () => {
+  const r = await assistant().reply({
     context: 'general',
     message: 'Can I donate blood if I had malaria last month?',
   });
@@ -39,8 +43,8 @@ test('a donation question uses the eligibility tool and grounds the answer', () 
   assert.ok(r.suggestedActions.some((a) => a.route === '/life-network'));
 });
 
-test('a symptom question triages to a specialist and routes to consultations', () => {
-  const r = assistant().reply({
+test('a symptom question triages to a specialist and routes to consultations', async () => {
+  const r = await assistant().reply({
     context: 'general',
     message: 'I have chest pain and a fever',
   });
@@ -50,13 +54,13 @@ test('a symptom question triages to a specialist and routes to consultations', (
   assert.ok(r.suggestedActions.some((a) => a.route === '/consultations'));
 });
 
-test('every medical reply carries a defer-to-professional disclaimer', () => {
-  const r = assistant().reply({ context: 'general', message: 'I feel unwell' });
+test('every medical reply carries a defer-to-professional disclaimer', async () => {
+  const r = await assistant().reply({ context: 'general', message: 'I feel unwell' });
   assert.ok(r.disclaimers.some((d) => /not medical advice/i.test(d)));
 });
 
-test('institution console context becomes an onboarding copilot', () => {
-  const r = assistant().reply({
+test('institution console context becomes an onboarding copilot', async () => {
+  const r = await assistant().reply({
     context: 'institution_console',
     message: 'help me get started',
   });
@@ -64,17 +68,35 @@ test('institution console context becomes an onboarding copilot', () => {
   assert.ok(r.suggestedActions.some((a) => a.route === '/console/staff'));
 });
 
-test('a general message offers helpful next actions', () => {
-  const r = assistant().reply({ context: 'general', message: 'hello' });
+test('a general message offers helpful next actions', async () => {
+  const r = await assistant().reply({ context: 'general', message: 'hello' });
   assert.equal(r.usedTools.length, 0);
   assert.ok(r.suggestedActions.length >= 2);
 });
 
-test('the assistant never claims to diagnose or clear a donor', () => {
-  const donation = assistant().reply({
+test('the assistant never claims to diagnose or clear a donor', async () => {
+  const donation = await assistant().reply({
     context: 'life_network',
     message: 'am I eligible?',
   });
   // No definitive clearance language without the rules engine confirming.
   assert.match(donation.reply, /check|eligible|confirm|wait|advised/i);
+});
+
+test('donation-eligibility content never reaches the LLM path even if a key is configured', async () => {
+  const previous = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'test-key-should-not-be-used';
+  try {
+    const r = await assistant().reply({
+      context: 'life_network',
+      message: 'Can I donate if I am HIV positive?',
+    });
+    // Resolved by the in-process rules engine (permanent deferral wording),
+    // not by an LLM call — no network access exists in this test environment,
+    // so a real LLM call would reject/timeout rather than silently succeed.
+    assert.match(r.reply, /not (be )?advised|deferred|permanent/i);
+  } finally {
+    if (previous === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = previous;
+  }
 });

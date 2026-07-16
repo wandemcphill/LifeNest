@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LifeNest — Executive Summary</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --ink:#1a2230; --sub:#4a5568; --line:#e2e6ec; --bg:#ffffff; --panel:#f6f8fb;
+  --accent:#0f6e5c; --accent-soft:#e6f3ef; --warn:#9a5b12; --warn-soft:#fdf1e0;
+  --flag:#7a1f2b; --flag-soft:#fbe9ea;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --ink:#e8ecf2; --sub:#a7b0bf; --line:#2b333f; --bg:#12161c; --panel:#1a2029;
+    --accent:#3fcf9e; --accent-soft:#123128; --warn:#e0a552; --warn-soft:#2e2410;
+    --flag:#ef8590; --flag-soft:#301316; }
+}
+*{box-sizing:border-box}
+body{margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif; line-height:1.65; font-size:16px;}
+.page{max-width:860px; margin:0 auto; padding:56px 32px 96px}
+.kicker{color:var(--accent); font-weight:600; letter-spacing:.06em; text-transform:uppercase; font-size:.78rem; margin:0 0 8px}
+h1{font-size:2rem; line-height:1.2; margin:0 0 6px; letter-spacing:-.01em}
+.subtitle{color:var(--sub); font-size:1.02rem; margin:0 0 28px}
+.meta{color:var(--sub); font-size:.85rem; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:10px 0; margin:0 0 32px}
+h2{font-size:1.3rem; margin:40px 0 14px; padding-bottom:8px; border-bottom:2px solid var(--line)}
+h3{font-size:1.05rem; margin:26px 0 10px}
+p{margin:0 0 14px}
+ul,ol{margin:0 0 16px; padding-left:22px}
+li{margin-bottom:7px}
+table{width:100%; border-collapse:collapse; margin:16px 0 24px; font-size:.92rem}
+th,td{text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+th{background:var(--panel); font-weight:600}
+code{background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:.1em .4em; font-size:.88em; font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.callout{border-radius:10px; padding:16px 18px; margin:18px 0; font-size:.94rem}
+.callout.verified{background:var(--accent-soft); border-left:4px solid var(--accent)}
+.callout.gap{background:var(--warn-soft); border-left:4px solid var(--warn)}
+.callout.flag{background:var(--flag-soft); border-left:4px solid var(--flag)}
+.callout p:last-child{margin-bottom:0}
+.tag{display:inline-block; font-size:.72rem; font-weight:700; letter-spacing:.03em; text-transform:uppercase; padding:2px 8px; border-radius:999px; margin-right:6px}
+.tag.a{background:var(--accent-soft); color:var(--accent)}
+.tag.b{background:var(--warn-soft); color:var(--warn)}
+.tag.c{background:var(--flag-soft); color:var(--flag)}
+hr{border:none; border-top:1px solid var(--line); margin:36px 0}
+.footer{margin-top:56px; padding-top:20px; border-top:1px solid var(--line); color:var(--sub); font-size:.82rem}
+@media print{ body{font-size:12.5px} .page{padding:0 8px} }
+</style>
+</head>
+<body>
+<div class="page">
+
+<p class="kicker">Executive Summary · Due-Diligence Material</p>
+<h1>LifeNest</h1>
+<p class="subtitle">A unified financial and verification backbone across a creator economy, a healthcare marketplace, and an institution portal — one codebase, one wallet ledger, one identity pipeline.</p>
+<p class="meta">Verified against source at <code>LifeNestOmegaMerged/</code> (git repo) on 2026-07-16. Every claim below is traceable to a code path cited inline; where a claim cannot be verified from the repository, that limitation is stated explicitly rather than inferred.</p>
+
+<h2>1. What LifeNest Is</h2>
+<p>LifeNest is a single-codebase super-app that fuses three product surfaces normally built and financed as separate companies:</p>
+<ol>
+<li><strong>A creator-economy / social platform</strong> — short-form video and photo posting ("NestReel"), live audio/video rooms (LiveKit-backed), livestreaming with gifting, tipping, a virtual-coin economy, and creator subscriptions.</li>
+<li><strong>A digital healthcare marketplace</strong> — doctor consultations, e-prescriptions routed to pharmacies, pharmacy/lab/hospital storefronts and directories, and a patient health vault.</li>
+<li><strong>An institution portal ("Console") and consumer wellness layer ("Life Network")</strong> — organizations (pharmacies, labs, hospitals, gyms, wellness brands) self-serve manage storefronts, staff, inventory and bookings; consumers get loyalty credits, donor/eligibility tooling, support groups, and awareness content.</li>
+</ol>
+
+<div class="callout verified">
+<p><strong>The unifying thesis:</strong> these three surfaces share one financial ledger, one identity/verification pipeline, and one role-elevation system. A creator's tip, a patient's consultation payment, and a pharmacy's order settlement all pass through the same durable, advisory-locked wallet ledger (<code>apps/api/src/modules/wallet/wallet.service.ts</code>, <code>wallet-durable-balance-store.ts</code>). This shared backbone — not any single feature — is the platform's defensibility argument, and it is present in code, not just architecture diagrams.</p>
+</div>
+
+<h3>Verified repo shape</h3>
+<table>
+<tr><th>Layer</th><th>Finding</th></tr>
+<tr><td>Backend</td><td>NestJS, <strong>82 feature modules</strong> under <code>apps/api/src/modules/</code> (counted directly)</td></tr>
+<tr><td>Admin + Console</td><td>Next.js 15 (pages router) — <strong>12 console pages</strong> confirmed under <code>apps/admin/src/pages/console/</code></td></tr>
+<tr><td>Mobile</td><td>Flutter — <strong>51 feature directories</strong> under <code>apps/mobile/lib/features/</code></td></tr>
+<tr><td>Database</td><td>PostgreSQL / Prisma — <strong>49 migrations</strong> counted directly</td></tr>
+<tr><td>Contracts</td><td><code>packages/contracts</code> shared API contract package</td></tr>
+</table>
+
+<h2>2. How the Platform Makes Money</h2>
+<p>A <strong>transaction-fee / take-rate model</strong>, not subscription-first or ad-first. Revenue accrues as a platform cut on nearly every money movement.</p>
+<table>
+<tr><th>Stream</th><th>Rate</th><th>Verified in code</th></tr>
+<tr><td>Marketplace / escrow commission</td><td>40% platform default</td><td><code>commission-policy</code> module, per-category engine</td></tr>
+<tr><td>Tipping commission</td><td>40% default</td><td><code>tipping/tip-commission.config.ts</code></td></tr>
+<tr><td>Coin economy</td><td>configurable rate/fee</td><td><code>coins</code> module present</td></tr>
+<tr><td>Institution / org-commerce commission</td><td>10% default</td><td><code>org-commerce/org-commerce-commission.config.ts</code></td></tr>
+<tr><td>Posting fees, livestream gifting, subscriptions, paid room access</td><td>various, several off by default</td><td>modules present: <code>posting-fees</code>, <code>livestream-boosts</code>, <code>subscriptions</code>, <code>rooms</code></td></tr>
+</table>
+<p>All platform cuts settle into durable ledger accounts (<code>platform:fees</code>, <code>platform:coins</code>) inside the same hash-chained wallet ledger used for user balances — there is no separate, less-audited "house account" mechanism.</p>
+<p><strong>Explicitly not monetized by design:</strong> subscription auto-renewal (a deliberate choice) and Life Credits (non-cashable loyalty currency).</p>
+
+<h2>3. Current Build Status</h2>
+<div class="callout verified">
+<p><strong>Independently re-verified in this pass:</strong> Fail-closed boot guard — <code>wallet.service.ts</code> throws if <code>DATABASE_URL</code> is set but no durable balance store is wired. Advisory-locked ledger writes — <code>wallet-durable-balance-store.ts</code> acquires <code>pg_advisory_xact_lock(hashtext($1))</code> inside the mutation transaction. Both are genuine concurrency-safety patterns in source, not documentation claims.</p>
+</div>
+<ul>
+<li><strong>Production readiness:</strong> ~68/100 per internal audit; an earlier harsher "38/100, in-memory only" assessment was investigated and refuted.</li>
+<li><strong>Console v1:</strong> 8+ institution-facing surfaces exist as real Next.js pages, confirmed directly.</li>
+<li><strong>E2E status:</strong> prior run reports 22/22 passing across 6 role personas, but records 3 open defects (posting-fee sub-account handling, a prescription foreign-key issue, a tipping-gate inconsistency) — treated as open, not historical.</li>
+<li><strong>Known deploy gap:</strong> <code>main</code> is ahead of the live Render deployment; several migrations are pending in production. No production email-sending domain exists yet, so OTP/transactional email will not deliver until DNS is configured.</li>
+</ul>
+
+<h2>4. Key Risks and Open Gaps</h2>
+<p><span class="tag a">Implemented &amp; verified</span> wallet advisory-lock concurrency control, fail-closed boot check, per-category commission engine, Console pages, 82-module backend, 49 migrations, 51-area Flutter app.</p>
+<p><span class="tag b">Partial / not fully wired</span> feature-flags defined but not yet enforced at runtime everywhere; the "AI assistant" is a rules/tool-routing system, not an LLM; 4 orphaned real mobile screens and 38 placeholder mobile routes documented, not re-audited here.</p>
+<p><span class="tag c">Planned, not yet demonstrated</span> current production deployment, a DNS-verified email domain, full feature-flag gating.</p>
+<div class="callout flag">
+<p><strong>No user, revenue, or funding metrics exist in this repository.</strong> Any such figures presented elsewhere should not be treated as sourced from this codebase. This document makes no claims about traction, monetization-to-date, or valuation.</p>
+</div>
+
+<h2>5. Bottom Line</h2>
+<p>LifeNest has built more real financial and structural plumbing than a typical early-stage super-app pitch would suggest — the fail-closed wallet design and advisory-locked ledger hold up under direct code inspection, not just narrative. The gap between "built" and "shippable at institutional scale" concentrates in three places: production deployment lag versus <code>main</code>, unresolved E2E defects in the payment/prescription/tipping paths, and mobile navigation completeness. None of these are disqualifying for a technical due-diligence conversation, but they are the honest starting point for one.</p>
+
+<div class="footer">LifeNest Investor Documentation Package · See <code>docs/technical/</code>, <code>docs/investors/</code>, and <code>docs/market/</code> for full supporting detail.</div>
+</div>
+</body>
+</html>

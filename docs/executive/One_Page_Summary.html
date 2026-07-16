@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LifeNest — One-Page Summary</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --ink:#1a2230; --sub:#4a5568; --line:#e2e6ec; --bg:#ffffff; --panel:#f6f8fb;
+  --accent:#0f6e5c; --accent-soft:#e6f3ef; --warn:#9a5b12; --warn-soft:#fdf1e0;
+  --flag:#7a1f2b; --flag-soft:#fbe9ea;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --ink:#e8ecf2; --sub:#a7b0bf; --line:#2b333f; --bg:#12161c; --panel:#1a2029;
+    --accent:#3fcf9e; --accent-soft:#123128; --warn:#e0a552; --warn-soft:#2e2410;
+    --flag:#ef8590; --flag-soft:#301316; }
+}
+*{box-sizing:border-box}
+body{margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif; line-height:1.6; font-size:15.5px;}
+.page{max-width:800px; margin:0 auto; padding:44px 30px 70px}
+.kicker{color:var(--accent); font-weight:600; letter-spacing:.06em; text-transform:uppercase; font-size:.76rem; margin:0 0 6px}
+h1{font-size:1.8rem; margin:0 0 14px; letter-spacing:-.01em}
+h2{font-size:1.05rem; margin:22px 0 8px; color:var(--accent)}
+p{margin:0 0 12px}
+ul{margin:0 0 14px; padding-left:20px}
+li{margin-bottom:6px}
+code{background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:.1em .4em; font-size:.88em; font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.grid{display:grid; grid-template-columns:1fr 1fr; gap:8px 20px; margin:10px 0 16px}
+.stat{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; font-size:.88rem}
+.callout{border-radius:10px; padding:14px 16px; margin:14px 0; font-size:.9rem}
+.callout.flag{background:var(--flag-soft); border-left:4px solid var(--flag)}
+.callout p:last-child{margin-bottom:0}
+.footer{margin-top:30px; padding-top:14px; border-top:1px solid var(--line); color:var(--sub); font-size:.78rem}
+@media print{ body{font-size:11.5px} .page{padding:0 8px} }
+</style>
+</head>
+<body>
+<div class="page">
+
+<p class="kicker">One-Page Summary</p>
+<h1>LifeNest</h1>
+<p><strong>What it is:</strong> A single-codebase super-app fusing three normally-separate products — a creator economy (short-form video, live rooms, tipping, coins, subscriptions), a digital healthcare marketplace (consultations, e-prescriptions, pharmacy/lab/hospital storefronts, health vault), and an institution portal ("Console") — on one shared financial ledger and one identity/verification pipeline.</p>
+
+<p><strong>The thesis:</strong> A creator's tip, a patient's consultation payment, and a pharmacy's order settlement all move through the same durable, advisory-locked wallet ledger. A verified doctor and a verified creator go through the same verification and role-elevation system. The shared backbone — not any single feature — is the defensibility argument, and it exists in code today.</p>
+
+<h2>Verified Build (as of 2026-07-16)</h2>
+<div class="grid">
+<div class="stat"><strong>82</strong> backend feature modules (NestJS)</div>
+<div class="stat"><strong>12</strong> institution Console pages (Next.js 15)</div>
+<div class="stat"><strong>51</strong> mobile feature directories (Flutter)</div>
+<div class="stat"><strong>49</strong> Prisma database migrations</div>
+</div>
+<ul>
+<li>Fail-closed wallet architecture with advisory-locked, hash-chained ledger — independently re-verified against source.</li>
+<li>Payments: Paystack + Korapay with automatic failover.</li>
+<li>Realtime: LiveKit for rooms/livestreams.</li>
+</ul>
+
+<h2>Monetization</h2>
+<p>Transaction-fee model, all admin-configurable with no deploy needed: marketplace/escrow commission (40% default), universal tipping commission (40%), coin economy conversion fee, institution/org-commerce commission (10%), plus posting fees, subscriptions, and paid room access (built, several off by default).</p>
+
+<h2>Current Status, Plainly Stated</h2>
+<ul>
+<li>Financial-integrity hardening: real, spot-checked against source — genuine fail-closed guard and advisory-lock concurrency control.</li>
+<li>Production readiness: ~68/100 per internal audit; <code>main</code> is ahead of what's deployed live on Render, with several migrations pending in production.</li>
+<li>The "AI assistant" in Console and mobile is a keyword/rules router today, not an LLM.</li>
+</ul>
+
+<div class="callout flag">
+<p><strong>No user, revenue, or funding data exists anywhere in the repository.</strong> This is a build-stage, not a traction-stage, snapshot.</p>
+</div>
+
+<h2>Bottom Line</h2>
+<p>More real financial and structural engineering exists here than a typical early-stage super-app pitch would suggest. The gap between "built" and "shippable at institutional scale" concentrates in production deployment lag, a short list of open end-to-end defects, and mobile navigation completeness — not in the core financial architecture.</p>
+
+<div class="footer">Full detail: see Executive_Summary.html and the complete due-diligence package in <code>docs/investors/</code>.</div>
+</div>
+</body>
+</html>

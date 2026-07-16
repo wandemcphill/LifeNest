@@ -1,6 +1,11 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { EligibilityService } from '../eligibility/eligibility.service';
 import { EligibilityAnswers } from '../eligibility/eligibility.core';
+import {
+  AssistantLlmIntent,
+  loadAssistantLlmConfig,
+  routeWithLlm,
+} from './assistant-llm.client';
 
 export type AssistantContext =
   | 'general'
@@ -37,66 +42,140 @@ const MEDICAL_DISCLAIMER =
  * never diagnoses, never decides eligibility (the rules engine + a verified
  * facility do), and always carries a defer-to-professional disclaimer.
  *
- * A large-language model can slot in behind this same interface later; the tool
- * routing, grounding, and safety rails stay the same.
+ * An LLM (Anthropic, via `assistant-llm.client.ts`) handles intent understanding
+ * for symptom/triage and general conversation when `ANTHROPIC_API_KEY` is
+ * configured — it is FORCED to pick one of a fixed set of tools and never
+ * allowed to emit unconstrained clinical text.
+ *
+ * Donation-eligibility content NEVER goes to the LLM. Free text about
+ * donation/blood/plasma/etc. — or anything in the `life_network` context —
+ * can include disclosures like HIV/hepatitis status, pregnancy, or recent
+ * surgery, so it is intercepted and resolved entirely in-process by the
+ * deterministic rules engine below, before the LLM path is ever considered.
+ * If no API key is set, or the LLM call fails or times out, this falls back
+ * to the regex-based router unchanged — fail closed to the safe deterministic
+ * behavior, never fail open to raw model output.
  */
 @Injectable()
 export class AssistantService {
   constructor(@Optional() private readonly eligibility?: EligibilityService) {}
 
-  reply(input: { context: AssistantContext; message: string }): AssistantReply {
-    const text = (input.message || '').toLowerCase();
+  async reply(
+    input: { context: AssistantContext; message: string },
+  ): Promise<AssistantReply> {
+    // Institution-console onboarding copilot — static, no LLM/rules routing needed.
+    if (input.context === 'institution_console') {
+      return this.orgOnboardingReply();
+    }
+
+    // Donation-eligibility content is sensitive and never leaves the process —
+    // resolved here, before any LLM routing is even considered.
+    if (this.isEligibilityIntent(input)) {
+      const text = (input.message || '').toLowerCase();
+      return this.eligibilityReply(this.extractEligibilityAnswers(text), [MEDICAL_DISCLAIMER]);
+    }
+
+    const llmConfig = loadAssistantLlmConfig();
+    if (!llmConfig) {
+      return this.replyWithRules(input);
+    }
+
+    try {
+      const intent = await routeWithLlm(llmConfig, input);
+      return this.replyFromIntent(intent);
+    } catch {
+      return this.replyWithRules(input);
+    }
+  }
+
+  private isEligibilityIntent(input: { context: AssistantContext; message: string }): boolean {
+    return (
+      input.context === 'life_network' ||
+      /donat|blood|eligib|plasma|platelet|donor/.test((input.message || '').toLowerCase())
+    );
+  }
+
+  private orgOnboardingReply(): AssistantReply {
+    return {
+      reply:
+        'I can help you set up your organization — create your profile, add ' +
+        'services, invite staff, or manage inventory. What would you like to do first?',
+      usedTools: ['org_onboarding'],
+      disclaimers: [],
+      suggestedActions: [
+        { label: 'Set up profile', route: '/console/profile' },
+        { label: 'Add a service', route: '/console/services' },
+        { label: 'Invite staff', route: '/console/staff' },
+      ],
+    };
+  }
+
+  private replyFromIntent(intent: AssistantLlmIntent): AssistantReply {
     const disclaimers = [MEDICAL_DISCLAIMER];
 
-    // Institution-console onboarding copilot.
-    if (input.context === 'institution_console') {
+    if (intent.tool === 'specialist_triage') {
       return {
         reply:
-          'I can help you set up your organization — create your profile, add ' +
-          'services, invite staff, or manage inventory. What would you like to do first?',
-        usedTools: ['org_onboarding'],
-        disclaimers: [],
-        suggestedActions: [
-          { label: 'Set up profile', route: '/console/profile' },
-          { label: 'Add a service', route: '/console/services' },
-          { label: 'Invite staff', route: '/console/staff' },
-        ],
+          `From what you described, a ${intent.specialty} may be able to help. I can't ` +
+          `diagnose — please book a consultation with a verified doctor to be sure.`,
+        usedTools: ['specialist_triage'],
+        disclaimers,
+        suggestedActions: [{ label: 'Book a consultation', route: '/consultations' }],
       };
     }
 
-    // Donation / eligibility intent.
-    if (
-      input.context === 'life_network' ||
-      /donat|blood|eligib|plasma|platelet|donor/.test(text)
-    ) {
-      const answers = this.extractEligibilityAnswers(text);
-      const usedTools: AssistantTool[] = [];
-      let reply: string;
+    return {
+      reply: intent.message || 'How can I help — donation eligibility, care, or a health topic?',
+      usedTools: [],
+      disclaimers,
+      suggestedActions: [
+        { label: 'Explore Life Network', route: '/life-network' },
+        { label: 'Book a consultation', route: '/consultations' },
+      ],
+    };
+  }
 
-      if (this.eligibility && Object.keys(answers).length > 0) {
-        const r = this.eligibility.check('blood', answers);
-        usedTools.push('eligibility_check');
-        const lead =
-          r.result === 'eligible'
-            ? 'Based on that, you may be eligible to donate.'
-            : r.result === 'deferred_permanent'
-              ? 'Based on that, donation would not be advised.'
-              : 'Based on that, you may need to wait or be reviewed first.';
-        reply = [lead, ...r.reasons, r.educational].join(' ');
-      } else {
-        reply =
-          'You can check whether you are eligible to donate in about a minute. ' +
-          MEDICAL_DISCLAIMER;
-      }
+  private eligibilityReply(
+    answers: EligibilityAnswers,
+    disclaimers: string[],
+  ): AssistantReply {
+    const usedTools: AssistantTool[] = [];
+    let reply: string;
 
-      return {
-        reply,
-        usedTools,
-        disclaimers,
-        suggestedActions: [
-          { label: 'Check your eligibility', route: '/life-network' },
-        ],
-      };
+    if (this.eligibility && Object.keys(answers).length > 0) {
+      const r = this.eligibility.check('blood', answers);
+      usedTools.push('eligibility_check');
+      const lead =
+        r.result === 'eligible'
+          ? 'Based on that, you may be eligible to donate.'
+          : r.result === 'deferred_permanent'
+            ? 'Based on that, donation would not be advised.'
+            : 'Based on that, you may need to wait or be reviewed first.';
+      reply = [lead, ...r.reasons, r.educational].join(' ');
+    } else {
+      reply =
+        'You can check whether you are eligible to donate in about a minute. ' +
+        MEDICAL_DISCLAIMER;
+    }
+
+    return {
+      reply,
+      usedTools,
+      disclaimers,
+      suggestedActions: [{ label: 'Check your eligibility', route: '/life-network' }],
+    };
+  }
+
+  // Fallback used when no LLM is configured, or the LLM call fails/times out.
+  // Note: eligibility content never reaches here in the normal `reply()` path —
+  // it's intercepted earlier — but the check is kept here too so this method
+  // remains safe to call directly (e.g. in tests) without that guarantee.
+  private replyWithRules(input: { context: AssistantContext; message: string }): AssistantReply {
+    const text = (input.message || '').toLowerCase();
+    const disclaimers = [MEDICAL_DISCLAIMER];
+
+    if (this.isEligibilityIntent(input)) {
+      return this.eligibilityReply(this.extractEligibilityAnswers(text), disclaimers);
     }
 
     // Symptom / triage intent.

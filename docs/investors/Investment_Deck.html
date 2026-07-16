@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LifeNest — Investment Deck</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --ink:#1a2230; --sub:#4a5568; --line:#e2e6ec; --bg:#ffffff; --panel:#f6f8fb;
+  --accent:#0f6e5c; --accent-soft:#e6f3ef; --warn:#9a5b12; --warn-soft:#fdf1e0;
+  --flag:#7a1f2b; --flag-soft:#fbe9ea;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --ink:#e8ecf2; --sub:#a7b0bf; --line:#2b333f; --bg:#12161c; --panel:#1a2029;
+    --accent:#3fcf9e; --accent-soft:#123128; --warn:#e0a552; --warn-soft:#2e2410;
+    --flag:#ef8590; --flag-soft:#301316; }
+}
+*{box-sizing:border-box}
+body{margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif; line-height:1.6; font-size:15.5px;}
+.page{max-width:920px; margin:0 auto; padding:48px 28px 96px}
+.kicker{color:var(--accent); font-weight:600; letter-spacing:.06em; text-transform:uppercase; font-size:.76rem; margin:0 0 6px}
+h1{font-size:2rem; margin:0 0 8px; letter-spacing:-.01em}
+.subtitle{color:var(--sub); font-size:.95rem; margin:0 0 30px}
+.slide{border:1px solid var(--line); border-radius:14px; padding:26px 28px; margin:0 0 22px; background:var(--panel)}
+.slide-num{color:var(--accent); font-size:.74rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; margin:0 0 4px}
+.slide h2{margin:0 0 14px; font-size:1.35rem}
+p{margin:0 0 12px}
+ul,ol{margin:0 0 12px; padding-left:20px}
+li{margin-bottom:6px}
+table{width:100%; border-collapse:collapse; margin:10px 0 14px; font-size:.88rem; background:var(--bg)}
+th,td{text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top}
+th{background:var(--bg); font-weight:600}
+code{background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:.1em .4em; font-size:.85em; font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.callout{border-radius:8px; padding:12px 16px; margin:12px 0; font-size:.88rem}
+.callout.verified{background:var(--accent-soft); border-left:4px solid var(--accent)}
+.callout.flag{background:var(--flag-soft); border-left:4px solid var(--flag)}
+.callout.gap{background:var(--warn-soft); border-left:4px solid var(--warn)}
+.callout p:last-child{margin-bottom:0}
+.tag{display:inline-block; font-size:.68rem; font-weight:700; letter-spacing:.03em; text-transform:uppercase; padding:2px 7px; border-radius:999px; margin-bottom:8px}
+.tag.ext{background:var(--warn-soft); color:var(--warn)}
+.tag.repo{background:var(--accent-soft); color:var(--accent)}
+.footer{margin-top:40px; padding-top:18px; border-top:1px solid var(--line); color:var(--sub); font-size:.78rem}
+@media print{ body{font-size:11.5px} .page{padding:0 8px} .slide{break-inside:avoid} }
+</style>
+</head>
+<body>
+<div class="page">
+
+<p class="kicker">Investment Deck · Draft</p>
+<h1>LifeNest</h1>
+<p class="subtitle">Prepared for institutional / strategic reviewers. Repo-verified claims cite file paths you can re-run yourself. Everything else is explicitly labeled. Source of truth: <code>LifeNestOmegaMerged</code> (git repo) and <code>LIFENEST_OVERVIEW.md</code> (2026-07-04).</p>
+
+<div class="slide">
+<p class="slide-num">Slide 1 · Problem</p>
+<span class="tag ext">External / market framing — not repo-verified</span>
+<h2>The Gap</h2>
+<ul>
+<li>Nigeria: ~232.7M people, but only 0.38 physicians per 1,000 (World Bank, 2023) — WHO Africa projects a 6.1M health-worker shortage by 2030.</li>
+<li>71.9% of Nigerian health spend is out-of-pocket (World Bank/WHO, 2023) — no reliable financing/trust layer between patients, providers, and payers.</li>
+<li>Nigeria's creator economy is large and mobile-first (165M mobile connections, ~95.9M internet users — DataReportal/World Bank), but monetization and healthcare commerce run on separate, disconnected rails.</li>
+<li>Institutions (pharmacies, labs, hospitals, wellness brands) largely lack affordable, self-serve digital storefront and booking infrastructure.</li>
+</ul>
+</div>
+
+<div class="slide">
+<p class="slide-num">Slide 2 · Solution</p>
+<span class="tag repo">Repo-verified</span>
+<h2>One Backbone, Three Surfaces</h2>
+<p>LifeNest unifies three normally-separate products on one financial and identity backbone: creator economy, healthcare marketplace, and an institution portal — so a verified creator, a verified doctor, and a verified pharmacy share the same wallet/ledger and role-verification pipeline. (<code>apps/api/src/modules/</code> — 82 feature modules counted directly.)</p>
+</div>
+
+<div class="slide">
+<p class="slide-num">Slide 3 · Product</p>
+<span class="tag repo">Repo-verified, current build</span>
+<h2>What's Built</h2>
+<table>
+<tr><th>Domain</th><th>What's built</th></tr>
+<tr><td>Creator economy</td><td>NestReel (video/reels), LiveKit rooms, livestreaming + gifting, universal tipping, coin economy, creator subscriptions, feeds/follows/discovery</td></tr>
+<tr><td>Healthcare marketplace</td><td>Escrow-backed consultations, prescriptions (issue → pharmacy → dispense), pharmacy storefronts, labs/hospitals directories &amp; appointments, health vault, professional verification with automatic role elevation</td></tr>
+<tr><td>Institution portal ("Console")</td><td>Org-scoped self-serve portal: overview, staff, inventory, billing, verification, service listings, setup copilot — 12 console pages confirmed</td></tr>
+<tr><td>Platform admin</td><td>Monetization panel (no-deploy config), payments-ops, audit log, security signals, analytics</td></tr>
+</table>
+<p>Stack: NestJS backend (82 modules), Next.js 15 admin/console, Flutter mobile (51 feature areas), PostgreSQL + Prisma (49 migrations), Redis/BullMQ, LiveKit realtime, Paystack + Korapay with automatic failover.</p>
+</div>
+
+<div class="slide">
+<p class="slide-num">Slide 4 · Market Opportunity</p>
+<span class="tag ext">External sources — not repo-verified</span>
+<h2>Sizing</h2>
+<ul>
+<li>Africa digital health market: USD 3.8B (2023) → USD 16.6B by 2030 at 23.4% CAGR (Grand View Research).</li>
+<li>Nigeria digital health/telemedicine market: directionally USD 1.5B (Ken Research).</li>
+<li>Nigeria current health expenditure per capita: USD 66.82 (World Bank/WHO, 2023).</li>
+</ul>
+<div class="callout flag"><p>These are third-party market-sizing figures, not LifeNest's actuals. LifeNest has not yet generated revenue, GMV, or user-base data validating a specific capture rate of this market.</p></div>
+</div>
+
+<div class="slide">
+<p class="slide-num">Slide 5 · Traction / Build Status</p>
+<span class="tag repo">Repo-verified only</span>
+<h2>What Exists Today</h2>
+<ul>
+<li>Creator-economy build: all 16 monetization phases marked complete.</li>
+<li>Financial-integrity remediation verdict recorded: "APPROVE FOR CREATOR PAYOUT LAUNCH."</li>
+<li>Production readiness: ~68/100 per internal audit (an earlier "38/100, in-memory" claim was investigated and refuted).</li>
+<li>Local E2E: 22/22 passing across 6 role personas, with 3 open defects documented (posting-fee sub-account, prescription FK, tipping-gate).</li>
+<li>Development velocity: 162 total commits, spanning 2026-06-05 to 2026-07-16 (~6 weeks) — the entire tracked history, evidenced directly via <code>git log</code>.</li>
+</ul>
+<div class="callout flag"><p><strong>Explicitly not yet true:</strong> no production deployment is live and current (<code>main</code> ahead of deployed Render API); no revenue, GMV, or user-count data exists anywhere in the repo.</p></div>
+</div>
+
+<div class="slide">
+<p class="slide-num">Slide 6 · Monetization</p>
+<span class="tag repo">Repo-verified, live in code</span>
+<h2>Take-Rate Model</h2>
+<table>
+<tr><th>Revenue stream</th><th>Default rate</th><th>Config knob</th></tr>
+<tr><td>Marketplace/escrow commission</td><td>40% platform / 60% earner</td><td>commission-policy engine</td></tr>
+<tr><td>Universal tipping commission</td><td>40%</td><td><code>TIP_COMMISSION_PERCENT</code></td></tr>
+<tr><td>Coin economy</td><td>configurable rate + fee</td><td><code>COIN_CONVERSION_RATE</code>, <code>COIN_CONVERSION_FEE</code></td></tr>
+<tr><td>Creator posting fees</td><td>0 (off by default)</td><td><code>PHOTO_POST_FEE</code>, etc.</td></tr>
+<tr><td>Institution/org-commerce commission</td><td>10%</td><td><code>ORG_COMMERCE_COMMISSION_PERCENT</code></td></tr>
+</table>
+<div class="callout gap"><p>A June 2026 internal planning model projects Year 5 revenue of USD 31.5M on USD 190M GMV and 2.6M MAU. <strong>This is a forward-looking planning assumption, not an actual or audited figure.</strong></p></div>
+</div>
+
+<div class="slide">
+<p class="slide-num">Slide 7 · Technology Moat</p>
+<span class="tag repo">Repo-verified</span>
+<h2>Why This Is Hard to Copy</h2>
+<ul>
+<li>Single-authority, fail-closed financial architecture: durable Postgres balance stores with advisory locks + hash-chained ledger entries; wallet/coin services refuse to boot in a degraded state.</li>
+<li>Idempotency on every money operation; reconciliation sagas proven under concurrent multi-process Postgres tests.</li>
+<li>Shared identity/verification backbone: automatic role elevation, re-read from the DB per request, with downgrade protection.</li>
+<li>Automated payouts with dual-provider (Paystack/Korapay) failover and webhook dedup.</li>
+</ul>
+</div>
+
+<div class="slide">
+<p class="slide-num">Slide 8 · Team</p>
+<div class="callout flag"><p><strong>Not evidenced in repo — founders to supply.</strong> <code>git log</code> shows 162 commits from a single author over the observed six-week window, plus 1 commit from a second (likely org-owner) account. This says nothing about the actual founding team, advisors, or contractors who may exist outside the git history.</p></div>
+</div>
+
+<div class="slide">
+<p class="slide-num">Slide 9 · Ask / Use of Funds</p>
+<div class="callout flag"><p><strong>Not in repo — placeholder, founders to supply.</strong> No funding amount, round structure, valuation, cap table, or use-of-funds breakdown exists anywhere in the codebase or its documentation.</p></div>
+</div>
+
+<div class="footer">LifeNest Investor Documentation Package · Full detail in <code>docs/investors/Due_Diligence.md</code> and <code>docs/investors/FAQ.md</code>.</div>
+</div>
+</body>
+</html>
