@@ -45,10 +45,10 @@ void main() {
       ),
     );
     expect(find.text('Trusted devices'), findsOneWidget);
-    expect(find.text('pixel-8'), findsOneWidget);
-    expect(find.textContaining('trusted-device-1'), findsWidgets);
-    expect(find.text('Install ID: trusted-device-1'), findsOneWidget);
-    expect(find.text('Device ID: pixel-8'), findsOneWidget);
+    expect(find.text('Android 15'), findsOneWidget);
+    expect(find.text('Status: Trusted'), findsOneWidget);
+    expect(find.text('Region: Lagos'), findsOneWidget);
+    expect(find.text('App version: 1.0.0'), findsOneWidget);
   });
 
   testWidgets('can revoke a trusted device from the privacy screen', (

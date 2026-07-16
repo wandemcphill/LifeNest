@@ -70,7 +70,7 @@ void main() {
     );
     await tester.enterText(find.widgetWithText(TextFormField, 'Amount'), '15000');
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Create protected booking'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Book & pay securely'));
     await tester.pumpAndSettle();
 
     expect(consultationRepository.lastRequest, isNotNull);

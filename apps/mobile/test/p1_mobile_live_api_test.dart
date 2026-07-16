@@ -1,9 +1,9 @@
-import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:lifenest_mobile/core/network/api_client.dart';
 import 'package:lifenest_mobile/core/network/lifenest_api_contracts.dart';
 import 'package:lifenest_mobile/features/auth/auth.dart';
@@ -166,7 +166,7 @@ class _RepositoryApiClient extends ApiClient {
   }
 }
 
-class _QueuedHttpClient implements HttpClient {
+class _QueuedHttpClient extends http.BaseClient {
   _QueuedHttpClient({required List<_QueuedHttpResponse> responses})
     : _responses = Queue<_QueuedHttpResponse>.from(responses);
 
@@ -174,112 +174,28 @@ class _QueuedHttpClient implements HttpClient {
   final List<_CapturedRequest> requests = <_CapturedRequest>[];
 
   @override
-  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (_responses.isEmpty) {
-      throw StateError('No queued HTTP response for $method $url.');
+      throw StateError(
+        'No queued HTTP response for ${request.method} ${request.url}.',
+      );
     }
-    final captured = _CapturedRequest(method: method, url: url);
+    final captured = _CapturedRequest(
+      method: request.method,
+      url: request.url,
+    );
+    for (final entry in request.headers.entries) {
+      captured.headers[entry.key.toLowerCase()] = entry.value;
+    }
     requests.add(captured);
-    return _QueuedHttpClientRequest(captured, _responses.removeFirst());
-  }
 
-  @override
-  void close({bool force = false}) {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _QueuedHttpClientRequest implements HttpClientRequest {
-  _QueuedHttpClientRequest(this._captured, this._response);
-
-  final _CapturedRequest _captured;
-  final _QueuedHttpResponse _response;
-
-  @override
-  final _MutableHttpHeaders headers = _MutableHttpHeaders();
-
-  @override
-  set contentLength(int value) {}
-
-  @override
-  set persistentConnection(bool value) {}
-
-  @override
-  void write(Object? object) {
-    _captured.body.write(object);
-  }
-
-  @override
-  Future<HttpClientResponse> close() async {
-    _captured.headers.addAll(headers.values);
-    return _StreamHttpClientResponse(_response);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _StreamHttpClientResponse extends Stream<List<int>>
-    implements HttpClientResponse {
-  _StreamHttpClientResponse(this._response);
-
-  final _QueuedHttpResponse _response;
-
-  @override
-  int get statusCode => _response.statusCode;
-
-  @override
-  HttpHeaders get headers => _ImmutableHttpHeaders();
-
-  @override
-  StreamSubscription<List<int>> listen(
-    void Function(List<int> event)? onData, {
-    Function? onError,
-    void Function()? onDone,
-    bool? cancelOnError,
-  }) {
-    final encoded = utf8.encode(jsonEncode(_response.body));
-    return Stream<List<int>>.fromIterable(<List<int>>[encoded]).listen(
-      onData,
-      onError: onError,
-      onDone: onDone,
-      cancelOnError: cancelOnError,
+    final response = _responses.removeFirst();
+    final bodyBytes = utf8.encode(jsonEncode(response.body));
+    return http.StreamedResponse(
+      Stream<List<int>>.value(bodyBytes),
+      response.statusCode,
     );
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _MutableHttpHeaders implements HttpHeaders {
-  final Map<String, String> values = <String, String>{};
-
-  @override
-  ContentType? contentType;
-
-  @override
-  void set(String name, Object value, {bool preserveHeaderCase = false}) {
-    values[name.toLowerCase()] = value.toString();
-  }
-
-  @override
-  void forEach(void Function(String name, List<String> values) action) {
-    for (final entry in values.entries) {
-      action(entry.key, <String>[entry.value]);
-    }
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _ImmutableHttpHeaders implements HttpHeaders {
-  @override
-  void forEach(void Function(String name, List<String> values) action) {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _QueuedHttpResponse {

@@ -54,11 +54,13 @@ void main() {
   ) async {
     await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
 
-    expect(find.text('Available Balance'), findsOneWidget);
-    expect(find.text('NGN 240,000'), findsOneWidget);
-    expect(find.text('NestPulse support'), findsOneWidget);
+    expect(find.text('Available balance'), findsOneWidget);
+    expect(find.text('₦240,000'), findsOneWidget);
+    expect(find.text('Support a creator'), findsOneWidget);
     expect(
-      find.text('Send one-time appreciation from wallet funds.'),
+      find.text(
+        'Show appreciation to creators you love, straight from your wallet.',
+      ),
       findsOneWidget,
     );
     expect(find.text('Quick appreciation'), findsOneWidget);

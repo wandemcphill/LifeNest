@@ -261,8 +261,8 @@ void main() {
       size: const Size(1400, 3600),
     );
 
-    expect(find.text('Rooms discovery'), findsOneWidget);
-    expect(find.text('Room player'), findsOneWidget);
+    expect(find.text('Rooms'), findsOneWidget);
+    expect(find.text('Find a room'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Room lobby'),
       800,

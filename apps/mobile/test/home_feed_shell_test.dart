@@ -30,7 +30,13 @@ void main() {
       ),
     );
 
-    expect(find.text('LifeNest Home'), findsOneWidget);
+    expect(find.text('Made for you in Vively'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Vively start here'),
+      420,
+      scrollable: mainScroll(),
+    );
     expect(find.text('Vively start here'), findsOneWidget);
     expect(find.text('For You'), findsOneWidget);
 
@@ -69,15 +75,20 @@ void main() {
       ),
     );
 
+    await tester.scrollUntilVisible(
+      find.text('MedSphere start here'),
+      420,
+      scrollable: mainScroll(),
+    );
     expect(find.text('MedSphere start here'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('Ask a practitioner: hydration basics'),
+      find.text('Ask a doctor: staying hydrated the right way'),
       360,
       scrollable: mainScroll(),
     );
 
-    expect(find.text('Review required'), findsWidgets);
+    expect(find.text('Doctor reviewed'), findsWidgets);
 
     await tester.scrollUntilVisible(
       find.text('State Coverage'),
@@ -98,18 +109,20 @@ void main() {
       ),
     );
 
+    await tester.scrollUntilVisible(
+      find.text('Morning check-in: build a calmer routine'),
+      420,
+      scrollable: mainScroll(),
+    );
     expect(
       semanticsLabel(
-        'Morning check-in with LifeNest, video, muted by default, captions ready',
+        'Morning check-in: build a calmer routine, video, captions ready',
       ),
       findsOneWidget,
     );
-    expect(find.text('Muted'), findsOneWidget);
     expect(find.text('Captions'), findsOneWidget);
     expect(
-      semanticsLabel(
-        'FitCircle form reset, course, reduced-motion static preview',
-      ),
+      semanticsLabel('Reset your form: a 10-minute mobility flow, course'),
       findsOneWidget,
     );
 

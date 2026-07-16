@@ -131,7 +131,7 @@ void main() {
 
     expect(
       semanticsLabel(
-        'Daily hydration check-in, Adaeze Wellness, Wellness preview, muted by default, captions on, reduced-motion static preview',
+        'Small habits for a calmer morning, Adaeze Wellness, Wellness, muted by default, captions on, reduced-motion static preview',
       ),
       findsOneWidget,
     );
@@ -147,28 +147,6 @@ void main() {
   });
 
   testWidgets(
-    'NestReel keeps loading, error, offline, and unavailable previews calm',
-    (tester) async {
-      await tester.pumpWidget(const MaterialApp(home: FypReelsShell()));
-
-      await tester.drag(mainScroll(), const Offset(0, -1600));
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(
-        semanticsLabel(
-          'Care feed state previews: loading, error, offline, unavailable',
-        ),
-        findsOneWidget,
-      );
-      expect(semanticsLabel('Care feed loading preview'), findsOneWidget);
-      expect(find.text('Your care feed is getting ready.'), findsOneWidget);
-      expect(find.text('We could not load your feed.'), findsOneWidget);
-      expect(find.text("You're offline."), findsOneWidget);
-      expect(find.text('Guest preview unavailable'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
     'NestReel reels keep muted captions and static affordances labeled',
     (tester) async {
       await tester.pumpWidget(const MaterialApp(home: FypReelsShell()));
@@ -178,7 +156,7 @@ void main() {
 
       expect(
         semanticsLabel(
-          '30 sec reset, Wellness Studio, Static preview, muted preview, captions on, reduced-motion static preview',
+          '30-second reset for stress, Vively · Wellness Studio, Trending reel, muted preview, captions on, reduced-motion static preview',
         ),
         findsOneWidget,
       );

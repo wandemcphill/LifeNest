@@ -4,11 +4,13 @@ import 'package:lifenest_mobile/core/navigation/lifenest_route_dispatcher.dart';
 import 'package:lifenest_mobile/core/providers/lifenest_providers.dart';
 import 'package:lifenest_mobile/core/network/api_client.dart';
 import 'package:lifenest_mobile/core/network/lifenest_websocket_client.dart';
+import 'package:lifenest_mobile/core/services/fcm_notification_service.dart';
+import 'package:lifenest_mobile/core/services/notification_router.dart';
 import 'package:lifenest_mobile/features/auth/auth.dart';
 import 'package:lifenest_mobile/features/feed/ui/fyp_reels_shell.dart';
 import 'package:lifenest_mobile/features/health_vault/health_vault.dart';
 import 'package:lifenest_mobile/features/notifications/data/notifications_repository.dart';
-import 'package:lifenest_mobile/features/preview/ui/wave_preview_hub.dart';
+import 'package:lifenest_mobile/features/profile/ui/profile_shell.dart';
 import 'package:lifenest_mobile/features/wave3/ui/community_learning_shells.dart';
 import 'package:lifenest_mobile/main.dart';
 import 'package:lifenest_mobile/navigation/app_shell.dart';
@@ -20,7 +22,7 @@ void main() {
     await tester.pumpWidget(LifeNestApp(providers: LifeNestProviders.local()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Choose a path'), findsOneWidget);
+    expect(find.text('Get started'), findsOneWidget);
     expect(find.text('Sign in'), findsWidgets);
     expect(find.text('Create account'), findsWidgets);
   });
@@ -36,6 +38,7 @@ void main() {
     providers.authSessionStore.overrideWith(authStore);
     providers.authRepository.overrideWith(authRepository);
     providers.websocketClient.overrideWith(realtime);
+    providers.fcmNotificationService.overrideWith(_FakeFcmNotificationService());
 
     await tester.pumpWidget(LifeNestApp(providers: providers));
     await tester.pumpAndSettle();
@@ -138,6 +141,11 @@ void main() {
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('HerbalNest start here'),
+      400,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('HerbalNest start here'), findsOneWidget);
   });
 
@@ -175,7 +183,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(Wave3CommunityLearningShell), findsOneWidget);
-    expect(find.text('Community learning shells'), findsOneWidget);
+    expect(find.text('Rooms & community'), findsOneWidget);
   });
 
   testWidgets('opens Wave 4-6 preview hub from profile destination', (
@@ -194,11 +202,17 @@ void main() {
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(WavePreviewHub), findsOneWidget);
-    expect(find.text('Account'), findsOneWidget);
-    expect(find.text('Creator & Commerce'), findsOneWidget);
-    expect(find.text('Healthcare'), findsOneWidget);
-    expect(find.text('Operations'), findsOneWidget);
+    expect(find.byType(ProfileShell), findsOneWidget);
+    expect(find.text('Your space'), findsOneWidget);
+    expect(find.text('Health Vault'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Settings'),
+      400,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Wallet & coins'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
   });
 
   testWidgets('signs out from the account menu and reports the handoff', (
@@ -214,6 +228,7 @@ void main() {
     providers.authRepository.overrideWith(authRepository);
     providers.notificationsRepository.overrideWith(notifications);
     providers.websocketClient.overrideWith(realtime);
+    providers.fcmNotificationService.overrideWith(_FakeFcmNotificationService());
 
     var signedOut = false;
 
@@ -346,6 +361,22 @@ class _FakeAuthRepository extends LifeNestAuthRepository {
 
 class _FakeApiClient extends ApiClient {
   _FakeApiClient() : super(baseUri: Uri.parse('http://localhost/api'));
+}
+
+// Avoids the real FcmNotificationService touching Firebase (no app
+// initialized in the test environment) when the session controller
+// registers/unregisters a push token during login, restore, and logout.
+class _FakeFcmNotificationService extends FcmNotificationService {
+  _FakeFcmNotificationService()
+      : super(
+          apiClient: _FakeApiClient(),
+          router: NotificationRouter(
+            navigatorKey: GlobalKey<NavigatorState>(),
+          ),
+        );
+
+  @override
+  Future<String?> getToken() async => null;
 }
 
 class _FakeWebSocketClient extends LifeNestWebSocketClient {

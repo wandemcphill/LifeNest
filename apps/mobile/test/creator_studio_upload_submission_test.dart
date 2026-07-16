@@ -158,7 +158,7 @@ void main() {
 
       expect(
         find.text(
-          'Connect a moderation repository before uploading creator media.',
+          "Your creator account isn't ready for uploads yet. Please try again shortly.",
         ),
         findsOneWidget,
       );

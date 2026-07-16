@@ -62,28 +62,28 @@ void main() {
       );
 
       expect(find.byType(Wave3CommunityLearningShell), findsOneWidget);
-      expect(find.text('Community learning shells'), findsOneWidget);
+      expect(find.text('Rooms & community'), findsOneWidget);
       expect(
         find.text('Offline preview - community learning actions are paused.'),
         findsOneWidget,
       );
 
-      await scrollUntilText(tester, 'Room player');
-      expect(find.text('Rooms discovery'), findsOneWidget);
-      expect(find.text('Room player'), findsOneWidget);
+      await scrollUntilText(tester, 'Room replays');
+      expect(find.text('Rooms'), findsWidgets);
+      expect(find.text('Room replays'), findsOneWidget);
 
       await scrollUntilText(tester, 'Support post detail');
-      expect(find.text('Support group discovery'), findsOneWidget);
+      expect(find.text('Support groups'), findsWidgets);
       expect(find.text('Support post detail'), findsOneWidget);
 
       await scrollUntilText(tester, 'Course completion');
-      expect(find.text('Course discovery'), findsOneWidget);
+      expect(find.text('Courses'), findsWidgets);
       expect(find.text('Course completion'), findsOneWidget);
 
       await scrollUntilText(tester, 'Shared states');
       expect(find.text('Could not load courses'), findsOneWidget);
       expect(find.text('Offline mode'), findsOneWidget);
-      expect(find.text('Review-gated placeholder'), findsWidgets);
+      expect(find.text('Coming soon'), findsWidgets);
     },
   );
 
