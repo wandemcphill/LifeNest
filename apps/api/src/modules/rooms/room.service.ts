@@ -13,7 +13,11 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { ReplayProcessingQueue } from '../../queues/replay-processing.queue';
 import { ConsultationService } from '../consultations/consultation.service';
 import { LiveKitTokenService } from '../livekit/services/livekit-token.service';
-import { RoomAccessService, type RoomAccessType } from './room-access.service';
+import {
+  ROOM_ACCESS_TYPES,
+  RoomAccessService,
+  type RoomAccessType,
+} from './room-access.service';
 import { RoomModerationService } from './room-moderation.service';
 import { RealtimeEventService } from '../realtime/realtime-event.service';
 import { ReplayService } from '../replays/replay.service';
@@ -146,6 +150,8 @@ interface HealthcareRoomRecord {
   participants: HealthcareParticipant[];
   messages: HealthcareThreadMessage[];
   recordings?: HealthcareRoomRecording[];
+  accessType?: RoomAccessType;
+  accessPriceNgn?: number;
 }
 
 interface HealthcareThreadMessage {
@@ -522,12 +528,42 @@ export class RoomService {
     };
   }
 
+  // Rooms default to FREE. A host may opt into ONE_TIME/SUBSCRIPTION/
+  // INVITE_ONLY at creation time; ONE_TIME requires a positive price so
+  // RoomAccessService.grantPurchase always has something real to charge.
+  private resolveRoomAccessConfig(data: any): {
+    accessType: RoomAccessType;
+    accessPriceNgn?: number;
+  } {
+    const requested = normaliseText(data.accessType)?.toUpperCase();
+    if (!requested) {
+      return { accessType: 'FREE' };
+    }
+    if (!ROOM_ACCESS_TYPES.includes(requested as RoomAccessType)) {
+      throw new BadRequestException(
+        `accessType must be one of ${ROOM_ACCESS_TYPES.join(', ')}.`,
+      );
+    }
+    const accessType = requested as RoomAccessType;
+    if (accessType === 'ONE_TIME') {
+      const price = Number(data.accessPriceNgn);
+      if (!Number.isFinite(price) || price <= 0) {
+        throw new BadRequestException(
+          'accessPriceNgn must be a positive amount for ONE_TIME rooms.',
+        );
+      }
+      return { accessType, accessPriceNgn: price };
+    }
+    return { accessType };
+  }
+
   async createRoom(data: any = {}) {
     this.assertNoDirectLifecycleMutation(data);
     const healthcareType = this.normaliseHealthcareRoomType(
       data.healthcareType ?? data.type ?? data.roomType,
     );
     const hostId = this.resolveHostId(data, healthcareType);
+    const accessConfig = this.resolveRoomAccessConfig(data);
     const roomType = healthcareType === 'consultation' ? 'consultation_room' : 'support_room';
     const participants = this.initialParticipants(data, hostId, healthcareType);
     const scheduledAt = toIso(data.scheduledAt ?? data.scheduledFor ?? data.startsAt);
@@ -554,6 +590,8 @@ export class RoomService {
           creatorOwnsStage: false,
           recordingEnabled: Boolean(data.recordingEnabled),
           scheduledAt: scheduledAt ? new Date(scheduledAt) : undefined,
+          accessType: accessConfig.accessType,
+          accessPriceNgn: accessConfig.accessPriceNgn,
           healthcareParticipants: {
             create: participants.map((participant) => ({
               userId: participant.userId,
@@ -614,6 +652,8 @@ export class RoomService {
       recordingEnabled: Boolean(data.recordingEnabled),
       recordingConsentRequired: Boolean(data.recordingConsentRequired ?? data.recordingEnabled),
       scheduledAt,
+      accessType: accessConfig.accessType,
+      accessPriceNgn: accessConfig.accessPriceNgn,
       createdAt: now,
       updatedAt: now,
       providerVerificationStatus:
@@ -1681,6 +1721,11 @@ export class RoomService {
       endedAt: toIso(room.endedAt),
       createdAt: toIso(room.createdAt) || nowIso(),
       updatedAt: toIso(room.updatedAt) || nowIso(),
+      accessType: (room.accessType as RoomAccessType) || 'FREE',
+      accessPriceNgn:
+        room.accessPriceNgn === null || room.accessPriceNgn === undefined
+          ? undefined
+          : Number(room.accessPriceNgn),
       participants: (room.healthcareParticipants || []).map((participant) => ({
         userId: participant.userId,
         role: participant.role,
@@ -1728,6 +1773,8 @@ export class RoomService {
       patientId: record.patientId,
       providerId: record.providerId,
       recordingEnabled: Boolean(record.recordingEnabled),
+      accessType: record.accessType || 'FREE',
+      accessPriceNgn: record.accessPriceNgn,
       scheduledAt: record.scheduledAt,
       startedAt: record.startedAt,
       endedAt: record.endedAt,
