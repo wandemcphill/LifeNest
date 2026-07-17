@@ -105,7 +105,7 @@ hr{border:none; border-top:1px solid var(--line); margin:36px 0}
 
 <h2>4. Key Risks and Open Gaps</h2>
 <p><span class="tag a">Implemented &amp; verified</span> wallet advisory-lock concurrency control, fail-closed boot check, per-category commission engine, Console pages, 82-module backend, 49 migrations, 51-area Flutter app.</p>
-<p><span class="tag b">Partial / not fully wired</span> feature-flags defined but not yet enforced at runtime everywhere; the "AI assistant" is a rules/tool-routing system, not an LLM; 4 orphaned real mobile screens and 38 placeholder mobile routes documented, not re-audited here.</p>
+<p><span class="tag b">Partial / not fully wired</span> feature-flags defined but not yet enforced at runtime everywhere; the "AI assistant" is now optionally LLM-backed for symptom-triage/general chat when <code>ANTHROPIC_API_KEY</code> is configured (updated 2026-07-17), falling back to the rules router otherwise — eligibility content never reaches the LLM regardless; production key configuration not verified; 4 orphaned real mobile screens and 38 placeholder mobile routes documented, not re-audited here.</p>
 <p><span class="tag c">Planned, not yet demonstrated</span> current production deployment, a DNS-verified email domain, full feature-flag gating.</p>
 <div class="callout flag">
 <p><strong>No user, revenue, or funding metrics exist in this repository.</strong> Any such figures presented elsewhere should not be treated as sourced from this codebase. This document makes no claims about traction, monetization-to-date, or valuation.</p>

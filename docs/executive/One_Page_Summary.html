@@ -67,7 +67,7 @@ code{background:var(--panel); border:1px solid var(--line); border-radius:4px; p
 <ul>
 <li>Financial-integrity hardening: real, spot-checked against source — genuine fail-closed guard and advisory-lock concurrency control.</li>
 <li>Production readiness: ~68/100 per internal audit; <code>main</code> is ahead of what's deployed live on Render, with several migrations pending in production.</li>
-<li>The "AI assistant" in Console and mobile is a keyword/rules router today, not an LLM.</li>
+<li>The "AI assistant" is now optionally LLM-backed for symptom-triage/general chat when <code>ANTHROPIC_API_KEY</code> is configured (updated 2026-07-17), falling back to the rules router otherwise — eligibility content always stays fully in-process; production key configuration not verified.</li>
 </ul>
 
 <div class="callout flag">
