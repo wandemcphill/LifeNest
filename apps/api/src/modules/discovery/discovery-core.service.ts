@@ -243,6 +243,59 @@ export class DiscoveryCoreService {
   ) {}
 
   discoverMarketplace(input: DiscoveryCoreQuery = {}): MarketplaceDiscoveryResponse {
+    return this.buildMarketplaceResponse(this.computeMarketplace(input), true);
+  }
+
+  getTopicDetail(topicId: string, input: DiscoveryCoreQuery = {}) {
+    const title = this.titleFromTopicId(topicId);
+    const limit = input.limit ?? 12;
+
+    // Prefer a real structured match against card category/providerCategory/tags
+    // (the same fields cardMatchesType/passesFilters use) over blind free-text
+    // search, so a topicId that corresponds to a real category or tag returns
+    // precisely those cards instead of a fuzzy title-keyword search. The
+    // topicId is converted to the same underscore-joined token shape used by
+    // providerCategory/tags (e.g. "home-visits" -> "home_visits") since
+    // normalized() alone only folds whitespace, not hyphens — without this,
+    // hyphenated topic ids (the shape real topic routes use, e.g.
+    // apps/mobile's "/topics/healthy-habits") would never structurally match.
+    //
+    // Both attempts are computed WITHOUT firing analytics (computeMarketplace
+    // has no side effects) — analytics are tracked exactly once, below, for
+    // whichever attempt is actually used. Tracking both would double-count
+    // discovery_marketplace_searched (and related) events on every topic-detail
+    // view where the structured attempt misses.
+    const taggedComputed = this.computeMarketplace({
+      ...input,
+      query: '',
+      providerCategory: this.topicCategoryToken(topicId),
+      limit,
+    });
+    const finalComputed = taggedComputed.cards.length > 0
+      ? taggedComputed
+      : this.computeMarketplace({ ...input, query: title, limit });
+    const related = this.buildMarketplaceResponse(finalComputed, true);
+
+    return Object.freeze({
+      topicId,
+      title,
+      description: `Marketplace results related to ${title}.`,
+      generatedAt: related.generatedAt,
+      relatedCards: related.results,
+      rails: related.rails,
+      safetyCopy: DISCOVERY_SAFETY_COPY,
+    });
+  }
+
+  private topicCategoryToken(topicId: string) {
+    return this.normalized(topicId.replace(/-/g, '_')) ?? '';
+  }
+
+  private computeMarketplace(input: DiscoveryCoreQuery = {}): {
+    filters: NormalizedDiscoveryFilters;
+    rankedCards: DiscoveryCard[];
+    cards: DiscoveryCard[];
+  } {
     const filters = this.normalizeFilters(input);
     const searchFilters = this.searchFilters(filters);
     const searchRanking = this.searchRanking(filters);
@@ -257,8 +310,21 @@ export class DiscoveryCoreService {
       .map((card) => this.withDiscoveryScore(card, filters))
       .sort((left, right) => right.score - left.score || left.title.localeCompare(right.title));
     const cards = rankedCards.slice(filters.offset, filters.offset + filters.limit);
+
+    return { filters, rankedCards, cards };
+  }
+
+  private buildMarketplaceResponse(
+    computed: {
+      filters: NormalizedDiscoveryFilters;
+      rankedCards: DiscoveryCard[];
+      cards: DiscoveryCard[];
+    },
+    track: boolean,
+  ): MarketplaceDiscoveryResponse {
+    const { filters, rankedCards, cards } = computed;
     const nextOffset = filters.offset + cards.length;
-    const analyticsEvents = this.trackDiscoveryAnalytics(filters, cards);
+    const analyticsEvents = track ? this.trackDiscoveryAnalytics(filters, cards) : [];
 
     return Object.freeze({
       query: filters.query,
@@ -282,25 +348,6 @@ export class DiscoveryCoreService {
           ),
         ),
       }),
-      safetyCopy: DISCOVERY_SAFETY_COPY,
-    });
-  }
-
-  getTopicDetail(topicId: string, input: DiscoveryCoreQuery = {}) {
-    const title = this.titleFromTopicId(topicId);
-    const related = this.discoverMarketplace({
-      ...input,
-      query: title,
-      limit: input.limit ?? 12,
-    });
-
-    return Object.freeze({
-      topicId,
-      title,
-      description: `Marketplace results related to ${title}.`,
-      generatedAt: related.generatedAt,
-      relatedCards: related.results,
-      rails: related.rails,
       safetyCopy: DISCOVERY_SAFETY_COPY,
     });
   }

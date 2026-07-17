@@ -1504,3 +1504,38 @@ test('DiscoveryCore keeps nearby healthcare and recommendation rails compatible 
     ),
   );
 });
+
+test('DiscoveryCore.getTopicDetail matches a real category/providerCategory before falling back to free text', async () => {
+  const { discovery, storefronts } = createDiscoveryCore();
+  const pharmacy = await storefronts.createStorefront({
+    name: 'Lagos Central Pharmacy',
+    type: 'pharmacy',
+    verified: true,
+  });
+  await storefronts.addProduct({
+    storefrontId: pharmacy.id,
+    name: 'Everyday Medication Pack',
+    description: 'Category-matched medication',
+    price: 1200,
+    stock: 5,
+    approvedForSale: true,
+  });
+
+  const structured = discovery.getTopicDetail('pharmacy');
+  assert.equal(structured.topicId, 'pharmacy');
+  assert.equal(structured.title, 'Pharmacy');
+  assert.ok(
+    structured.relatedCards.some((card) =>
+      card.id.startsWith(`storefront:${pharmacy.id}`),
+    ),
+    'a topicId matching a real providerCategory should return those cards structurally, not via free text',
+  );
+
+  const fallback = discovery.getTopicDetail('unknown-topic-xyz');
+  assert.equal(fallback.title, 'Unknown Topic Xyz');
+  assert.equal(fallback.description, 'Marketplace results related to Unknown Topic Xyz.');
+  assert.ok(
+    !fallback.relatedCards.some((card) => card.id.startsWith(`storefront:${pharmacy.id}`)),
+    'a topicId with no structural match and no keyword overlap should not surface the unrelated pharmacy card',
+  );
+});
