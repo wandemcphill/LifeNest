@@ -1,3 +1,5 @@
+<img src="executive/brand/lifenest-mark-only.png" alt="LifeNest logo" width="140">
+
 # LifeNest — Investor & Partner Documentation Index
 
 *Prepared as due-diligence material for institutional investors, healthcare executives, and strategic partners (including Dr. Funmi Adewara / Mobihealth International). Verified against the `LifeNestOmegaMerged` repository on 2026-07-16. Every document distinguishes: **(a)** implemented & verified in code, **(b)** partially implemented/stubbed, **(c)** planned but not found in code — and states plainly where no data exists rather than inferring or estimating it.*
