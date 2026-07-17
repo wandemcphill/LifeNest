@@ -19,7 +19,7 @@ Marketplace/escrow commission (40% default), universal tipping commission (40%),
 **Current status, plainly stated:**
 - Financial-integrity hardening: real, spot-checked against source — genuine fail-closed guard and advisory-lock concurrency control.
 - Production readiness: ~68/100 per internal audit; the platform's own `main` branch is ahead of what's deployed live on Render, and several migrations are pending in production.
-- The "AI assistant" is now optionally LLM-backed for symptom-triage/general chat when `ANTHROPIC_API_KEY` is configured (updated 2026-07-17), with graceful fallback to the original rules router — donation-eligibility content always stays fully in-process regardless; production key configuration not verified.
+- The "AI assistant" is optionally LLM-backed for symptom-triage/general chat when `ANTHROPIC_API_KEY` is configured, with graceful fallback to a rules router — donation-eligibility content always stays fully in-process regardless; production key configuration not verified.
 - No user, revenue, or funding data exists anywhere in the repository. This is a build-stage, not a traction-stage, snapshot.
 
 **Bottom line:** More real financial and structural engineering exists here than a typical early-stage super-app pitch would suggest. The gap between "built" and "shippable at institutional scale" is concentrated in production deployment lag, a short list of open end-to-end defects, and mobile navigation completeness — not in the core financial architecture.

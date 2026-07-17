@@ -31,7 +31,7 @@
 | [technical/Technical_Whitepaper.md](technical/Technical_Whitepaper.md) | Full architecture, money-flow walkthrough, deployment, CI gates |
 | [technical/System_Architecture.md](technical/System_Architecture.md) | Condensed structural reference card |
 | [technical/API_Overview.md](technical/API_Overview.md) | Backend surface summary (82 modules, auth model, payments integration) |
-| [technical/AI_Architecture.md](technical/AI_Architecture.md) | Honest accounting: the assistant is now optionally LLM-backed for triage/chat (2026-07-17 update), rules-only fallback, eligibility content always kept in-process |
+| [technical/AI_Architecture.md](technical/AI_Architecture.md) | Honest accounting: the assistant is optionally LLM-backed for triage/chat, rules-only fallback, eligibility content always kept in-process |
 | [technical/Security.md](technical/Security.md) | Authn/authz model, financial-integrity controls, current security gaps |
 | [technical/Product_Whitepaper.md](technical/Product_Whitepaper.md) | Full feature walkthrough by product surface, with implementation status per feature |
 
