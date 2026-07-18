@@ -56,5 +56,3 @@
 ## How to Read This Package
 
 Every document was produced by directly reading the `LifeNestOmegaMerged` source — not by restating prior marketing copy — and cites file paths for repo-derived claims. Where a document uses external market knowledge (competitor context, market sizing) or makes a strategic recommendation rather than a factual claim, it is labeled as such inline. **No user counts, revenue figures, GMV, funding history, cap table, or team roster exist anywhere in this repository** — any such figures appearing elsewhere should not be attributed to this codebase, and every document in this package says so explicitly rather than filling the gap with assumptions.
-
-*Underlying working drafts (identical content, flat naming) remain in `platform-docs/investor-package/` for reference.*
