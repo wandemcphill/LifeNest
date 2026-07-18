@@ -66,7 +66,7 @@ code{background:var(--panel); border:1px solid var(--line); border-radius:4px; p
 <h2>Current Status, Plainly Stated</h2>
 <ul>
 <li>Financial-integrity hardening: real, spot-checked against source — genuine fail-closed guard and advisory-lock concurrency control.</li>
-<li>Production readiness: ~68/100 per internal audit; <code>main</code> is ahead of what's deployed live on Render, with several migrations pending in production.</li>
+<li>Production readiness: <strong>APPROVED FOR CONTROLLED BETA</strong> per the 2026-07-17 Production Approval Board — API build/test suite, wallet/escrow/payment durability, and paid room-access enforcement all pass; mobile <code>flutter analyze</code> 0 issues, <code>flutter test</code> 278/0 failed. No open code defect. What remains: live-infrastructure rehearsal — <code>main</code> is ahead of what's deployed on Render, with pending migrations.</li>
 <li>The "AI assistant" is optionally LLM-backed for symptom-triage/general chat when <code>ANTHROPIC_API_KEY</code> is configured, falling back to a rules router otherwise — eligibility content always stays fully in-process; production key configuration not verified.</li>
 </ul>
 
@@ -75,7 +75,7 @@ code{background:var(--panel); border:1px solid var(--line); border-radius:4px; p
 </div>
 
 <h2>Bottom Line</h2>
-<p>More real financial and structural engineering exists here than a typical early-stage super-app pitch would suggest. The gap between "built" and "shippable at institutional scale" concentrates in production deployment lag, a short list of open end-to-end defects, and mobile navigation completeness — not in the core financial architecture.</p>
+<p>More real financial and structural engineering exists here than a typical early-stage super-app pitch would suggest. The gap between "built" and "shippable at institutional scale" concentrates entirely in live-infrastructure rehearsal — deployment currency, live restart/outage proof, real R2/LiveKit credentials, a mobile release, a DNS-verified email domain — not in missing code or the core financial architecture.</p>
 
 <div class="footer">Full detail: see Executive_Summary.html and the complete due-diligence package in <code>docs/investors/</code>.</div>
 </div>

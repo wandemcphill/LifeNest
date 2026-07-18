@@ -37,7 +37,7 @@ Backend modules confirmed present: `consultations`, `medical`, `health`, `health
 |---|---|---|
 | Doctor consultations (book → escrow pay → start → clinical notes) | **[VERIFIED]** module present; mobile `consultations` feature present | `apps/api/src/modules/consultations/` |
 | Crisis handoff / access-event audit trail | **[VERIFIED per overview]** not independently re-derived from consultations source in this pass | overview §3B |
-| Prescriptions (issue → pharmacy → dispense, with revisions) | **[PARTIAL — known defect]** a prior E2E run recorded a **prescription foreign-key defect** as an open, unresolved issue | `lifenest-e2e-journey-run.md` (per memory index); module present at `apps/api/src/modules/medical/` area (prescriptions are not a standalone top-level module — confirm exact home before citing further) |
+| Prescriptions (issue → pharmacy → dispense, with revisions) | **[VERIFIED — prior defect fixed]** a prescription foreign-key race found during an earlier E2E run was fixed (`consultations.book()` now awaits `flushClinicalPersistence()` before a following prescription write) and re-validated end-to-end in commit `6e17c9a` (2026-07-03) | `apps/api/src/modules/consultations/`; commit `6e17c9a` |
 | Pharmacy storefronts (store → products → paid orders) | **[VERIFIED]** module present; escrow-backed per prior audit | `apps/api/src/modules/storefronts/`, `inventory/` |
 | Laboratories, hospitals, directories, appointments | **[VERIFIED]** modules present | `hospitals/`, `hospital-directory/`, `lab-directory/`, `appointments/` |
 | Health vault, medical records | **[VERIFIED module exists, depth unverified]** | `apps/api/src/modules/health-vault/`, `medical/` |
@@ -45,7 +45,7 @@ Backend modules confirmed present: `consultations`, `medical`, `health`, `health
 | Visit safety | **[VERIFIED module exists, depth unverified]** | `apps/api/src/modules/visit-safety/` |
 | Professional verification with role elevation (professional→doctor, pharmacy→pharmacist, etc.) | **[VERIFIED per overview]** mechanism described as JWT-strategy DB re-read per request, no re-login needed; not re-derived from `auth`/`verification` source in this pass | `apps/api/src/modules/verification/`, `apps/api/src/modules/auth/`; overview §5 |
 
-**Known open defect** (per prior E2E journey record, not re-verified as fixed in this pass): a **posting-fee sub-account handling issue** and a **tipping-gate inconsistency** were also recorded alongside the prescription FK issue. Treat all three as open until a fresh E2E run confirms resolution.
+**Previously open defects, now fixed and re-validated:** a posting-fee sub-account routing issue (posting fees were charged from the creator's held earnings wallet instead of their spendable customer wallet, blocking the charge on the payout hold) and a tip-earnings withdrawal issue (creators couldn't withdraw tip/gift earnings from the correct sub-wallet) were fixed alongside the prescription FK race above, in the same commit (`6e17c9a`, 2026-07-03), with the full user journey re-validated end-to-end (22/22).
 
 ---
 

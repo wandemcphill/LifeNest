@@ -31,7 +31,7 @@ Every rate above is admin-configurable without a code deploy: each config class 
 
 ## 4. Explicit disclaimer: no production revenue data exists
 
-**There is no production usage, transaction-volume, or revenue data available for this platform at time of writing.** This document intentionally contains **no ARR figure, no user count, no transaction volume, and no revenue projection derived from real data** — none exists. Per `LIFENEST_OVERVIEW.md` §6, the platform is at "production readiness verified ~68/100" with a deploy lag between `main` and the live API; there has been no live creator-payout launch to generate real transaction history.
+**There is no production usage, transaction-volume, or revenue data available for this platform at time of writing.** This document intentionally contains **no ARR figure, no user count, no transaction volume, and no revenue projection derived from real data** — none exists. The platform's code is approved for controlled beta (Production Approval Board, 2026-07-17), but a deploy lag remains between `main` and the live API, and no live creator-payout launch has occurred — so there has been no live transaction history to generate real revenue data from, independent of code readiness.
 
 Any revenue arithmetic below is a **hypothetical illustrative model**, explicitly labeled as such, built only to show how the *mechanics* of the levers above compose into a take — not a forecast.
 

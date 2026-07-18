@@ -35,12 +35,15 @@ Repo-verified, with reproducible checks:
 - **Migrations**: ~40+ Prisma migrations tracked under `apps/api/src/database/prisma/`. `render:predeploy:prisma` runs `prisma validate` + `prisma migrate deploy` as a release gate.
 - **CI/release gates**: `npm run check` / `npm run check:strict` aggregate the check suite (`scripts/run-checks.mjs`); `render:build:api` / `render:build:console` define the Render build pipeline; `.github` workflows exist in-repo (not independently re-verified in this pass — recommend reviewers inspect `.github/workflows/` directly).
 - **Development velocity**: `git log --oneline` on the live repo returns 162 total commits, spanning 2026-06-05 to 2026-07-16 (all 162 fall within the last 90 days — i.e., this is the entire visible history, not a recent burst against a longer quiet base). Commit messages show a mix of feature work, bug fixes, and audit-driven remediation (e.g., "Fix all remaining pre-existing mobile test failures", "Remove all 7 review gates per explicit request", "Wire ... closing out the app-gap audit").
-- **Known technical gaps** (from `LIFENEST_OVERVIEW.md` §6, "Known open items"):
-  - Deploy lag — `main` is ahead of the live Render API; several pending migrations need `prisma migrate deploy` before new Console/economy endpoints work in production.
+- **Current status: APPROVED FOR CONTROLLED BETA** per the repo's own Production Approval Board (2026-07-17, superseding a 2026-06-12 "not approved" board). All code-level gates pass: API typecheck/build, the direct test suite (612 tests, 0 failed, 12 pre-existing DB-only skips), wallet/escrow/payment durability, commission-policy settlement, paid room-access enforcement, and CORS configuration (`render.yaml` `CORS_ORIGINS`/`ALLOWED_ORIGINS` now whitelist the real admin and mobile-web-preview origins, not placeholders). Mobile `flutter analyze`: 0 issues (was 60). `flutter test`: 278 passed, 0 failed (was 44 failures).
+- **Known infrastructure gaps** (not code — live rehearsal/operational proof not yet run):
+  - Deploy lag — `main` is ahead of the live Render API; several pending migrations (including `UserDevice`) need `prisma migrate deploy` before new Console/economy endpoints work in production.
   - No production email-sending domain yet — OTP/transactional email won't deliver until DNS-verified.
-  - CORS origins in `render.yaml` are placeholders pending the real deployed admin origin.
-  - Feature flags are defined in `packages/contracts` but not yet enforced/gating.
-  - Firebase/push notification credentials are deploy-pending (`sync:false` in `render.yaml`).
+  - No live boot/restart/outage rehearsal has been run for API+worker+scheduler+Postgres+Redis together.
+  - R2 and LiveKit have not been exercised against real production-like credentials.
+  - Alert-webhook and backup/restore proof have not been exercised live.
+  - Feature flags are enforced on Life Network/Console-adjacent surfaces but not yet on the clinical core (consultations, prescriptions, lab orders, pharmacy verification).
+  - Firebase/push notification credentials are deploy-pending (`sync:false` in `render.yaml`); a mobile release hasn't shipped to populate real FCM tokens.
 
 ## D. Product
 
@@ -49,9 +52,9 @@ Repo-verified feature completeness (see `10-investment-deck.md` §3 for the full
 - Healthcare marketplace: consultations, prescriptions, pharmacy storefronts, labs/hospitals/appointments, health vault, professional verification with automatic role elevation.
 - Institution Console: all 8 org-scoped surfaces live (overview, profile/branches, staff/seats, inventory+alerts, billing/plan, verification, service listings/analytics, AI setup copilot); consumer booking flow shipped.
 - Platform admin: monetization panel, payments-ops, audit log, security signals, analytics.
-- E2E: local journey passes 22/22 across all 6 role personas (`LIFENEST_OVERVIEW.md` §6).
+- E2E: local journey passes 22/22 across all 6 role personas; 3 defects found during that run (posting-fee sub-account routing, a prescription foreign-key race, tip-earnings withdrawal blocked by the payout hold) were fixed and re-validated end-to-end in commit `6e17c9a` (2026-07-03) — confirmed against git history, not merely asserted.
 
-Not verified in this pass: production-environment behavior (see deploy lag above), load/scale testing beyond what's documented in `docs/THREAD_G4B_LIVE_TURBULENCE_CERTIFICATION.md`, `docs/CHAOS_CERTIFICATION.md`, and related thread reports (reviewers should read those directly rather than rely on this summary).
+Not verified in this pass: live production-infrastructure behavior (see infrastructure gaps above), load/scale testing beyond what's documented in `docs/THREAD_G4B_LIVE_TURBULENCE_CERTIFICATION.md`, `docs/CHAOS_CERTIFICATION.md`, and related thread reports (reviewers should read those directly rather than rely on this summary).
 
 ## E. Team
 

@@ -18,10 +18,10 @@ Marketplace/escrow commission (40% default), universal tipping commission (40%),
 
 **Current status, plainly stated:**
 - Financial-integrity hardening: real, spot-checked against source — genuine fail-closed guard and advisory-lock concurrency control.
-- Production readiness: ~68/100 per internal audit; the platform's own `main` branch is ahead of what's deployed live on Render, and several migrations are pending in production.
+- Production readiness: **APPROVED FOR CONTROLLED BETA** per the 2026-07-17 Production Approval Board — API build/test suite, wallet/escrow/payment durability, and paid room-access enforcement all pass; mobile `flutter analyze` 0 issues, `flutter test` 278/0 failed. No open code defect. What remains is live-infrastructure rehearsal: `main` is ahead of what's deployed on Render, pending migrations, and no live boot/restart/outage proof yet.
 - The "AI assistant" is optionally LLM-backed for symptom-triage/general chat when `ANTHROPIC_API_KEY` is configured, with graceful fallback to a rules router — donation-eligibility content always stays fully in-process regardless; production key configuration not verified.
 - No user, revenue, or funding data exists anywhere in the repository. This is a build-stage, not a traction-stage, snapshot.
 
-**Bottom line:** More real financial and structural engineering exists here than a typical early-stage super-app pitch would suggest. The gap between "built" and "shippable at institutional scale" is concentrated in production deployment lag, a short list of open end-to-end defects, and mobile navigation completeness — not in the core financial architecture.
+**Bottom line:** More real financial and structural engineering exists here than a typical early-stage super-app pitch would suggest. The gap between "built" and "shippable at institutional scale" is concentrated entirely in live-infrastructure rehearsal — deployment currency, live restart/outage proof, real R2/LiveKit credentials, a mobile release, a DNS-verified email domain — not in missing code or the core financial architecture.
 
 *Full detail: see Executive_Summary.html and the complete due-diligence package.*
