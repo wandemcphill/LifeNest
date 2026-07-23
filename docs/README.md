@@ -34,6 +34,7 @@
 | [technical/AI_Architecture.md](technical/AI_Architecture.md) | Honest accounting: the assistant is optionally LLM-backed for triage/chat, rules-only fallback, eligibility content always kept in-process |
 | [technical/Security.md](technical/Security.md) | Authn/authz model, financial-integrity controls, current security gaps |
 | [technical/Product_Whitepaper.md](technical/Product_Whitepaper.md) | Full feature walkthrough by product surface, with implementation status per feature |
+| [technical/Complete_Feature_Inventory.md](technical/Complete_Feature_Inventory.md) | **Every** backend module (82), mobile feature area (52), and admin/console page — no omissions, verification depth marked per item |
 
 ## Market & Strategy
 
