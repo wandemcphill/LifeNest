@@ -11,6 +11,7 @@ export class CareCircleController {
     return this.careCircle.invite(user.id, {
       patientId: body?.patientId,
       caregiverId: body?.caregiverId,
+      caregiverEmail: body?.caregiverEmail,
       permissions: body?.permissions,
       expiresAt: body?.expiresAt,
     });
