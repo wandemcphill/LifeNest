@@ -1,11 +1,5 @@
-import { Inject, Injectable, OnModuleInit, Optional } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
-interface ConsultationDispenseSync {
-  applyPharmacyDispense(
-    prescriptionId: string,
-    fulfillment: Readonly<Record<string, unknown>>,
-  ): unknown;
-}
 
 export type StorefrontType = 'pharmacy' | 'hospital' | 'lab' | 'professional' | 'general';
 
@@ -315,8 +309,6 @@ type StorefrontFollowers = Map<string, string>;
 export class StorefrontService implements OnModuleInit {
   constructor(
     private readonly prisma?: PrismaService,
-    @Optional() @Inject('ConsultationService')
-    private readonly consultations?: ConsultationDispenseSync,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -990,12 +982,6 @@ export class StorefrontService implements OnModuleInit {
       this.releaseOrderInventory(order);
     } else if (order.inventoryReservationStatus === 'reserved' && nextStatus === 'fulfilled') {
       this.fulfillOrderInventory(order);
-    }
-    if (nextStatus === 'fulfilled' && order.prescriptionId) {
-      this.consultations?.applyPharmacyDispense(order.prescriptionId, {
-        orderId, pharmacyId: order.storefrontId, pharmacistId: actorId,
-        dispensedAt: updated.updatedAt,
-      });
     }
     this.orders.set(orderId, updated);
 
