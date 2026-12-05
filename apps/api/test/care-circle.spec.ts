@@ -27,6 +27,7 @@ const { CareCircleService } = require('../src/modules/care-circle/care-circle.se
 
 function fixture() {
   const grants = new Map<string, any>();
+  const tasks = new Map<string, any>();
   const users = new Map([
     ['patient-1', { id: 'patient-1', isMinor: false, guardianId: null }],
     ['caregiver-1', { id: 'caregiver-1', email: 'caregiver@example.com', isMinor: false, guardianId: null }],
@@ -45,7 +46,7 @@ function fixture() {
       upsert: async ({ where, create, update }: any) => {
         const key = where.patientId_caregiverId.patientId + ':' + where.patientId_caregiverId.caregiverId;
         const old = grants.get(key);
-        const row = { ...(old || create), ...(old ? update : {}), status: old?.status || create.status || 'pending', id: old?.id || create.id };
+        const row = { ...(old || create), ...(old ? update : {}), status: (old ? update.status : create.status) || old?.status || 'pending', id: old?.id || create.id };
         grants.set(key, row);
         grants.set(row.id, row);
         return row;
@@ -58,6 +59,22 @@ function fixture() {
         return next;
       },
       findMany: async () => [...new Set(grants.values())],
+    },
+    careCircleTask: {
+      findUnique: async ({ where }: any) => tasks.get(where.id) || null,
+      findMany: async ({ where }: any) => [...tasks.values()].filter((task) => task.patientId === where.patientId),
+      create: async ({ data }: any) => {
+        const now = new Date();
+        const row = { ...data, status: 'open', completedAt: null, createdAt: now, updatedAt: now };
+        tasks.set(row.id, row);
+        return row;
+      },
+      update: async ({ where, data }: any) => {
+        const old = tasks.get(where.id);
+        const row = { ...old, ...data, updatedAt: new Date() };
+        tasks.set(row.id, row);
+        return row;
+      },
     },
   };
   const auditEvents: any[] = [];
@@ -113,4 +130,75 @@ test('caregiver invitations can resolve an existing account by email', async () 
   });
   assert.equal(invitation.caregiverId, 'caregiver-1');
   assert.equal(invitation.status, 'pending');
+});
+
+
+test('care coordination tasks require a live care_coordination grant and support status changes', async () => {
+  const { service, auditEvents } = fixture();
+  const created = await service.createTask('patient-1', {
+    title: 'Arrange transport',
+    description: 'Confirm pickup time with the family member.',
+    dueAt: '2026-12-10T09:00:00.000Z',
+  });
+  assert.equal(created.title, 'Arrange transport');
+  assert.equal(created.status, 'open');
+
+  await assert.rejects(() => service.listTasks('caregiver-1', 'patient-1'), ForbiddenException);
+  const invitation = await service.invite('patient-1', {
+    caregiverId: 'caregiver-1',
+    permissions: ['appointments'],
+  });
+  await service.accept('caregiver-1', invitation.id);
+  await assert.rejects(() => service.listTasks('caregiver-1', 'patient-1'), ForbiddenException);
+
+  const coordinationInvitation = await service.invite('patient-1', {
+    caregiverId: 'caregiver-1',
+    permissions: ['care_coordination'],
+  }).catch(() => null);
+  // An active grant must be explicitly revoked before the patient issues a new invitation.
+  assert.equal(coordinationInvitation, null);
+  await service.revoke('patient-1', invitation.id);
+  const nextInvitation = await service.invite('patient-1', {
+    caregiverId: 'caregiver-1',
+    permissions: ['care_coordination'],
+  });
+  await service.accept('caregiver-1', nextInvitation.id);
+
+  const caregiverTasks = await service.listTasks('caregiver-1', 'patient-1');
+  assert.equal(caregiverTasks.length, 1);
+  const completed = await service.updateTaskStatus('caregiver-1', created.id, 'completed');
+  assert.equal(completed.status, 'completed');
+  assert.ok(completed.completedAt instanceof Date);
+  await assert.rejects(() => service.updateTaskStatus('caregiver-1', created.id, 'diagnosed'), BadRequestException);
+  assert.equal(auditEvents.filter((event) => event.entityType === 'care_circle_task').length, 2);
+});
+
+test('registered guardian can coordinate tasks for a minor but unrelated members cannot', async () => {
+  const { service } = fixture();
+  const task = await service.createTask('guardian-1', {
+    patientId: 'minor-1',
+    title: 'Arrange school pickup',
+  });
+  assert.equal(task.patientId, 'minor-1');
+  const guardianTasks = await service.listTasks('guardian-1', 'minor-1');
+  assert.equal(guardianTasks.length, 1);
+  await assert.rejects(() => service.listTasks('caregiver-1', 'minor-1'), ForbiddenException);
+  await assert.rejects(() => service.createTask('caregiver-1', {
+    patientId: 'minor-1',
+    title: 'Unapproved task',
+  }), ForbiddenException);
+});
+
+test('care coordination tasks validate practical task fields and date values', async () => {
+  const { service } = fixture();
+  await assert.rejects(() => service.createTask('patient-1', {
+    title: '   ',
+  }), BadRequestException);
+  await assert.rejects(() => service.createTask('patient-1', {
+    title: 'x'.repeat(121),
+  }), BadRequestException);
+  await assert.rejects(() => service.createTask('patient-1', {
+    title: 'Arrange transport',
+    dueAt: 'not-a-date',
+  }), BadRequestException);
 });

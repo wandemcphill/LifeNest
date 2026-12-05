@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 
 export const CARE_CIRCLE_PERMISSIONS = ['appointments', 'care_coordination', 'care_plan'] as const;
 export type CareCirclePermission = typeof CARE_CIRCLE_PERMISSIONS[number];
+export type CareCircleTaskStatus = 'open' | 'in_progress' | 'completed' | 'cancelled';
 
 @Injectable()
 export class CareCircleService {
@@ -96,6 +97,142 @@ export class CareCircleService {
         caregiver: { select: { id: true, fullName: true, displayName: true } },
       },
     });
+  }
+
+
+  async listTasks(actorId: string, patientId = actorId) {
+    await this.assertCanCoordinate(actorId, patientId);
+    return this.prisma.careCircleTask.findMany({
+      where: { patientId },
+      orderBy: [{ status: 'asc' }, { dueAt: 'asc' }, { createdAt: 'desc' }],
+      select: {
+        id: true,
+        patientId: true,
+        createdById: true,
+        title: true,
+        description: true,
+        status: true,
+        dueAt: true,
+        completedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        creator: { select: { id: true, displayName: true, fullName: true } },
+      },
+    });
+  }
+
+  async createTask(actorId: string, input: {
+    patientId?: string;
+    title: string;
+    description?: string;
+    dueAt?: string;
+  }) {
+    const patientId = input.patientId || actorId;
+    await this.assertCanCoordinate(actorId, patientId);
+    const title = this.normalizeTaskText(input.title, 120, 'Task title', true)!;
+    const description = this.normalizeTaskText(input.description, 500, 'Task description', false);
+    const dueAt = this.parseTaskDate(input.dueAt);
+    const task = await this.prisma.careCircleTask.create({
+      data: {
+        id: randomUUID(),
+        patientId,
+        createdById: actorId,
+        title,
+        ...(description ? { description } : {}),
+        ...(dueAt ? { dueAt } : {}),
+      },
+      select: {
+        id: true,
+        patientId: true,
+        createdById: true,
+        title: true,
+        description: true,
+        status: true,
+        dueAt: true,
+        completedAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+    await this.audit.logDurable({
+      actorId,
+      action: 'care_circle.task_created',
+      entityType: 'care_circle_task',
+      entityId: task.id,
+      metadata: { patientId, status: task.status },
+    });
+    return task;
+  }
+
+  async updateTaskStatus(actorId: string, taskId: string, status: string) {
+    const allowed = ['open', 'in_progress', 'completed', 'cancelled'];
+    if (!allowed.includes(status)) {
+      throw new BadRequestException('Choose a valid care-task status.');
+    }
+    const existing = await this.prisma.careCircleTask.findUnique({ where: { id: taskId } });
+    if (!existing) throw new NotFoundException('Care task was not found.');
+    await this.assertCanCoordinate(actorId, existing.patientId);
+    const normalizedStatus = status as CareCircleTaskStatus;
+    const completedAt = normalizedStatus === 'completed' ? (existing.completedAt || new Date()) : null;
+    const task = await this.prisma.careCircleTask.update({
+      where: { id: taskId },
+      data: { status: normalizedStatus, completedAt },
+      select: {
+        id: true,
+        patientId: true,
+        createdById: true,
+        title: true,
+        description: true,
+        status: true,
+        dueAt: true,
+        completedAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+    await this.audit.logDurable({
+      actorId,
+      action: 'care_circle.task_status_updated',
+      entityType: 'care_circle_task',
+      entityId: task.id,
+      metadata: { patientId: task.patientId, status },
+    });
+    return task;
+  }
+
+  private async assertCanCoordinate(actorId: string, patientId: string) {
+    const patient = await this.prisma.user.findUnique({
+      where: { id: patientId },
+      select: { id: true, isMinor: true, guardianId: true },
+    });
+    if (!patient) throw new NotFoundException('Patient account was not found.');
+    if (patientId === actorId || (patient.isMinor && patient.guardianId === actorId)) {
+      return;
+    }
+    await this.assertPermission(patientId, actorId, 'care_coordination');
+  }
+
+  private normalizeTaskText(
+    value: string | undefined,
+    maxLength: number,
+    label: string,
+    required: boolean,
+  ): string | undefined {
+    const text = value?.trim() ?? '';
+    if (required && !text) throw new BadRequestException(`${label} is required.`);
+    if (text.length > maxLength) {
+      throw new BadRequestException(`${label} must be ${maxLength} characters or fewer.`);
+    }
+    return text || undefined;
+  }
+
+  private parseTaskDate(value?: string): Date | undefined {
+    if (!value?.trim()) return undefined;
+    const parsed = new Date(value);
+    if (!Number.isFinite(parsed.getTime())) {
+      throw new BadRequestException('Task due date must be a valid date.');
+    }
+    return parsed;
   }
 
   async assertPermission(patientId: string, caregiverId: string, permission: CareCirclePermission) {

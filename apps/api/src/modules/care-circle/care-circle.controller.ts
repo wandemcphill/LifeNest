@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { CareCircleService } from './care-circle.service';
 
@@ -30,5 +30,32 @@ export class CareCircleController {
   @Get()
   list(@CurrentUser() user: RequestUser) {
     return this.careCircle.list(user.id);
+  }
+
+  @Get('tasks')
+  listTasks(
+    @Query('patientId') patientId: string | undefined,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.careCircle.listTasks(user.id, patientId);
+  }
+
+  @Post('tasks')
+  createTask(@Body() body: any, @CurrentUser() user: RequestUser) {
+    return this.careCircle.createTask(user.id, {
+      patientId: body?.patientId,
+      title: body?.title,
+      description: body?.description,
+      dueAt: body?.dueAt,
+    });
+  }
+
+  @Patch('tasks/:taskId/status')
+  updateTaskStatus(
+    @Param('taskId') taskId: string,
+    @Body('status') status: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.careCircle.updateTaskStatus(user.id, taskId, status);
   }
 }

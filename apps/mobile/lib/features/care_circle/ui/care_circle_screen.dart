@@ -37,6 +37,8 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
   String? _currentUserId;
   List<CareCircleGrant> _grants = const [];
   final Map<String, List<CareCircleAppointment>> _appointments = {};
+  final Map<String, List<CareCircleTask>> _tasksByPatient = {};
+  final Set<String> _workingTaskIds = {};
   final Set<String> _expandedGrantIds = {};
   final Set<String> _loadingAppointmentGrantIds = {};
   final Set<String> _workingGrantIds = {};
@@ -82,9 +84,14 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
       }
 
       final grants = await _repository!.listGrants();
+      final taskPatientIds = _coordinationPatientIds(grants);
+      final taskResults = await _fetchTasks(taskPatientIds);
       if (!mounted) return;
       setState(() {
         _grants = grants;
+        _tasksByPatient
+          ..clear()
+          ..addAll(taskResults);
         _loading = false;
       });
     } on _CareCircleSignInRequired {
@@ -114,9 +121,14 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
     setState(() => _loading = true);
     try {
       final grants = await repository.listGrants();
+      final taskPatientIds = _coordinationPatientIds(grants);
+      final taskResults = await _fetchTasks(taskPatientIds);
       if (!mounted) return;
       setState(() {
         _grants = grants;
+        _tasksByPatient
+          ..clear()
+          ..addAll(taskResults);
         _loading = false;
         _error = null;
       });
@@ -126,6 +138,148 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
         _loading = false;
         _error = apiFailureText(error, fallback: 'Care Circle could not be refreshed.');
       });
+    }
+  }
+
+  List<String> _coordinationPatientIds(List<CareCircleGrant> grants) {
+    final userId = _currentUserId ?? '';
+    final ids = <String>{if (userId.isNotEmpty) userId};
+    for (final grant in grants) {
+      final active = grant.status == 'active' && !grant.isExpiredAt(DateTime.now());
+      final isAuthorizedActor = userId == grant.caregiverId || userId == grant.invitedById;
+      if (active && isAuthorizedActor && grant.permissions.contains('care_coordination')) {
+        ids.add(grant.patientId);
+      }
+    }
+    return ids.toList(growable: false);
+  }
+
+  Future<Map<String, List<CareCircleTask>>> _fetchTasks(
+    List<String> patientIds,
+  ) async {
+    final repository = _repository;
+    if (repository == null) return {};
+    final results = <String, List<CareCircleTask>>{};
+    for (final patientId in patientIds) {
+      try {
+        results[patientId] = await repository.listTasks(patientId);
+      } catch (_) {
+        // A patient-only task board can still render when other family
+        // members have not granted care-coordination permission.
+      }
+    }
+    return results;
+  }
+
+  Future<void> _createTask(String patientId) async {
+    final titleController = TextEditingController();
+    final descriptionController = TextEditingController();
+    DateTime? dueAt;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Add a care task'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleController,
+                  autofocus: true,
+                  maxLength: 120,
+                  decoration: const InputDecoration(
+                    labelText: 'Task',
+                    hintText: 'Arrange transport',
+                  ),
+                ),
+                TextField(
+                  controller: descriptionController,
+                  maxLength: 500,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Practical details (optional)',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      final today = DateTime.now();
+                      final selected = await showDatePicker(
+                        context: dialogContext,
+                        initialDate: dueAt ?? today,
+                        firstDate: DateTime(today.year - 1),
+                        lastDate: DateTime(today.year + 5),
+                      );
+                      if (selected != null) {
+                        setDialogState(() => dueAt = selected);
+                      }
+                    },
+                    icon: const Icon(Icons.event_outlined),
+                    label: Text(
+                      dueAt == null ? 'Add due date' : 'Due ${_formatDate(dueAt!)}',
+                    ),
+                  ),
+                ),
+                const Text(
+                  'Use tasks for practical coordination only. Do not enter diagnoses or clinical details.',
+                  style: TextStyle(color: _careCircleMuted, fontSize: 11, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (titleController.text.trim().isEmpty) return;
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text('Add task'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final title = titleController.text.trim();
+    final description = descriptionController.text.trim();
+    titleController.dispose();
+    descriptionController.dispose();
+    if (result != true || title.isEmpty || !mounted) return;
+    try {
+      await _repository!.createTask(
+        patientId: patientId,
+        title: title,
+        description: description,
+        dueAt: dueAt,
+      );
+      await _refresh();
+      if (mounted) _showMessage('Care task added.');
+    } catch (error) {
+      if (mounted) {
+        _showMessage(apiFailureText(error, fallback: 'The care task could not be created.'));
+      }
+    }
+  }
+
+  Future<void> _changeTaskStatus(CareCircleTask task, String status) async {
+    if (_workingTaskIds.contains(task.id)) return;
+    setState(() => _workingTaskIds.add(task.id));
+    try {
+      await _repository!.updateTaskStatus(task.id, status);
+      await _refresh();
+    } catch (error) {
+      if (mounted) {
+        _showMessage(apiFailureText(error, fallback: 'The task status could not be updated.'));
+      }
+    } finally {
+      if (mounted) setState(() => _workingTaskIds.remove(task.id));
     }
   }
 
@@ -284,6 +438,13 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
               if (_error != null) _errorCard(_error!),
               if (_error != null) const SizedBox(height: 14),
               if (_error == null) ...[
+                if (_coordinationPatientIds(_grants).isNotEmpty) ...[
+                  _sectionHeader('Care coordination', _tasksByPatient.values.fold<int>(0, (sum, tasks) => sum + tasks.length)),
+                  const SizedBox(height: 10),
+                  for (final patientId in _coordinationPatientIds(_grants))
+                    _taskBoard(patientId),
+                  const SizedBox(height: 14),
+                ],
                 _invitationForm(),
                 const SizedBox(height: 22),
                 _sectionHeader('Your Care Circle', _grants.length),
@@ -628,6 +789,140 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
           const Text(
             'Only scheduling details are shown. Clinical notes and records remain private.',
             style: TextStyle(color: _careCircleMuted, fontSize: 11, height: 1.3),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _taskBoard(String patientId) {
+    final userId = _currentUserId ?? '';
+    CareCircleGrant? grant;
+    for (final candidate in _grants) {
+      final active = candidate.status == 'active' &&
+          !candidate.isExpiredAt(DateTime.now()) &&
+          candidate.permissions.contains('care_coordination');
+      if (candidate.patientId == patientId &&
+          active &&
+          (userId == candidate.caregiverId || userId == candidate.invitedById)) {
+        grant = candidate;
+        break;
+      }
+    }
+    final isOwnBoard = patientId == userId;
+    final patientName = isOwnBoard
+        ? 'My care tasks'
+        : (grant?.patientName ?? 'Family member care tasks');
+    final tasks = _tasksByPatient[patientId] ?? const <CareCircleTask>[];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    patientName,
+                    style: const TextStyle(color: _careCircleInk, fontWeight: FontWeight.w900, fontSize: 15),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _loading ? null : () => _createTask(patientId),
+                  icon: const Icon(Icons.add_task_rounded, size: 18),
+                  label: const Text('Add task'),
+                ),
+              ],
+            ),
+            const Text(
+              'Practical support only — do not add medical records or clinical details.',
+              style: TextStyle(color: _careCircleMuted, fontSize: 11, height: 1.3),
+            ),
+            const SizedBox(height: 8),
+            if (tasks.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  'No care tasks yet. Add a practical task to coordinate with family.',
+                  style: TextStyle(color: _careCircleMuted, fontSize: 12),
+                ),
+              )
+            else
+              ...tasks.map(_taskTile),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _taskTile(CareCircleTask task) {
+    final working = _workingTaskIds.contains(task.id);
+    final statusColor = switch (task.status) {
+      'completed' => _careCircleAccent,
+      'in_progress' => const Color(0xFF1D64A6),
+      'cancelled' => _careCircleMuted,
+      _ => const Color(0xFF9A6700),
+    };
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F7F8),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            task.status == 'completed' ? Icons.check_circle_rounded : Icons.task_alt_rounded,
+            color: statusColor,
+            size: 19,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(task.title, style: const TextStyle(color: _careCircleInk, fontWeight: FontWeight.w800, fontSize: 13)),
+                if ((task.description ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(task.description!, style: const TextStyle(color: _careCircleMuted, fontSize: 11, height: 1.3)),
+                ],
+                if (task.dueAt != null) ...[
+                  const SizedBox(height: 4),
+                  Text('Due ${_formatDate(task.dueAt!)}', style: const TextStyle(color: _careCircleMuted, fontSize: 10)),
+                ],
+              ],
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Change task status',
+            enabled: !working,
+            onSelected: (status) => _changeTaskStatus(task, status),
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'open', child: Text('Open')),
+              PopupMenuItem(value: 'in_progress', child: Text('In progress')),
+              PopupMenuItem(value: 'completed', child: Text('Completed')),
+              PopupMenuItem(value: 'cancelled', child: Text('Cancelled')),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.only(left: 6, top: 2),
+              child: working
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : _statusBadge(
+                      switch (task.status) {
+                        'in_progress' => 'In progress',
+                        'completed' => 'Completed',
+                        'cancelled' => 'Cancelled',
+                        _ => 'Open',
+                      },
+                      statusColor,
+                    ),
+            ),
           ),
         ],
       ),
