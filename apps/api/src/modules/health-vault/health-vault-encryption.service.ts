@@ -89,7 +89,10 @@ export class HealthVaultEncryptionService {
       );
     }
     const envName = `LIFENEST_HEALTH_VAULT_KEY_${keyId.toUpperCase()}`;
-    const encoded = process.env[envName]?.trim();
+    const knownKeys: Record<string, string | undefined> = {
+      v1: process.env.LIFENEST_HEALTH_VAULT_KEY_V1,
+    };
+    const encoded = (knownKeys[keyId] ?? process.env[envName])?.trim();
     if (!encoded) {
       throw new ServiceUnavailableException(
         'Health Vault encryption is disabled because its server-side key is not configured.',
