@@ -64,6 +64,12 @@ class HealthVaultRepository {
     await _apiClient.delete(LifeNestApiEndpoints.healthVaultSavedReel(id));
   }
 
+  Future<void> removeSavedAiExplanation(String id) async {
+    await _apiClient.delete(
+      '$aiExplanationsPath/${Uri.encodeComponent(id)}',
+    );
+  }
+
   Future<HealthVaultSavedAiExplanation> saveAiExplanation(
     CreateSavedAiExplanationInput input,
   ) async {
@@ -74,11 +80,23 @@ class HealthVaultRepository {
     return HealthVaultSavedAiExplanation.fromJson(ApiJson.map(response.body));
   }
 
+  Future<void> removeReportMetadata(String id) async {
+    await _apiClient.delete(
+      '$reportsPath/${Uri.encodeComponent(id)}',
+    );
+  }
+
   Future<HealthVaultReportMetadataEntry> addReportMetadata(
     CreateReportMetadataInput input,
   ) async {
     final response = await _apiClient.post(reportsPath, body: input.toJson());
     return HealthVaultReportMetadataEntry.fromJson(ApiJson.map(response.body));
+  }
+
+  Future<void> removeMilestone(String id) async {
+    await _apiClient.delete(
+      '$milestonesPath/${Uri.encodeComponent(id)}',
+    );
   }
 
   Future<HealthVaultMilestone> addMilestone(CreateMilestoneInput input) async {
