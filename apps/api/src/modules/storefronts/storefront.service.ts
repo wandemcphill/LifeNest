@@ -1,3 +1,5 @@
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
 export type StorefrontType = 'pharmacy' | 'hospital' | 'lab' | 'professional' | 'general';
 
 export type StorefrontOrderStatus =
@@ -293,7 +295,126 @@ interface RatingBucket {
 
 type StorefrontFollowers = Map<string, string>;
 
-export class StorefrontService {
+@Injectable()
+export class StorefrontService implements OnModuleInit {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async onModuleInit(): Promise<void> {
+    const db = this.prisma as any;
+    if (!db.storefront?.findMany) return;
+    const [stores, products, follows, ratings, carts, orders] = await Promise.all([
+      db.storefront.findMany(),
+      db.product.findMany(),
+      db.storeFollower.findMany(),
+      db.storeRating.findMany(),
+      db.storefrontCart.findMany(),
+      db.order.findMany({ include: { items: true } }),
+    ]);
+    for (const row of stores) {
+      const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+      const record = Object.freeze({
+        ...metadata,
+        id: row.id,
+        ownerId: row.ownerId,
+        name: row.name,
+        district: row.district,
+        verified: row.verifiedStatus === 'approved',
+        followerCount: row.followersCount,
+        storeRatingAverage: Number(row.storeRating),
+        ownerRatingAverage: Number(row.ownerRating),
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      }) as StorefrontRecord;
+      this.storefronts.set(record.id, record);
+      this.followers.set(record.id, new Map<string, string>());
+      this.ensureRatingBucket('store', record.id, record.id);
+      this.ensureRatingBucket('owner', record.ownerId, record.id);
+    }
+    for (const row of products) {
+      const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+      const product = this.withInventoryFields({
+        ...metadata,
+        id: row.id,
+        storefrontId: row.storefrontId,
+        name: row.name,
+        description: row.description ?? undefined,
+        price: Number(row.price),
+        currency: row.currency,
+        stock: row.stock,
+        reservedStock: row.reservedStock,
+        availableStock: Math.max(0, row.stock - row.reservedStock),
+        lowStockThreshold: Number.isInteger(metadata.lowStockThreshold) ? metadata.lowStockThreshold : 5,
+        active: metadata.active !== false,
+        approvalStatus: metadata.approvalStatus || (row.approved ? 'approved' : 'pending'),
+        approvedForSale: metadata.approvedForSale === undefined ? row.approved : metadata.approvedForSale,
+        requiresNafdacVerification: metadata.requiresNafdacVerification === true,
+        aiRecognitionEnabled: metadata.aiRecognitionEnabled === true,
+        ratingAverage: Number(metadata.ratingAverage || 0),
+        ratingCount: Number(metadata.ratingCount || 0),
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      } as StorefrontProduct);
+      this.products.set(product.id, product);
+      this.ensureRatingBucket('product', product.id, product.storefrontId);
+    }
+    for (const row of follows) {
+      const bucket = this.ensureFollowers(row.storefrontId);
+      bucket.set(row.userId, row.createdAt.toISOString());
+    }
+    for (const [storefrontId, followers] of this.followers) {
+      const storefront = this.storefronts.get(storefrontId);
+      if (storefront) this.storefronts.set(storefrontId, Object.freeze({ ...storefront, followerCount: followers.size }));
+    }
+    for (const row of ratings) {
+      const targetType = row.ratingType as RatingTargetType;
+      const targetId = targetType === 'product' ? row.productId : targetType === 'owner' ? row.ownerId : row.storefrontId;
+      if (!targetId) continue;
+      const bucket = this.ensureRatingBucket(targetType, targetId, row.storefrontId);
+      const rating: StorefrontRating = Object.freeze({
+        id: row.id, targetType, targetId, storefrontId: row.storefrontId,
+        userId: row.userId, score: row.value, comment: row.comment ?? undefined,
+        createdAt: row.createdAt.toISOString(),
+      });
+      this.ratingBuckets.set(this.ratingKey(targetType, targetId), Object.freeze({
+        ...bucket, ratings: [...bucket.ratings.filter((item) => item.userId !== rating.userId), rating],
+      }));
+    }
+    for (const row of carts) {
+      const cart = this.buildCart(row.storefrontId, row.customerId, Array.isArray(row.items) ? row.items as StorefrontCartItem[] : []);
+      const hydrated = Object.freeze({ ...cart, id: row.id, updatedAt: row.updatedAt.toISOString(), currency: row.currency, subtotalAmount: Number(row.subtotal) });
+      this.carts.set(this.cartKey(row.storefrontId, row.customerId), hydrated);
+    }
+    for (const row of orders) {
+      const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+      if ('items' in metadata && Array.isArray(metadata.items)) {
+        this.orders.set(row.id, Object.freeze({ ...metadata, id: row.id }) as StorefrontOrder);
+        continue;
+      }
+      const status: StorefrontOrderStatus =
+        row.status === 'completed' ? 'fulfilled' :
+        row.status === 'cancelled' ? 'cancelled' :
+        row.status === 'paid' ? 'paid' :
+        row.status === 'processing' || row.status === 'shipped' ? 'processing' : 'pending_payment';
+      const items = (row.items || []).map((item: any) => ({
+        productId: item.productId, quantity: item.quantity,
+        unitPrice: Number(item.unitPrice), lineTotal: Number(item.total),
+      }));
+      const subtotalAmount = Number(row.subtotal);
+      const logisticsFee = Number(row.deliveryFee);
+      const order: StorefrontOrder = Object.freeze({
+        id: row.id, storefrontId: row.storefrontId, customerId: row.buyerId, status,
+        items: Object.freeze(items), subtotalAmount, logisticsFee,
+        totalAmount: Number(row.total), currency: row.currency,
+        paymentPurpose: 'order', recipientType: 'store',
+        inventoryReservationStatus: status === 'fulfilled' ? 'fulfilled' : status === 'cancelled' ? 'released' : 'released',
+        logistics: this.buildLogisticsSnapshot({ logisticsFee }),
+        settlement: this.calculateSettlement(Number(row.total)),
+        protectedCheckout: null,
+        createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+      });
+      this.orders.set(row.id, order);
+    }
+  }
   private readonly storefronts = new Map<string, StorefrontRecord>();
   private readonly products = new Map<string, StorefrontProduct>();
   private readonly followers = new Map<string, StorefrontFollowers>();
@@ -321,11 +442,11 @@ export class StorefrontService {
       district: this.cleanDistrict(input.district),
     });
 
+    await this.persistStorefront(storefront);
     this.storefronts.set(storefront.id, storefront);
     this.followers.set(storefront.id, new Map<string, string>());
     this.ensureRatingBucket('store', storefront.id, storefront.id);
     this.ensureRatingBucket('owner', storefront.ownerId, storefront.id);
-
     return Object.freeze({
       storefrontCreated: true,
       storefrontType: storefront.type,
@@ -365,7 +486,7 @@ export class StorefrontService {
     });
   }
 
-  addProduct(input: AddProductInput): StorefrontProduct {
+  async addProduct(input: AddProductInput): Promise<StorefrontProduct> {
     this.requireStorefront(input.storefrontId);
     this.assertNonNegativeAmount(input.price, 'Product price');
     this.assertNonNegativeInteger(input.stock === undefined ? 0 : input.stock, 'Product stock');
@@ -407,6 +528,7 @@ export class StorefrontService {
       updatedAt: now,
     });
 
+    await this.persistProduct(product);
     this.products.set(product.id, product);
     this.ensureRatingBucket('product', product.id, product.storefrontId);
 
@@ -438,11 +560,11 @@ export class StorefrontService {
     return Object.freeze(catalog.map((product) => this.cloneProduct(product)));
   }
 
-  updateProductApproval(
+  async updateProductApproval(
     storefrontId: string,
     productId: string,
     input: UpdateProductApprovalInput,
-  ): StorefrontProduct {
+  ): Promise<StorefrontProduct> {
     this.requireStorefront(storefrontId);
     const product = this.requireProductRecord(storefrontId, productId);
     const status = this.assertProductApprovalStatus(input.status);
@@ -460,16 +582,17 @@ export class StorefrontService {
       updatedAt: now,
     });
 
+    await this.persistProduct(this.withInventoryFields(updated), product);
     this.products.set(productId, this.withInventoryFields(updated));
 
     return this.cloneProduct(this.products.get(productId) as StorefrontProduct);
   }
 
-  updateInventory(
+  async updateInventory(
     storefrontId: string,
     productId: string,
     input: UpdateInventoryInput,
-  ): StorefrontInventorySnapshot {
+  ): Promise<StorefrontInventorySnapshot> {
     this.requireStorefront(storefrontId);
     const product = this.requireProductRecord(storefrontId, productId);
     const nextStock =
@@ -492,6 +615,7 @@ export class StorefrontService {
       updatedAt: new Date().toISOString(),
     });
 
+    await this.persistProduct(updated, product);
     this.products.set(productId, updated);
 
     return this.inventorySnapshot(updated);
@@ -507,19 +631,20 @@ export class StorefrontService {
     );
   }
 
-  followStorefront(storefrontId: string, userId: string): StorefrontFollower {
+  async followStorefront(storefrontId: string, userId: string): Promise<StorefrontFollower> {
     const storefront = this.requireStorefront(storefrontId);
     this.assertRequiredString(userId, 'Follower user id');
 
     const followers = this.ensureFollowers(storefrontId);
     const followedAt = followers.get(userId) || new Date().toISOString();
 
+    const updatedStorefront = {
+      ...storefront, followerCount: followers.size + (followers.has(userId) ? 0 : 1), updatedAt: new Date().toISOString(),
+    };
+    await this.persistFollower(storefrontId, userId, true);
+    await this.persistStorefront(updatedStorefront);
     followers.set(userId, followedAt);
-    this.saveStorefront({
-      ...storefront,
-      followerCount: followers.size,
-      updatedAt: new Date().toISOString(),
-    });
+    this.saveStorefront(updatedStorefront);
 
     return Object.freeze({
       storefrontId,
@@ -530,18 +655,19 @@ export class StorefrontService {
     });
   }
 
-  unfollowStorefront(storefrontId: string, userId: string): StorefrontFollower {
+  async unfollowStorefront(storefrontId: string, userId: string): Promise<StorefrontFollower> {
     const storefront = this.requireStorefront(storefrontId);
     this.assertRequiredString(userId, 'Follower user id');
 
     const followers = this.ensureFollowers(storefrontId);
 
+    const updatedStorefront = {
+      ...storefront, followerCount: Math.max(0, followers.size - (followers.has(userId) ? 1 : 0)), updatedAt: new Date().toISOString(),
+    };
+    await this.persistFollower(storefrontId, userId, false);
+    await this.persistStorefront(updatedStorefront);
     followers.delete(userId);
-    this.saveStorefront({
-      ...storefront,
-      followerCount: followers.size,
-      updatedAt: new Date().toISOString(),
-    });
+    this.saveStorefront(updatedStorefront);
 
     return Object.freeze({
       storefrontId,
@@ -568,35 +694,35 @@ export class StorefrontService {
     );
   }
 
-  rateStorefront(
+  async rateStorefront(
     storefrontId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     this.requireStorefront(storefrontId);
 
     return this.rateTarget('store', storefrontId, storefrontId, userId, score, comment);
   }
 
-  rateProduct(
+  async rateProduct(
     storefrontId: string,
     productId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     this.requireProductRecord(storefrontId, productId);
 
     return this.rateTarget('product', productId, storefrontId, userId, score, comment);
   }
 
-  rateOwner(
+  async rateOwner(
     storefrontId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     const storefront = this.requireStorefront(storefrontId);
 
     return this.rateTarget('owner', storefront.ownerId, storefrontId, userId, score, comment);
@@ -615,14 +741,16 @@ export class StorefrontService {
     });
   }
 
-  getCart(storefrontId: string, customerId: string): StorefrontCart {
+  async getCart(storefrontId: string, customerId: string): Promise<StorefrontCart> {
     this.requireStorefront(storefrontId);
     this.assertRequiredString(customerId, 'Cart customer id');
 
-    return this.cloneCart(this.ensureCart(storefrontId, customerId));
+    const cart = this.ensureCart(storefrontId, customerId);
+    await this.persistCart(cart);
+    return this.cloneCart(cart);
   }
 
-  addCartItem(input: AddCartItemInput): StorefrontCart {
+  async addCartItem(input: AddCartItemInput): Promise<StorefrontCart> {
     this.requireStorefront(input.storefrontId);
     this.assertPositiveInteger(input.quantity, 'Cart item quantity');
 
@@ -636,12 +764,13 @@ export class StorefrontService {
     const nextItems = this.upsertCartItem(currentCart.items, product, nextQuantity);
     const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-    this.carts.set(updated.id, updated);
+    await this.persistCart(updated);
+    this.carts.set(this.cartKey(input.storefrontId, input.customerId), updated);
 
     return this.cloneCart(updated);
   }
 
-  updateCartItem(input: UpdateCartItemInput): StorefrontCart {
+  async updateCartItem(input: UpdateCartItemInput): Promise<StorefrontCart> {
     this.requireStorefront(input.storefrontId);
     this.assertNonNegativeInteger(input.quantity, 'Cart item quantity');
 
@@ -651,7 +780,8 @@ export class StorefrontService {
       const nextItems = currentCart.items.filter((item) => item.productId !== input.productId);
       const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-      this.carts.set(updated.id, updated);
+      await this.persistCart(updated);
+      this.carts.set(this.cartKey(input.storefrontId, input.customerId), updated);
 
       return this.cloneCart(updated);
     }
@@ -663,23 +793,25 @@ export class StorefrontService {
     const nextItems = this.upsertCartItem(currentCart.items, product, input.quantity);
     const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-    this.carts.set(updated.id, updated);
+    await this.persistCart(updated);
+    this.carts.set(this.cartKey(input.storefrontId, input.customerId), updated);
 
     return this.cloneCart(updated);
   }
 
-  clearCart(storefrontId: string, customerId: string): StorefrontCart {
+  async clearCart(storefrontId: string, customerId: string): Promise<StorefrontCart> {
     this.requireStorefront(storefrontId);
     this.assertRequiredString(customerId, 'Cart customer id');
 
     const empty = this.buildCart(storefrontId, customerId, []);
 
-    this.carts.set(empty.id, empty);
+    await this.persistCart(empty);
+    this.carts.set(this.cartKey(storefrontId, customerId), empty);
 
     return this.cloneCart(empty);
   }
 
-  createOrder(input: CreateOrderInput): StorefrontOrder {
+  async createOrder(input: CreateOrderInput): Promise<StorefrontOrder> {
     this.requireStorefront(input.storefrontId);
     this.assertNoStorefrontPaymentSemantics(input);
 
@@ -704,9 +836,6 @@ export class StorefrontService {
         lineTotal: this.roundMoney(product.price * item.quantity),
       });
     });
-
-    this.assertCumulativeAvailableStock(input.storefrontId, items);
-    this.reserveOrderInventory(input.storefrontId, items);
 
     const subtotalAmount = this.roundMoney(items.reduce((sum, item) => sum + item.lineTotal, 0));
     const logisticsFee = this.roundMoney(input.logisticsFee || 0);
@@ -746,12 +875,14 @@ export class StorefrontService {
       updatedAt: now,
     });
 
+    const persisted = await this.persistOrder(order);
+    if (!persisted) this.reserveOrderInventory(input.storefrontId, items);
     this.orders.set(order.id, order);
 
     return this.cloneOrder(order);
   }
 
-  createOrderFromCart(input: CheckoutCartInput): StorefrontOrder {
+  async createOrderFromCart(input: CheckoutCartInput): Promise<StorefrontOrder> {
     this.assertNoStorefrontPaymentSemantics(input);
 
     const cart = this.ensureCart(input.storefrontId, input.customerId);
@@ -760,7 +891,7 @@ export class StorefrontService {
       throw new Error('Cart has no items to checkout');
     }
 
-    const order = this.createOrder({
+    const order = await this.createOrder({
       storefrontId: input.storefrontId,
       customerId: input.customerId,
       items: cart.items.map((item) => ({
@@ -774,12 +905,12 @@ export class StorefrontService {
       protectedCheckoutMetadata: this.inputProtectedCheckoutMetadata(input),
     });
 
-    this.clearCart(input.storefrontId, input.customerId);
+    await this.clearCart(input.storefrontId, input.customerId);
 
     return order;
   }
 
-  updateOrderStatus(orderId: string, status: StorefrontOrderStatus): StorefrontOrder {
+  async updateOrderStatus(orderId: string, status: StorefrontOrderStatus): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
@@ -798,15 +929,16 @@ export class StorefrontService {
         status: logisticsStatus,
         updatedAt: new Date().toISOString(),
       }),
-      updatedAt: new Date().toISOString(),
+      updatedAt: this.nextUpdatedAt(order.updatedAt),
     });
 
+    await this.persistOrderStatus(order, updated);
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
   }
 
-  updateOrderLogistics(orderId: string, input: UpdateOrderLogisticsInput): StorefrontOrder {
+  async updateOrderLogistics(orderId: string, input: UpdateOrderLogisticsInput): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
@@ -842,9 +974,10 @@ export class StorefrontService {
         updatedAt: new Date().toISOString(),
       }),
       settlement: this.calculateSettlement(this.roundMoney(order.subtotalAmount + logisticsFee)),
-      updatedAt: new Date().toISOString(),
+      updatedAt: this.nextUpdatedAt(order.updatedAt),
     });
 
+    await this.persistOrderUpdate(updated, order);
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
@@ -858,10 +991,10 @@ export class StorefrontService {
     return Object.freeze(orders.map((order) => this.cloneOrder(order)));
   }
 
-  attachProtectedCheckoutMetadata(
+  async attachProtectedCheckoutMetadata(
     orderId: string,
     metadata: StorefrontProtectedCheckoutMetadata | null,
-  ): StorefrontOrder {
+  ): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
@@ -871,12 +1004,247 @@ export class StorefrontService {
     const updated = Object.freeze({
       ...order,
       protectedCheckout: this.cloneProtectedCheckoutMetadata(metadata, order.id),
-      updatedAt: new Date().toISOString(),
+      updatedAt: this.nextUpdatedAt(order.updatedAt),
     });
 
+    await this.persistOrderUpdate(updated, order);
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
+  }
+
+  private nextUpdatedAt(previous: string): string {
+    return new Date(Math.max(Date.now(), new Date(previous).getTime() + 1)).toISOString();
+  }
+
+  private async persistStorefront(record: StorefrontRecord): Promise<void> {
+    const db = this.prisma as any;
+    if (!db.storefront?.upsert || record.ownerId === 'owner:demo') return;
+    const districtValue = this.cleanDistrict(record.district);
+    const district = districtValue && ['vively', 'thrivemen', 'nextgen', 'medsphere', 'herbalnest', 'fitcircle'].includes(districtValue) ? districtValue : 'vively';
+    const followerCount = db.storeFollower?.count ? await db.storeFollower.count({ where: { storefrontId: record.id } }) : record.followerCount;
+    const metadata = { ...record, followerCount };
+    await db.storefront.upsert({
+      where: { id: record.id },
+      create: {
+        id: record.id, ownerId: record.ownerId, name: record.name,
+        district, verifiedStatus: record.verified ? 'approved' : 'submitted',
+        followersCount: followerCount, storeRating: record.storeRatingAverage,
+        ownerRating: record.ownerRatingAverage, metadata,
+      },
+      update: {
+        name: record.name, district,
+        followersCount: followerCount, storeRating: record.storeRatingAverage,
+        ownerRating: record.ownerRatingAverage, metadata,
+      },
+    });
+  }
+
+  private async persistProduct(product: StorefrontProduct, previous?: StorefrontProduct): Promise<void> {
+    const db = this.prisma as any;
+    if (!db.product?.create || this.storefronts.get(product.storefrontId)?.ownerId === 'owner:demo') return;
+    if (!previous) {
+      await db.product.create({
+        data: {
+          id: product.id, storefrontId: product.storefrontId, name: product.name,
+          description: product.description, price: product.price, currency: product.currency,
+          stock: product.stock, reservedStock: product.reservedStock,
+          approved: product.approvedForSale, metadata: { ...product },
+        },
+      });
+      return;
+    }
+    const changed = await db.product.updateMany({
+      where: {
+        id: product.id, stock: previous.stock, reservedStock: previous.reservedStock,
+      },
+      data: {
+        name: product.name, description: product.description, price: product.price,
+        currency: product.currency, stock: product.stock, reservedStock: product.reservedStock,
+        approved: product.approvedForSale, metadata: { ...product },
+      },
+    });
+    if (changed.count !== 1) {
+      throw new Error('Product inventory changed concurrently. Refresh and retry.');
+    }
+  }
+
+  private async persistCart(cart: StorefrontCart): Promise<void> {
+    const db = this.prisma as any;
+    if (!db.storefrontCart?.upsert || this.storefronts.get(cart.storefrontId)?.ownerId === 'owner:demo') return;
+    await db.storefrontCart.upsert({
+      where: { storefrontId_customerId: { storefrontId: cart.storefrontId, customerId: cart.customerId } },
+      create: {
+        id: cart.id, storefrontId: cart.storefrontId, customerId: cart.customerId,
+        items: cart.items as any, subtotal: cart.subtotalAmount, currency: cart.currency,
+      },
+      update: { items: cart.items as any, subtotal: cart.subtotalAmount, currency: cart.currency },
+    });
+  }
+
+  private async persistOrder(order: StorefrontOrder): Promise<boolean> {
+    const db = this.prisma as any;
+    if (!db.order?.create || this.storefronts.get(order.storefrontId)?.ownerId === 'owner:demo') return false;
+    const status = order.status === 'fulfilled' ? 'completed' : order.status;
+    const data = {
+      storefrontId: order.storefrontId, buyerId: order.customerId, status,
+      subtotal: order.subtotalAmount, deliveryFee: order.logisticsFee,
+      total: order.totalAmount, currency: order.currency, metadata: { ...order },
+      createdAt: new Date(order.createdAt), updatedAt: new Date(order.updatedAt),
+    };
+    await db.$transaction(async (tx: any) => {
+      const quantities = new Map<string, number>();
+      for (const item of order.items) {
+        quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
+      }
+      for (const [productId, quantity] of quantities) {
+        const current = await tx.product.findUnique({
+          where: { id: productId },
+          select: { storefrontId: true, stock: true, reservedStock: true, approved: true, currency: true, metadata: true },
+        });
+        const productMetadata = current?.metadata && typeof current.metadata === 'object' ? current.metadata : {};
+        if (!current || current.storefrontId !== order.storefrontId || !current.approved ||
+            productMetadata.active === false || current.currency !== order.currency ||
+            current.stock - current.reservedStock < quantity) {
+          throw new Error('Insufficient storefront product inventory');
+        }
+        const reserved = await tx.product.updateMany({
+          where: {
+            id: productId, storefrontId: order.storefrontId,
+            stock: current.stock, reservedStock: current.reservedStock,
+          },
+          data: { reservedStock: { increment: quantity } },
+        });
+        if (reserved.count !== 1) {
+          throw new Error('Inventory changed during checkout. Please retry.');
+        }
+      }
+      await tx.order.create({
+        data: {
+          id: order.id, ...data,
+          items: { create: order.items.map((item) => ({
+            productId: item.productId, quantity: item.quantity,
+            unitPrice: item.unitPrice, total: item.lineTotal,
+          })) },
+        },
+      });
+    });
+    for (const productId of new Set(order.items.map((item) => item.productId))) {
+      const row = await db.product.findUnique({ where: { id: productId } });
+      const existing = this.products.get(productId);
+      if (row && existing) {
+        this.products.set(productId, this.withInventoryFields({
+          ...existing, stock: row.stock, reservedStock: row.reservedStock,
+          updatedAt: row.updatedAt.toISOString(),
+        }));
+      }
+    }
+    return true;
+  }
+
+  private async persistOrderUpdate(order: StorefrontOrder, previous: StorefrontOrder): Promise<void> {
+    const db = this.prisma as any;
+    if (!db.order?.updateMany) return;
+    const status = order.status === 'fulfilled' ? 'completed' : order.status;
+    const changed = await db.order.updateMany({
+      where: { id: order.id, updatedAt: new Date(previous.updatedAt) },
+      data: {
+        status, deliveryFee: order.logisticsFee, total: order.totalAmount,
+        metadata: { ...order }, updatedAt: new Date(order.updatedAt),
+      },
+    });
+    if (changed.count !== 1) {
+      throw new Error('Order changed concurrently. Refresh before updating it.');
+    }
+  }
+
+  private async persistOrderStatus(previous: StorefrontOrder, next: StorefrontOrder): Promise<void> {
+    const db = this.prisma as any;
+    if (!db.$transaction) return;
+    await db.$transaction(async (tx: any) => {
+      if (previous.inventoryReservationStatus === 'reserved' &&
+          (next.inventoryReservationStatus === 'released' || next.inventoryReservationStatus === 'fulfilled')) {
+        for (const item of previous.items) {
+          const data = next.inventoryReservationStatus === 'fulfilled'
+            ? { stock: { decrement: item.quantity }, reservedStock: { decrement: item.quantity } }
+            : { reservedStock: { decrement: item.quantity } };
+          const where = next.inventoryReservationStatus === 'fulfilled'
+            ? { id: item.productId, storefrontId: previous.storefrontId, stock: { gte: item.quantity }, reservedStock: { gte: item.quantity } }
+            : { id: item.productId, storefrontId: previous.storefrontId, reservedStock: { gte: item.quantity } };
+          const changed = await tx.product.updateMany({ where, data });
+          if (changed.count !== 1) throw new Error('Could not safely release or fulfill reserved inventory');
+        }
+      }
+      const status = next.status === 'fulfilled' ? 'completed' : next.status;
+      const previousStatus = previous.status === 'fulfilled' ? 'completed' : previous.status;
+      const changedOrder = await tx.order.updateMany({
+        where: { id: previous.id, status: previousStatus, updatedAt: new Date(previous.updatedAt) },
+        data: { status, metadata: { ...next }, updatedAt: new Date(next.updatedAt) },
+      });
+      if (changedOrder.count !== 1) {
+        throw new Error('Order changed concurrently. Refresh before updating its status.');
+      }
+    });
+    for (const item of previous.items) {
+      const row = await db.product.findUnique({ where: { id: item.productId } });
+      const existing = this.products.get(item.productId);
+      if (row && existing) this.products.set(item.productId, this.withInventoryFields({
+        ...existing, stock: row.stock, reservedStock: row.reservedStock,
+        updatedAt: row.updatedAt.toISOString(),
+      }));
+    }
+  }
+
+  private async persistFollower(storefrontId: string, userId: string, following: boolean): Promise<void> {
+    const db = this.prisma as any;
+    if (!db.storeFollower?.upsert) return;
+    if (following) {
+      await db.storeFollower.upsert({
+        where: { storefrontId_userId: { storefrontId, userId } },
+        create: { storefrontId, userId }, update: {},
+      });
+    } else {
+      await db.storeFollower.deleteMany({ where: { storefrontId, userId } });
+    }
+  }
+
+  private async persistRating(rating: StorefrontRating): Promise<void> {
+    const db = this.prisma as any;
+    if (!db.storeRating?.create) return;
+    await db.$transaction(async (tx: any) => {
+      await tx.storeRating.deleteMany({
+        where: {
+          storefrontId: rating.storefrontId, userId: rating.userId,
+          ratingType: rating.targetType,
+          ...(rating.targetType === 'product' ? { productId: rating.targetId } :
+            rating.targetType === 'owner' ? { ownerId: rating.targetId } : {}),
+        },
+      });
+      await tx.storeRating.create({
+        data: {
+          id: rating.id, storefrontId: rating.storefrontId, userId: rating.userId,
+          ratingType: rating.targetType, value: rating.score, comment: rating.comment,
+          ...(rating.targetType === 'product' ? { productId: rating.targetId } :
+            rating.targetType === 'owner' ? { ownerId: rating.targetId } : {}),
+        },
+      });
+    });
+    const rows = await db.storeRating.findMany({
+      where: {
+        storefrontId: rating.storefrontId, ratingType: rating.targetType,
+        ...(rating.targetType === 'product' ? { productId: rating.targetId } :
+          rating.targetType === 'owner' ? { ownerId: rating.targetId } : {}),
+      },
+    });
+    const ratings: StorefrontRating[] = rows.map((row: any) => ({
+      id: row.id, targetType: row.ratingType, targetId: rating.targetId,
+      storefrontId: row.storefrontId, userId: row.userId, score: row.value,
+      comment: row.comment ?? undefined, createdAt: row.createdAt.toISOString(),
+    }));
+    this.ratingBuckets.set(this.ratingKey(rating.targetType, rating.targetId), Object.freeze({
+      targetType: rating.targetType, targetId: rating.targetId,
+      storefrontId: rating.storefrontId, ratings,
+    }));
   }
 
   canReceiveTips(): false {
@@ -891,14 +1259,14 @@ export class StorefrontService {
     return this.assertStoreCanReceiveTip();
   }
 
-  private rateTarget(
+  private async rateTarget(
     targetType: RatingTargetType,
     targetId: string,
     storefrontId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     this.assertRequiredString(userId, 'Rating user id');
 
     if (!Number.isFinite(score) || score < 1 || score > 5) {
@@ -907,7 +1275,6 @@ export class StorefrontService {
 
     const key = this.ratingKey(targetType, targetId);
     const bucket = this.ensureRatingBucket(targetType, targetId, storefrontId);
-    const withoutPrevious = bucket.ratings.filter((rating) => rating.userId !== userId);
     const rating = Object.freeze({
       id: this.createId('rating'),
       targetType,
@@ -918,59 +1285,54 @@ export class StorefrontService {
       comment,
       createdAt: new Date().toISOString(),
     });
-    const ratings = [...withoutPrevious, rating];
-
-    this.ratingBuckets.set(key, Object.freeze({ ...bucket, ratings }));
-    this.applyRatingSummary(targetType, targetId, storefrontId);
+    await this.persistRating(rating);
+    this.ratingBuckets.set(key, this.ratingBuckets.get(key) || bucket);
+    await this.applyRatingSummary(targetType, targetId, storefrontId);
 
     return this.cloneRating(rating);
   }
 
-  private applyRatingSummary(
+  private async applyRatingSummary(
     targetType: RatingTargetType,
     targetId: string,
     storefrontId: string,
-  ): void {
+  ): Promise<void> {
     const summary = this.summarizeRatings(targetType, targetId, storefrontId);
 
     if (targetType === 'store') {
       const storefront = this.requireStorefront(storefrontId);
 
-      this.saveStorefront({
-        ...storefront,
-        ratingAverage: summary.average,
-        ratingCount: summary.count,
-        storeRatingAverage: summary.average,
-        storeRatingCount: summary.count,
+      const updated = {
+        ...storefront, ratingAverage: summary.average, ratingCount: summary.count,
+        storeRatingAverage: summary.average, storeRatingCount: summary.count,
         updatedAt: new Date().toISOString(),
-      });
+      };
+      this.saveStorefront(updated);
+      await this.persistStorefront(updated);
       return;
     }
 
     if (targetType === 'owner') {
       const storefront = this.requireStorefront(storefrontId);
 
-      this.saveStorefront({
-        ...storefront,
-        ownerRatingAverage: summary.average,
-        ownerRatingCount: summary.count,
+      const updated = {
+        ...storefront, ownerRatingAverage: summary.average, ownerRatingCount: summary.count,
         updatedAt: new Date().toISOString(),
-      });
+      };
+      this.saveStorefront(updated);
+      await this.persistStorefront(updated);
       return;
     }
 
     const product = this.products.get(targetId);
 
     if (product) {
-      this.products.set(
-        targetId,
-        this.withInventoryFields({
-          ...product,
-          ratingAverage: summary.average,
-          ratingCount: summary.count,
-          updatedAt: new Date().toISOString(),
-        }),
-      );
+      const updated = this.withInventoryFields({
+        ...product, ratingAverage: summary.average, ratingCount: summary.count,
+        updatedAt: new Date().toISOString(),
+      });
+      this.products.set(targetId, updated);
+      await this.persistProduct(updated, product);
     }
   }
 
@@ -1191,18 +1553,10 @@ export class StorefrontService {
     }
 
     if (nextStatus === 'cancelled') {
-      if (order.inventoryReservationStatus === 'reserved') {
-        this.releaseOrderInventory(order);
-      }
-
       return 'released';
     }
 
     if (nextStatus === 'fulfilled') {
-      if (order.inventoryReservationStatus === 'reserved') {
-        this.fulfillOrderInventory(order);
-      }
-
       return 'fulfilled';
     }
 
