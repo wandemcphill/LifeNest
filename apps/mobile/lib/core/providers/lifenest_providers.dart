@@ -1,6 +1,7 @@
 import '../../features/analytics/data/analytics_repository.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/data/auth_session_controller.dart';
+import '../../features/auth/data/secure_auth_session_store.dart';
 import '../../features/awareness/data/awareness_repository.dart';
 import '../../features/consultations/consultations.dart';
 import '../../features/creator_studio/data/creator_scheduling_repository.dart';
@@ -272,15 +273,30 @@ class LifeNestProviders {
     () => CreatorSchedulingRepository(apiClient.read()),
   );
 
-  late final LifeNestProvider<MemoryLifeNestAuthSessionStore> authSessionStore =
-      LifeNestProvider<MemoryLifeNestAuthSessionStore>(
-        MemoryLifeNestAuthSessionStore.new,
+  late final LifeNestProvider<LifeNestAuthSessionStore> authSessionStore =
+      LifeNestProvider<LifeNestAuthSessionStore>(
+        SecureLifeNestAuthSessionStore.new,
       );
 
   late final LifeNestProvider<LifeNestAuthRepository> authRepository =
       LifeNestProvider<LifeNestAuthRepository>(
         () => LifeNestAuthRepository(apiClient.read()),
       );
+
+  late final LifeNestProvider<LifeNestAuthSessionController>
+  authSessionController = LifeNestProvider<LifeNestAuthSessionController>(
+    () => LifeNestAuthSessionController(
+      repository: authRepository.read(),
+      sessionStore: authSessionStore.read(),
+      apiClient: apiClient.read(),
+      websocketClient: websocketClient.read(),
+      onSessionCleared: () async {
+        // Drop user-scoped repository caches so the next signed-in member
+        // cannot read the previous identity's in-memory state.
+        resetUserScopedCaches();
+      },
+    ),
+  );
 
   late final LifeNestProvider<ProfileStorageRepository>
   profileStorageRepository = LifeNestProvider<ProfileStorageRepository>(
@@ -316,9 +332,7 @@ class LifeNestProviders {
     return provider.read();
   }
 
-  void reset() {
-    apiClient.reset();
-    websocketClient.reset();
+  void resetUserScopedCaches() {
     walletRepository.reset();
     searchRepository.reset();
     analyticsRepository.reset();
@@ -342,12 +356,19 @@ class LifeNestProviders {
     fitCircleHomeRepository.reset();
     creatorUploadModerationRepository.reset();
     creatorSchedulingRepository.reset();
-    authSessionStore.reset();
-    authRepository.reset();
     profileStorageRepository.reset();
     memberProfileRepository.reset();
     memberReportRepository.reset();
     memberVerificationRepository.reset();
+  }
+
+  void reset() {
+    apiClient.reset();
+    websocketClient.reset();
+    resetUserScopedCaches();
+    authSessionStore.reset();
+    authRepository.reset();
+    authSessionController.reset();
   }
 }
 

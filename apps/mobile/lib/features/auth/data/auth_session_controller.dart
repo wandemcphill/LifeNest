@@ -1,3 +1,5 @@
+import '../../../core/network/api_client.dart';
+import '../../../core/network/lifenest_websocket_client.dart';
 import 'auth_repository.dart';
 
 abstract class LifeNestAuthSessionStore {
@@ -44,14 +46,22 @@ class LifeNestAuthSessionController {
   LifeNestAuthSessionController({
     required this.repository,
     required this.sessionStore,
+    required this.apiClient,
+    this.websocketClient,
     this.biometricUnlock = const DisabledLifeNestBiometricUnlock(),
     this.device,
-  });
+    this.onSessionCleared,
+  }) {
+    apiClient.onUnauthorized = _handleUnauthorized;
+  }
 
   final LifeNestAuthRepository repository;
   final LifeNestAuthSessionStore sessionStore;
+  final ApiClient apiClient;
+  final LifeNestWebSocketClient? websocketClient;
   final LifeNestBiometricUnlock biometricUnlock;
   final LifeNestDeviceDescriptor? device;
+  final Future<void> Function()? onSessionCleared;
 
   Future<LifeNestAuthSession> register(LifeNestRegisterRequest request) async {
     final session = await repository.register(
@@ -65,7 +75,7 @@ class LifeNestAuthSessionController {
         device: request.device ?? device,
       ),
     );
-    await sessionStore.write(session);
+    await _persist(session);
     return session;
   }
 
@@ -77,22 +87,28 @@ class LifeNestAuthSessionController {
         device: request.device ?? device,
       ),
     );
-    await sessionStore.write(session);
+    await _persist(session);
     return session;
   }
 
   Future<LifeNestAuthSession?> restore() async {
     final current = await sessionStore.read();
     if (current == null) {
+      apiClient.clearBearerToken();
       return null;
     }
 
-    final refreshed = await repository.refresh(
-      refreshToken: current.refreshToken,
-      device: device,
-    );
-    await sessionStore.write(refreshed);
-    return refreshed;
+    try {
+      final refreshed = await repository.refresh(
+        refreshToken: current.refreshToken,
+        device: device,
+      );
+      await _persist(refreshed);
+      return refreshed;
+    } catch (_) {
+      await _clearLocalSession();
+      return null;
+    }
   }
 
   Future<bool> enableBiometricQuickUnlock() async {
@@ -153,15 +169,64 @@ class LifeNestAuthSessionController {
         device: request.device ?? device,
       ),
     );
-    await sessionStore.write(session);
+    await _persist(session);
     return session;
   }
 
   Future<void> logout() async {
     final current = await sessionStore.read();
     if (current != null) {
-      await repository.logout(current.refreshToken);
+      try {
+        await repository.logout(current.refreshToken);
+      } catch (_) {
+        // Local sign-out must continue even when the revoke call fails.
+      }
     }
+    await _clearLocalSession();
+  }
+
+  Future<void> applySession(LifeNestAuthSession session) => _persist(session);
+
+  Future<bool> _handleUnauthorized() async {
+    final current = await sessionStore.read();
+    if (current == null || current.refreshToken.trim().isEmpty) {
+      await _clearLocalSession();
+      return false;
+    }
+
+    try {
+      final refreshed = await repository.refresh(
+        refreshToken: current.refreshToken,
+        device: device,
+      );
+      await _persist(refreshed);
+      return true;
+    } catch (_) {
+      await _clearLocalSession();
+      return false;
+    }
+  }
+
+  Future<void> _persist(LifeNestAuthSession session) async {
+    await sessionStore.write(session);
+    apiClient.setBearerToken(session.accessToken);
+    final socket = websocketClient;
+    if (socket != null) {
+      socket.setAccessToken(session.accessToken);
+    }
+  }
+
+  Future<void> _clearLocalSession() async {
     await sessionStore.clear();
+    apiClient.clearBearerToken();
+    final socket = websocketClient;
+    if (socket != null) {
+      socket.setAccessToken(null);
+      await socket.close();
+    }
+    final clearCaches = onSessionCleared;
+    if (clearCaches != null) {
+      await clearCaches();
+    }
   }
 }

@@ -34,7 +34,6 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
   late final Future<void> _initialLoad;
 
   CareCircleRepository? _repository;
-  ApiClient? _ownedClient;
   String? _currentUserId;
   List<CareCircleGrant> _grants = const [];
   final Map<String, List<CareCircleAppointment>> _appointments = {};
@@ -60,7 +59,6 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
   @override
   void dispose() {
     _emailController.dispose();
-    _ownedClient?.close(force: true);
     super.dispose();
   }
 
@@ -76,11 +74,8 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
           throw const _CareCircleSignInRequired();
         }
         _currentUserId = session.user.id;
-        _ownedClient = ApiClient.withBearerToken(
-          baseUri: widget.apiClient.baseUri,
-          accessToken: session.accessToken,
-        );
-        _repository = CareCircleRepository(_ownedClient!);
+        widget.apiClient.setBearerToken(session.accessToken);
+        _repository = CareCircleRepository(widget.apiClient);
       }
 
       final grants = await _repository!.listGrants();

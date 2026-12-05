@@ -3,27 +3,34 @@ import 'dart:io';
 
 import 'api_transport.dart';
 
+typedef ApiUnauthorizedHandler = Future<bool> Function();
+
 class ApiClient {
   final Uri baseUri;
   final Map<String, String> defaultHeaders;
   final Duration defaultTimeout;
   final HttpClient? _httpClientOverride;
+  ApiUnauthorizedHandler? onUnauthorized;
   HttpClient? _lazyClient;
+  bool _refreshingUnauthorized = false;
 
   HttpClient get _httpClient =>
       _httpClientOverride ?? (_lazyClient ??= HttpClient());
 
   ApiClient({
     required this.baseUri,
-    this.defaultHeaders = const {},
+    Map<String, String> defaultHeaders = const {},
     this.defaultTimeout = const Duration(seconds: 20),
+    this.onUnauthorized,
     HttpClient? httpClient,
-  }) : _httpClientOverride = httpClient;
+  }) : defaultHeaders = Map<String, String>.from(defaultHeaders),
+       _httpClientOverride = httpClient;
 
   factory ApiClient.withBearerToken({
     required Uri baseUri,
     required String accessToken,
     Duration defaultTimeout = const Duration(seconds: 20),
+    ApiUnauthorizedHandler? onUnauthorized,
     HttpClient? httpClient,
   }) {
     return ApiClient(
@@ -32,8 +39,28 @@ class ApiClient {
         'authorization': 'Bearer $accessToken',
       },
       defaultTimeout: defaultTimeout,
+      onUnauthorized: onUnauthorized,
       httpClient: httpClient,
     );
+  }
+
+  void setBearerToken(String? accessToken) {
+    final token = accessToken?.trim() ?? '';
+    if (token.isEmpty) {
+      defaultHeaders.remove('authorization');
+      return;
+    }
+    defaultHeaders['authorization'] = 'Bearer $token';
+  }
+
+  void clearBearerToken() => setBearerToken(null);
+
+  String? get bearerToken {
+    final value = defaultHeaders['authorization'];
+    if (value == null || !value.toLowerCase().startsWith('bearer ')) {
+      return null;
+    }
+    return value.substring(7).trim();
   }
 
   Future<ApiResponse> get(
@@ -126,6 +153,7 @@ class ApiClient {
     Map<String, Object?>? queryParameters,
     Map<String, String>? headers,
     Duration? timeout,
+    bool allowUnauthorizedRetry = true,
   }) async {
     final effectiveTimeout = timeout ?? defaultTimeout;
     final uri = _buildUri(path, queryParameters);
@@ -147,6 +175,29 @@ class ApiClient {
       body: _decodeBody(response.rawBody),
       rawBody: response.rawBody,
     );
+
+    if (response.statusCode == HttpStatus.unauthorized &&
+        allowUnauthorizedRetry &&
+        onUnauthorized != null &&
+        !_refreshingUnauthorized) {
+      _refreshingUnauthorized = true;
+      try {
+        final refreshed = await onUnauthorized!();
+        if (refreshed) {
+          return await request(
+            method,
+            path,
+            body: body,
+            queryParameters: queryParameters,
+            headers: headers,
+            timeout: timeout,
+            allowUnauthorizedRetry: false,
+          );
+        }
+      } finally {
+        _refreshingUnauthorized = false;
+      }
+    }
 
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiRequestException(apiResponse);
