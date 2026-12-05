@@ -1,6 +1,12 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { ConsultationService } from '../consultations/consultation.service';
+interface ConsultationDispenseSync {
+  applyPharmacyDispense(
+    prescriptionId: string,
+    fulfillment: Readonly<Record<string, unknown>>,
+  ): unknown;
+}
+
 export type StorefrontType = 'pharmacy' | 'hospital' | 'lab' | 'professional' | 'general';
 
 export type StorefrontOrderStatus =
@@ -309,7 +315,8 @@ type StorefrontFollowers = Map<string, string>;
 export class StorefrontService implements OnModuleInit {
   constructor(
     private readonly prisma?: PrismaService,
-    private readonly consultations?: ConsultationService,
+    @Optional() @Inject('ConsultationService')
+    private readonly consultations?: ConsultationDispenseSync,
   ) {}
 
   async onModuleInit(): Promise<void> {
