@@ -927,7 +927,7 @@ export class StorefrontService implements OnModuleInit {
     return order;
   }
 
-  async updateOrderStatus(orderId: string, status: StorefrontOrderStatus): Promise<StorefrontOrder> {
+  async updateOrderStatus(orderId: string, status: StorefrontOrderStatus, actorId?: string, actorRole?: string): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
