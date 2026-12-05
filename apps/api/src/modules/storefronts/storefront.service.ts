@@ -93,6 +93,8 @@ export interface StorefrontProduct {
   readonly rejectedBy?: string;
   readonly rejectionReason?: string;
   readonly requiresNafdacVerification: boolean;
+  readonly requiresPrescription: boolean;
+  readonly nafdacRegistrationNumber?: string;
   readonly aiRecognitionEnabled: boolean;
   readonly ratingAverage: number;
   readonly ratingCount: number;
@@ -189,6 +191,7 @@ export interface StorefrontOrder {
     readonly merchantPercentage: 60;
   };
   readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
+  readonly prescriptionId?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -215,6 +218,8 @@ export interface AddProductInput {
   readonly approvedBy?: string;
   readonly rejectionReason?: string;
   readonly requiresNafdacVerification?: boolean;
+  readonly requiresPrescription?: boolean;
+  readonly nafdacRegistrationNumber?: string;
   readonly aiRecognitionEnabled?: boolean;
 }
 
@@ -261,6 +266,7 @@ export interface CreateOrderInput {
   readonly tipAmount?: number;
   readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
   readonly protectedCheckoutMetadata?: StorefrontProtectedCheckoutMetadata | null;
+  readonly prescriptionId?: string;
 }
 
 export interface CheckoutCartInput {
@@ -274,6 +280,7 @@ export interface CheckoutCartInput {
   readonly tipAmount?: number;
   readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
   readonly protectedCheckoutMetadata?: StorefrontProtectedCheckoutMetadata | null;
+  readonly prescriptionId?: string;
 }
 
 export interface UpdateOrderLogisticsInput {
@@ -348,6 +355,8 @@ export class StorefrontService implements OnModuleInit {
         approvalStatus: metadata.approvalStatus || (row.approved ? 'approved' : 'pending'),
         approvedForSale: metadata.approvedForSale === undefined ? row.approved : metadata.approvedForSale,
         requiresNafdacVerification: metadata.requiresNafdacVerification === true,
+        requiresPrescription: metadata.requiresPrescription === true,
+        nafdacRegistrationNumber: typeof metadata.nafdacRegistrationNumber === 'string' ? metadata.nafdacRegistrationNumber : undefined,
         aiRecognitionEnabled: metadata.aiRecognitionEnabled === true,
         ratingAverage: Number(metadata.ratingAverage || 0),
         ratingCount: Number(metadata.ratingCount || 0),
@@ -521,6 +530,8 @@ export class StorefrontService implements OnModuleInit {
       rejectedBy: approvalStatus === 'rejected' ? input.approvedBy || 'system' : undefined,
       rejectionReason: approvalStatus === 'rejected' ? input.rejectionReason : undefined,
       requiresNafdacVerification,
+      requiresPrescription: input.requiresPrescription === true,
+      nafdacRegistrationNumber: input.nafdacRegistrationNumber?.trim() || undefined,
       aiRecognitionEnabled: input.aiRecognitionEnabled === true,
       ratingAverage: 0,
       ratingCount: 0,
@@ -871,6 +882,7 @@ export class StorefrontService implements OnModuleInit {
         merchantPercentage: 60 as const,
       }),
       protectedCheckout: this.resolveProtectedCheckoutMetadata(input, orderId),
+      prescriptionId: input.prescriptionId,
       createdAt: now,
       updatedAt: now,
     });
@@ -903,6 +915,7 @@ export class StorefrontService implements OnModuleInit {
       deliveryAddress: input.deliveryAddress,
       logisticsFee: input.logisticsFee,
       protectedCheckoutMetadata: this.inputProtectedCheckoutMetadata(input),
+      prescriptionId: input.prescriptionId,
     });
 
     await this.clearCart(input.storefrontId, input.customerId);
