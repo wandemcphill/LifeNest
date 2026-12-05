@@ -9,6 +9,7 @@ const nestCommonStub = {
   Controller: decoratorFactory,
   Get: decoratorFactory,
   Injectable: decoratorFactory,
+  Inject: decoratorFactory,
   Optional: decoratorFactory,
   Param: decoratorFactory,
   Post: decoratorFactory,
