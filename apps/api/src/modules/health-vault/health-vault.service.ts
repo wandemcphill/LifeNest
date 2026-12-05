@@ -227,7 +227,7 @@ export class HealthVaultService {
       privacy: this.privacy(true),
     };
 
-    await this.persistEntry(ownerId, 'saved_ai_explanation', item, item.sourceId);
+    await this.persistEntry(ownerId, 'saved_ai_explanation', item);
     return this.clone(item);
   }
 
