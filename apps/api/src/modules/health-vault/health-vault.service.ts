@@ -2,9 +2,12 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { HealthVaultEncryptionService } from './health-vault-encryption.service';
 import {
   CreateMilestoneInput,
   CreateReportMetadataInput,
@@ -25,14 +28,6 @@ import {
   HealthVaultSavedReel,
   HealthVaultSnapshot,
 } from './health-vault.types';
-
-interface HealthVaultOwnerBucket {
-  ownerUserId: string;
-  savedReels: HealthVaultSavedReel[];
-  savedAiExplanations: HealthVaultSavedAiExplanation[];
-  reportMetadataEntries: HealthVaultReportMetadataEntry[];
-  milestones: HealthVaultMilestone[];
-}
 
 const DISTRICTS: HealthVaultDistrict[] = [
   'vively',
@@ -73,16 +68,6 @@ const MILESTONE_STATUSES: HealthVaultMilestoneStatus[] = [
   'paused',
 ];
 
-const POLICY: HealthVaultPolicy = {
-  classification: 'health_sensitive',
-  persistence: 'in_memory_until_restart',
-  defaultVisibility: 'private',
-  fileBodiesStored: false,
-  extractedReportValuesStored: false,
-  diagnosticUseAllowed: false,
-  sharingRequiresExplicitConsent: true,
-};
-
 const SAFETY: HealthVaultSafetyNotice = {
   diagnosticLanguageAllowed: false,
   emergencyUseAllowed: false,
@@ -93,49 +78,64 @@ const SAFETY: HealthVaultSafetyNotice = {
 
 @Injectable()
 export class HealthVaultService {
-  private readonly buckets = new Map<string, HealthVaultOwnerBucket>();
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly encryption: HealthVaultEncryptionService,
+  ) {}
 
   getPolicy() {
     return {
-      policy: POLICY,
+      policy: this.policy(),
       safety: SAFETY,
     };
   }
 
-  getSnapshot(ownerUserId: string): HealthVaultSnapshot {
-    const bucket = this.bucketFor(ownerUserId);
+  async getSnapshot(ownerUserId: string): Promise<HealthVaultSnapshot> {
+    const ownerId = this.ownerKey(ownerUserId);
+    this.assertEncryptionConfigured();
+    const [savedReels, savedAiExplanations, reportMetadataEntries, milestones] =
+      await Promise.all([
+        this.readEntries<HealthVaultSavedReel>(ownerId, 'saved_reel'),
+        this.readEntries<HealthVaultSavedAiExplanation>(ownerId, 'saved_ai_explanation'),
+        this.readEntries<HealthVaultReportMetadataEntry>(ownerId, 'report_metadata'),
+        this.readEntries<HealthVaultMilestone>(ownerId, 'milestone'),
+      ]);
+    await this.auditRead(ownerId, 'snapshot', savedReels.length + savedAiExplanations.length + reportMetadataEntries.length + milestones.length);
 
     return {
       generatedAt: this.now(),
-      policy: POLICY,
+      policy: this.policy(),
       safety: SAFETY,
       counts: {
-        savedReels: bucket.savedReels.length,
-        savedAiExplanations: bucket.savedAiExplanations.length,
-        reportMetadataEntries: bucket.reportMetadataEntries.length,
-        milestones: bucket.milestones.length,
+        savedReels: savedReels.length,
+        savedAiExplanations: savedAiExplanations.length,
+        reportMetadataEntries: reportMetadataEntries.length,
+        milestones: milestones.length,
       },
-      savedReels: this.cloneList(bucket.savedReels),
-      savedAiExplanations: this.cloneList(bucket.savedAiExplanations),
-      reportMetadataEntries: this.cloneList(bucket.reportMetadataEntries),
-      milestones: this.cloneList(bucket.milestones),
+      savedReels: this.cloneList(savedReels),
+      savedAiExplanations: this.cloneList(savedAiExplanations),
+      reportMetadataEntries: this.cloneList(reportMetadataEntries),
+      milestones: this.cloneList(milestones),
     };
   }
 
-  listSavedReels(
+  async listSavedReels(
     ownerUserId: string,
-  ): HealthVaultListResponse<HealthVaultSavedReel> {
-    return this.listResponse(this.bucketFor(ownerUserId).savedReels);
+  ): Promise<HealthVaultListResponse<HealthVaultSavedReel>> {
+    return this.listResponse(ownerUserId, 'saved_reel');
   }
 
-  saveReel(
+  async saveReel(
     ownerUserId: string,
     input: CreateSavedReelInput = {},
-  ): HealthVaultSavedReel {
-    const bucket = this.bucketFor(ownerUserId);
+  ): Promise<HealthVaultSavedReel> {
+    const ownerId = this.ownerKey(ownerUserId);
+    this.assertEncryptionConfigured();
     const reelId = this.requiredText(input.reelId, 'reelId', 96);
-    const existing = bucket.savedReels.find((item) => item.reelId === reelId);
-    const savedAt = this.isoDate(input.savedAt) ?? this.now();
+    const existing = await (this.prisma as any).healthVaultEntry.findFirst({
+      where: { ownerId, entryType: 'saved_reel', sourceId: reelId, deletedAt: null },
+      select: { id: true },
+    });
     const item: HealthVaultSavedReel = {
       id: existing?.id ?? this.id('reel'),
       reelId,
@@ -143,55 +143,53 @@ export class HealthVaultService {
       creatorName: this.safeText(input.creatorName, 'Verified creator', 96),
       district: this.enumValue(input.district, DISTRICTS, 'vively'),
       tags: this.tags(input.tags),
-      savedAt,
+      savedAt: this.isoDate(input.savedAt) ?? this.now(),
       source: 'nestreel',
       safetyLabel: 'education_only',
       privacy: this.privacy(false),
     };
 
-    bucket.savedReels = [
-      item,
-      ...bucket.savedReels.filter((record) => record.id !== item.id),
-    ].slice(0, 100);
-
-    return { ...item, tags: [...item.tags], privacy: { ...item.privacy } };
+    await this.persistEntry(ownerId, 'saved_reel', item, reelId, existing?.id);
+    return this.clone(item);
   }
 
-  removeSavedReel(ownerUserId: string, id: string) {
-    const bucket = this.bucketFor(ownerUserId);
-    const before = bucket.savedReels.length;
-    bucket.savedReels = bucket.savedReels.filter((item) => item.id !== id);
-
-    if (bucket.savedReels.length === before) {
-      throw new NotFoundException('Saved reel was not found.');
-    }
-
+  async removeSavedReel(ownerUserId: string, id: string) {
+    const ownerId = this.ownerKey(ownerUserId);
+    this.assertEncryptionConfigured();
+    const db = this.prisma as any;
+    await db.$transaction(async (tx: any) => {
+      const removed = await tx.healthVaultEntry.updateMany({
+        where: { id, ownerId, entryType: 'saved_reel', deletedAt: null },
+        data: { deletedAt: new Date(), updatedAt: new Date() },
+      });
+      if (removed.count !== 1) {
+        throw new NotFoundException('Saved reel was not found.');
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId: ownerId,
+          action: 'health_vault.entry_deleted',
+          entityId: id,
+          entityType: 'health_vault_entry',
+          metadata: { entryType: 'saved_reel' },
+        },
+      });
+    });
     return { id, removed: true };
   }
 
-  listSavedAiExplanations(
+  async listSavedAiExplanations(
     ownerUserId: string,
-  ): HealthVaultListResponse<HealthVaultSavedAiExplanation> {
-    return this.listResponse(this.bucketFor(ownerUserId).savedAiExplanations);
+  ): Promise<HealthVaultListResponse<HealthVaultSavedAiExplanation>> {
+    return this.listResponse(ownerUserId, 'saved_ai_explanation');
   }
 
-  saveAiExplanation(
+  async saveAiExplanation(
     ownerUserId: string,
     input: CreateSavedAiExplanationInput = {},
-  ): HealthVaultSavedAiExplanation {
-    const bucket = this.bucketFor(ownerUserId);
-    const promptSummary = this.nonDiagnosticSummary(
-      input.promptSummary,
-      'promptSummary',
-      'Saved health question',
-      160,
-    );
-    const explanationSummary = this.nonDiagnosticSummary(
-      input.explanationSummary,
-      'explanationSummary',
-      'Educational explanation saved for later review.',
-      420,
-    );
+  ): Promise<HealthVaultSavedAiExplanation> {
+    const ownerId = this.ownerKey(ownerUserId);
+    this.assertEncryptionConfigured();
     const item: HealthVaultSavedAiExplanation = {
       id: this.id('ai'),
       explanationId:
@@ -202,8 +200,18 @@ export class HealthVaultService {
         'general',
       ),
       sourceId: this.optionalText(input.sourceId, 96),
-      promptSummary,
-      explanationSummary,
+      promptSummary: this.nonDiagnosticSummary(
+        input.promptSummary,
+        'promptSummary',
+        'Saved health question',
+        160,
+      ),
+      explanationSummary: this.nonDiagnosticSummary(
+        input.explanationSummary,
+        'explanationSummary',
+        'Educational explanation saved for later review.',
+        420,
+      ),
       confidenceLabel: this.enumValue(
         input.confidenceLabel,
         ['low', 'medium', 'high'],
@@ -219,29 +227,23 @@ export class HealthVaultService {
       privacy: this.privacy(true),
     };
 
-    bucket.savedAiExplanations = [item, ...bucket.savedAiExplanations].slice(
-      0,
-      100,
-    );
-
+    await this.persistEntry(ownerId, 'saved_ai_explanation', item, item.sourceId);
     return this.clone(item);
   }
 
-  listReportMetadata(
+  async listReportMetadata(
     ownerUserId: string,
-  ): HealthVaultListResponse<HealthVaultReportMetadataEntry> {
-    return this.listResponse(
-      this.bucketFor(ownerUserId).reportMetadataEntries,
-    );
+  ): Promise<HealthVaultListResponse<HealthVaultReportMetadataEntry>> {
+    return this.listResponse(ownerUserId, 'report_metadata');
   }
 
-  addReportMetadata(
+  async addReportMetadata(
     ownerUserId: string,
     input: CreateReportMetadataInput = {},
-  ): HealthVaultReportMetadataEntry {
+  ): Promise<HealthVaultReportMetadataEntry> {
+    const ownerId = this.ownerKey(ownerUserId);
+    this.assertEncryptionConfigured();
     this.assertMetadataOnly(input);
-
-    const bucket = this.bucketFor(ownerUserId);
     const item: HealthVaultReportMetadataEntry = {
       id: this.id('report'),
       displayName: this.safeText(input.displayName, 'Uploaded report', 140),
@@ -261,25 +263,22 @@ export class HealthVaultService {
       privacy: this.privacy(true),
     };
 
-    bucket.reportMetadataEntries = [
-      item,
-      ...bucket.reportMetadataEntries,
-    ].slice(0, 100);
-
+    await this.persistEntry(ownerId, 'report_metadata', item);
     return this.clone(item);
   }
 
-  listMilestones(
+  async listMilestones(
     ownerUserId: string,
-  ): HealthVaultListResponse<HealthVaultMilestone> {
-    return this.listResponse(this.bucketFor(ownerUserId).milestones);
+  ): Promise<HealthVaultListResponse<HealthVaultMilestone>> {
+    return this.listResponse(ownerUserId, 'milestone');
   }
 
-  addMilestone(
+  async addMilestone(
     ownerUserId: string,
     input: CreateMilestoneInput = {},
-  ): HealthVaultMilestone {
-    const bucket = this.bucketFor(ownerUserId);
+  ): Promise<HealthVaultMilestone> {
+    const ownerId = this.ownerKey(ownerUserId);
+    this.assertEncryptionConfigured();
     const item: HealthVaultMilestone = {
       id: this.id('milestone'),
       title: this.nonDiagnosticSummary(
@@ -305,101 +304,119 @@ export class HealthVaultService {
       privacy: this.privacy(true),
     };
 
-    bucket.milestones = [item, ...bucket.milestones].slice(0, 100);
-
+    await this.persistEntry(ownerId, 'milestone', item);
     return this.clone(item);
   }
 
-  private listResponse<T>(items: T[]): HealthVaultListResponse<T> {
+  private async listResponse<T>(
+    ownerUserId: string,
+    entryType: string,
+  ): Promise<HealthVaultListResponse<T>> {
+    const ownerId = this.ownerKey(ownerUserId);
+    this.assertEncryptionConfigured();
+    const items = await this.readEntries<T>(ownerId, entryType);
+    await this.auditRead(ownerId, entryType, items.length);
     return {
       generatedAt: this.now(),
-      policy: POLICY,
+      policy: this.policy(),
       items: this.cloneList(items),
     };
   }
 
-  private bucketFor(ownerUserId: string): HealthVaultOwnerBucket {
-    const ownerKey = this.ownerKey(ownerUserId);
-    const existing = this.buckets.get(ownerKey);
-
-    if (existing) {
-      return existing;
-    }
-
-    const seeded = this.seedBucket(ownerKey);
-    this.buckets.set(ownerKey, seeded);
-    return seeded;
+  private async readEntries<T>(ownerId: string, entryType: string): Promise<T[]> {
+    const rows = await (this.prisma as any).healthVaultEntry.findMany({
+      where: { ownerId, entryType, deletedAt: null },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map((row: any) =>
+      this.encryption.decrypt<T>(row.encryptedData, row.dataKeyId, row.version),
+    );
   }
 
-  private seedBucket(ownerUserId: string): HealthVaultOwnerBucket {
-    return {
-      ownerUserId,
-      savedReels: [
-        {
-          id: 'seed-reel-blood-pressure-questions',
-          reelId: 'reel-vively-blood-pressure',
-          title: 'Blood pressure signs worth checking',
-          creatorName: 'Dr. Amara Nwosu',
-          district: 'vively',
-          tags: ['education', 'questions', 'clinic-check'],
-          savedAt: '2026-05-20T09:00:00.000Z',
-          source: 'nestreel',
-          safetyLabel: 'education_only',
-          privacy: this.privacy(false),
-        },
-      ],
-      savedAiExplanations: [
-        {
-          id: 'seed-ai-hydration-context',
-          explanationId: 'ai-exp-hydration-context',
-          sourceType: 'reel',
-          sourceId: 'reel-vively-hydration',
-          promptSummary: 'Hydration reminder context',
-          explanationSummary:
-            'General education about hydration reminders, rest, and when a professional check-in may be appropriate.',
-          confidenceLabel: 'medium',
-          clinicianReviewRecommended: true,
-          savedAt: '2026-05-21T13:30:00.000Z',
-          tags: ['education', 'ai-summary'],
-          safetyLabel: 'ai_explanation_not_medical_advice',
-          privacy: this.privacy(true),
-        },
-      ],
-      reportMetadataEntries: [
-        {
-          id: 'seed-report-annual-labs',
-          displayName: 'Annual lab report metadata',
-          reportKind: 'lab_result',
-          issuerName: 'Mainland Diagnostics',
-          documentDate: '2026-05-08T00:00:00.000Z',
-          uploadedAt: '2026-05-22T10:15:00.000Z',
-          status: 'metadata_only',
-          file: {
-            fileName: 'annual-labs.pdf',
-            mimeType: 'application/pdf',
-            fileSizeBytes: 184320,
+  private async persistEntry(
+    ownerId: string,
+    entryType: string,
+    item: { readonly id: string },
+    sourceId?: string,
+    existingId?: string,
+  ): Promise<void> {
+    const encrypted = this.encryption.encrypt(item);
+    const db = this.prisma as any;
+    await db.$transaction(async (tx: any) => {
+      if (existingId) {
+        const updated = await tx.healthVaultEntry.updateMany({
+          where: { id: existingId, ownerId, entryType, deletedAt: null },
+          data: {
+            encryptedData: encrypted.encryptedData,
+            dataKeyId: encrypted.dataKeyId,
+            version: encrypted.version,
+            sourceId,
+            updatedAt: new Date(),
           },
-          contentStored: false,
-          extractedValuesStored: false,
-          privacy: this.privacy(true),
+        });
+        if (updated.count !== 1) {
+          throw new NotFoundException('Health Vault entry was not found.');
+        }
+      } else {
+        await tx.healthVaultEntry.create({
+          data: {
+            id: item.id,
+            ownerId,
+            entryType,
+            sourceId,
+            encryptedData: encrypted.encryptedData,
+            dataKeyId: encrypted.dataKeyId,
+            version: encrypted.version,
+          },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId: ownerId,
+          action: 'health_vault.entry_saved',
+          entityId: item.id,
+          entityType: 'health_vault_entry',
+          metadata: { entryType },
         },
-      ],
-      milestones: [
-        {
-          id: 'seed-milestone-wellness-check',
-          title: 'Wellness check booked',
-          category: 'appointment',
-          status: 'planned',
-          dueAt: '2026-06-03T09:30:00.000Z',
-          noteSummary: 'Bring saved questions and report metadata.',
-          createdAt: '2026-05-22T10:20:00.000Z',
-          privacy: this.privacy(true),
-        },
-      ],
+      });
+    });
+  }
+
+  private async auditRead(ownerId: string, entryType: string, count: number): Promise<void> {
+    await (this.prisma as any).auditLog.create({
+      data: {
+        actorId: ownerId,
+        action: 'health_vault.entries_read',
+        entityId: ownerId,
+        entityType: 'health_vault',
+        metadata: { entryType, count },
+      },
+    });
+  }
+
+  private assertEncryptionConfigured(): void {
+    if (!this.encryption.isConfigured) {
+      throw new ServiceUnavailableException(
+        'Health Vault is unavailable until its server-side encryption key is configured.',
+      );
+    }
+  }
+
+  private policy(): HealthVaultPolicy {
+    return {
+      classification: 'health_sensitive',
+      persistence: this.encryption.isConfigured
+        ? 'database_encrypted'
+        : 'disabled_missing_key',
+      defaultVisibility: 'private',
+      fileBodiesStored: false,
+      extractedReportValuesStored: false,
+      diagnosticUseAllowed: false,
+      sharingRequiresExplicitConsent: true,
     };
   }
 
-  private ownerKey(ownerUserId: string) {
+  private ownerKey(ownerUserId: string): string {
     const normalized = this.safeText(ownerUserId, '', 128);
     if (!normalized) {
       throw new UnauthorizedException('Health Vault requires a signed-in user.');
@@ -416,7 +433,7 @@ export class HealthVaultService {
     };
   }
 
-  private assertMetadataOnly(input: CreateReportMetadataInput) {
+  private assertMetadataOnly(input: CreateReportMetadataInput): void {
     const blockedFields = ['values', 'results', 'findings', 'diagnosis', 'recommendation'];
     const present = blockedFields.filter(
       (field) => input[field as keyof CreateReportMetadataInput] !== undefined,
@@ -424,9 +441,7 @@ export class HealthVaultService {
 
     if (present.length > 0) {
       throw new BadRequestException(
-        `Report uploads currently accept metadata only. Remove: ${present.join(
-          ', ',
-        )}.`,
+        `Report uploads currently accept metadata only. Remove: ${present.join(', ')}.`,
       );
     }
   }
@@ -436,7 +451,7 @@ export class HealthVaultService {
     fieldName: string,
     fallback: string,
     maxLength: number,
-  ) {
+  ): string {
     const text = this.safeText(value, fallback, maxLength);
     if (this.looksDiagnostic(text)) {
       throw new BadRequestException(
@@ -450,14 +465,14 @@ export class HealthVaultService {
     value: string | undefined,
     fieldName: string,
     maxLength: number,
-  ) {
+  ): string | undefined {
     if (value === undefined || value === null || `${value}`.trim() === '') {
       return undefined;
     }
     return this.nonDiagnosticSummary(value, fieldName, '', maxLength);
   }
 
-  private looksDiagnostic(text: string) {
+  private looksDiagnostic(text: string): boolean {
     const normalized = text.toLowerCase();
     return [
       /\byou (have|are|need|should take)\b/,
@@ -469,7 +484,11 @@ export class HealthVaultService {
     ].some((pattern) => pattern.test(normalized));
   }
 
-  private requiredText(value: string | undefined, fieldName: string, maxLength: number) {
+  private requiredText(
+    value: string | undefined,
+    fieldName: string,
+    maxLength: number,
+  ): string {
     const text = this.safeText(value, '', maxLength);
     if (!text) {
       throw new BadRequestException(`${fieldName} is required.`);
@@ -477,21 +496,20 @@ export class HealthVaultService {
     return text;
   }
 
-  private safeText(value: unknown, fallback: string, maxLength: number) {
+  private safeText(value: unknown, fallback: string, maxLength: number): string {
     const raw = value === undefined || value === null ? fallback : `${value}`;
     return raw.replace(/\s+/g, ' ').trim().slice(0, maxLength);
   }
 
-  private optionalText(value: unknown, maxLength: number) {
+  private optionalText(value: unknown, maxLength: number): string | undefined {
     const text = this.safeText(value, '', maxLength);
     return text || undefined;
   }
 
-  private tags(value: unknown) {
+  private tags(value: unknown): string[] {
     if (!Array.isArray(value)) {
       return [];
     }
-
     return Array.from(
       new Set(
         value
@@ -510,11 +528,10 @@ export class HealthVaultService {
     return allowed.find((item) => item === normalized) ?? fallback;
   }
 
-  private isoDate(value?: string) {
+  private isoDate(value?: string): string | undefined {
     if (!value) {
       return undefined;
     }
-
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) {
       throw new BadRequestException('Invalid date value.');
@@ -522,7 +539,7 @@ export class HealthVaultService {
     return date.toISOString();
   }
 
-  private fileSize(value: unknown) {
+  private fileSize(value: unknown): number {
     const parsed = Number(value);
     if (!Number.isFinite(parsed) || parsed < 0) {
       return 0;
@@ -530,11 +547,11 @@ export class HealthVaultService {
     return Math.min(Math.round(parsed), 50_000_000);
   }
 
-  private id(prefix: string) {
+  private id(prefix: string): string {
     return `${prefix}_${randomUUID()}`;
   }
 
-  private now() {
+  private now(): string {
     return new Date().toISOString();
   }
 
