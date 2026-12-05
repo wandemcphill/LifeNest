@@ -35,7 +35,6 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
   const otherPatientId = randomUUID();
   const clinicianId = randomUUID();
   const pharmacistId = randomUUID();
-  const productIds: string[] = [];
   const prescriptionIds: string[] = [];
   const consultationIds: string[] = [];
   const userIds = [ownerId, buyerId, otherPatientId, clinicianId, pharmacistId];
@@ -99,7 +98,6 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
       stock: 20,
       nafdacRegistrationNumber: 'NAFDAC-TEST-001',
     });
-    productIds.push(ordinaryProduct.id);
     await service.updateProductApproval(actualStorefrontId, ordinaryProduct.id, {
       status: 'approved',
       reviewerId: clinicianId,
@@ -124,7 +122,6 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
       stock: 5,
       nafdacRegistrationNumber: 'NAFDAC-NOT-COVERED',
     });
-    productIds.push(badNafdacProduct.id);
     await service.updateProductApproval(actualStorefrontId, badNafdacProduct.id, { status: 'approved' });
     await assert.rejects(
       () => service.createOrder({
@@ -145,7 +142,6 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
       nafdacRegistrationNumber: 'NAFDAC-TEST-001',
       requiresPrescription: true,
     });
-    productIds.push(prescriptionProduct.id);
     await service.updateProductApproval(actualStorefrontId, prescriptionProduct.id, { status: 'approved' });
 
     const createPrescription = async (patientId: string) => {
@@ -222,7 +218,6 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
       prescriptionId: dispensingPrescription,
       items: [{ productId: prescriptionProduct.id, quantity: 1 }],
     });
-    orderIds.push(dispensingOrder.id);
 
     await service.updateOrderStatus(dispensingOrder.id, 'paid', buyerId, 'user');
     await service.updateOrderStatus(dispensingOrder.id, 'processing', buyerId, 'user');
@@ -255,7 +250,6 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
       stock: 1,
       nafdacRegistrationNumber: 'NAFDAC-TEST-001',
     });
-    productIds.push(lowStockProduct.id);
     await service.updateProductApproval(actualStorefrontId, lowStockProduct.id, { status: 'approved' });
     const concurrentService = new StorefrontService(prisma as any);
     await concurrentService.onModuleInit();
