@@ -797,14 +797,18 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
 
   Widget _taskBoard(String patientId) {
     final userId = _currentUserId ?? '';
-    final grant = _grants.where((item) => item.patientId == patientId).cast<CareCircleGrant?>().firstWhere(
-      (item) => item != null &&
-          item.status == 'active' &&
-          !item.isExpiredAt(DateTime.now()) &&
-          item.permissions.contains('care_coordination') &&
-          (userId == item.caregiverId || userId == item.invitedById),
-      orElse: () => null,
-    );
+    CareCircleGrant? grant;
+    for (final candidate in _grants) {
+      final active = candidate.status == 'active' &&
+          !candidate.isExpiredAt(DateTime.now()) &&
+          candidate.permissions.contains('care_coordination');
+      if (candidate.patientId == patientId &&
+          active &&
+          (userId == candidate.caregiverId || userId == candidate.invitedById)) {
+        grant = candidate;
+        break;
+      }
+    }
     final isOwnBoard = patientId == userId;
     final patientName = isOwnBoard
         ? 'My care tasks'
