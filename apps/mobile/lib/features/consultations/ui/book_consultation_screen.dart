@@ -22,11 +22,13 @@ class BookConsultationScreen extends StatefulWidget {
 
 class _BookConsultationScreenState extends State<BookConsultationScreen> {
   late final TextEditingController _reason = TextEditingController();
+  late final TextEditingController _address = TextEditingController();
   late final TextEditingController _professional = TextEditingController(
     text: _initialProfessionalId,
   );
   late Future<AvailabilitySnapshot> _availability = _load();
   String _mode = 'video';
+  String _deliveryType = 'remote';
   int _selectedSlot = 0;
   bool _submitting = false;
   String? _message;
@@ -39,6 +41,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
   @override
   void dispose() {
     _reason.dispose();
+    _address.dispose();
     _professional.dispose();
     super.dispose();
   }
@@ -50,6 +53,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
     }
     return repository.listAvailabilityWithFallback(
       professionalId: _professional.text.trim(),
+      deliveryType: _deliveryType,
     );
   }
 
@@ -63,6 +67,10 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
       });
       return;
     }
+    if (_deliveryType == 'home_visit' && _address.text.trim().length < 8) {
+      setState(() => _message = 'Enter the complete address for the home visit.');
+      return;
+    }
     final slot = slots[_selectedSlot.clamp(0, slots.length - 1)];
     setState(() {
       _submitting = true;
@@ -74,7 +82,11 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
           professionalId: _professional.text.trim(),
           patientId: widget.patientId,
           scheduledFor: slot.startsAt,
-          mode: _mode,
+          mode: _deliveryType == 'home_visit' ? 'in_person' : _mode,
+          deliveryType: _deliveryType,
+          homeVisitAddress: _deliveryType == 'home_visit'
+              ? {'address': _address.text.trim(), 'country': 'Nigeria'}
+              : null,
           reason: _reason.text,
         ),
       );
@@ -145,8 +157,52 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            Text('How should care be delivered?',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
+              children: [
+                for (final delivery in const [
+                  ('remote', 'Online'),
+                  ('facility', 'At a facility'),
+                  ('home_visit', 'Home visit'),
+                ])
+                  ChoiceChip(
+                    label: Text(delivery.$2),
+                    selected: _deliveryType == delivery.$1,
+                    onSelected: (_) => setState(() {
+                      _deliveryType = delivery.$1;
+                      if (_deliveryType == 'home_visit') _mode = 'in_person';
+                      _availability = _load();
+                      _selectedSlot = 0;
+                    }),
+                  ),
+              ],
+            ),
+            if (_deliveryType == 'home_visit') ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _address,
+                minLines: 2,
+                maxLines: 3,
+                style: const TextStyle(color: careInk),
+                decoration: const InputDecoration(
+                  labelText: 'Full home-visit address',
+                  hintText: 'House number, street, area, city, state',
+                  labelStyle: TextStyle(color: careInk),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Provide the address details the assigned provider needs to reach you.',
+                style: TextStyle(color: careMuted),
+              ),
+            ],
+            const SizedBox(height: 12),
+            if (_deliveryType != 'home_visit')
+              Wrap(
+                spacing: 8,
               children: [
                 for (final mode in const ['video', 'audio', 'chat', 'in_person'])
                   ChoiceChip(

@@ -56,6 +56,7 @@ class ConsultationRepository {
   Future<List<ConsultationSlot>> listAvailability({
     String? professionalId,
     int durationMinutes = 30,
+    String deliveryType = 'remote',
   }) async {
     final response = await client.get(
       LifeNestApiEndpoints.consultationAvailability,
@@ -63,6 +64,8 @@ class ConsultationRepository {
         if (professionalId != null && professionalId.trim().isNotEmpty)
           'professionalId': professionalId.trim(),
         'durationMinutes': durationMinutes,
+        'deliveryType': deliveryType,
+        'homeVisit': deliveryType == 'home_visit',
       },
     );
     final body = response.body;
@@ -77,11 +80,22 @@ class ConsultationRepository {
 
   Future<AvailabilitySnapshot> listAvailabilityWithFallback({
     String? professionalId,
+    String deliveryType = 'remote',
   }) async {
     try {
-      final slots = await listAvailability(professionalId: professionalId);
+      final slots = await listAvailability(
+        professionalId: professionalId,
+        deliveryType: deliveryType,
+      );
       return AvailabilitySnapshot(slots: slots);
     } catch (_) {
+      if (deliveryType == 'home_visit') {
+        return AvailabilitySnapshot(
+          slots: const <ConsultationSlot>[],
+          source: CareRecordSource.offlineFallback,
+          fallbackReason: 'home_visit_availability_unavailable',
+        );
+      }
       return AvailabilitySnapshot.demo(
         professionalId: professionalId,
         reason: 'repository_unavailable',
@@ -524,6 +538,7 @@ class BookConsultationCommand {
     this.deliveryType = 'remote',
     this.urgency = 'routine',
     this.reason,
+    this.homeVisitAddress,
   });
 
   final String professionalId;
@@ -534,6 +549,7 @@ class BookConsultationCommand {
   final String deliveryType;
   final String urgency;
   final String? reason;
+  final Map<String, Object?>? homeVisitAddress;
 
   Map<String, Object?> toJson() {
     final patient = patientId?.trim() ?? '';
@@ -548,6 +564,8 @@ class BookConsultationCommand {
       'deliveryType': deliveryType,
       'urgency': urgency,
       if (note.isNotEmpty) 'reason': note,
+      if (deliveryType == 'home_visit' && homeVisitAddress != null)
+        'homeVisitAddress': homeVisitAddress,
     };
   }
 }
