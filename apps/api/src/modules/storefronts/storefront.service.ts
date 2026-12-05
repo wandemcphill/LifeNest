@@ -93,6 +93,7 @@ export interface StorefrontProduct {
   readonly rejectedBy?: string;
   readonly rejectionReason?: string;
   readonly requiresNafdacVerification: boolean;
+  readonly requiresPrescription: boolean;
   readonly aiRecognitionEnabled: boolean;
   readonly ratingAverage: number;
   readonly ratingCount: number;
@@ -189,6 +190,7 @@ export interface StorefrontOrder {
     readonly merchantPercentage: 60;
   };
   readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
+  readonly prescriptionId?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -215,6 +217,7 @@ export interface AddProductInput {
   readonly approvedBy?: string;
   readonly rejectionReason?: string;
   readonly requiresNafdacVerification?: boolean;
+  readonly requiresPrescription?: boolean;
   readonly aiRecognitionEnabled?: boolean;
 }
 
@@ -261,6 +264,7 @@ export interface CreateOrderInput {
   readonly tipAmount?: number;
   readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
   readonly protectedCheckoutMetadata?: StorefrontProtectedCheckoutMetadata | null;
+  readonly prescriptionId?: string;
 }
 
 export interface CheckoutCartInput {
@@ -274,6 +278,7 @@ export interface CheckoutCartInput {
   readonly tipAmount?: number;
   readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
   readonly protectedCheckoutMetadata?: StorefrontProtectedCheckoutMetadata | null;
+  readonly prescriptionId?: string;
 }
 
 export interface UpdateOrderLogisticsInput {
@@ -348,6 +353,7 @@ export class StorefrontService implements OnModuleInit {
         approvalStatus: metadata.approvalStatus || (row.approved ? 'approved' : 'pending'),
         approvedForSale: metadata.approvedForSale === undefined ? row.approved : metadata.approvedForSale,
         requiresNafdacVerification: metadata.requiresNafdacVerification === true,
+        requiresPrescription: metadata.requiresPrescription === true,
         aiRecognitionEnabled: metadata.aiRecognitionEnabled === true,
         ratingAverage: Number(metadata.ratingAverage || 0),
         ratingCount: Number(metadata.ratingCount || 0),
@@ -493,6 +499,7 @@ export class StorefrontService implements OnModuleInit {
 
     const now = new Date().toISOString();
     const requiresNafdacVerification = input.requiresNafdacVerification === true;
+    const requiresPrescription = input.requiresPrescription === true;
     const approvalStatus = this.resolveInitialApprovalStatus(input, requiresNafdacVerification);
     const stock = input.stock === undefined ? 0 : input.stock;
     const lowStockThreshold = input.lowStockThreshold === undefined ? 5 : input.lowStockThreshold;
@@ -521,6 +528,7 @@ export class StorefrontService implements OnModuleInit {
       rejectedBy: approvalStatus === 'rejected' ? input.approvedBy || 'system' : undefined,
       rejectionReason: approvalStatus === 'rejected' ? input.rejectionReason : undefined,
       requiresNafdacVerification,
+      requiresPrescription,
       aiRecognitionEnabled: input.aiRecognitionEnabled === true,
       ratingAverage: 0,
       ratingCount: 0,
@@ -874,6 +882,7 @@ export class StorefrontService implements OnModuleInit {
         merchantPercentage: 60 as const,
       }),
       protectedCheckout: this.resolveProtectedCheckoutMetadata(input, orderId),
+      prescriptionId: input.prescriptionId,
       createdAt: now,
       updatedAt: now,
     });
@@ -906,6 +915,7 @@ export class StorefrontService implements OnModuleInit {
       deliveryAddress: input.deliveryAddress,
       logisticsFee: input.logisticsFee,
       protectedCheckoutMetadata: this.inputProtectedCheckoutMetadata(input),
+      prescriptionId: input.prescriptionId,
     });
 
     await this.clearCart(input.storefrontId, input.customerId);
@@ -1130,6 +1140,66 @@ export class StorefrontService implements OnModuleInit {
     }
   }
 
+  private async assertPrescriptionCoverage(
+    tx: any,
+    order: StorefrontOrder,
+    productId: string,
+    quantity: number,
+    productName: string,
+  ): Promise<void> {
+    if (!order.prescriptionId) {
+      throw new Error('A valid prescription is required for this medicine.');
+    }
+    if (!tx.prescription?.findUnique) {
+      throw new Error('Prescription validation is unavailable; checkout is blocked.');
+    }
+
+    const prescription = await tx.prescription.findUnique({
+      where: { id: order.prescriptionId },
+      select: {
+        id: true, patientId: true, pharmacyId: true, status: true,
+        medicationDetails: true, instructions: true, refillPolicy: true,
+        issuedAt: true, cancelledAt: true,
+      },
+    });
+    if (!prescription || prescription.patientId !== order.customerId ||
+        prescription.status !== 'issued' || prescription.cancelledAt) {
+      throw new Error('Prescription is missing, cancelled, or does not belong to this customer.');
+    }
+    if (prescription.pharmacyId && prescription.pharmacyId !== order.storefrontId) {
+      throw new Error('This prescription is assigned to a different pharmacy.');
+    }
+
+    const details = prescription.medicationDetails && typeof prescription.medicationDetails === 'object'
+      ? prescription.medicationDetails
+      : (() => {
+          try { return JSON.parse(prescription.instructions || '{}'); }
+          catch { return {}; }
+        })();
+    const prescribedItems = Array.isArray(details?.items) ? details.items : [];
+    const normalize = (value: unknown) => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+    const matching = prescribedItems.find((item: any) =>
+      normalize(item?.medicineName || item?.name) === normalize(productName));
+    const prescribedQuantity = Number(matching?.quantity);
+    if (!matching || !Number.isInteger(prescribedQuantity) || prescribedQuantity < quantity) {
+      throw new Error('The prescription does not cover this medicine and requested quantity.');
+    }
+
+    const refillPolicy = prescription.refillPolicy && typeof prescription.refillPolicy === 'object'
+      ? prescription.refillPolicy
+      : {};
+    if (refillPolicy.expiresAt) {
+      const expiry = new Date(refillPolicy.expiresAt).getTime();
+      if (!Number.isFinite(expiry) || expiry <= Date.now()) {
+        throw new Error('This prescription has expired.');
+      }
+    }
+    if (refillPolicy.refillsRemaining !== undefined &&
+        (!Number.isInteger(Number(refillPolicy.refillsRemaining)) || Number(refillPolicy.refillsRemaining) < 0)) {
+      throw new Error('Prescription refill allowance is invalid.');
+    }
+  }
+
   private async persistOrder(order: StorefrontOrder): Promise<boolean> {
     const db = this.prisma as any;
     if (!db.order?.create || this.storefronts.get(order.storefrontId)?.ownerId === 'owner:demo') return false;
@@ -1161,6 +1231,9 @@ export class StorefrontService implements OnModuleInit {
           { requiresNafdacVerification: productMetadata.requiresNafdacVerification === true },
           tx,
         );
+        if (productMetadata.requiresPrescription === true) {
+          await this.assertPrescriptionCoverage(tx, order, productId, quantity, current.name);
+        }
         const reserved = await tx.product.updateMany({
           where: {
             id: productId, storefrontId: order.storefrontId,
