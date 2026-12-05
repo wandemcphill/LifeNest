@@ -148,8 +148,12 @@ void main() {
     await tester.tap(find.byTooltip('Search'));
     await tester.pumpAndSettle();
 
+    // With a live SearchRepository the dispatcher opens NestSearchPanel.
     expect(find.text('Global Search'), findsOneWidget);
-    expect(find.byKey(const ValueKey('global-search-input')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('global-search-nest-input')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('opens health resources from the safety affordance', (
