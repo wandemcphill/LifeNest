@@ -904,7 +904,7 @@ export class StorefrontService implements OnModuleInit {
         status: logisticsStatus,
         updatedAt: new Date().toISOString(),
       }),
-      updatedAt: new Date().toISOString(),
+      updatedAt: this.nextUpdatedAt(order.updatedAt),
     });
 
     await this.persistOrderStatus(order, updated);
@@ -949,10 +949,10 @@ export class StorefrontService implements OnModuleInit {
         updatedAt: new Date().toISOString(),
       }),
       settlement: this.calculateSettlement(this.roundMoney(order.subtotalAmount + logisticsFee)),
-      updatedAt: new Date().toISOString(),
+      updatedAt: this.nextUpdatedAt(order.updatedAt),
     });
 
-    await this.persistOrderUpdate(updated);
+    await this.persistOrderUpdate(updated, order);
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
@@ -979,13 +979,17 @@ export class StorefrontService implements OnModuleInit {
     const updated = Object.freeze({
       ...order,
       protectedCheckout: this.cloneProtectedCheckoutMetadata(metadata, order.id),
-      updatedAt: new Date().toISOString(),
+      updatedAt: this.nextUpdatedAt(order.updatedAt),
     });
 
     await this.persistOrderUpdate(updated);
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
+  }
+
+  private nextUpdatedAt(previous: string): string {
+    return new Date(Math.max(Date.now(), new Date(previous).getTime() + 1)).toISOString();
   }
 
   private async persistStorefront(record: StorefrontRecord): Promise<void> {
@@ -1111,17 +1115,20 @@ export class StorefrontService implements OnModuleInit {
     }
   }
 
-  private async persistOrderUpdate(order: StorefrontOrder): Promise<void> {
+  private async persistOrderUpdate(order: StorefrontOrder, previous: StorefrontOrder): Promise<void> {
     const db = this.prisma as any;
     if (!db.order?.update) return;
     const status = order.status === 'fulfilled' ? 'completed' : order.status;
-    await db.order.update({
-      where: { id: order.id },
+    const changed = await db.order.updateMany({
+      where: { id: order.id, updatedAt: new Date(previous.updatedAt) },
       data: {
         status, deliveryFee: order.logisticsFee, total: order.totalAmount,
         metadata: { ...order }, updatedAt: new Date(order.updatedAt),
       },
     });
+    if (changed.count !== 1) {
+      throw new Error('Order changed concurrently. Refresh before updating it.');
+    }
   }
 
   private async persistOrderStatus(previous: StorefrontOrder, next: StorefrontOrder): Promise<void> {
