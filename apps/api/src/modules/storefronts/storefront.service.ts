@@ -1170,6 +1170,18 @@ export class StorefrontService implements OnModuleInit {
       throw new Error('This prescription is assigned to a different pharmacy.');
     }
 
+    const priorOrder = await tx.order.findFirst({
+      where: {
+        buyerId: order.customerId,
+        metadata: { path: ['prescriptionId'], equals: order.prescriptionId },
+        status: { notIn: ['cancelled', 'refunded'] },
+      },
+      select: { id: true },
+    });
+    if (priorOrder) {
+      throw new Error('This prescription has already been used for a storefront order.');
+    }
+
     const details = prescription.medicationDetails && typeof prescription.medicationDetails === 'object'
       ? prescription.medicationDetails
       : (() => {
@@ -1180,8 +1192,13 @@ export class StorefrontService implements OnModuleInit {
     const normalize = (value: unknown) => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ');
     const matching = prescribedItems.find((item: any) =>
       normalize(item?.medicineName || item?.name) === normalize(productName));
+    const requestedQuantity = order.items.reduce((sum, item) => {
+      const orderedProduct = this.products.get(item.productId);
+      return normalize(orderedProduct?.name) === normalize(productName) ? sum + item.quantity : sum;
+    }, 0);
     const prescribedQuantity = Number(matching?.quantity);
-    if (!matching || !Number.isInteger(prescribedQuantity) || prescribedQuantity < quantity) {
+    if (!matching || !Number.isInteger(prescribedQuantity) ||
+        prescribedQuantity < Math.max(quantity, requestedQuantity)) {
       throw new Error('The prescription does not cover this medicine and requested quantity.');
     }
 
@@ -1218,7 +1235,7 @@ export class StorefrontService implements OnModuleInit {
       for (const [productId, quantity] of quantities) {
         const current = await tx.product.findUnique({
           where: { id: productId },
-          select: { storefrontId: true, stock: true, reservedStock: true, approved: true, currency: true, metadata: true },
+          select: { storefrontId: true, name: true, stock: true, reservedStock: true, approved: true, currency: true, metadata: true },
         });
         const productMetadata = current?.metadata && typeof current.metadata === 'object' ? current.metadata : {};
         if (!current || current.storefrontId !== order.storefrontId || !current.approved ||
