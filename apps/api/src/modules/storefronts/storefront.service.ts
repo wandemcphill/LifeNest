@@ -1230,6 +1230,22 @@ export class StorefrontService implements OnModuleInit {
         },
       });
     });
+    const rows = await db.storeRating.findMany({
+      where: {
+        storefrontId: rating.storefrontId, ratingType: rating.targetType,
+        ...(rating.targetType === 'product' ? { productId: rating.targetId } :
+          rating.targetType === 'owner' ? { ownerId: rating.targetId } : {}),
+      },
+    });
+    const ratings: StorefrontRating[] = rows.map((row: any) => ({
+      id: row.id, targetType: row.ratingType, targetId: rating.targetId,
+      storefrontId: row.storefrontId, userId: row.userId, score: row.value,
+      comment: row.comment ?? undefined, createdAt: row.createdAt.toISOString(),
+    }));
+    this.ratingBuckets.set(this.ratingKey(rating.targetType, rating.targetId), Object.freeze({
+      targetType: rating.targetType, targetId: rating.targetId,
+      storefrontId: rating.storefrontId, ratings,
+    }));
   }
 
   canReceiveTips(): false {
@@ -1260,7 +1276,6 @@ export class StorefrontService implements OnModuleInit {
 
     const key = this.ratingKey(targetType, targetId);
     const bucket = this.ensureRatingBucket(targetType, targetId, storefrontId);
-    const withoutPrevious = bucket.ratings.filter((rating) => rating.userId !== userId);
     const rating = Object.freeze({
       id: this.createId('rating'),
       targetType,
@@ -1271,10 +1286,8 @@ export class StorefrontService implements OnModuleInit {
       comment,
       createdAt: new Date().toISOString(),
     });
-    const ratings = [...withoutPrevious, rating];
-
     await this.persistRating(rating);
-    this.ratingBuckets.set(key, Object.freeze({ ...bucket, ratings }));
+    this.ratingBuckets.set(key, this.ratingBuckets.get(key) || bucket);
     await this.applyRatingSummary(targetType, targetId, storefrontId);
 
     return this.cloneRating(rating);
