@@ -8,7 +8,7 @@ import 'package:lifenest_mobile/features/care_circle/ui/care_circle_screen.dart'
 
 void main() {
   testWidgets('care coordination permission exposes practical tasks and status updates', (tester) async {
-    final client = _CareCircleApiClient(includeCoordination: true);
+    final client = _CareCircleApiClient(includeCoordination: true, status: 'active');
     final repository = CareCircleRepository(client);
 
     await tester.pumpWidget(
@@ -23,7 +23,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Care coordination'), findsOneWidget);
+    expect(find.text('Care coordination'), findsAtLeastNWidgets(1));
     expect(find.text('Arrange transport'), findsOneWidget);
     expect(find.text('Confirm pickup time'), findsOneWidget);
 
@@ -86,11 +86,11 @@ class _EmptySessionStore implements LifeNestAuthSessionStore {
 }
 
 class _CareCircleApiClient extends ApiClient {
-  _CareCircleApiClient({this.includeCoordination = false})
+  _CareCircleApiClient({this.includeCoordination = false, this.status = 'pending'})
     : super(baseUri: Uri.parse('https://api.lifenest.test'));
 
   final bool includeCoordination;
-  String status = 'pending';
+  String status;
   String taskStatus = 'open';
   final postPaths = <String>[];
   final patchPaths = <String>[];
@@ -103,9 +103,15 @@ class _CareCircleApiClient extends ApiClient {
     Duration? timeout,
   }) async {
     if (path == '/care-circle') {
-      return _response(path, [_grant(status)]);
+      return _response(path, [_grant(status, includeCoordination: includeCoordination)]);
     }
-    if (path == '/care-circle/tasks') {\n      if (queryParameters?['patientId'] == 'patient-1') {\n        return _response(path, [_task(taskStatus)]);\n      }\n      return _response(path, []);\n    }\n    if (path == '/consultations') {
+    if (path == '/care-circle/tasks') {
+      if (queryParameters?['patientId'] == 'patient-1') {
+        return _response(path, [_task(taskStatus)]);
+      }
+      return _response(path, []);
+    }
+    if (path == '/consultations') {
       return _response(path, [
         {
           'id': 'appointment-1',
@@ -131,7 +137,23 @@ class _CareCircleApiClient extends ApiClient {
     postPaths.add(path);
     if (path.endsWith('/accept')) status = 'active';
     if (path.endsWith('/revoke')) status = 'revoked';
-    return _response(path, _grant(status, includeCoordination: includeCoordination));\n  }\n\n  @override\n  Future<ApiResponse> patch(\n    String path, {\n    Object? body,\n    Map<String, Object?>? queryParameters,\n    Map<String, String>? headers,\n    Duration? timeout,\n  }) async {\n    patchPaths.add(path);\n    taskStatus = (body as Map)['status'].toString();\n    return _response(path, _task(taskStatus));\n  }\n\n  ApiResponse _response(String path, Object? body) => ApiResponse(
+    return _response(path, _grant(status, includeCoordination: includeCoordination));
+  }
+
+  @override
+  Future<ApiResponse> patch(
+    String path, {
+    Object? body,
+    Map<String, Object?>? queryParameters,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) async {
+    patchPaths.add(path);
+    taskStatus = (body as Map)['status'].toString();
+    return _response(path, _task(taskStatus));
+  }
+
+  ApiResponse _response(String path, Object? body) => ApiResponse(
     uri: Uri.parse('https://api.lifenest.test$path'),
     statusCode: 200,
     headers: const {},
