@@ -195,7 +195,9 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
                   view: _view,
                   snapshot: snapshot,
                   onInterpretReport: widget.onInterpretReport,
-                  onDelete: (id) => _deleteEntry(_view, id),
+                  onDelete: widget.repository == null
+                      ? null
+                      : (id) => _deleteEntry(_view, id),
                 ),
               ],
             );
