@@ -1016,7 +1016,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistProduct(product: StorefrontProduct, previous?: StorefrontProduct): Promise<void> {
     const db = this.prisma as any;
-    if (!db.product?.create) return;
+    if (!db.product?.create || this.storefronts.get(product.storefrontId)?.ownerId === 'owner:demo') return;
     if (!previous) {
       await db.product.create({
         data: {
@@ -1045,7 +1045,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistCart(cart: StorefrontCart): Promise<void> {
     const db = this.prisma as any;
-    if (!db.storefrontCart?.upsert) return;
+    if (!db.storefrontCart?.upsert || this.storefronts.get(cart.storefrontId)?.ownerId === 'owner:demo') return;
     await db.storefrontCart.upsert({
       where: { storefrontId_customerId: { storefrontId: cart.storefrontId, customerId: cart.customerId } },
       create: {
@@ -1058,7 +1058,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistOrder(order: StorefrontOrder): Promise<void> {
     const db = this.prisma as any;
-    if (!db.order?.create) return;
+    if (!db.order?.create || this.storefronts.get(order.storefrontId)?.ownerId === 'owner:demo') return;
     const status = order.status === 'fulfilled' ? 'completed' : order.status;
     const data = {
       storefrontId: order.storefrontId, buyerId: order.customerId, status,
