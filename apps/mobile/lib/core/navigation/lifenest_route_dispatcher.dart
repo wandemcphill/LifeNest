@@ -14,6 +14,7 @@ import '../../features/consultations/consultations.dart';
 import '../../features/admin/ui/admin_dashboard.dart';
 import '../../features/auth/ui/auth_welcome.dart';
 import '../../features/care/data/crisis_support_repository.dart';
+import '../../features/care_circle/care_circle.dart';
 import '../../features/care/ui/crisis_support_screen.dart';
 import '../../features/herbalnest/screens/herbal_market_screen.dart';
 import '../../features/launch/ui/splash_launch.dart';
@@ -236,6 +237,7 @@ class LifeNestRouteDispatcher {
     'S079',
     'S080',
     'S091',
+    'S092',
     'S081',
     'S082',
     'S083',
@@ -604,6 +606,10 @@ class LifeNestRouteDispatcher {
       'S091' => DirectMessageThreadScreen(
         threadId: _routeParameter(route.path, routeLocation, 'threadId') ?? '',
         repository: dependencies?.messagesRepository,
+      ),
+      'S092' => CareCircleScreen(
+        apiClient: _apiClient(dependencies),
+        sessionStore: _authSession(dependencies),
       ),
       'S081' => ProtectedCheckoutScreen(
         repository: dependencies?.protectedTransactionsRepository,
