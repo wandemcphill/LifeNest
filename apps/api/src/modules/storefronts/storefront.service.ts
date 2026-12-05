@@ -141,6 +141,8 @@ export interface StorefrontCartItem {
   readonly quantity: number;
   readonly unitPrice: number;
   readonly lineTotal: number;
+  readonly requiresPrescription?: boolean;
+  readonly requiresNafdacVerification?: boolean;
 }
 
 export interface StorefrontCart {
@@ -1883,6 +1885,8 @@ export class StorefrontService implements OnModuleInit {
       quantity,
       unitPrice: product.price,
       lineTotal: this.roundMoney(product.price * quantity),
+      requiresPrescription: product.requiresPrescription,
+      requiresNafdacVerification: product.requiresNafdacVerification,
     });
     const exists = items.some((item) => item.productId === product.id);
     const nextItems = exists
