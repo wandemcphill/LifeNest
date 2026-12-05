@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { resolveAdminApiBaseUrl } from '../../lib/admin-runtime-config';
+import {
+  protectedTransactionFailureDetail,
+  protectedTransactionFailureKind,
+  protectedTransactionFailureMessage,
+} from './protected-transaction-read-state';
 
 export type EscrowMonitorStatus =
   | 'quoted'
@@ -164,6 +169,7 @@ export interface ProtectedTransactionMonitorStateProps {
   loadedAt?: string;
   sources?: TrustCoreReadSource[];
   usingFallback?: boolean;
+  signInRequired?: boolean;
   onRetry?: () => void;
 }
 
@@ -171,6 +177,7 @@ interface ProtectedTransactionMonitorReadState extends ProtectedTransactionLiveR
   state: ProtectedTransactionLoadState;
   message?: string;
   usingFallback?: boolean;
+  signInRequired?: boolean;
 }
 
 type TrustCoreApiRecord = Record<string, unknown>;
@@ -178,326 +185,6 @@ type TrustCoreApiRecord = Record<string, unknown>;
 type TrustCoreEndpointResult =
   | { ok: true; payload: unknown; status: number }
   | { ok: false; status?: number; message: string; unsupported?: boolean };
-
-export const escrowMonitorRows: EscrowMonitorRow[] = [
-  {
-    id: 'escrow_home_visit_1024',
-    buyerId: 'buyer_214',
-    providerId: 'nurse_88',
-    entityType: 'healthcare_booking',
-    amount: 45000,
-    fee: 500,
-    status: 'funded_held',
-    visibility: 'standard',
-    ageHours: 18,
-    riskScore: 22,
-    buyerVisibleStage: 'Visit checked in - funds held',
-    providerVisibleStage: 'Payout available after checkout review',
-    autoReleaseAt: '2026-05-30 10:00 UTC',
-  },
-  {
-    id: 'escrow_order_783',
-    buyerId: 'buyer_601',
-    providerId: 'store_32',
-    entityType: 'storefront_order',
-    amount: 172000,
-    fee: 1000,
-    status: 'release_pending',
-    visibility: 'limited',
-    ageHours: 41,
-    riskScore: 36,
-    buyerVisibleStage: 'Delivery confirmed - refund window open',
-    providerVisibleStage: 'Release pending buyer window',
-  },
-  {
-    id: 'escrow_consult_511',
-    buyerId: 'buyer_910',
-    providerId: 'doctor_42',
-    entityType: 'consultation',
-    amount: 30000,
-    fee: 500,
-    status: 'disputed',
-    visibility: 'release_locked',
-    ageHours: 12,
-    riskScore: 78,
-    buyerVisibleStage: 'Dispute open - evidence requested',
-    providerVisibleStage: 'Dispute open - payout locked',
-    payoutHoldReason: 'Completion evidence conflicts with booked service window.',
-  },
-  {
-    id: 'escrow_visit_1188',
-    buyerId: 'buyer_402',
-    providerId: 'physio_11',
-    entityType: 'home_visit',
-    amount: 85000,
-    fee: 750,
-    status: 'manual_review',
-    visibility: 'staff_only',
-    ageHours: 7,
-    riskScore: 91,
-    buyerVisibleStage: 'Safety review in progress',
-    providerVisibleStage: 'Admin review in progress',
-    payoutHoldReason: 'Visit duration and safety log need manual review.',
-  },
-];
-
-export const evidenceReviewHooks: EvidenceReviewHook[] = [
-  {
-    id: 'evidence_hook_204',
-    disputeId: 'disp_104',
-    escrowId: 'escrow_consult_511',
-    requestedFrom: 'provider',
-    dueInHours: 18,
-    status: 'ready_for_review',
-    reviewerCue: 'Compare consult note timestamp against booked service window before release.',
-    artifacts: [
-      {
-        label: 'Consult completion note',
-        type: 'PDF',
-        visibility: 'staff_only',
-        redaction: 'Patient name and diagnosis hidden from payout reviewer.',
-      },
-      {
-        label: 'Call duration receipt',
-        type: 'system_log',
-        visibility: 'buyer',
-        redaction: 'Phone suffix masked.',
-      },
-    ],
-  },
-  {
-    id: 'evidence_hook_219',
-    disputeId: 'disp_117',
-    escrowId: 'escrow_order_640',
-    requestedFrom: 'buyer',
-    dueInHours: 9,
-    status: 'awaiting_evidence',
-    reviewerCue: 'Hold release until missing item photo or carrier exception is attached.',
-    artifacts: [
-      {
-        label: 'Delivery photo',
-        type: 'image',
-        visibility: 'staff_only',
-        redaction: 'Door number and street view blurred.',
-      },
-    ],
-  },
-  {
-    id: 'evidence_hook_233',
-    disputeId: 'disp_128',
-    escrowId: 'escrow_visit_1188',
-    requestedFrom: 'system',
-    dueInHours: 2,
-    status: 'needs_redaction',
-    reviewerCue: 'Safety location proof is available, but exact coordinates must remain hidden.',
-    artifacts: [
-      {
-        label: 'Check-in location proof',
-        type: 'safety_log',
-        visibility: 'staff_only',
-        redaction: 'Coordinates reduced to city area and confidence band.',
-      },
-    ],
-  },
-];
-
-export const escrowDisputeQueueRows: EscrowDisputeQueueRow[] = [
-  {
-    id: 'disp_104',
-    escrowId: 'escrow_consult_511',
-    severity: 'high',
-    status: 'evidence_ready',
-    reason: 'Completion evidence does not match booked service window.',
-    assignee: 'trust_ops_ade',
-    openedHoursAgo: 12,
-    recommendedActions: ['Verify evidence', 'Keep payout locked', 'Request buyer response'],
-  },
-  {
-    id: 'disp_117',
-    escrowId: 'escrow_order_640',
-    severity: 'medium',
-    status: 'buyer_evidence_due',
-    reason: 'Buyer reports missing item after delivery confirmation.',
-    assignee: 'trust_ops_mina',
-    openedHoursAgo: 29,
-    recommendedActions: ['Request photo proof', 'Pause auto-release', 'Check carrier note'],
-  },
-  {
-    id: 'disp_128',
-    escrowId: 'escrow_visit_1188',
-    severity: 'critical',
-    status: 'safety_review',
-    reason: 'Home visit payout is blocked by a safety log anomaly.',
-    assignee: 'trust_lead',
-    openedHoursAgo: 7,
-    recommendedActions: ['Review safety log', 'Keep staff-only visibility', 'Escalate to ops lead'],
-  },
-];
-
-export const escrowReconciliationRows: EscrowReconciliationRow[] = [
-  {
-    id: 'recon_901',
-    escrowId: 'escrow_home_visit_1024',
-    ledgerAmount: 45500,
-    gatewayAmount: 45500,
-    platformFee: 500,
-    variance: 0,
-    status: 'matched',
-    lastMatchedAt: '2026-05-28 08:30 UTC',
-    note: 'Wallet hold and escrow ledger agree.',
-  },
-  {
-    id: 'recon_902',
-    escrowId: 'escrow_order_783',
-    ledgerAmount: 173000,
-    gatewayAmount: 172000,
-    platformFee: 1000,
-    variance: 1000,
-    status: 'fee_variance',
-    lastMatchedAt: '2026-05-28 08:18 UTC',
-    note: 'Fee entry posted to ledger but not yet settled by gateway batch.',
-  },
-  {
-    id: 'recon_903',
-    escrowId: 'escrow_visit_1188',
-    ledgerAmount: 85750,
-    gatewayAmount: 0,
-    platformFee: 750,
-    variance: 85750,
-    status: 'gateway_pending',
-    lastMatchedAt: '2026-05-28 07:52 UTC',
-    note: 'Gateway hold is pending while safety review keeps release locked.',
-  },
-];
-
-export const visitSafetyLogRows: VisitSafetyLogRow[] = [
-  {
-    id: 'visit_1',
-    sessionId: 'visit_safety_883',
-    participantId: 'patient_19',
-    providerId: 'nurse_88',
-    status: 'checked_in',
-    startedAt: '2026-05-28 07:40 UTC',
-    durationMinutes: 64,
-    emergencyContactMasked: '+234 *** *** 1432',
-    locationSummary: {
-      checkIn: 'Ikoyi, Lagos - exact address redacted',
-      checkOut: 'Pending checkout',
-      redactionReason: 'Patient home address and coordinates are hidden from this queue.',
-    },
-    flags: [],
-    timeline: [
-      {
-        time: '07:40',
-        label: 'Check-in',
-        detail: 'Provider arrived inside approved area confidence band.',
-      },
-      {
-        time: '08:32',
-        label: 'Heartbeat',
-        detail: 'Safety heartbeat received from provider device.',
-      },
-    ],
-  },
-  {
-    id: 'visit_2',
-    sessionId: 'visit_safety_884',
-    participantId: 'patient_31',
-    providerId: 'carer_25',
-    status: 'no_checkout',
-    startedAt: '2026-05-27 21:10 UTC',
-    durationMinutes: 390,
-    emergencyContactMasked: '+234 *** *** 9091',
-    locationSummary: {
-      checkIn: 'Surulere, Lagos - street and coordinates redacted',
-      checkOut: 'No checkout captured',
-      redactionReason: 'Only city area is shown until a safety reviewer opens the full record.',
-    },
-    flags: ['no_checkout_detected'],
-    timeline: [
-      {
-        time: '21:10',
-        label: 'Check-in',
-        detail: 'Visit began within approved care radius.',
-      },
-      {
-        time: '03:40',
-        label: 'No checkout',
-        detail: 'Expected checkout exceeded by 180 minutes.',
-      },
-    ],
-  },
-  {
-    id: 'visit_3',
-    sessionId: 'visit_safety_885',
-    participantId: 'patient_55',
-    providerId: 'physio_11',
-    status: 'suspicious',
-    startedAt: '2026-05-28 06:55 UTC',
-    durationMinutes: 2,
-    emergencyContactMasked: '+234 *** *** 6504',
-    locationSummary: {
-      checkIn: 'Lekki Phase 1, Lagos - coordinates redacted',
-      checkOut: 'Lekki Phase 1, Lagos - coordinates redacted',
-      redactionReason: 'Coordinates reduced to neighborhood label for admin queue display.',
-    },
-    flags: ['duration_too_short', 'location_confidence_low'],
-    timeline: [
-      {
-        time: '06:55',
-        label: 'Check-in',
-        detail: 'Location confidence was below visit threshold.',
-      },
-      {
-        time: '06:57',
-        label: 'Checkout',
-        detail: 'Visit ended after 2 minutes; payout requires review.',
-      },
-    ],
-  },
-];
-
-export const protectedTransactionVisibilityRows: ProtectedTransactionVisibilityRow[] = [
-  {
-    id: 'visibility_1',
-    transactionId: 'escrow_home_visit_1024',
-    surface: 'Buyer and provider order timeline',
-    buyerVisibility: 'Funding, visit check-in, and release timer visible',
-    providerVisibility: 'Funding confirmation and payout timer visible',
-    adminVisibility: 'Full escrow, fee, and safety status visible',
-    state: 'standard',
-    reason: 'No active dispute or safety lock.',
-  },
-  {
-    id: 'visibility_2',
-    transactionId: 'escrow_consult_511',
-    surface: 'Dispute center',
-    buyerVisibility: 'Dispute status and evidence request visible',
-    providerVisibility: 'Payout locked and evidence request visible',
-    adminVisibility: 'Evidence artifacts and ledger status visible',
-    state: 'release_locked',
-    reason: 'Payout is blocked until evidence review is complete.',
-  },
-  {
-    id: 'visibility_3',
-    transactionId: 'escrow_visit_1188',
-    surface: 'Safety-sensitive visit detail',
-    buyerVisibility: 'Generic review notice visible',
-    providerVisibility: 'Generic review notice visible',
-    adminVisibility: 'Redacted safety log and reconciliation status visible',
-    state: 'staff_only',
-    reason: 'Location proof is restricted to staff review.',
-  },
-];
-
-export const defaultProtectedTransactionMonitorData: ProtectedTransactionMonitorData = {
-  escrowRows: escrowMonitorRows,
-  evidenceHooks: evidenceReviewHooks,
-  disputeRows: escrowDisputeQueueRows,
-  reconciliationRows: escrowReconciliationRows,
-  visibilityRows: protectedTransactionVisibilityRows,
-  safetyLogs: visitSafetyLogRows,
-};
 
 export const emptyProtectedTransactionMonitorData: ProtectedTransactionMonitorData = {
   escrowRows: [],
@@ -1431,7 +1118,8 @@ function readStateFromExternalData(
     loadedAt: state.loadedAt ?? '',
     sources: state.sources ?? [],
     message: state.loadMessage,
-    usingFallback: state.usingFallback,
+    usingFallback: false,
+    signInRequired: state.signInRequired,
   };
 }
 
@@ -1568,6 +1256,7 @@ export function ProtectedTransactionMonitor({
   loadedAt,
   sources,
   usingFallback,
+  signInRequired,
   onRetry,
   onAction,
 }: {
@@ -1577,12 +1266,21 @@ export function ProtectedTransactionMonitor({
   const [lastAction, setLastAction] = useState<ProtectedTransactionAdminAction | undefined>();
   const [readState, setReadState] = useState<ProtectedTransactionMonitorReadState>(
     data
-      ? readStateFromExternalData(data, { loadState, loadMessage, loadedAt, sources, usingFallback })
+      ? readStateFromExternalData(data, {
+          loadState,
+          loadMessage,
+          loadedAt,
+          sources,
+          usingFallback,
+          signInRequired,
+        })
       : {
           state: 'loading',
           data: emptyProtectedTransactionMonitorData,
           loadedAt: '',
           sources: [],
+          usingFallback: false,
+          signInRequired: false,
         },
   );
 
@@ -1598,6 +1296,7 @@ export function ProtectedTransactionMonitor({
         data: emptyProtectedTransactionMonitorData,
         message: 'Loading live TrustCore reads...',
         usingFallback: false,
+        signInRequired: false,
       }));
 
       try {
@@ -1614,22 +1313,21 @@ export function ProtectedTransactionMonitor({
         if (signal?.aborted) {
           return;
         }
-        const message = error instanceof Error ? error.message : 'Live TrustCore read failed.';
-        const isPermissionFailure = /\b(401|403|unauthorized|forbidden)\b/i.test(message);
+        const rawMessage = error instanceof Error ? error.message : 'Live TrustCore read failed.';
+        const kind = protectedTransactionFailureKind({ message: rawMessage });
 
         setReadState({
           state: 'error',
-          data: isPermissionFailure ? emptyProtectedTransactionMonitorData : defaultProtectedTransactionMonitorData,
+          data: emptyProtectedTransactionMonitorData,
           loadedAt: new Date().toISOString(),
-          usingFallback: !isPermissionFailure,
-          message,
+          usingFallback: false,
+          signInRequired: kind === 'sign-in',
+          message: protectedTransactionFailureMessage(kind),
           sources: [
             {
               name: 'Protected transaction reads',
-              state: isPermissionFailure ? 'error' : 'fallback',
-              detail: isPermissionFailure
-                ? 'Live reads blocked by admin authentication or permissions.'
-                : 'Showing redacted fallback snapshot because live reads failed.',
+              state: 'error',
+              detail: protectedTransactionFailureDetail(kind),
             },
           ],
         });
@@ -1641,7 +1339,14 @@ export function ProtectedTransactionMonitor({
   useEffect(() => {
     if (data) {
       setReadState(
-        readStateFromExternalData(data, { loadState, loadMessage, loadedAt, sources, usingFallback }),
+        readStateFromExternalData(data, {
+          loadState,
+          loadMessage,
+          loadedAt,
+          sources,
+          usingFallback,
+          signInRequired,
+        }),
       );
       return;
     }
@@ -1650,7 +1355,7 @@ export function ProtectedTransactionMonitor({
     void loadLiveData(controller.signal);
 
     return () => controller.abort();
-  }, [data, loadLiveData, loadMessage, loadState, loadedAt, sources, usingFallback]);
+  }, [data, loadLiveData, loadMessage, loadState, loadedAt, signInRequired, sources, usingFallback]);
 
   const handleAction = (action: ProtectedTransactionAdminAction) => {
     setLastAction(action);
@@ -1746,7 +1451,7 @@ export function ProtectedTransactionMonitor({
             {monitorData.escrowRows.length === 0 ? (
               <EmptyState
                 title="No escrow rows"
-                detail={emptyDetailFor(readState.state, 'protected transactions')}
+                detail={emptyDetailFor(readState, 'protected transactions')}
               />
             ) : monitorData.escrowRows.map((row) => (
               <article key={row.id} style={itemCardStyle}>
@@ -1791,7 +1496,7 @@ export function ProtectedTransactionMonitor({
             {monitorData.evidenceHooks.length === 0 ? (
               <EmptyState
                 title="No evidence hooks"
-                detail={emptyDetailFor(readState.state, 'evidence requests')}
+                detail={emptyDetailFor(readState, 'evidence requests')}
               />
             ) : monitorData.evidenceHooks.map((hook) => (
               <article key={hook.id} style={itemCardStyle}>
@@ -1849,7 +1554,7 @@ export function ProtectedTransactionMonitor({
             {monitorData.disputeRows.length === 0 ? (
               <EmptyState
                 title="No disputes"
-                detail={emptyDetailFor(readState.state, 'active disputes')}
+                detail={emptyDetailFor(readState, 'active disputes')}
               />
             ) : monitorData.disputeRows.map((row) => (
               <article key={row.id} style={itemCardStyle}>
@@ -1889,7 +1594,7 @@ export function ProtectedTransactionMonitor({
             {monitorData.reconciliationRows.length === 0 ? (
               <EmptyState
                 title="No reconciliation rows"
-                detail={emptyDetailFor(readState.state, 'reconciliation checks')}
+                detail={emptyDetailFor(readState, 'reconciliation checks')}
               />
             ) : monitorData.reconciliationRows.map((row) => (
               <article key={row.id} style={itemCardStyle}>
@@ -1925,7 +1630,7 @@ export function ProtectedTransactionMonitor({
             {monitorData.visibilityRows.length === 0 ? (
               <EmptyState
                 title="No visibility rows"
-                detail={emptyDetailFor(readState.state, 'visibility reviews')}
+                detail={emptyDetailFor(readState, 'visibility reviews')}
               />
             ) : monitorData.visibilityRows.map((row) => (
               <article key={row.id} style={itemCardStyle}>
@@ -1968,7 +1673,7 @@ export function ProtectedTransactionMonitor({
             {monitorData.safetyLogs.length === 0 ? (
               <EmptyState
                 title="No safety logs"
-                detail={emptyDetailFor(readState.state, 'visit safety sessions')}
+                detail={emptyDetailFor(readState, 'visit safety sessions')}
               />
             ) : monitorData.safetyLogs.map((row) => (
               <article key={row.id} style={itemCardStyle}>
@@ -2048,7 +1753,10 @@ function LoadStateBanner({
       : readState.state === 'empty'
         ? 'Live TrustCore reads returned no protected transaction activity.'
         : readState.state === 'error'
-          ? `Live TrustCore read failed. ${readState.usingFallback ? 'Showing redacted fallback snapshot.' : ''}`
+          ? readState.message ||
+            (readState.signInRequired
+              ? 'Sign in to view protected transactions.'
+              : 'Protected transactions are unavailable.')
           : 'Live TrustCore reads loaded with derived or optional-source visibility.';
 
   return (
@@ -2065,7 +1773,7 @@ function LoadStateBanner({
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0 }}>
           <strong style={{ display: 'block', fontSize: 14 }}>{message}</strong>
-          {readState.message ? (
+          {readState.message && readState.message !== message ? (
             <div style={{ marginTop: 4, fontSize: 13, lineHeight: 1.45 }}>{readState.message}</div>
           ) : null}
           {readState.loadedAt ? (
@@ -2074,11 +1782,18 @@ function LoadStateBanner({
             </div>
           ) : null}
         </div>
-        {onRetry && readState.state !== 'loading' ? (
-          <button type="button" style={buttonStyle} onClick={onRetry}>
-            Retry live reads
-          </button>
-        ) : null}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {readState.signInRequired && readState.state === 'error' ? (
+            <a href="/auth/login" style={{ ...buttonStyle, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>
+              Sign in
+            </a>
+          ) : null}
+          {onRetry && readState.state !== 'loading' ? (
+            <button type="button" style={buttonStyle} onClick={onRetry}>
+              Retry live reads
+            </button>
+          ) : null}
+        </div>
       </div>
       {readState.sources.length > 0 ? (
         <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -2102,12 +1817,15 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
   );
 }
 
-function emptyDetailFor(state: ProtectedTransactionLoadState, label: string) {
-  if (state === 'loading') {
+function emptyDetailFor(readState: ProtectedTransactionMonitorReadState, label: string) {
+  if (readState.state === 'loading') {
     return `Loading live ${label} from TrustCore.`;
   }
-  if (state === 'error') {
-    return `No fallback ${label} are available for this panel.`;
+  if (readState.state === 'error' && readState.signInRequired) {
+    return `Sign in to load live ${label}.`;
+  }
+  if (readState.state === 'error') {
+    return `Live ${label} are unavailable.`;
   }
   return `No live ${label} are visible for the current admin session.`;
 }
