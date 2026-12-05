@@ -3,35 +3,55 @@ import 'package:flutter/services.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../../../core/widgets/lifenest_primitives.dart';
+import '../../analytics/data/analytics_repository.dart';
 import '../../medical/data/hospital_review_queue_repository.dart';
 import '../../moderation/data/moderation_case_repository.dart';
 import '../../protected_transactions/data/protected_transactions_repository.dart';
 import '../../shells/shell_route_paths.dart';
 import '../../verification/data/verification_appeal_repository.dart';
+import '../../wallet/data/wallet_repository.dart';
 import '../admin_console_links.dart';
 
 const _paper = Color(0xFFF6F4F0);
 const _ink = Color(0xFF18181B);
 
+enum _QueueIssue { unavailable, failed }
+
 class _QueueRead<T> {
-  const _QueueRead({this.value, this.error});
+  const _QueueRead.ready(this.value) : issue = null;
+
+  const _QueueRead.issue(this.issue) : value = null;
 
   final T? value;
-  final String? error;
+  final _QueueIssue? issue;
+
+  String? message({required String unavailable, required String failed}) {
+    return switch (issue) {
+      null => null,
+      _QueueIssue.unavailable => unavailable,
+      _QueueIssue.failed => failed,
+    };
+  }
 }
 
 class _AdminBoard {
   const _AdminBoard({
     required this.cases,
+    required this.catalog,
     required this.appeals,
     required this.disputes,
     required this.hospitals,
+    required this.payouts,
+    required this.rooms,
   });
 
   final _QueueRead<List<ModerationCaseSummary>> cases;
+  final _QueueRead<List<ModerationCaseSummary>> catalog;
   final _QueueRead<List<VerificationAppealRecord>> appeals;
   final _QueueRead<List<ProtectedDisputeSummary>> disputes;
   final _QueueRead<List<HospitalReviewRecord>> hospitals;
+  final _QueueRead<List<WalletPayout>> payouts;
+  final _QueueRead<List<AnalyticsActiveEntity>> rooms;
 }
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -41,6 +61,8 @@ class AdminDashboardScreen extends StatefulWidget {
     this.appeals,
     this.protectedTransactions,
     this.hospitals,
+    this.payouts,
+    this.rooms,
     this.adminConsoleBaseUrl = lifenestAdminConsoleBaseUrl,
   });
 
@@ -48,6 +70,8 @@ class AdminDashboardScreen extends StatefulWidget {
   final VerificationAppealRepository? appeals;
   final ProtectedTransactionsRepository? protectedTransactions;
   final HospitalReviewQueueRepository? hospitals;
+  final WalletRepository? payouts;
+  final AnalyticsRepository? rooms;
   final String adminConsoleBaseUrl;
 
   @override
@@ -64,6 +88,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         oldWidget.appeals != widget.appeals ||
         oldWidget.protectedTransactions != widget.protectedTransactions ||
         oldWidget.hospitals != widget.hospitals ||
+        oldWidget.payouts != widget.payouts ||
+        oldWidget.rooms != widget.rooms ||
         oldWidget.adminConsoleBaseUrl != widget.adminConsoleBaseUrl) {
       _board = _load();
     }
@@ -73,50 +99,52 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final results = await Future.wait<Object>([
       _read(
         available: widget.cases != null,
-        unavailable: 'Moderation cases were not loaded.',
-        failed: 'Moderation cases could not be loaded.',
         load: () => widget.cases!.list(status: 'open'),
       ),
+      _read(available: widget.cases != null, load: () => widget.cases!.list()),
       _read(
         available: widget.appeals != null,
-        unavailable: 'Verification requests were not loaded.',
-        failed: 'Verification requests could not be loaded.',
         load: () => widget.appeals!.listReviewQueue(),
       ),
       _read(
         available: widget.protectedTransactions != null,
-        unavailable: 'Protected disputes were not loaded.',
-        failed: 'Protected disputes could not be loaded.',
         load: () => widget.protectedTransactions!.listDisputes(),
       ),
       _read(
         available: widget.hospitals != null,
-        unavailable: 'Hospital reviews were not loaded.',
-        failed: 'Hospital reviews could not be loaded.',
         load: () => widget.hospitals!.list(),
+      ),
+      _read(
+        available: widget.payouts != null,
+        load: () => widget.payouts!.listPayouts(),
+      ),
+      _read(
+        available: widget.rooms != null,
+        load: () => widget.rooms!.activeRooms(),
       ),
     ]);
     return _AdminBoard(
       cases: results[0] as _QueueRead<List<ModerationCaseSummary>>,
-      appeals: results[1] as _QueueRead<List<VerificationAppealRecord>>,
-      disputes: results[2] as _QueueRead<List<ProtectedDisputeSummary>>,
-      hospitals: results[3] as _QueueRead<List<HospitalReviewRecord>>,
+      catalog: results[1] as _QueueRead<List<ModerationCaseSummary>>,
+      appeals: results[2] as _QueueRead<List<VerificationAppealRecord>>,
+      disputes: results[3] as _QueueRead<List<ProtectedDisputeSummary>>,
+      hospitals: results[4] as _QueueRead<List<HospitalReviewRecord>>,
+      payouts: results[5] as _QueueRead<List<WalletPayout>>,
+      rooms: results[6] as _QueueRead<List<AnalyticsActiveEntity>>,
     );
   }
 
   Future<_QueueRead<T>> _read<T>({
     required bool available,
-    required String unavailable,
-    required String failed,
     required Future<T> Function() load,
   }) async {
     if (!available) {
-      return _QueueRead<T>(error: unavailable);
+      return _QueueRead<T>.issue(_QueueIssue.unavailable);
     }
     try {
-      return _QueueRead<T>(value: await load());
+      return _QueueRead<T>.ready(await load());
     } catch (_) {
-      return _QueueRead<T>(error: failed);
+      return _QueueRead<T>.issue(_QueueIssue.failed);
     }
   }
 
@@ -140,6 +168,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final consoleReady = adminConsoleBaseUrlIsShareable(
+      widget.adminConsoleBaseUrl,
+    );
     return Scaffold(
       backgroundColor: _paper,
       body: DefaultTextStyle.merge(
@@ -161,10 +192,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     line:
                         'Read-only queue counts. Approve, reject, and suspend stay in the admin console.',
                   ),
+                  if (!consoleReady) ...[
+                    const SizedBox(height: 16),
+                    const LifeNestStatusMessage(
+                      title: 'Admin console',
+                      body: adminConsoleLinkUnavailableMessage,
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   _queue(
                     title: 'Moderation',
                     read: board.cases,
+                    unavailable: 'Moderation cases were not loaded.',
+                    failed: 'Moderation cases could not be loaded.',
                     metricKey: 'admin-moderation-open',
                     metricLabel: 'Moderation open',
                     count: (cases) =>
@@ -176,6 +216,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   _queue(
                     title: 'Verification',
                     read: board.appeals,
+                    unavailable: 'Verification requests were not loaded.',
+                    failed: 'Verification requests could not be loaded.',
                     metricKey: 'admin-verification-pending',
                     metricLabel: 'Verification pending',
                     count: (appeals) =>
@@ -187,6 +229,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   _queue(
                     title: 'Protected disputes',
                     read: board.disputes,
+                    unavailable: 'Protected disputes were not loaded.',
+                    failed: 'Protected disputes could not be loaded.',
                     metricKey: 'admin-protected-disputes',
                     metricLabel: 'Protected disputes',
                     count: (disputes) => disputes.length,
@@ -197,12 +241,69 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   _queue(
                     title: 'Hospitals',
                     read: board.hospitals,
+                    unavailable: 'Hospital reviews were not loaded.',
+                    failed: 'Hospital reviews could not be loaded.',
                     metricKey: 'admin-hospital-pending',
                     metricLabel: 'Hospital pending',
                     count: (hospitals) =>
                         hospitals.where((item) => item.isPending).length,
                     copyKey: 'admin-copy-hospitals',
                     path: adminConsoleHospitalsPath,
+                  ),
+                  const SizedBox(height: 16),
+                  _queue(
+                    title: 'Finance',
+                    read: board.payouts,
+                    unavailable: 'Finance payouts were not loaded.',
+                    failed: 'Finance payouts could not be loaded.',
+                    metricKey: 'admin-finance-open',
+                    metricLabel: 'Finance payouts open',
+                    count: _openPayoutCount,
+                    copyKey: 'admin-copy-finance',
+                    path: adminConsoleFinancePath,
+                  ),
+                  const SizedBox(height: 16),
+                  _queue(
+                    title: 'Rooms',
+                    read: board.rooms,
+                    unavailable: 'Active rooms were not loaded.',
+                    failed: 'Active rooms could not be loaded.',
+                    metricKey: 'admin-active-rooms',
+                    metricLabel: 'Active rooms',
+                    count: (rooms) =>
+                        rooms.where((room) => room.id.trim().isNotEmpty).length,
+                    copyKey: 'admin-copy-rooms',
+                    path: adminConsoleRoomsPath,
+                  ),
+                  const SizedBox(height: 16),
+                  _queue(
+                    title: 'Escalations',
+                    read: _matching(
+                      board.catalog,
+                      (item) => item.hasEscalationSignal,
+                    ),
+                    unavailable: 'Escalations were not loaded.',
+                    failed: 'Escalations could not be loaded.',
+                    metricKey: 'admin-escalations',
+                    metricLabel: 'Escalations',
+                    count: (cases) => cases.length,
+                    copyKey: 'admin-copy-escalations',
+                    path: adminConsoleEscalationsPath,
+                  ),
+                  const SizedBox(height: 16),
+                  _queue(
+                    title: 'Reports',
+                    read: _matching(
+                      board.catalog,
+                      (item) => item.hasMemberReport,
+                    ),
+                    unavailable: 'Member reports were not loaded.',
+                    failed: 'Member reports could not be loaded.',
+                    metricKey: 'admin-member-reports',
+                    metricLabel: 'Member reports',
+                    count: (cases) => cases.length,
+                    copyKey: 'admin-copy-reports',
+                    path: adminConsoleReportsPath,
                   ),
                   const SizedBox(height: 20),
                   LifeNestButton(
@@ -271,6 +372,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Widget _queue<T>({
     required String title,
     required _QueueRead<List<T>> read,
+    required String unavailable,
+    required String failed,
     required String metricKey,
     required String metricLabel,
     required int Function(List<T> records) count,
@@ -278,7 +381,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     required String path,
   }) {
     final link = adminConsoleLink(path, baseUrl: widget.adminConsoleBaseUrl);
-    final error = read.error;
+    final error = read.message(unavailable: unavailable, failed: failed);
     final records = read.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -291,17 +394,43 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             label: metricLabel,
             value: '${count(records!)}',
           ),
-        const SizedBox(height: 8),
-        SelectableText(link, key: ValueKey('$metricKey-url')),
-        const SizedBox(height: 8),
-        LifeNestButton(
-          key: ValueKey(copyKey),
-          label: 'Copy $title link',
-          tone: LifeNestButtonTone.quiet,
-          icon: Icons.link_outlined,
-          onPressed: () => _copy(link),
-        ),
+        if (link != null) ...[
+          const SizedBox(height: 8),
+          SelectableText(link, key: ValueKey('$metricKey-url')),
+          const SizedBox(height: 8),
+          LifeNestButton(
+            key: ValueKey(copyKey),
+            label: 'Copy $title link',
+            tone: LifeNestButtonTone.quiet,
+            icon: Icons.link_outlined,
+            onPressed: () => _copy(link),
+          ),
+        ],
       ],
     );
   }
+}
+
+_QueueRead<List<ModerationCaseSummary>> _matching(
+  _QueueRead<List<ModerationCaseSummary>> source,
+  bool Function(ModerationCaseSummary item) include,
+) {
+  final issue = source.issue;
+  if (issue != null) {
+    return _QueueRead<List<ModerationCaseSummary>>.issue(issue);
+  }
+  return _QueueRead<List<ModerationCaseSummary>>.ready(
+    source.value!.where(include).toList(growable: false),
+  );
+}
+
+int _openPayoutCount(List<WalletPayout> payouts) {
+  return payouts.where((payout) {
+    final id = payout.id.trim();
+    final status = payout.status.trim().toLowerCase();
+    return id.isNotEmpty &&
+        (status == WalletPayoutStatuses.requested ||
+            status == WalletPayoutStatuses.approved ||
+            status == WalletPayoutStatuses.processing);
+  }).length;
 }

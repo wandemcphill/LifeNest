@@ -6,8 +6,12 @@ import {
 } from '../../lib/admin-api';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
 import {
+  protectedTransactionFailureDetail,
+  protectedTransactionFailureKind,
+  protectedTransactionFailureMessage,
+} from '../../modules/trust/protected-transaction-read-state';
+import {
   ProtectedTransactionMonitor,
-  defaultProtectedTransactionMonitorData,
   emptyProtectedTransactionMonitorData,
   mapTrustCoreProtectedTransactionReads,
   type ProtectedTransactionLoadState,
@@ -22,6 +26,7 @@ interface ProtectedTransactionsPageReadState {
   message?: string;
   sources: TrustCoreReadSource[];
   usingFallback?: boolean;
+  signInRequired?: boolean;
 }
 
 export default function ProtectedTransactionsPage() {
@@ -40,6 +45,7 @@ export default function ProtectedTransactionsPage() {
       data: emptyProtectedTransactionMonitorData,
       message: 'Loading protected transaction operations...',
       usingFallback: false,
+      signInRequired: false,
       sources: [],
     }));
 
@@ -74,26 +80,27 @@ export default function ProtectedTransactionsPage() {
         ],
       });
     } catch (caught) {
-      const message =
+      const rawMessage =
         caught instanceof AdminApiError || caught instanceof Error
           ? caught.message
           : 'Unable to load protected transaction data.';
-      const isPermissionFailure =
-        caught instanceof AdminApiError && (caught.status === 401 || caught.status === 403);
+      const kind = protectedTransactionFailureKind({
+        status: caught instanceof AdminApiError ? caught.status : undefined,
+        message: rawMessage,
+      });
 
       setReadState({
         status: 'error',
-        data: isPermissionFailure ? emptyProtectedTransactionMonitorData : defaultProtectedTransactionMonitorData,
+        data: emptyProtectedTransactionMonitorData,
         loadedAt: new Date().toISOString(),
-        message,
-        usingFallback: !isPermissionFailure,
+        message: protectedTransactionFailureMessage(kind),
+        usingFallback: false,
+        signInRequired: kind === 'sign-in',
         sources: [
           {
             name: 'Protected transaction reads',
-            state: isPermissionFailure ? 'error' : 'fallback',
-            detail: isPermissionFailure
-              ? 'Live reads blocked by admin authentication or permissions.'
-              : 'Showing redacted fallback snapshot because live reads failed.',
+            state: 'error',
+            detail: protectedTransactionFailureDetail(kind),
           },
         ],
       });
@@ -111,7 +118,8 @@ export default function ProtectedTransactionsPage() {
       loadMessage={readState.message}
       loadedAt={readState.loadedAt}
       sources={readState.sources}
-      usingFallback={readState.usingFallback}
+      usingFallback={false}
+      signInRequired={readState.signInRequired}
       onRetry={load}
     />
   );

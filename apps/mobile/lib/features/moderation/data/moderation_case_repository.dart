@@ -13,6 +13,8 @@ class ModerationCaseSummary {
     required this.safeResponseRequired,
     required this.updatedAt,
     required this.history,
+    this.hasMemberReport = false,
+    this.signalSeverities = const <String>[],
   });
 
   final String id;
@@ -24,8 +26,30 @@ class ModerationCaseSummary {
   final bool safeResponseRequired;
   final String updatedAt;
   final List<String> history;
+  final bool hasMemberReport;
+  final List<String> signalSeverities;
 
   bool get isOpenQueue => status.trim().toLowerCase() == 'open';
+
+  bool get hasEscalationSignal {
+    if (escalationRequired) {
+      return true;
+    }
+    if (status.toLowerCase().contains('escalated')) {
+      return true;
+    }
+    final escalation = escalationStatus.trim().toLowerCase();
+    if (escalation.isNotEmpty && escalation != 'none') {
+      return true;
+    }
+    for (final severity in signalSeverities) {
+      final value = severity.toLowerCase();
+      if (value == 'high' || value == 'critical') {
+        return true;
+      }
+    }
+    return false;
+  }
 
   factory ModerationCaseSummary.fromJson(Map<String, Object?> json) {
     final history = <String>[];
@@ -35,6 +59,14 @@ class ModerationCaseSummary {
         history.add(status);
       }
     }
+    final severities = <String>[];
+    for (final signal in ApiJson.mapList(json['signals'])) {
+      final severity = ApiJson.stringValue(signal['severity']).trim();
+      if (severity.isNotEmpty) {
+        severities.add(severity);
+      }
+    }
+    final report = json['report'];
     return ModerationCaseSummary(
       id: ApiJson.stringValue(json['id']).trim(),
       type: ApiJson.stringValue(json['type']).trim(),
@@ -45,6 +77,8 @@ class ModerationCaseSummary {
       safeResponseRequired: ApiJson.boolValue(json['safeResponseRequired']),
       updatedAt: ApiJson.stringValue(json['updatedAt']).trim(),
       history: List<String>.unmodifiable(history),
+      hasMemberReport: report is Map && report.isNotEmpty,
+      signalSeverities: List<String>.unmodifiable(severities),
     );
   }
 }

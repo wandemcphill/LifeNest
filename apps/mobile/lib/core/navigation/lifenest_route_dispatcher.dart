@@ -794,6 +794,8 @@ class LifeNestRouteDispatcher {
         appeals: _verificationAppeals(dependencies),
         protectedTransactions: dependencies?.protectedTransactionsRepository,
         hospitals: dependencies?.hospitalReviewQueueRepository,
+        payouts: _wallet(dependencies),
+        rooms: _analytics(dependencies),
       ),
       'S079' => ParentGuardianConsentScreen(
         accountId: _signedInAccountId(dependencies),
