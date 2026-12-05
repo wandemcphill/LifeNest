@@ -121,7 +121,18 @@ for (const navItem of ['Home', 'Districts', 'Feed', 'Rooms', 'Profile']) {
 
 const apiClient = read('apps/mobile/lib/core/network/api_client.dart');
 requireIncludes('apps/mobile/lib/core/network/api_client.dart', apiClient, 'Future<ApiResponse>');
-requirePattern('apps/mobile/lib/core/network/api_client.dart', apiClient, /'authorization'\\s*:\\s*'Bearer \\$accessToken'/, 'expected bearer authorization header');\nrequirePattern('apps/mobile/lib/core/network/api_client.dart', apiClient, /\\.\\.\\.defaultHeaders[\\s\\S]*\\.\\.\\.headers/, 'expected request headers to preserve default authorization');
+requirePattern(
+  'apps/mobile/lib/core/network/api_client.dart',
+  apiClient,
+  /'authorization'\s*:\s*'Bearer \$accessToken'/,
+  'expected bearer authorization header',
+);
+requirePattern(
+  'apps/mobile/lib/core/network/api_client.dart',
+  apiClient,
+  /\.\.\.defaultHeaders[\s\S]*\.\.\.headers/,
+  'expected request headers to preserve default authorization',
+);
 
 if (failures.length > 0) {
   console.error('LifeNest baseline verification failed:');
