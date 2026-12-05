@@ -30,41 +30,6 @@ class ProductDetailRecord {
   final bool requiresPrescription;
   final bool requiresNafdacVerification;
 
-  static const demos = <ProductDetailRecord>[
-    ProductDetailRecord(
-      id: 'malaria-wellness-blend',
-      name: 'Malaria Wellness Blend',
-      claim:
-          'Supports malaria recovery, eases fever, and helps the body clear the illness.',
-      price: 8500,
-      currency: 'NGN',
-    ),
-    ProductDetailRecord(
-      id: 'weight-loss-herbs',
-      name: 'Weight Loss Herbs',
-      claim: 'Helps burn fat and supports steady weight loss.',
-      price: 6200,
-      currency: 'NGN',
-    ),
-    ProductDetailRecord(
-      id: 'immune-booster',
-      name: 'Immune Booster',
-      claim: 'Strengthens immunity and helps the body fight infection.',
-      price: 5400,
-      currency: 'NGN',
-    ),
-  ];
-
-  static ProductDetailRecord? demoFor(String productId) {
-    final id = productId.trim();
-    for (final product in demos) {
-      if (product.id == id) {
-        return product;
-      }
-    }
-    return null;
-  }
-
   ProductDetailRecord copyWith({
     String? name,
     String? claim,
@@ -115,7 +80,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   Future<ProductDetailRecord?> _load() async {
     final productId = widget.productId.trim();
-    if (productId.isEmpty) {
+    if (productId.isEmpty || _isQuarantinedTherapeuticDemo(id: productId)) {
       return null;
     }
 
@@ -126,26 +91,29 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
     try {
       final live = await _fromCatalog(repository, productId);
-      return live ?? _liveInitial(productId);
+      if (live != null) {
+        return _acceptLive(live);
+      }
+      return _liveInitial(productId);
     } catch (_) {
       return _liveInitial(productId);
     }
   }
 
-  /// A caller-supplied record that is not a bundled demo presented as live.
+  /// A caller-supplied record from a live catalog response.
   ProductDetailRecord? _liveInitial(String productId) {
     final initial = widget.initialProduct;
     if (initial == null || initial.id != productId) {
       return null;
     }
-    final demo = ProductDetailRecord.demoFor(productId);
-    if (demo != null &&
-        initial.name == demo.name &&
-        initial.claim == demo.claim &&
-        initial.price == demo.price) {
+    return _acceptLive(initial);
+  }
+
+  ProductDetailRecord? _acceptLive(ProductDetailRecord product) {
+    if (_isQuarantinedTherapeuticDemo(id: product.id, name: product.name)) {
       return null;
     }
-    return initial;
+    return product;
   }
 
   Future<ProductDetailRecord?> _fromCatalog(
@@ -156,7 +124,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     if (requestedStore.isNotEmpty) {
       final items = await repository.listCatalog(requestedStore);
       final match = items.where((item) => item.id == productId).firstOrNull;
-      if (match == null) {
+      if (match == null || _isQuarantinedCatalogItem(match)) {
         return null;
       }
       return _record(match, storeName: requestedStore);
@@ -166,7 +134,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     for (final store in stores) {
       final items = await repository.listCatalog(store.id);
       final match = items.where((item) => item.id == productId).firstOrNull;
-      if (match != null) {
+      if (match != null && !_isQuarantinedCatalogItem(match)) {
         return _record(match, storeName: store.name, storefrontId: store.id);
       }
     }
@@ -250,7 +218,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   LifeNestStatusMessage(
                     title: 'Product unavailable',
                     body:
-                        'This product is not in the live catalog. Demo products are not shown as live listings.',
+                        'This product is not in the live catalog.',
                   ),
                 ],
               );
@@ -303,4 +271,28 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       ),
     );
   }
+}
+
+const _quarantinedTherapeuticDemoIds = <String>{
+  'malaria-wellness-blend',
+  'weight-loss-herbs',
+  'immune-booster',
+};
+
+const _quarantinedTherapeuticDemoNames = <String>{
+  'malaria wellness blend',
+  'weight loss herbs',
+  'immune booster',
+};
+
+bool _isQuarantinedTherapeuticDemo({required String id, String name = ''}) {
+  final normalizedId = id.trim().toLowerCase();
+  if (_quarantinedTherapeuticDemoIds.contains(normalizedId)) {
+    return true;
+  }
+  return _quarantinedTherapeuticDemoNames.contains(name.trim().toLowerCase());
+}
+
+bool _isQuarantinedCatalogItem(StorefrontCatalogItem item) {
+  return _isQuarantinedTherapeuticDemo(id: item.id, name: item.name);
 }

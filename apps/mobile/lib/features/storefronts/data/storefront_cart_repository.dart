@@ -175,6 +175,7 @@ class StorefrontOrderSnapshot {
     required this.items,
     required this.fulfillmentType,
     required this.logisticsStatus,
+    this.paymentSettled = false,
   });
 
   final String id;
@@ -188,6 +189,7 @@ class StorefrontOrderSnapshot {
   final List<StorefrontOrderLine> items;
   final String fulfillmentType;
   final String logisticsStatus;
+  final bool paymentSettled;
 
   bool get hasOrderId => id.trim().isNotEmpty;
 
@@ -207,6 +209,7 @@ class StorefrontOrderSnapshot {
       ).map(StorefrontOrderLine.fromJson).toList(growable: false),
       fulfillmentType: ApiJson.stringValue(logistics?['fulfillmentType']),
       logisticsStatus: ApiJson.stringValue(logistics?['status']),
+      paymentSettled: json['paymentSettled'] == true,
     );
   }
 }
@@ -339,6 +342,7 @@ class StorefrontCartRepository {
     String? deliveryAddress,
     num? logisticsFee,
     String? prescriptionId,
+    String? paymentReference,
   }) async {
     final body = <String, Object?>{
       'customerId': customerId,
@@ -349,6 +353,8 @@ class StorefrontCartRepository {
       if (logisticsFee != null) 'logisticsFee': logisticsFee,
       if (prescriptionId != null && prescriptionId.trim().isNotEmpty)
         'prescriptionId': prescriptionId.trim(),
+      if (paymentReference != null && paymentReference.trim().isNotEmpty)
+        'paymentReference': paymentReference.trim(),
     };
     final response = await _apiClient.post(
       LifeNestApiEndpoints.storefrontCheckout(storefrontId),

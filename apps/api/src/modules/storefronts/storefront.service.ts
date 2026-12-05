@@ -195,6 +195,8 @@ export interface StorefrontOrder {
   };
   readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
   readonly prescriptionId?: string;
+  readonly paymentReference?: string;
+  readonly paymentSettled?: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -270,6 +272,7 @@ export interface CreateOrderInput {
   readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
   readonly protectedCheckoutMetadata?: StorefrontProtectedCheckoutMetadata | null;
   readonly prescriptionId?: string;
+  readonly paymentReference?: string;
 }
 
 export interface CheckoutCartInput {
@@ -284,6 +287,7 @@ export interface CheckoutCartInput {
   readonly protectedCheckout?: StorefrontProtectedCheckoutMetadata | null;
   readonly protectedCheckoutMetadata?: StorefrontProtectedCheckoutMetadata | null;
   readonly prescriptionId?: string;
+  readonly paymentReference?: string;
 }
 
 export interface UpdateOrderLogisticsInput {
@@ -410,14 +414,18 @@ export class StorefrontService implements OnModuleInit {
     for (const row of orders) {
       const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
       if ('items' in metadata && Array.isArray(metadata.items)) {
-        this.orders.set(row.id, Object.freeze({ ...metadata, id: row.id }) as StorefrontOrder);
+        const stored = { ...metadata, id: row.id } as StorefrontOrder;
+        const status = this.orderStatusFromStored(stored.status, row.status);
+        this.orders.set(row.id, Object.freeze({
+          ...stored,
+          id: row.id,
+          status,
+          inventoryReservationStatus: this.hydrateInventoryReservationStatus(status),
+          paymentSettled: stored.paymentSettled === true && status !== 'pending_payment' && status !== 'cancelled',
+        }));
         continue;
       }
-      const status: StorefrontOrderStatus =
-        row.status === 'completed' ? 'fulfilled' :
-        row.status === 'cancelled' ? 'cancelled' :
-        row.status === 'paid' ? 'paid' :
-        row.status === 'processing' || row.status === 'shipped' ? 'processing' : 'pending_payment';
+      const status = this.orderStatusFromRow(row.status);
       const items = (row.items || []).map((item: any) => ({
         productId: item.productId, quantity: item.quantity,
         unitPrice: Number(item.unitPrice), lineTotal: Number(item.total),
@@ -429,10 +437,11 @@ export class StorefrontService implements OnModuleInit {
         items: Object.freeze(items), subtotalAmount, logisticsFee,
         totalAmount: Number(row.total), currency: row.currency,
         paymentPurpose: 'order', recipientType: 'store',
-        inventoryReservationStatus: status === 'fulfilled' ? 'fulfilled' : status === 'cancelled' ? 'released' : 'released',
+        inventoryReservationStatus: this.hydrateInventoryReservationStatus(status),
         logistics: this.buildLogisticsSnapshot({ logisticsFee }),
         settlement: this.calculateSettlement(Number(row.total)),
         protectedCheckout: null,
+        paymentSettled: false,
         createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
       });
       this.orders.set(row.id, order);
@@ -449,9 +458,9 @@ export class StorefrontService implements OnModuleInit {
     const now = new Date().toISOString();
     const storefront = Object.freeze({
       id: this.createId('storefront'),
-      ownerId: input.ownerId || 'owner:demo',
-      name: input.name || 'LifeNest Pharmacy',
-      type: input.type || 'pharmacy',
+      ownerId: input.ownerId?.trim() || this.createId('owner'),
+      name: input.name?.trim() || 'Storefront',
+      type: input.type || 'general',
       verified: input.verified === true,
       followerCount: 0,
       ratingAverage: 0,
@@ -491,7 +500,10 @@ export class StorefrontService implements OnModuleInit {
   }
 
   async uploadMedicineProduct(input: Partial<AddProductInput> = {}) {
-    const storefrontId = input.storefrontId || this.ensureDefaultStorefront().id;
+    const storefrontId = input.storefrontId?.trim();
+    if (!storefrontId) {
+      throw new Error('A pharmacy storefront id is required');
+    }
 
     return this.addProduct({
       storefrontId,
@@ -843,7 +855,7 @@ export class StorefrontService implements OnModuleInit {
   }
 
   async createOrder(input: CreateOrderInput): Promise<StorefrontOrder> {
-    this.requireStorefront(input.storefrontId);
+    const storefront = this.requireStorefront(input.storefrontId);
     this.assertNoStorefrontPaymentSemantics(input);
 
     if (!input.items || input.items.length === 0) {
@@ -851,8 +863,10 @@ export class StorefrontService implements OnModuleInit {
     }
 
     const currency = input.currency || 'NGN';
+    const products: StorefrontProduct[] = [];
     const items = input.items.map((item) => {
       const product = this.requireSellableProduct(input.storefrontId, item.productId);
+      products.push(product);
 
       this.assertPositiveInteger(item.quantity, 'Order item quantity');
 
@@ -867,6 +881,7 @@ export class StorefrontService implements OnModuleInit {
         lineTotal: this.roundMoney(product.price * item.quantity),
       });
     });
+    this.assertPharmacySalePermitted(storefront, products);
 
     const subtotalAmount = this.roundMoney(items.reduce((sum, item) => sum + item.lineTotal, 0));
     const logisticsFee = this.roundMoney(input.logisticsFee || 0);
@@ -875,6 +890,7 @@ export class StorefrontService implements OnModuleInit {
 
     const totalAmount = this.roundMoney(subtotalAmount + logisticsFee);
     const platformAmount = this.roundMoney(totalAmount * 0.4);
+    const paymentReference = input.paymentReference?.trim() || undefined;
     const now = new Date().toISOString();
     const orderId = this.createId('order');
     const order = Object.freeze({
@@ -903,12 +919,18 @@ export class StorefrontService implements OnModuleInit {
       }),
       protectedCheckout: this.resolveProtectedCheckoutMetadata(input, orderId),
       prescriptionId: input.prescriptionId,
+      paymentReference,
       createdAt: now,
       updatedAt: now,
     });
 
     const persisted = await this.persistOrder(order);
-    if (!persisted) this.reserveOrderInventory(input.storefrontId, items);
+    if (!persisted) {
+      if (this.pharmacyGuardsApply(storefront, products)) {
+        throw new Error('Pharmacy NAFDAC, prescription, and dispense guards cannot be skipped');
+      }
+      this.reserveOrderInventory(input.storefrontId, items);
+    }
     this.orders.set(order.id, order);
 
     return this.cloneOrder(order);
@@ -936,6 +958,7 @@ export class StorefrontService implements OnModuleInit {
       logisticsFee: input.logisticsFee,
       protectedCheckoutMetadata: this.inputProtectedCheckoutMetadata(input),
       prescriptionId: input.prescriptionId,
+      paymentReference: input.paymentReference,
     });
 
     await this.clearCart(input.storefrontId, input.customerId);
@@ -943,7 +966,83 @@ export class StorefrontService implements OnModuleInit {
     return order;
   }
 
+  async markOrderPaidFromSettlement(
+    orderId: string,
+    proof: { readonly paymentReference?: string; readonly settled?: boolean },
+  ): Promise<StorefrontOrder> {
+    const paymentReference = `${proof?.paymentReference || ''}`.trim();
+    if (proof?.settled !== true || !paymentReference) {
+      throw new Error('Storefront payment is recorded only after payment settlement.');
+    }
+    const order = this.orders.get(orderId);
+    if (!order) {
+      throw new Error('Storefront order not found');
+    }
+    if (order.paymentReference && order.paymentReference !== paymentReference) {
+      throw new Error('Storefront payment reference does not match this order.');
+    }
+    if (order.status === 'paid' || order.status === 'processing' || order.status === 'fulfilled') {
+      return this.cloneOrder(order);
+    }
+    return this.commitOrderStatus(orderId, 'paid', undefined, undefined, paymentReference);
+  }
+
+  async applySettledStorefrontPayment(proof: {
+    readonly orderId?: string;
+    readonly paymentReference: string;
+    readonly settled: true;
+    readonly amount?: number;
+    readonly currency?: string;
+    readonly recipientId?: string;
+    readonly customerId?: string;
+  }): Promise<StorefrontOrder | undefined> {
+    const paymentReference = `${proof?.paymentReference || ''}`.trim();
+    if (proof?.settled !== true || !paymentReference) {
+      throw new Error('Storefront payment is recorded only after payment settlement.');
+    }
+    const orderId = `${proof.orderId || ''}`.trim();
+    const matches = Array.from(this.orders.values()).filter((order) =>
+      orderId ? order.id === orderId : order.paymentReference === paymentReference,
+    );
+    if (matches.length !== 1) {
+      return undefined;
+    }
+    const order = matches[0]!;
+    if (order.paymentReference && order.paymentReference !== paymentReference) {
+      throw new Error('Storefront payment reference does not match this order.');
+    }
+    if (proof.recipientId && proof.recipientId !== order.storefrontId) {
+      throw new Error('Storefront payment recipient does not match this order.');
+    }
+    if (proof.customerId && proof.customerId !== order.customerId) {
+      throw new Error('Storefront payment customer does not match this order.');
+    }
+    if (proof.currency && proof.currency !== order.currency) {
+      throw new Error('Storefront payment currency does not match this order.');
+    }
+    if (proof.amount !== undefined && this.roundMoney(proof.amount) !== order.totalAmount) {
+      throw new Error('Storefront payment amount does not match this order.');
+    }
+    if (order.status !== 'pending_payment') {
+      return this.cloneOrder(order);
+    }
+    return this.markOrderPaidFromSettlement(order.id, { paymentReference, settled: true });
+  }
+
   async updateOrderStatus(orderId: string, status: StorefrontOrderStatus, actorId?: string, actorRole?: string): Promise<StorefrontOrder> {
+    if (status === 'paid') {
+      throw new Error('Storefront payment is recorded only after payment settlement.');
+    }
+    return this.commitOrderStatus(orderId, status, actorId, actorRole);
+  }
+
+  private async commitOrderStatus(
+    orderId: string,
+    status: StorefrontOrderStatus,
+    actorId?: string,
+    actorRole?: string,
+    settlementReference?: string,
+  ): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
@@ -951,6 +1050,9 @@ export class StorefrontService implements OnModuleInit {
     }
 
     const nextStatus = this.assertOrderStatus(status);
+    if (nextStatus === 'paid' && !settlementReference) {
+      throw new Error('Storefront payment is recorded only after payment settlement.');
+    }
     if (nextStatus === order.status) return this.cloneOrder(order);
     const allowedTransitions: Record<StorefrontOrderStatus, StorefrontOrderStatus[]> = {
       pending_payment: ['paid', 'processing', 'cancelled'],
@@ -962,12 +1064,17 @@ export class StorefrontService implements OnModuleInit {
     if (!allowedTransitions[order.status].includes(nextStatus)) {
       throw new Error('Storefront order status transition is not allowed');
     }
+    if (nextStatus === 'fulfilled' && this.requiresDispenseAuthority(order)) {
+      this.assertDispenseAuthority(actorId, actorRole);
+    }
     const inventoryReservationStatus = this.nextInventoryReservationStatus(order, nextStatus);
     const logisticsStatus = this.logisticsStatusForOrderStatus(order.logistics.status, nextStatus);
     const updated = Object.freeze({
       ...order,
       status: nextStatus,
       inventoryReservationStatus,
+      paymentReference: nextStatus === 'paid' ? settlementReference : order.paymentReference,
+      paymentSettled: nextStatus === 'paid' ? true : nextStatus === 'cancelled' ? false : order.paymentSettled === true,
       logistics: Object.freeze({
         ...order.logistics,
         status: logisticsStatus,
@@ -1069,7 +1176,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistStorefront(record: StorefrontRecord): Promise<void> {
     const db = this.prisma as any;
-    if (!db?.storefront?.upsert || record.ownerId === 'owner:demo') return;
+    if (!db?.storefront?.upsert) return;
     const districtValue = this.cleanDistrict(record.district);
     const district = districtValue && ['vively', 'thrivemen', 'nextgen', 'medsphere', 'herbalnest', 'fitcircle'].includes(districtValue) ? districtValue : 'vively';
     const followerCount = db.storeFollower?.count ? await db.storeFollower.count({ where: { storefrontId: record.id } }) : record.followerCount;
@@ -1092,7 +1199,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistProduct(product: StorefrontProduct, previous?: StorefrontProduct): Promise<void> {
     const db = this.prisma as any;
-    if (!db?.product?.create || this.storefronts.get(product.storefrontId)?.ownerId === 'owner:demo') return;
+    if (!db?.product?.create) return;
     if (!previous) {
       await db.product.create({
         data: {
@@ -1121,7 +1228,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistCart(cart: StorefrontCart): Promise<void> {
     const db = this.prisma as any;
-    if (!db?.storefrontCart?.upsert || this.storefronts.get(cart.storefrontId)?.ownerId === 'owner:demo') return;
+    if (!db?.storefrontCart?.upsert) return;
     await db.storefrontCart.upsert({
       where: { storefrontId_customerId: { storefrontId: cart.storefrontId, customerId: cart.customerId } },
       create: {
@@ -1134,7 +1241,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistOrder(order: StorefrontOrder): Promise<boolean> {
     const db = this.prisma as any;
-    if (!db?.order?.create || this.storefronts.get(order.storefrontId)?.ownerId === 'owner:demo') return false;
+    if (!db?.order?.create) return false;
     const status = order.status === 'fulfilled' ? 'completed' : order.status;
     const data = {
       storefrontId: order.storefrontId, buyerId: order.customerId, status,
@@ -1677,41 +1784,76 @@ export class StorefrontService implements OnModuleInit {
     this.storefronts.set(storefront.id, Object.freeze({ ...storefront }));
   }
 
-  private ensureDefaultStorefront(): StorefrontRecord {
-    const existing = Array.from(this.storefronts.values())[0];
-
-    if (existing) {
-      return existing;
-    }
-
-    const created = this.createDefaultStorefront();
-    this.storefronts.set(created.id, created);
-    this.followers.set(created.id, new Map<string, string>());
-    this.ensureRatingBucket('store', created.id, created.id);
-    this.ensureRatingBucket('owner', created.ownerId, created.id);
-
-    return created;
+  private isQuarantinedDemoStore(storefront: StorefrontRecord): boolean {
+    return storefront.ownerId === 'owner:demo' || storefront.id === 'storefront_default';
   }
 
-  private createDefaultStorefront(): StorefrontRecord {
-    const now = new Date().toISOString();
+  private pharmacyGuardsApply(
+    storefront: StorefrontRecord,
+    products: ReadonlyArray<StorefrontProduct>,
+  ): boolean {
+    return storefront.type === 'pharmacy'
+      || this.isQuarantinedDemoStore(storefront)
+      || products.some((product) => product.requiresNafdacVerification || product.requiresPrescription);
+  }
 
-    return Object.freeze({
-      id: 'storefront_default',
-      ownerId: 'owner:demo',
-      name: 'LifeNest Pharmacy',
-      type: 'pharmacy',
-      verified: false,
-      followerCount: 0,
-      ratingAverage: 0,
-      ratingCount: 0,
-      storeRatingAverage: 0,
-      storeRatingCount: 0,
-      ownerRatingAverage: 0,
-      ownerRatingCount: 0,
-      createdAt: now,
-      updatedAt: now,
-    });
+  private assertPharmacySalePermitted(
+    storefront: StorefrontRecord,
+    products: ReadonlyArray<StorefrontProduct>,
+  ): void {
+    if (!this.pharmacyGuardsApply(storefront, products)) {
+      return;
+    }
+    if (this.isQuarantinedDemoStore(storefront)) {
+      throw new Error('Demo pharmacy owner cannot skip NAFDAC, prescription, or dispense guards');
+    }
+    const db = this.prisma as any;
+    if (!db?.$transaction || !db?.order?.create) {
+      throw new Error('Pharmacy NAFDAC, prescription, and dispense guards cannot be skipped');
+    }
+  }
+
+  private requiresDispenseAuthority(order: StorefrontOrder): boolean {
+    if (order.prescriptionId?.trim()) {
+      return true;
+    }
+    return order.items.some((item) => this.products.get(item.productId)?.requiresPrescription === true);
+  }
+
+  private assertDispenseAuthority(actorId?: string, actorRole?: string): void {
+    const db = this.prisma as any;
+    if (!db?.$transaction || !actorId || (actorRole !== 'pharmacist' && actorRole !== 'admin')) {
+      throw new Error('Only an authenticated pharmacist or administrator can dispense prescription orders');
+    }
+  }
+
+  private orderStatusFromRow(status: string): StorefrontOrderStatus {
+    if (status === 'completed') return 'fulfilled';
+    if (status === 'cancelled') return 'cancelled';
+    if (status === 'paid') return 'paid';
+    if (status === 'processing' || status === 'shipped') return 'processing';
+    return 'pending_payment';
+  }
+
+  private orderStatusFromStored(stored: unknown, rowStatus: string): StorefrontOrderStatus {
+    if (
+      stored === 'pending_payment' ||
+      stored === 'paid' ||
+      stored === 'processing' ||
+      stored === 'fulfilled' ||
+      stored === 'cancelled'
+    ) {
+      return stored;
+    }
+    return this.orderStatusFromRow(rowStatus);
+  }
+
+  private hydrateInventoryReservationStatus(
+    status: StorefrontOrderStatus,
+  ): 'reserved' | 'released' | 'fulfilled' {
+    if (status === 'fulfilled') return 'fulfilled';
+    if (status === 'cancelled') return 'released';
+    return 'reserved';
   }
 
   private reserveOrderInventory(
