@@ -4,6 +4,36 @@ import 'package:lifenest_mobile/core/network/lifenest_api_contracts.dart';
 import 'package:lifenest_mobile/features/care_circle/data/care_circle_repository.dart';
 
 void main() {
+  test('loads only server-authorized appointment patient choices', () async {
+    final client = _FakeApiClient(
+      getBodies: {
+        LifeNestApiEndpoints.careCircleAppointmentPatients: [
+          {
+            'id': 'guardian-1',
+            'displayName': 'Guardian Member',
+            'relationship': 'self',
+          },
+          {
+            'id': 'minor-1',
+            'displayName': 'Minor Dependent',
+            'relationship': 'dependent',
+          },
+        ],
+      },
+    );
+    final repository = CareCircleRepository(client);
+
+    final patients = await repository.listAppointmentPatients();
+
+    expect(client.getPaths, [LifeNestApiEndpoints.careCircleAppointmentPatients]);
+    expect(patients, hasLength(2));
+    expect(patients.first.id, 'guardian-1');
+    expect(patients.first.relationship, 'self');
+    expect(patients.last.id, 'minor-1');
+    expect(patients.last.displayName, 'Minor Dependent');
+    expect(patients.last.relationship, 'dependent');
+  });
+
   test('loads Care Circle grants and their scoped permissions', () async {
     final client = _FakeApiClient(
       getBodies: {
