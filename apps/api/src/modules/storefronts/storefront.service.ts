@@ -1090,6 +1090,10 @@ export class StorefrontService implements OnModuleInit {
     product: Pick<StorefrontProduct, 'requiresNafdacVerification'>,
     client: any = this.prisma,
   ): Promise<void> {
+    const storefront = this.requireStorefront(storefrontId);
+    // Built-in demo fixtures are isolated from production pharmacy eligibility.
+    if (storefront.ownerId === 'owner:demo') return;
+
     const storefrontRow = await client.storefront?.findUnique?.({
       where: { id: storefrontId },
       select: { metadata: true },
