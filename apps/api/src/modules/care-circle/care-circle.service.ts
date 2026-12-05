@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 
 export const CARE_CIRCLE_PERMISSIONS = ['appointments', 'care_coordination', 'care_plan'] as const;
 export type CareCirclePermission = typeof CARE_CIRCLE_PERMISSIONS[number];
+export type CareCircleTaskStatus = 'open' | 'in_progress' | 'completed' | 'cancelled';
 
 @Injectable()
 export class CareCircleService {
@@ -171,10 +172,11 @@ export class CareCircleService {
     const existing = await this.prisma.careCircleTask.findUnique({ where: { id: taskId } });
     if (!existing) throw new NotFoundException('Care task was not found.');
     await this.assertCanCoordinate(actorId, existing.patientId);
-    const completedAt = status === 'completed' ? (existing.completedAt || new Date()) : null;
+    const normalizedStatus = status as CareCircleTaskStatus;
+    const completedAt = normalizedStatus === 'completed' ? (existing.completedAt || new Date()) : null;
     const task = await this.prisma.careCircleTask.update({
       where: { id: taskId },
-      data: { status, completedAt },
+      data: { status: normalizedStatus, completedAt },
       select: {
         id: true,
         patientId: true,
