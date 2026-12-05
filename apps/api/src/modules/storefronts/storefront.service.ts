@@ -1151,7 +1151,7 @@ export class StorefrontService implements OnModuleInit {
       for (const [productId, quantity] of quantities) {
         const current = await tx.product.findUnique({
           where: { id: productId },
-          select: { storefrontId: true, stock: true, reservedStock: true, approved: true, currency: true, name: true, metadata: true },
+          select: { id: true, storefrontId: true, stock: true, reservedStock: true, approved: true, currency: true, name: true, metadata: true },
         });
         const productMetadata = current?.metadata && typeof current.metadata === 'object' ? current.metadata : {};
         if (!current || current.storefrontId !== order.storefrontId || !current.approved ||
