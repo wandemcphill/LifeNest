@@ -84,6 +84,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
                     return _NotificationTile(
                       notification: notifications[index - 1],
+                      repository: widget.repository,
+                      onMarkedRead: _load,
                     );
                   },
                 );
@@ -190,9 +192,34 @@ class _NotificationPacingSummary extends StatelessWidget {
 }
 
 class _NotificationTile extends StatelessWidget {
-  const _NotificationTile({required this.notification});
+  const _NotificationTile({
+    required this.notification,
+    this.repository,
+    this.onMarkedRead,
+  });
 
   final LifeNestNotification notification;
+  final NotificationsRepository? repository;
+  final VoidCallback? onMarkedRead;
+
+  Future<void> _open(BuildContext context) async {
+    final repo = repository;
+    if (repo != null &&
+        notification.id.isNotEmpty &&
+        notification.status != NotificationStatus.read) {
+      try {
+        await repo.markRead(notification.id);
+        onMarkedRead?.call();
+      } catch (_) {
+        // Navigation still proceeds; unread badge refresh retries later.
+      }
+    }
+    final routeTarget = notification.routeTarget;
+    if (routeTarget == null || !context.mounted) {
+      return;
+    }
+    await Navigator.of(context).pushNamed(routeTarget);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -228,10 +255,10 @@ class _NotificationTile extends StatelessWidget {
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      onTap: routeTarget == null
+      onTap: routeTarget == null && repository == null
           ? null
           : () {
-              Navigator.of(context).pushNamed(routeTarget);
+              _open(context);
             },
       leading: Icon(
         notification.isDeferred

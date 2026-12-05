@@ -173,6 +173,7 @@ class CareCircleRepository {
     required String caregiverEmail,
     required List<String> permissions,
     String? patientId,
+    DateTime? expiresAt,
   }) async {
     final email = caregiverEmail.trim().toLowerCase();
     if (email.isEmpty) {
@@ -185,6 +186,7 @@ class CareCircleRepository {
         'permissions': permissions,
         if (patientId != null && patientId.trim().isNotEmpty)
           'patientId': patientId.trim(),
+        if (expiresAt != null) 'expiresAt': expiresAt.toUtc().toIso8601String(),
       },
     );
     final grant = CareCircleGrant.fromJson(ApiJson.map(response.body));
