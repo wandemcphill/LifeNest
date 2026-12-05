@@ -386,7 +386,9 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
             const SizedBox(height: 16),
             FilledButton(
               style: careFilledButton,
-              onPressed: _submitting ? null : () => _book(slots),
+              onPressed: _submitting || _loadingPatientChoices
+                  ? null
+                  : () => _book(slots),
               child: Text(_submitting ? 'Booking' : 'Request this time'),
             ),
             const LifeNestSection(title: 'Note', child: _Note()),
