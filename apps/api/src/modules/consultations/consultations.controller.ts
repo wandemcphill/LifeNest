@@ -30,7 +30,8 @@ export class ConsultationsController {
   @PilotFreezeCheck('disable_consultations')
   async book(@Body() body: BookConsultationDto, @CurrentUser() currentUser?: RequestUser) {
     const patientId = await this.patientIdForWrite(body?.patientId, currentUser);
-    return this.consultations.bookConsultation({ ...body, patientId } as any);
+    const booking = this.consultations.bookConsultation({ ...body, patientId } as any);
+    return patientId === currentUser?.id ? booking : this.caregiverAppointmentSummary(booking);
   }
 
   @Get()
@@ -41,7 +42,7 @@ export class ConsultationsController {
     }
     if (patientId && patientId !== currentUser.id) {
       await this.careCircle.assertPermission(patientId, currentUser.id, 'appointments');
-      return this.consultations.listConsultations(patientId);
+      return this.consultations.listConsultations(patientId).map((booking) => this.caregiverAppointmentSummary(booking));
     }
     return this.consultations.listConsultationsForActor(currentUser.id);
   }
@@ -554,6 +555,23 @@ export class ConsultationsController {
       source: body.source || query.source,
       reportId: body.reportId || query.reportId,
     });
+  }
+
+  private caregiverAppointmentSummary(booking: ConsultationBooking) {
+    return {
+      id: booking.id,
+      professionalId: booking.professionalId,
+      scheduledFor: booking.scheduledFor,
+      endsAt: booking.endsAt,
+      durationMinutes: booking.durationMinutes,
+      mode: booking.mode,
+      deliveryType: booking.deliveryType,
+      urgency: booking.urgency,
+      status: booking.status,
+      paymentStatus: booking.paymentStatus,
+      createdAt: booking.createdAt,
+      updatedAt: booking.updatedAt,
+    };
   }
 
   private async patientIdForWrite(patientId?: string, currentUser?: RequestUser) {
