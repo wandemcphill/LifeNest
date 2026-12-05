@@ -214,6 +214,29 @@ class _HomeFeedShellState extends State<HomeFeedShell> {
                   ),
             ],
           ),
+          Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            color: const Color(0xFFEAF3F1),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFFD3E8E3),
+                child: Icon(Icons.diversity_3_rounded, color: Color(0xFF167D72)),
+              ),
+              title: const Text(
+                'Family Care',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              subtitle: const Text(
+                'Invite trusted people to help coordinate appointments and care.',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).pushNamed('/care-circle'),
+            ),
+          ),
         ];
         if (!widget.scrollable) {
           return Column(
