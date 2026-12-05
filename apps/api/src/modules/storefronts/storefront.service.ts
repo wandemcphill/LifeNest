@@ -595,7 +595,7 @@ export class StorefrontService implements OnModuleInit {
     );
   }
 
-  followStorefront(storefrontId: string, userId: string): StorefrontFollower {
+  async followStorefront(storefrontId: string, userId: string): Promise<StorefrontFollower> {
     const storefront = this.requireStorefront(storefrontId);
     this.assertRequiredString(userId, 'Follower user id');
 
@@ -603,11 +603,12 @@ export class StorefrontService implements OnModuleInit {
     const followedAt = followers.get(userId) || new Date().toISOString();
 
     followers.set(userId, followedAt);
-    this.saveStorefront({
-      ...storefront,
-      followerCount: followers.size,
-      updatedAt: new Date().toISOString(),
-    });
+    const updatedStorefront = {
+      ...storefront, followerCount: followers.size, updatedAt: new Date().toISOString(),
+    };
+    this.saveStorefront(updatedStorefront);
+    await this.persistFollower(storefrontId, userId, true);
+    await this.persistStorefront(updatedStorefront);
 
     return Object.freeze({
       storefrontId,
@@ -618,18 +619,19 @@ export class StorefrontService implements OnModuleInit {
     });
   }
 
-  unfollowStorefront(storefrontId: string, userId: string): StorefrontFollower {
+  async unfollowStorefront(storefrontId: string, userId: string): Promise<StorefrontFollower> {
     const storefront = this.requireStorefront(storefrontId);
     this.assertRequiredString(userId, 'Follower user id');
 
     const followers = this.ensureFollowers(storefrontId);
 
     followers.delete(userId);
-    this.saveStorefront({
-      ...storefront,
-      followerCount: followers.size,
-      updatedAt: new Date().toISOString(),
-    });
+    const updatedStorefront = {
+      ...storefront, followerCount: followers.size, updatedAt: new Date().toISOString(),
+    };
+    this.saveStorefront(updatedStorefront);
+    await this.persistFollower(storefrontId, userId, false);
+    await this.persistStorefront(updatedStorefront);
 
     return Object.freeze({
       storefrontId,
@@ -656,35 +658,35 @@ export class StorefrontService implements OnModuleInit {
     );
   }
 
-  rateStorefront(
+  async rateStorefront(
     storefrontId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     this.requireStorefront(storefrontId);
 
     return this.rateTarget('store', storefrontId, storefrontId, userId, score, comment);
   }
 
-  rateProduct(
+  async rateProduct(
     storefrontId: string,
     productId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     this.requireProductRecord(storefrontId, productId);
 
     return this.rateTarget('product', productId, storefrontId, userId, score, comment);
   }
 
-  rateOwner(
+  async rateOwner(
     storefrontId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     const storefront = this.requireStorefront(storefrontId);
 
     return this.rateTarget('owner', storefront.ownerId, storefrontId, userId, score, comment);
@@ -873,7 +875,7 @@ export class StorefrontService implements OnModuleInit {
     return order;
   }
 
-  updateOrderStatus(orderId: string, status: StorefrontOrderStatus): StorefrontOrder {
+  async updateOrderStatus(orderId: string, status: StorefrontOrderStatus): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
@@ -895,12 +897,15 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: new Date().toISOString(),
     });
 
+    await this.persistOrderStatus(order, updated);
+    await this.persistOrderUpdate(updated);
+    await this.persistOrderUpdate(updated);
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
   }
 
-  updateOrderLogistics(orderId: string, input: UpdateOrderLogisticsInput): StorefrontOrder {
+  async updateOrderLogistics(orderId: string, input: UpdateOrderLogisticsInput): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
@@ -952,10 +957,10 @@ export class StorefrontService implements OnModuleInit {
     return Object.freeze(orders.map((order) => this.cloneOrder(order)));
   }
 
-  attachProtectedCheckoutMetadata(
+  async attachProtectedCheckoutMetadata(
     orderId: string,
     metadata: StorefrontProtectedCheckoutMetadata | null,
-  ): StorefrontOrder {
+  ): Promise<StorefrontOrder> {
     const order = this.orders.get(orderId);
 
     if (!order) {
@@ -1082,6 +1087,52 @@ export class StorefrontService implements OnModuleInit {
     }
   }
 
+  private async persistOrderUpdate(order: StorefrontOrder): Promise<void> {
+    const db = this.prisma as any;
+    if (!db.order?.update) return;
+    const status = order.status === 'fulfilled' ? 'completed' : order.status;
+    await db.order.update({
+      where: { id: order.id },
+      data: {
+        status, deliveryFee: order.logisticsFee, total: order.totalAmount,
+        metadata: { ...order },
+      },
+    });
+  }
+
+  private async persistOrderStatus(previous: StorefrontOrder, next: StorefrontOrder): Promise<void> {
+    const db = this.prisma as any;
+    if (!db.$transaction) return;
+    await db.$transaction(async (tx: any) => {
+      if (previous.inventoryReservationStatus === 'reserved' &&
+          (next.inventoryReservationStatus === 'released' || next.inventoryReservationStatus === 'fulfilled')) {
+        for (const item of previous.items) {
+          const data = next.inventoryReservationStatus === 'fulfilled'
+            ? { stock: { decrement: item.quantity }, reservedStock: { decrement: item.quantity } }
+            : { reservedStock: { decrement: item.quantity } };
+          const where = next.inventoryReservationStatus === 'fulfilled'
+            ? { id: item.productId, storefrontId: previous.storefrontId, stock: { gte: item.quantity }, reservedStock: { gte: item.quantity } }
+            : { id: item.productId, storefrontId: previous.storefrontId, reservedStock: { gte: item.quantity } };
+          const changed = await tx.product.updateMany({ where, data });
+          if (changed.count !== 1) throw new Error('Could not safely release or fulfill reserved inventory');
+        }
+      }
+      const status = next.status === 'fulfilled' ? 'completed' : next.status;
+      await tx.order.update({
+        where: { id: next.id },
+        data: { status, metadata: { ...next } },
+      });
+    });
+    for (const item of previous.items) {
+      const row = await db.product.findUnique({ where: { id: item.productId } });
+      const existing = this.products.get(item.productId);
+      if (row && existing) this.products.set(item.productId, this.withInventoryFields({
+        ...existing, stock: row.stock, reservedStock: row.reservedStock,
+        updatedAt: row.updatedAt.toISOString(),
+      }));
+    }
+  }
+
   private async persistFollower(storefrontId: string, userId: string, following: boolean): Promise<void> {
     const db = this.prisma as any;
     if (!db.storeFollower?.upsert) return;
@@ -1128,14 +1179,14 @@ export class StorefrontService implements OnModuleInit {
     return this.assertStoreCanReceiveTip();
   }
 
-  private rateTarget(
+  private async rateTarget(
     targetType: RatingTargetType,
     targetId: string,
     storefrontId: string,
     userId: string,
     score: number,
     comment?: string,
-  ): StorefrontRating {
+  ): Promise<StorefrontRating> {
     this.assertRequiredString(userId, 'Rating user id');
 
     if (!Number.isFinite(score) || score < 1 || score > 5) {
@@ -1158,56 +1209,53 @@ export class StorefrontService implements OnModuleInit {
     const ratings = [...withoutPrevious, rating];
 
     this.ratingBuckets.set(key, Object.freeze({ ...bucket, ratings }));
-    this.applyRatingSummary(targetType, targetId, storefrontId);
+    await this.persistRating(rating);
+    await this.applyRatingSummary(targetType, targetId, storefrontId);
 
     return this.cloneRating(rating);
   }
 
-  private applyRatingSummary(
+  private async applyRatingSummary(
     targetType: RatingTargetType,
     targetId: string,
     storefrontId: string,
-  ): void {
+  ): Promise<void> {
     const summary = this.summarizeRatings(targetType, targetId, storefrontId);
 
     if (targetType === 'store') {
       const storefront = this.requireStorefront(storefrontId);
 
-      this.saveStorefront({
-        ...storefront,
-        ratingAverage: summary.average,
-        ratingCount: summary.count,
-        storeRatingAverage: summary.average,
-        storeRatingCount: summary.count,
+      const updated = {
+        ...storefront, ratingAverage: summary.average, ratingCount: summary.count,
+        storeRatingAverage: summary.average, storeRatingCount: summary.count,
         updatedAt: new Date().toISOString(),
-      });
+      };
+      this.saveStorefront(updated);
+      await this.persistStorefront(updated);
       return;
     }
 
     if (targetType === 'owner') {
       const storefront = this.requireStorefront(storefrontId);
 
-      this.saveStorefront({
-        ...storefront,
-        ownerRatingAverage: summary.average,
-        ownerRatingCount: summary.count,
+      const updated = {
+        ...storefront, ownerRatingAverage: summary.average, ownerRatingCount: summary.count,
         updatedAt: new Date().toISOString(),
-      });
+      };
+      this.saveStorefront(updated);
+      await this.persistStorefront(updated);
       return;
     }
 
     const product = this.products.get(targetId);
 
     if (product) {
-      this.products.set(
-        targetId,
-        this.withInventoryFields({
-          ...product,
-          ratingAverage: summary.average,
-          ratingCount: summary.count,
-          updatedAt: new Date().toISOString(),
-        }),
-      );
+      const updated = this.withInventoryFields({
+        ...product, ratingAverage: summary.average, ratingCount: summary.count,
+        updatedAt: new Date().toISOString(),
+      });
+      this.products.set(targetId, updated);
+      await this.persistProduct(updated);
     }
   }
 
