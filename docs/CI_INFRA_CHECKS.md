@@ -70,7 +70,7 @@ The local baseline workflow has three jobs.
 5. `node scripts/build-mobile-web-release.mjs --check-env`
 6. Mandatory `node scripts/build-mobile-web-release.mjs` JS web release build with non-secret staging-shaped dart-defines
 
-A skipped Flutter CLI is not a passed mobile check. Wasm remains separately uncertified while `dart:html` / `socket_io_client` limitations remain; a successful JS web release build is not a wasm pass.
+A skipped Flutter CLI is not a passed mobile check. Wasm remains separately uncertified while `socket_io_client` still lacks a Wasm-safe path (web transport now uses `package:web` fetch). A successful JS web release build is not a wasm pass.
 
 ### `postgres-integration` (mandatory disposable PostgreSQL)
 
