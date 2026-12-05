@@ -45,7 +45,7 @@ function fixture() {
       upsert: async ({ where, create, update }: any) => {
         const key = where.patientId_caregiverId.patientId + ':' + where.patientId_caregiverId.caregiverId;
         const old = grants.get(key);
-        const row = { ...(old || create), ...(old ? update : {}), id: old?.id || create.id };
+        const row = { ...(old || create), ...(old ? update : {}), status: old?.status || create.status || 'pending', id: old?.id || create.id };
         grants.set(key, row);
         grants.set(row.id, row);
         return row;
