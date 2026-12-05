@@ -627,6 +627,7 @@ model User {
   submittedVerifications      VerificationRequest[]   @relation("SubmittedVerifications")
   reviewedVerifications       VerificationRequest[]   @relation("ReviewedVerifications")
   storefronts                 Storefront[]
+  storefrontCarts              StorefrontCart[]
   storeFollows                StoreFollower[]
   storeRatings                StoreRating[]           @relation("UserStoreRatings")
   ownerRatings                StoreRating[]           @relation("OwnerStoreRatings")
@@ -2443,8 +2444,11 @@ model Storefront {
 
   products  Product[]
   followers StoreFollower[]
+  carts     StorefrontCart[]
   ratings   StoreRating[]
   orders    Order[]
+  carts     StorefrontCart[]
+  metadata  Json?
 
   @@index([district, verifiedStatus])
   @@index([ownerId])
@@ -2459,14 +2463,33 @@ model Product {
   price        Decimal    @db.Decimal(20, 2)
   currency     String     @default("NGN")
   stock        Int        @default(0)
+  reservedStock Int       @default(0)
+  metadata     Json?
   approved     Boolean    @default(false)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
+  metadata     Json?
 
   ratings    StoreRating[]
   orderItems OrderItem[]
 
   @@index([storefrontId])
+}
+
+model StorefrontCart {
+  id           String     @id @default(uuid())
+  storefrontId String
+  storefront   Storefront @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
+  customerId   String
+  customer     User       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  items        Json
+  subtotal     Decimal    @default(0) @db.Decimal(20, 2)
+  currency     String     @default("NGN")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([storefrontId, customerId])
+  @@index([customerId, updatedAt])
 }
 
 model StoreFollower {
@@ -2513,6 +2536,7 @@ model Order {
   currency     String      @default("NGN")
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
+  metadata     Json?
 
   items OrderItem[]
 
