@@ -187,7 +187,7 @@ void main() {
     expect(find.text('Review required'), findsWidgets);
     expect(
       find.text(
-        'Sensitive safety and parent surfaces remain placeholders until review is approved.',
+        'Sensitive safety tools stay on their own review path. Parent or guardian review is optional and does not close NextGen.',
       ),
       findsOneWidget,
     );

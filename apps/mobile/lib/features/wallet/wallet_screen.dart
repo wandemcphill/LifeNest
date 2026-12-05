@@ -41,33 +41,35 @@ class WalletScreen extends StatelessWidget {
         foregroundColor: _ink,
         elevation: 0,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Wallet balance unavailable',
-              style: TextStyle(
-                color: _ink,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Wallet balance unavailable',
+                style: TextStyle(
+                  color: _ink,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'A static balance is not shown here. Open the wallet overview for the account ledger.',
-              style: TextStyle(color: _ink, height: 1.4),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: _ink),
-              onPressed: () => Navigator.of(context).pushNamed('/wallet'),
-              child: const Text('Open wallet overview'),
-            ),
-            const SizedBox(height: 24),
-            _NestPulseSupportPanel(intents: supportIntents),
-          ],
+              const SizedBox(height: 8),
+              const Text(
+                'A static balance is not shown here. Open the wallet overview for the account ledger.',
+                style: TextStyle(color: _ink, height: 1.4),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(foregroundColor: _ink),
+                onPressed: () => Navigator.of(context).pushNamed('/wallet'),
+                child: const Text('Open wallet overview'),
+              ),
+              const SizedBox(height: 24),
+              _NestPulseSupportPanel(intents: supportIntents),
+            ],
+          ),
         ),
       ),
     );
