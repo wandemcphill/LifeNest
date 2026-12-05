@@ -107,7 +107,7 @@ requireIncludes(
 const support = read('apps/api/src/modules/support-groups/support-group.service.ts');
 requireIncludes('apps/api/src/modules/support-groups/support-group.service.ts', support, 'participantNamesHidden: true');
 requireIncludes('apps/api/src/modules/support-groups/support-group.service.ts', support, 'threadOnly: true');
-requireIncludes('apps/api/src/modules/support-groups/support-group.service.ts', support, 'Anonymous Vively');
+requireIncludes('apps/api/src/modules/support-groups/support-group.service.ts', support, 'Anonymous LifeNest');
 
 const mobileRegistry = read('packages/design-system/lib/districts/district_registry.dart');
 for (const district of ['Vively', 'ThriveMen', 'NextGen', 'MedSphere', 'HerbalNest', 'FitCircle']) {
@@ -121,7 +121,7 @@ for (const navItem of ['Home', 'Districts', 'Feed', 'Rooms', 'Profile']) {
 
 const apiClient = read('apps/mobile/lib/core/network/api_client.dart');
 requireIncludes('apps/mobile/lib/core/network/api_client.dart', apiClient, 'Future<ApiResponse>');
-requireIncludes('apps/mobile/lib/core/network/api_client.dart', apiClient, 'authorizationHeader');
+requirePattern('apps/mobile/lib/core/network/api_client.dart', apiClient, /'authorization'\\s*:\\s*'Bearer \\$accessToken'/, 'expected bearer authorization header');\nrequirePattern('apps/mobile/lib/core/network/api_client.dart', apiClient, /\\.\\.\\.defaultHeaders[\\s\\S]*\\.\\.\\.headers/, 'expected request headers to preserve default authorization');
 
 if (failures.length > 0) {
   console.error('LifeNest baseline verification failed:');
