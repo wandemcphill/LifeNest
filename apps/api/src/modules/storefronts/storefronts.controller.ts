@@ -218,7 +218,7 @@ export class StorefrontsController {
   }
 
   @Post('orders/:orderId/status')
-  updateOrderStatus(
+  async updateOrderStatus(
     @Param('orderId') orderId: string,
     @Body('status') status: StorefrontOrderStatus,
     @CurrentUser() user: RequestUser,
