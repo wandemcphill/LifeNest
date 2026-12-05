@@ -492,6 +492,8 @@ export class StorefrontService implements OnModuleInit {
       stock: input.stock,
       lowStockThreshold: input.lowStockThreshold,
       requiresNafdacVerification: true,
+      requiresPrescription: input.requiresPrescription,
+      nafdacRegistrationNumber: input.nafdacRegistrationNumber,
       aiRecognitionEnabled: true,
       approvalStatus: input.approvalStatus || 'pending',
       approvedBy: input.approvedBy,
