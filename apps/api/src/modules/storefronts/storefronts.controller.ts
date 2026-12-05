@@ -220,7 +220,7 @@ export class StorefrontsController {
     @CurrentUser() user: RequestUser,
   ) {
     this.assertOrderManager(orderId, user);
-    return this.storefronts.updateOrderStatus(orderId, status);
+    return this.storefronts.updateOrderStatus(orderId, status, user.id, user.role);
   }
 
   @Patch('orders/:orderId/logistics')
