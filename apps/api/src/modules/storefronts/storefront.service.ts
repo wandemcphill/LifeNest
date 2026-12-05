@@ -405,12 +405,11 @@ export class StorefrontService implements OnModuleInit {
       district: this.cleanDistrict(input.district),
     });
 
+    await this.persistStorefront(storefront);
     this.storefronts.set(storefront.id, storefront);
     this.followers.set(storefront.id, new Map<string, string>());
     this.ensureRatingBucket('store', storefront.id, storefront.id);
     this.ensureRatingBucket('owner', storefront.ownerId, storefront.id);
-    await this.persistStorefront(storefront);
-
     return Object.freeze({
       storefrontCreated: true,
       storefrontType: storefront.type,
@@ -492,9 +491,9 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: now,
     });
 
+    await this.persistProduct(product);
     this.products.set(product.id, product);
     this.ensureRatingBucket('product', product.id, product.storefrontId);
-    await this.persistProduct(product);
 
     return this.cloneProduct(product);
   }
@@ -546,8 +545,8 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: now,
     });
 
+    await this.persistProduct(this.withInventoryFields(updated), product);
     this.products.set(productId, this.withInventoryFields(updated));
-    await this.persistProduct(this.products.get(productId) as StorefrontProduct, product);
 
     return this.cloneProduct(this.products.get(productId) as StorefrontProduct);
   }
@@ -579,8 +578,8 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: new Date().toISOString(),
     });
 
-    this.products.set(productId, updated);
     await this.persistProduct(updated, product);
+    this.products.set(productId, updated);
 
     return this.inventorySnapshot(updated);
   }
@@ -978,9 +977,9 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistStorefront(record: StorefrontRecord): Promise<void> {
     const db = this.prisma as any;
-    if (!db.storefront?.upsert) return;
+    if (!db.storefront?.upsert || record.ownerId === 'owner:demo') return;
     const districtValue = this.cleanDistrict(record.district);
-    const district = ['vively', 'thrivemen', 'nextgen', 'medsphere', 'herbalnest', 'fitcircle'].includes(districtValue || '') ? districtValue : 'vively';
+    const district = districtValue && ['vively', 'thrivemen', 'nextgen', 'medsphere', 'herbalnest', 'fitcircle'].includes(districtValue) ? districtValue : 'vively';
     await db.storefront.upsert({
       where: { id: record.id },
       create: {
@@ -1000,7 +999,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistProduct(product: StorefrontProduct, previous?: StorefrontProduct): Promise<void> {
     const db = this.prisma as any;
-    if (!db.product?.upsert) return;
+    if (!db.product?.create) return;
     if (!previous) {
       await db.product.create({
         data: {
