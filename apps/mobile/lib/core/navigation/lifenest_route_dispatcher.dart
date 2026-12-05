@@ -7,6 +7,7 @@ import '../../features/analytics/data/analytics_repository.dart';
 import '../../features/analytics/ui/analytics_overview_screen.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/data/auth_session_controller.dart';
+import '../../features/auth/data/secure_auth_session_store.dart';
 import '../../features/auth/ui/auth_route_screens.dart';
 import '../../features/awareness/ui/awareness_blood_shell.dart';
 import '../../features/consultations/consultations.dart';
@@ -150,10 +151,23 @@ class LifeNestRouteDispatcher {
   static final LifeNestProviders _defaultProviders =
       LifeNestProviders.fromEnvironment();
   static final LifeNestRouteDependencies _defaultRouteDependencies =
-      LifeNestRouteDependencies.fromProviders(
-        _defaultProviders,
-        startSignedIn: const bool.fromEnvironment('LIFENEST_PREVIEW_SIGNED_IN'),
-      );
+      LifeNestRouteDependencies.fromProviders(_defaultProviders);
+
+  static const _publicRoutePaths = <String>{
+    '/',
+    '/home',
+    '/app',
+    '/launch',
+    '/auth/welcome',
+    '/auth/sign-in',
+    '/auth/create-account',
+    '/auth/verify-contact',
+    '/auth/password-recovery',
+    routeCatalogPath,
+    LifeNestUiRouteRegistry.fallbackPath,
+  };
+
+  static const _rejectedAccountIds = <String>{'demo-user', 'preview-user'};
 
   static const _concreteSurfaceScreenIds = <String>{
     LifeNestUiRouteRegistry.rootShellScreenId,
@@ -293,6 +307,18 @@ class LifeNestRouteDispatcher {
         LifeNestRouteDependencies.fromArguments(settings.arguments) ??
         fallbackDependencies;
 
+    if (!_isPublicRoute(normalizedRouteName) &&
+        !_hasLiveSession(dependencies)) {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => SignInScreen(
+          repository: _auth(dependencies),
+          sessionStore: _authSession(dependencies),
+          sessionController: _authSessionController(dependencies),
+        ),
+      );
+    }
+
     if (normalizedRouteName == routeCatalogPath) {
       return MaterialPageRoute<void>(
         settings: settings,
@@ -336,6 +362,7 @@ class LifeNestRouteDispatcher {
         attemptedLocation:
             resolution.fallback?.attemptedLocation ?? routeLocation,
         reason: resolution.fallback?.reason,
+        signedIn: _routeSignedIn(dependencies),
       );
     }
 
@@ -572,15 +599,18 @@ class LifeNestRouteDispatcher {
       'S003' => SignInScreen(
         repository: _auth(dependencies),
         sessionStore: _authSession(dependencies),
+        sessionController: _authSessionController(dependencies),
       ),
       'S004' => CreateAccountScreen(
         repository: _auth(dependencies),
         sessionStore: _authSession(dependencies),
+        sessionController: _authSessionController(dependencies),
       ),
       'S005' => VerifyContactScreen(repository: _auth(dependencies)),
       'S006' => PasswordRecoveryScreen(
         repository: _auth(dependencies),
         sessionStore: _authSession(dependencies),
+        sessionController: _authSessionController(dependencies),
       ),
       'S007' => ProfileSetupScreen(
         profileRepository: _memberProfiles(dependencies),
@@ -595,6 +625,9 @@ class LifeNestRouteDispatcher {
       'S077' => AccountSettingsScreen(
         accountId: _signedInAccountId(dependencies),
         notificationUserId: dependencies?.notificationUserId,
+        providers: dependencies?.providers,
+        sessionController: _authSessionController(dependencies),
+        startSignedIn: dependencies?.startSignedIn ?? false,
       ),
       'S078' => PrivacyConsentScreen(
         profileRepository: _memberProfiles(dependencies),
@@ -644,7 +677,10 @@ class LifeNestRouteDispatcher {
       'S001' => const SplashLaunchScreen(),
       'S002' => const AuthWelcomeScreen(),
       'S008' => const DistrictPickerScreen(),
-      'S012' => DeepLinkFallbackScreen(attemptedLocation: routeLocation),
+      'S012' => DeepLinkFallbackScreen(
+        attemptedLocation: routeLocation,
+        signedIn: _routeSignedIn(dependencies),
+      ),
       'S019' => NextGenHomeScreen(repository: _nextGen(dependencies)),
       'S020' => MedsphereHomeScreen(
         consultations: _consultations(dependencies),
@@ -940,6 +976,35 @@ class LifeNestRouteDispatcher {
     return providers.read(providers.authSessionStore);
   }
 
+  static LifeNestAuthSessionController? _authSessionController(
+    LifeNestRouteDependencies? dependencies,
+  ) {
+    final providers = dependencies?.providers;
+    if (providers == null) {
+      return null;
+    }
+    return providers.read(providers.authSessionController);
+  }
+
+  static bool _isPublicRoute(String normalizedPath) {
+    return _publicRoutePaths.contains(normalizedPath);
+  }
+
+  static bool _hasLiveSession(LifeNestRouteDependencies? dependencies) {
+    if (dependencies?.startSignedIn == true) {
+      return true;
+    }
+    if (_signedInAccountId(dependencies) != null) {
+      return true;
+    }
+    return _authSessionController(dependencies)?.hasSession == true;
+  }
+
+  static bool _routeSignedIn(LifeNestRouteDependencies? dependencies) {
+    return _signedInAccountId(dependencies) != null ||
+        dependencies?.startSignedIn == true;
+  }
+
   static MemberProfileRepository _memberProfiles(
     LifeNestRouteDependencies? dependencies,
   ) {
@@ -969,11 +1034,42 @@ class LifeNestRouteDispatcher {
   }
 
   static String? _signedInAccountId(LifeNestRouteDependencies? dependencies) {
-    final accountId = dependencies?.notificationUserId.trim() ?? '';
-    if (accountId.isEmpty || accountId == 'demo-user') {
+    final fromRoute = _realAccountId(dependencies?.notificationUserId);
+    if (fromRoute != null) {
+      return fromRoute;
+    }
+
+    final controller = _authSessionController(dependencies);
+    final fromController = _realAccountId(controller?.currentUserId);
+    if (fromController != null) {
+      return fromController;
+    }
+
+    final providers = dependencies?.providers;
+    if (providers == null) {
+      return null;
+    }
+    return _realAccountId(
+      _cachedSessionUserId(providers.read(providers.authSessionStore)),
+    );
+  }
+
+  static String? _realAccountId(String? raw) {
+    final accountId = raw?.trim() ?? '';
+    if (accountId.isEmpty || _rejectedAccountIds.contains(accountId)) {
       return null;
     }
     return accountId;
+  }
+
+  static String? _cachedSessionUserId(LifeNestAuthSessionStore store) {
+    if (store is MemoryLifeNestAuthSessionStore) {
+      return store.current?.user.id;
+    }
+    if (store is SecureLifeNestAuthSessionStore) {
+      return store.current?.user.id;
+    }
+    return null;
   }
 
   static LiveRoomRepository? _liveRooms(
@@ -1111,12 +1207,18 @@ class LifeNestRouteDispatcher {
         uri?.queryParameters['id'];
 
     final trimmedQueryId = queryId?.trim();
-    if (trimmedQueryId != null && trimmedQueryId.isNotEmpty) {
+    if (trimmedQueryId != null &&
+        trimmedQueryId.isNotEmpty &&
+        trimmedQueryId != 'professional:demo') {
       return trimmedQueryId;
     }
 
-    return dependencies?.healthcareProviderProfessionalId ??
-        'professional:demo';
+    final configured =
+        dependencies?.healthcareProviderProfessionalId.trim() ?? '';
+    if (configured.isEmpty || configured == 'professional:demo') {
+      return '';
+    }
+    return configured;
   }
 
   static String? _queryParameter(String? location, String name) {
@@ -1203,7 +1305,7 @@ class LifeNestRouteDependencies {
     HospitalReviewQueueRepository? hospitalReviewQueueRepository,
     MessagesRepository? messagesRepository,
     this.notificationUserId = '',
-    this.healthcareProviderProfessionalId = 'professional:demo',
+    this.healthcareProviderProfessionalId = '',
     this.startSignedIn = false,
     this.nextGenRepository,
   }) : _providers = providers,

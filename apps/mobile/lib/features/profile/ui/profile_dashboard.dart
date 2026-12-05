@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
+import '../../../core/navigation/lifenest_route_dispatcher.dart';
+import '../../../core/providers/lifenest_providers.dart';
+import '../../auth/data/auth_session_controller.dart';
 import '../../discovery/data/marketplace_discovery_repository.dart';
 import '../../wallet/data/wallet_repository.dart';
 
@@ -9,16 +12,24 @@ class ProfileDashboard extends StatefulWidget {
     super.key,
     this.walletRepository,
     this.discoveryRepository,
+    this.providers,
+    this.sessionController,
+    this.onSignOut,
     this.accountId,
     this.accountName,
     this.districtLabel,
+    this.startSignedIn = false,
   });
 
   final WalletRepository? walletRepository;
   final MarketplaceDiscoveryRepository? discoveryRepository;
+  final LifeNestProviders? providers;
+  final LifeNestAuthSessionController? sessionController;
+  final VoidCallback? onSignOut;
   final String? accountId;
   final String? accountName;
   final String? districtLabel;
+  final bool startSignedIn;
 
   @override
   State<ProfileDashboard> createState() => _ProfileDashboardState();
@@ -79,6 +90,36 @@ class _ProfileDashboardState extends State<ProfileDashboard> {
     } catch (_) {
       return const _ProfileLoad(error: 'Payout readiness could not be loaded.');
     }
+  }
+
+  void _openAccountRoute(BuildContext context, String route) {
+    final accountId = widget.accountId?.trim() ?? '';
+    if (widget.providers == null &&
+        accountId.isEmpty &&
+        !widget.startSignedIn) {
+      Navigator.of(context).pushNamed(route);
+      return;
+    }
+    Navigator.of(context).pushNamed(
+      route,
+      arguments: LifeNestRouteDependencies(
+        providers: widget.providers,
+        notificationUserId: accountId,
+        startSignedIn: widget.startSignedIn,
+      ),
+    );
+  }
+
+  Future<void> _signOut(BuildContext context) async {
+    final controller = widget.sessionController;
+    if (controller != null) {
+      await controller.logout();
+    }
+    widget.onSignOut?.call();
+    if (!context.mounted) {
+      return;
+    }
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
   }
 
   Future<_ProfileLoad<List<MarketplaceDiscoveryCard>>> _practitioners() async {
@@ -187,7 +228,8 @@ class _ProfileDashboardState extends State<ProfileDashboard> {
                         detail: '${entry.direction} · ${entry.reason}',
                         onTap: entry.id.trim().isEmpty
                             ? null
-                            : () => Navigator.of(context).pushNamed(
+                            : () => _openAccountRoute(
+                                context,
                                 '/wallet/transactions/${Uri.encodeComponent(entry.id)}',
                               ),
                       ),
@@ -216,7 +258,8 @@ class _ProfileDashboardState extends State<ProfileDashboard> {
                         detail: '${payout.status} · ${payout.reference}',
                         onTap: payout.id.trim().isEmpty
                             ? null
-                            : () => Navigator.of(context).pushNamed(
+                            : () => _openAccountRoute(
+                                context,
                                 '/wallet/payouts/${Uri.encodeComponent(payout.id)}/review',
                               ),
                       ),
@@ -231,49 +274,55 @@ class _ProfileDashboardState extends State<ProfileDashboard> {
                   LifeNestRecordCard(
                     title: 'Wallet',
                     detail: 'Open balances and recent ledger activity.',
-                    onTap: () => Navigator.of(context).pushNamed('/wallet'),
+                    onTap: () => _openAccountRoute(context, '/wallet'),
                   ),
                   LifeNestRecordCard(
                     title: 'Add money',
                     detail: 'Open the amount form. Provider collection stays off.',
-                    onTap: () =>
-                        Navigator.of(context).pushNamed('/wallet/add-money'),
+                    onTap: () => _openAccountRoute(context, '/wallet/add-money'),
                   ),
                   LifeNestRecordCard(
                     title: 'Payment providers',
                     detail: 'Choose a Korapay or Paystack label.',
-                    onTap: () => Navigator.of(context).pushNamed(
+                    onTap: () => _openAccountRoute(
+                      context,
                       '/wallet/payments/providers',
                     ),
                   ),
                   LifeNestRecordCard(
                     title: 'Appreciation history',
                     detail: 'Open tip and appreciation ledger lines.',
-                    onTap: () => Navigator.of(context).pushNamed('/wallet/tips'),
+                    onTap: () => _openAccountRoute(context, '/wallet/tips'),
                   ),
                   LifeNestRecordCard(
                     title: 'Settings',
                     detail: 'Open account routing and nearby surfaces.',
-                    onTap: () => Navigator.of(context).pushNamed('/settings'),
+                    onTap: () => _openAccountRoute(context, '/settings'),
                   ),
                   LifeNestRecordCard(
                     title: 'Payouts',
                     detail: 'Open payout readiness and request.',
-                    onTap: () =>
-                        Navigator.of(context).pushNamed('/wallet/payouts'),
+                    onTap: () => _openAccountRoute(context, '/wallet/payouts'),
                   ),
                   LifeNestRecordCard(
                     title: 'Creator studio',
                     detail: 'Open upload metadata submission.',
-                    onTap: () =>
-                        Navigator.of(context).pushNamed('/creator/studio'),
+                    onTap: () => _openAccountRoute(context, '/creator/studio'),
                   ),
                   LifeNestRecordCard(
                     title: 'Storefronts',
                     detail: 'Browse open storefronts.',
-                    onTap: () =>
-                        Navigator.of(context).pushNamed('/storefronts'),
+                    onTap: () => _openAccountRoute(context, '/storefronts'),
                   ),
+                  if (widget.sessionController != null ||
+                      widget.onSignOut != null)
+                    LifeNestRecordCard(
+                      title: 'Sign out',
+                      detail: 'End this session and return to the start.',
+                      onTap: () {
+                        _signOut(context);
+                      },
+                    ),
                 ],
               ),
             ),

@@ -7,7 +7,7 @@ class HealthcareProviderMarketplaceScreen extends StatefulWidget {
   const HealthcareProviderMarketplaceScreen({
     super.key,
     this.repository,
-    this.professionalId = 'professional:demo',
+    this.professionalId = '',
     this.initialSnapshot,
   });
 
@@ -57,7 +57,12 @@ class _HealthcareProviderMarketplaceScreenState
     }
   }
 
+  bool get _missingProfessional => widget.professionalId.trim().isEmpty;
+
   Future<HealthcareProviderMarketplaceSnapshot>? _loadSnapshot() {
+    if (_missingProfessional) {
+      return null;
+    }
     final repository = widget.repository;
     if (repository == null) {
       return null;
@@ -74,6 +79,24 @@ class _HealthcareProviderMarketplaceScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (_missingProfessional) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF8FAF7),
+        appBar: AppBar(title: const Text('Provider workspace')),
+        body: const SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(18),
+            child: LifeNestStatePanel(
+              icon: Icons.medical_services_outlined,
+              title: 'Provider workspace unavailable',
+              body:
+                  'This workspace opens from a professional profile. No demo workspace is loaded.',
+            ),
+          ),
+        ),
+      );
+    }
+
     final snapshotFuture = _snapshotFuture;
     if (snapshotFuture == null) {
       return _ProviderWorkspaceScaffold(

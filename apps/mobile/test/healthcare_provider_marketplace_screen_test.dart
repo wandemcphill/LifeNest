@@ -13,7 +13,9 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: LifeNestTheme.build(),
-          home: const HealthcareProviderMarketplaceScreen(),
+          home: const HealthcareProviderMarketplaceScreen(
+            professionalId: 'professional-1',
+          ),
         ),
       );
 

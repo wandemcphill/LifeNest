@@ -29,6 +29,7 @@ class AppShell extends StatefulWidget {
     this.accountId,
     this.accountName,
     this.initialDistrict,
+    this.startSignedIn = false,
   }) : _providersOverride = providers;
 
   final LifeNestProviders? _providersOverride;
@@ -36,6 +37,7 @@ class AppShell extends StatefulWidget {
   final String? accountId;
   final String? accountName;
   final LifeNestDistrict? initialDistrict;
+  final bool startSignedIn;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -97,8 +99,20 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  LifeNestRouteDependencies _routeArgs() {
+    return LifeNestRouteDependencies(
+      providers: _providers,
+      notificationUserId: widget.accountId ?? widget.notificationUserId,
+      startSignedIn: widget.startSignedIn,
+    );
+  }
+
+  void _openRoute(String route) {
+    Navigator.of(context).pushNamed(route, arguments: _routeArgs());
+  }
+
   void _openSearch() {
-    Navigator.of(context).pushNamed('/search');
+    _openRoute('/search');
   }
 
   Future<void> _openNotifications() async {
@@ -269,13 +283,11 @@ class _AppShellState extends State<AppShell> {
         if (district.id == DistrictRegistry.vively.id) {
           return VivelyHomeScreen(
             repository: _providers.read(_providers.vivelyRepository),
-            onOpenCollection: (_) => Navigator.of(context).pushNamed('/search'),
-            onJoinCircle: (circle) => Navigator.of(
-              context,
-            ).pushNamed(circle.isLive ? '/live' : '/support/groups'),
-            onOpenGuide: (_) => Navigator.of(context).pushNamed('/search'),
-            onLogCheckIn: () =>
-                Navigator.of(context).pushNamed('/health-vault'),
+            onOpenCollection: (_) => _openRoute('/search'),
+            onJoinCircle: (circle) =>
+                _openRoute(circle.isLive ? '/live' : '/support/groups'),
+            onOpenGuide: (_) => _openRoute('/search'),
+            onLogCheckIn: () => _openRoute('/health-vault'),
           );
         }
         if (district.id == DistrictRegistry.thriveMen.id) {
@@ -283,10 +295,9 @@ class _AppShellState extends State<AppShell> {
             districtLabel: district.label,
             districtId: district.id,
             repository: _providers.read(_providers.thrivemenHomeRepository),
-            onOpenTopic: (_) => Navigator.of(context).pushNamed('/search'),
-            onOpenRoom: (_) => Navigator.of(context).pushNamed('/live'),
-            onLogCheckIn: () =>
-                Navigator.of(context).pushNamed('/health-vault'),
+            onOpenTopic: (_) => _openRoute('/search'),
+            onOpenRoom: (_) => _openRoute('/live'),
+            onLogCheckIn: () => _openRoute('/health-vault'),
           );
         }
         if (district.id == DistrictRegistry.fitCircle.id) {
@@ -294,10 +305,9 @@ class _AppShellState extends State<AppShell> {
             districtLabel: district.label,
             districtId: district.id,
             repository: _providers.read(_providers.fitCircleHomeRepository),
-            onOpenTopic: (_) => Navigator.of(context).pushNamed('/search'),
-            onOpenRoom: (_) => Navigator.of(context).pushNamed('/live'),
-            onLogCheckIn: () =>
-                Navigator.of(context).pushNamed('/health-vault'),
+            onOpenTopic: (_) => _openRoute('/search'),
+            onOpenRoom: (_) => _openRoute('/live'),
+            onLogCheckIn: () => _openRoute('/health-vault'),
           );
         }
         if (district.id == DistrictRegistry.nextGen.id) {
@@ -360,9 +370,12 @@ class _AppShellState extends State<AppShell> {
           discoveryRepository: _providers.read(
             _providers.marketplaceDiscoveryRepository,
           ),
+          providers: _providers,
+          sessionController: _providers.read(_providers.authSessionController),
           accountId: widget.accountId,
           accountName: widget.accountName,
           districtLabel: _activeDistrict?.label,
+          startSignedIn: widget.startSignedIn,
         );
     }
   }
@@ -378,13 +391,9 @@ class _AppShellState extends State<AppShell> {
       onSafetyPressed: _showSafetyResources,
       onNotificationsPressed: _openNotifications,
       onCartPressed: () async {
-        await Navigator.of(context).pushNamed(
-          '/cart',
-          arguments: LifeNestRouteDependencies(
-            providers: _providers,
-            notificationUserId: widget.accountId ?? widget.notificationUserId,
-          ),
-        );
+        await Navigator.of(
+          context,
+        ).pushNamed('/cart', arguments: _routeArgs());
         await _refreshCartCount();
       },
       unreadNotifications: _unreadNotifications,

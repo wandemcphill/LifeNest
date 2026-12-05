@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
+import '../../../core/navigation/lifenest_route_dispatcher.dart';
+import '../../../core/providers/lifenest_providers.dart';
 import '../../../core/widgets/lifenest_primitives.dart';
+import '../../auth/data/auth_session_controller.dart';
 import '../../wallet/data/wallet_repository.dart';
 
 class PayoutOverviewScreen extends StatefulWidget {
@@ -325,13 +328,38 @@ class AccountSettingsScreen extends StatelessWidget {
     super.key,
     this.accountId,
     this.notificationUserId,
+    this.providers,
+    this.sessionController,
+    this.startSignedIn = false,
   });
 
   final String? accountId;
   final String? notificationUserId;
+  final LifeNestProviders? providers;
+  final LifeNestAuthSessionController? sessionController;
+  final bool startSignedIn;
 
   void _open(BuildContext context, String route) {
-    Navigator.of(context).pushNamed(route);
+    final knownAccount = accountId?.trim() ?? '';
+    final knownNotification = notificationUserId?.trim() ?? '';
+    Navigator.of(context).pushNamed(
+      route,
+      arguments: LifeNestRouteDependencies(
+        providers: providers,
+        notificationUserId: knownAccount.isNotEmpty
+            ? knownAccount
+            : knownNotification,
+        startSignedIn: startSignedIn,
+      ),
+    );
+  }
+
+  Future<void> _signOut(BuildContext context) async {
+    await sessionController?.logout();
+    if (!context.mounted) {
+      return;
+    }
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
   }
 
   @override
@@ -360,6 +388,18 @@ class AccountSettingsScreen extends StatelessWidget {
                     ? notificationUserId!.trim()
                     : 'No notification user id available.',
               ),
+              if (sessionController != null) ...[
+                const SizedBox(height: 12),
+                LifeNestButton(
+                  key: const ValueKey('account-sign-out'),
+                  label: 'Sign out',
+                  icon: Icons.logout_rounded,
+                  tone: LifeNestButtonTone.danger,
+                  onPressed: () {
+                    _signOut(context);
+                  },
+                ),
+              ],
             ],
           ),
         ),
