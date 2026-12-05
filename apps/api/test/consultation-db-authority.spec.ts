@@ -24,8 +24,12 @@ class RecordingPersistence {
   failNext = false;
   skipNext = false;
   failHoldNext = false;
+  persistDelayMs = 0;
 
   async persistConsultationBooking(booking: any) {
+    if (this.persistDelayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, this.persistDelayMs));
+    }
     if (this.skipNext) {
       this.skipNext = false;
       return { persisted: false, skippedReason: 'forced_skip' };
@@ -33,6 +37,19 @@ class RecordingPersistence {
     if (this.failNext) {
       this.failNext = false;
       throw new Error('forced_persist_failure');
+    }
+    const existing = [...this.consultations.values()].find(
+      (row) =>
+        row.professionalId === booking.professionalId &&
+        row.scheduledFor === booking.scheduledFor &&
+        row.status !== 'cancelled' &&
+        row.status !== 'completed' &&
+        row.status !== 'no_show',
+    );
+    if (existing && existing.id !== booking.id) {
+      const error = new Error('consultation_active_slot_unique_violation');
+      (error as any).code = 'P2002';
+      throw error;
     }
     this.consultations.set(booking.id, { ...booking });
     return { persisted: true };
@@ -414,4 +431,80 @@ test('hydration failure is surfaced instead of silently emptying maps', async ()
   };
   const service = new ConsultationService(undefined, persistence as any);
   await assert.rejects(() => service.onModuleInit(), /hydration_boom/);
+});
+
+test('concurrent booking attempts for one professional slot leave a single durable winner', async () => {
+  const persistence = new RecordingPersistence();
+  persistence.persistDelayMs = 40;
+  const left = new ConsultationService(undefined, persistence as any);
+  const right = new ConsultationService(undefined, persistence as any);
+  const slot = '2026-12-10T20:00:00.000Z';
+
+  const [a, b] = await Promise.allSettled([
+    left.bookConsultation({
+      patientId: 'patient-1',
+      professionalId: 'professional-1',
+      scheduledFor: slot,
+      durationMinutes: 30,
+    }),
+    right.bookConsultation({
+      patientId: 'patient-2',
+      professionalId: 'professional-1',
+      scheduledFor: slot,
+      durationMinutes: 30,
+    }),
+  ]);
+
+  const fulfilled = [a, b].filter((result) => result.status === 'fulfilled');
+  const rejected = [a, b].filter((result) => result.status === 'rejected');
+  assert.equal(fulfilled.length, 1);
+  assert.equal(rejected.length, 1);
+  assert.equal(persistence.consultations.size, 1);
+  assert.match(String((rejected[0] as PromiseRejectedResult).reason), /consultation_already_booked|consultation_active_slot_unique_violation/);
+});
+
+test('cancellation releases the slot for a later booking at the same start time', async () => {
+  const persistence = new RecordingPersistence();
+  const service = new ConsultationService(undefined, persistence as any);
+  const first = await service.bookConsultation({
+    patientId: 'patient-1',
+    professionalId: 'professional-1',
+    scheduledFor: '2026-12-10T21:00:00.000Z',
+    durationMinutes: 30,
+  });
+
+  await service.cancelConsultation(first.id, 'schedule conflict');
+  assert.equal(service.getConsultation(first.id)?.status, 'cancelled');
+
+  const second = await service.bookConsultation({
+    patientId: 'patient-2',
+    professionalId: 'professional-1',
+    scheduledFor: '2026-12-10T21:00:00.000Z',
+    durationMinutes: 30,
+  });
+  assert.equal(second.status, 'booked');
+  assert.equal(persistence.consultations.size, 2);
+});
+
+test('reschedule rejects a slot that is already held by another active booking', async () => {
+  const persistence = new RecordingPersistence();
+  const service = new ConsultationService(undefined, persistence as any);
+  const original = await service.bookConsultation({
+    patientId: 'patient-1',
+    professionalId: 'professional-1',
+    scheduledFor: '2026-12-10T22:00:00.000Z',
+    durationMinutes: 30,
+  });
+  await service.bookConsultation({
+    patientId: 'patient-2',
+    professionalId: 'professional-1',
+    scheduledFor: '2026-12-10T22:30:00.000Z',
+    durationMinutes: 30,
+  });
+
+  await assert.rejects(
+    () => service.rescheduleConsultation(original.id, '2026-12-10T22:30:00.000Z'),
+    /consultation_already_booked/,
+  );
+  assert.equal(service.getConsultation(original.id)?.scheduledFor, original.scheduledFor);
 });

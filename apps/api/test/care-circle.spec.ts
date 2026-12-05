@@ -119,6 +119,44 @@ test('patient or caregiver can revoke access and revocation immediately removes 
   await service.accept('caregiver-1', invitation.id);
   await service.revoke('patient-1', invitation.id);
   await assert.rejects(() => service.assertPermission('patient-1', 'caregiver-1', 'appointments'), ForbiddenException);
+
+  const reinvite = await service.invite('patient-1', {
+    caregiverId: 'caregiver-1',
+    permissions: ['appointments'],
+  });
+  await service.accept('caregiver-1', reinvite.id);
+  await service.revoke('caregiver-1', reinvite.id);
+  await assert.rejects(() => service.assertPermission('patient-1', 'caregiver-1', 'appointments'), ForbiddenException);
+});
+
+test('expired grants and unauthorized patient ids cannot escalate appointments permission', async () => {
+  const { service } = fixture();
+  await assert.rejects(
+    () =>
+      service.invite('patient-1', {
+        caregiverId: 'caregiver-1',
+        permissions: ['appointments'],
+        expiresAt: new Date(Date.now() - 60_000).toISOString(),
+      }),
+    BadRequestException,
+  );
+  await assert.rejects(
+    () => service.assertAppointmentPermission('patient-1', 'intruder'),
+    ForbiddenException,
+  );
+});
+
+test('guardian can invite a caregiver for an authorized dependent', async () => {
+  const { service } = fixture();
+  const invitation = await service.invite('guardian-1', {
+    patientId: 'minor-1',
+    caregiverId: 'caregiver-1',
+    permissions: ['appointments', 'care_coordination'],
+  });
+  assert.equal(invitation.patientId, 'minor-1');
+  assert.equal(invitation.status, 'pending');
+  await service.accept('caregiver-1', invitation.id);
+  await service.assertAppointmentPermission('minor-1', 'caregiver-1');
 });
 
 test('patients cannot grant access to themselves or use unsupported permissions', async () => {

@@ -8,7 +8,7 @@ const requiredReleaseEnv = ['LIFENEST_API_BASE_URL', 'LIFENEST_REALTIME_URL', 'L
 const loopbackHosts = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1']);
 
 export const mobileWebReleaseLimitNote =
-  'Known limit: wasm readiness is not green. apps/mobile/lib/core/network/api_transport_web.dart uses dart:html, and socket_io_client blocks a wasm build. An env check, a skipped Flutter CLI, or a JS dry-run probe is not a wasm or socket certification.';
+  'Known limit: wasm readiness is not green. api_transport_web.dart now uses package:web fetch (no dart:html), but socket_io_client still blocks a wasm build. A successful JS web release is not a wasm or socket certification.';
 
 export function collectMobileWebReleaseDefines(env = process.env) {
   const failures = [];

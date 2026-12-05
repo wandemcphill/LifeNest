@@ -89,6 +89,41 @@ void main() {
     expect(find.text(adminConsoleLinkUnavailableMessage), findsNothing);
   });
 
+  testWidgets('admin strip ignores malformed queue payloads without inventing counts', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _screen(
+        _ScriptedApi({
+          LifeNestApiEndpoints.moderationCases: 'not-a-list',
+          LifeNestApiRoutes.verification: <String, Object?>{
+            'unexpected': true,
+          },
+          LifeNestApiEndpoints.protectedTransactionDisputeQueue: 12,
+          LifeNestApiEndpoints.medicalHospitals: null,
+          '${LifeNestApiRoutes.wallets}/payouts': <Object?>[
+            <String, Object?>{'id': 'payout-1'},
+          ],
+          LifeNestApiEndpoints.analyticsActiveRooms: <Object?>[],
+        }),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('admin-moderation-open')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('admin-verification-pending')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('admin-protected-disputes')),
+      findsNothing,
+    );
+    expect(find.text('Approve'), findsNothing);
+    expect(find.text('Reject'), findsNothing);
+    expect(find.textContaining('fabricated'), findsNothing);
+  });
+
   testWidgets('admin strip shows load errors without inventing counts', (
     tester,
   ) async {
