@@ -83,6 +83,17 @@ function createDiscoveryCore() {
   const protectedTransactions = new ProtectedTransactionsService();
   const search = new SearchService();
   const storefronts = new StorefrontService();
+  const createProduct = storefronts.addProduct.bind(storefronts);
+  (storefronts as any).addProduct = async (input: any) => {
+    const product = await createProduct(input);
+    if (input.approvedForSale === true) {
+      await storefronts.updateProductApproval(input.storefrontId, product.id, {
+        status: 'approved',
+        reviewerId: 'test-admin',
+      });
+    }
+    return product;
+  };
   const medicalSearch = new MedicalSearchService(
     hospitals,
     labs,
