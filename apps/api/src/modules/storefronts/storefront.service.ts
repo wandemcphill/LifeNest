@@ -1229,8 +1229,11 @@ export class StorefrontService implements OnModuleInit {
         const refillPolicy = prescription.refillPolicy && typeof prescription.refillPolicy === 'object'
           ? prescription.refillPolicy : {};
         const expiryValue = refillPolicy.expiresAt || refillPolicy.validUntil;
-        if (expiryValue && new Date(String(expiryValue)).getTime() <= Date.now()) {
-          throw new Error('This prescription has expired');
+        if (expiryValue) {
+          const expiryTime = new Date(String(expiryValue)).getTime();
+          if (!Number.isFinite(expiryTime) || expiryTime <= Date.now()) {
+            throw new Error('This prescription has expired');
+          }
         }
         const medicationDetails = prescription.medicationDetails && typeof prescription.medicationDetails === 'object'
           ? prescription.medicationDetails : {};
@@ -1322,8 +1325,35 @@ export class StorefrontService implements OnModuleInit {
         where: { orderId: previous.id },
       });
       if (dispenseReservation && next.status === 'fulfilled') {
-        if (actorRole !== 'pharmacist' && actorRole !== 'admin') {
+        const pharmacist = actorId ? await tx.user.findUnique({
+          where: { id: actorId }, select: { role: true },
+        }) : null;
+        if (!pharmacist || (pharmacist.role !== 'pharmacist' && pharmacist.role !== 'admin') ||
+            (actorRole !== 'pharmacist' && actorRole !== 'admin')) {
           throw new Error('Only an authenticated pharmacist or administrator can dispense prescription orders');
+        }
+        const storefront = await tx.storefront.findUnique({
+          where: { id: previous.storefrontId }, select: { ownerId: true, metadata: true },
+        });
+        const storefrontMetadata = storefront?.metadata && typeof storefront.metadata === 'object' ? storefront.metadata : {};
+        const currentPharmacyVerification = storefront && storefrontMetadata.type === 'pharmacy'
+          ? await tx.pharmacyLegitimacyRecord.findFirst({
+              where: {
+                pharmacyId: previous.storefrontId,
+                submittedById: storefront.ownerId,
+                status: 'approved',
+                verificationStatus: 'approved',
+                discoveryEligible: true,
+                suspendedAt: null,
+                revokedAt: null,
+                invalidatedAt: null,
+                OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+              },
+              orderBy: { updatedAt: 'desc' },
+            })
+          : null;
+        if (!currentPharmacyVerification) {
+          throw new Error('Pharmacy verification is no longer current; prescription cannot be dispensed');
         }
         const dispensedAt = new Date(next.updatedAt);
         const reservationUpdate = await tx.prescriptionDispenseReservation.updateMany({
