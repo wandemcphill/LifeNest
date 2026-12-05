@@ -511,6 +511,66 @@ export class HealthcareMarketplacePersistenceService {
     return { persisted: true };
   }
 
+  async listConsultationBookings(input: {
+    patientId?: string;
+    professionalId?: string;
+  } = {}): Promise<ConsultationBooking[] | undefined> {
+    const prisma = this.client();
+    if (!prisma?.consultation?.findMany) {
+      return undefined;
+    }
+
+    const rows = await prisma.consultation.findMany({
+      where: {
+        ...(input.patientId ? { patientId: input.patientId } : {}),
+        ...(input.professionalId
+          ? { professionalId: input.professionalId }
+          : {}),
+      },
+      orderBy: { scheduledAt: "asc" },
+    });
+
+    return rows.map((row) => this.consultationFromPrisma(row));
+  }
+
+  async findActiveConsultationConflict(input: {
+    professionalId: string;
+    startsAt: string;
+    endsAt: string;
+    excludeConsultationId?: string;
+  }): Promise<ConsultationBooking | undefined> {
+    const prisma = this.client();
+    if (!prisma?.consultation?.findFirst) {
+      return undefined;
+    }
+
+    const start = new Date(input.startsAt);
+    const end = new Date(input.endsAt);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      return undefined;
+    }
+
+    const row = await prisma.consultation.findFirst({
+      where: {
+        professionalId: input.professionalId,
+        ...(input.excludeConsultationId
+          ? { id: { not: input.excludeConsultationId } }
+          : {}),
+        status: {
+          notIn: ["cancelled", "completed", "no_show"],
+        },
+        scheduledAt: { lt: end },
+        OR: [
+          { endsAt: { gt: start } },
+          { endsAt: null },
+        ],
+      },
+      orderBy: { scheduledAt: "asc" },
+    });
+
+    return row ? this.consultationFromPrisma(row) : undefined;
+  }
+
   async loadConsultationContinuityState(): Promise<ConsultationContinuitySnapshot> {
     const prisma = this.client();
     if (!prisma) {

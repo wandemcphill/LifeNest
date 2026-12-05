@@ -283,7 +283,7 @@ test('badge revocation on expiry expires verifications and clears trust badges',
   assert.equal(trust.directoryEligible, false);
 });
 
-test('stale slot hold release uses the consultation hold release API', () => {
+test('stale slot hold release uses the consultation hold release API', async () => {
   const consultations = new ConsultationService();
   const ops = new HealthcareMarketplaceOpsService(
     new VerificationService(),
@@ -291,7 +291,7 @@ test('stale slot hold release uses the consultation hold release API', () => {
     new ProfessionalService(),
     createTestNotificationService(NotificationService),
   );
-  const hold = consultations.createSlotHold({
+  const hold = await consultations.createSlotHold({
     patientId: 'patient-stale-hold',
     professionalId: 'professional-stale-hold',
     scheduledFor: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),

@@ -360,7 +360,7 @@ test("slot holds block concurrent consultation booking until confirmed or releas
     urgency: "same_day",
   });
   const consultations = new ConsultationService(professionals);
-  const hold = consultations.createSlotHold({
+  const hold = await consultations.createSlotHold({
     patientId: "patient-1",
     professionalId: professional.id,
     scheduledFor: slot.startsAt,
@@ -371,7 +371,7 @@ test("slot holds block concurrent consultation booking until confirmed or releas
   });
 
   assert.equal(hold.status, "held");
-  assert.throws(
+  await assert.rejects(
     () =>
       consultations.createSlotHold({
         patientId: "patient-2",
@@ -381,7 +381,7 @@ test("slot holds block concurrent consultation booking until confirmed or releas
     /slot is unavailable/i,
   );
 
-  const booking = consultations.bookConsultation({ holdId: hold.id });
+  const booking = await consultations.bookConsultation({ holdId: hold.id });
 
   assert.equal(booking.holdId, hold.id);
   assert.equal(booking.deliveryType, "remote");

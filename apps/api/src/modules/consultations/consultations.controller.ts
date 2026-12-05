@@ -30,7 +30,7 @@ export class ConsultationsController {
   @PilotFreezeCheck('disable_consultations')
   async book(@Body() body: BookConsultationDto, @CurrentUser() currentUser?: RequestUser) {
     const patientId = await this.patientIdForWrite(body?.patientId, currentUser);
-    const booking = this.consultations.bookConsultation({ ...body, patientId } as any);
+    const booking = await this.consultations.bookConsultation({ ...body, patientId } as any);
     return patientId === currentUser?.id ? booking : this.caregiverAppointmentSummary(booking);
   }
 
@@ -38,11 +38,14 @@ export class ConsultationsController {
   async list(@Query('patientId') patientId: string | undefined, @CurrentUser() currentUser?: RequestUser) {
     this.assertSignedInConsultationActor(currentUser);
     if (canAdministerPlatform(currentUser.role)) {
-      return patientId ? this.consultations.listConsultations(patientId) : this.consultations.listConsultations();
+      return patientId
+        ? this.consultations.listConsultationsAuthoritative(patientId)
+        : this.consultations.listConsultationsAuthoritative();
     }
     if (patientId && patientId !== currentUser.id) {
       await this.careCircle.assertAppointmentPermission(patientId, currentUser.id);
-      return this.consultations.listConsultations(patientId).map((booking) => this.caregiverAppointmentSummary(booking));
+      const bookings = await this.consultations.listConsultationsAuthoritative(patientId);
+      return bookings.map((booking) => this.caregiverAppointmentSummary(booking));
     }
     return this.consultations.listConsultationsForActor(currentUser.id);
   }
@@ -65,7 +68,7 @@ export class ConsultationsController {
   @PilotFreezeCheck('disable_consultations')
   async createSlotHold(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const patientId = await this.patientIdForWrite(body?.patientId, currentUser);
-    return this.consultations.createSlotHold({ ...body, patientId });
+    return await this.consultations.createSlotHold({ ...body, patientId });
   }
 
   @Get('holds')
@@ -373,7 +376,7 @@ export class ConsultationsController {
   }
 
   @Post(':id/confirm')
-  confirm(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+  async confirm(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
     this.requireParticipantBooking(id, currentUser);
     return this.consultations.confirmConsultation(id);
   }
@@ -400,7 +403,7 @@ export class ConsultationsController {
   }
 
   @Post(':id/cancel')
-  cancel(
+  async cancel(
     @Param('id') id: string,
     @Body('reason') reason?: string,
     @CurrentUser() currentUser?: RequestUser,
@@ -410,7 +413,7 @@ export class ConsultationsController {
   }
 
   @Post(':id/reschedule')
-  reschedule(
+  async reschedule(
     @Param('id') id: string,
     @Body('scheduledFor') scheduledFor: string,
     @CurrentUser() currentUser?: RequestUser,
