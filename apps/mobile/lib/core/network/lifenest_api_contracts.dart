@@ -428,6 +428,7 @@ class LifeNestApiEndpoints {
   static const consultations = LifeNestApiRoutes.consultations;
   static const careCircle = LifeNestApiRoutes.careCircle;
   static const careCircleInvitations = '$careCircle/invitations';
+  static const careCircleAppointmentPatients = '$careCircle/appointment-patients';
   static const careCircleTasks = '$careCircle/tasks';
 
   static String careCircleTaskStatus(String taskId) {

@@ -235,6 +235,70 @@ export class CareCircleService {
     return parsed;
   }
 
+  async assertAppointmentPermission(patientId: string, actorId: string) {
+    const patient = await this.prisma.user.findUnique({
+      where: { id: patientId },
+      select: { id: true, isMinor: true, guardianId: true },
+    });
+    if (!patient) throw new NotFoundException('Patient account was not found.');
+    if (patientId === actorId || (patient.isMinor && patient.guardianId === actorId)) {
+      return;
+    }
+    await this.assertPermission(patientId, actorId, 'appointments');
+  }
+
+  async listAppointmentPatients(actorId: string) {
+    const [actor, dependents, grants] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: actorId },
+        select: { id: true, fullName: true, displayName: true },
+      }),
+      this.prisma.user.findMany({
+        where: { guardianId: actorId, isMinor: true },
+        select: { id: true, fullName: true, displayName: true },
+        orderBy: { fullName: 'asc' },
+      }),
+      this.prisma.caregiverAccessGrant.findMany({
+        where: {
+          caregiverId: actorId,
+          status: 'active',
+          permissions: { has: 'appointments' },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        select: {
+          patient: { select: { id: true, fullName: true, displayName: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
+    if (!actor) throw new NotFoundException('Your LifeNest account was not found.');
+
+    const options = new Map<string, { id: string; displayName: string; relationship: string }>();
+    options.set(actor.id, {
+      id: actor.id,
+      displayName: actor.displayName?.trim() || actor.fullName,
+      relationship: 'self',
+    });
+    for (const dependent of dependents) {
+      options.set(dependent.id, {
+        id: dependent.id,
+        displayName: dependent.displayName?.trim() || dependent.fullName,
+        relationship: 'dependent',
+      });
+    }
+    for (const grant of grants) {
+      const patient = grant.patient;
+      if (!options.has(patient.id)) {
+        options.set(patient.id, {
+          id: patient.id,
+          displayName: patient.displayName?.trim() || patient.fullName,
+          relationship: 'caregiver',
+        });
+      }
+    }
+    return [...options.values()];
+  }
+
   async assertPermission(patientId: string, caregiverId: string, permission: CareCirclePermission) {
     const grant = await this.prisma.caregiverAccessGrant.findFirst({
       where: { patientId, caregiverId, status: 'active', permissions: { has: permission }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },

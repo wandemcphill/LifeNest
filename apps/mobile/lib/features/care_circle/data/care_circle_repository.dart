@@ -126,10 +126,40 @@ class CareCircleTask {
   }
 }
 
+class CareCircleAppointmentPatient {
+  const CareCircleAppointmentPatient({
+    required this.id,
+    required this.displayName,
+    required this.relationship,
+  });
+
+  final String id;
+  final String displayName;
+  final String relationship;
+
+  factory CareCircleAppointmentPatient.fromJson(Map<String, Object?> json) {
+    return CareCircleAppointmentPatient(
+      id: ApiJson.stringValue(json['id']),
+      displayName: ApiJson.stringValue(json['displayName'], 'LifeNest member'),
+      relationship: ApiJson.stringValue(json['relationship'], 'caregiver'),
+    );
+  }
+}
+
 class CareCircleRepository {
   CareCircleRepository(this.client);
 
   final ApiClient client;
+
+  Future<List<CareCircleAppointmentPatient>> listAppointmentPatients() async {
+    final response = await client.get(
+      LifeNestApiEndpoints.careCircleAppointmentPatients,
+    );
+    return ApiJson.mapList(response.body)
+        .map(CareCircleAppointmentPatient.fromJson)
+        .where((patient) => patient.id.isNotEmpty)
+        .toList(growable: false);
+  }
 
   Future<List<CareCircleGrant>> listGrants() async {
     final response = await client.get(LifeNestApiEndpoints.careCircle);

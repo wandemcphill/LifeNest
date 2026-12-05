@@ -41,7 +41,7 @@ export class ConsultationsController {
       return patientId ? this.consultations.listConsultations(patientId) : this.consultations.listConsultations();
     }
     if (patientId && patientId !== currentUser.id) {
-      await this.careCircle.assertPermission(patientId, currentUser.id, 'appointments');
+      await this.careCircle.assertAppointmentPermission(patientId, currentUser.id);
       return this.consultations.listConsultations(patientId).map((booking) => this.caregiverAppointmentSummary(booking));
     }
     return this.consultations.listConsultationsForActor(currentUser.id);
@@ -582,7 +582,7 @@ export class ConsultationsController {
     if (targetPatientId === currentUser.id || canAdministerPlatform(currentUser.role)) {
       return targetPatientId;
     }
-    await this.careCircle.assertPermission(targetPatientId, currentUser.id, 'appointments');
+    await this.careCircle.assertAppointmentPermission(targetPatientId, currentUser.id);
     return targetPatientId;
   }
 

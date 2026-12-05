@@ -32,6 +32,11 @@ export class CareCircleController {
     return this.careCircle.list(user.id);
   }
 
+  @Get('appointment-patients')
+  listAppointmentPatients(@CurrentUser() user: RequestUser) {
+    return this.careCircle.listAppointmentPatients(user.id);
+  }
+
   @Get('tasks')
   listTasks(
     @Query('patientId') patientId: string | undefined,

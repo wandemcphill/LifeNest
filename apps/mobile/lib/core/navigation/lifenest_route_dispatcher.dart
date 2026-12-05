@@ -707,7 +707,10 @@ class LifeNestRouteDispatcher {
       'S062' => BookConsultationScreen(
         repository: _consultations(dependencies),
         patientId: _signedInAccountId(dependencies),
+        currentUserId: _signedInAccountId(dependencies),
         professionalId: _queryParameter(routeLocation, 'professionalId'),
+        apiClient: _apiClient(dependencies),
+        sessionStore: _authSession(dependencies),
       ),
       'S063' => ConsultationDetailScreen(
         consultationId:
