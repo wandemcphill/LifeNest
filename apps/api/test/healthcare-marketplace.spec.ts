@@ -386,7 +386,7 @@ test("slot holds block concurrent consultation booking until confirmed or releas
   assert.equal(booking.holdId, hold.id);
   assert.equal(booking.deliveryType, "remote");
   assert.equal(booking.urgency, "same_day");
-  assert.equal(consultations.listSlotHolds("patient-1")[0].status, "booked");
+  assert.equal((await consultations.listSlotHolds("patient-1"))[0].status, "booked");
 });
 
 test("credential upload intents remain private and approvals produce trust badges", () => {

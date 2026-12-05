@@ -57,8 +57,7 @@ const { ConsultationsController } = require('../src/modules/consultations/consul
 
 const careCircleStub = {
   async assertAppointmentPermission() {
-    // Marketplace controller fixtures focus on booking durability/auth of the
-    // signed-in actor; Care Circle denial paths are covered in care-circle specs.
+    throw new TestForbiddenException('no care circle permission');
   },
 };
 const { MedicalController } = require('../src/modules/medical/medical.controller') as typeof import(
@@ -362,7 +361,7 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
 
   assert.equal(firstHold.status, 'held');
   assert.equal(repeatedHold.id, firstHold.id);
-  assert.equal(controller.listSlotHolds('patient-hold-1', patientOne as any)[0].id, firstHold.id);
+  assert.equal((await controller.listSlotHolds('patient-hold-1', patientOne as any))[0].id, firstHold.id);
   await assert.rejects(() => controller.createSlotHold({
         patientId: 'patient-hold-2',
         professionalId: 'professional-hold-1',
@@ -372,7 +371,7 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
     /consultation_slot_held/i,
   );
 
-  const released = controller.releaseSlotHold(firstHold.id, 'patient released hold', patientOne as any) as any;
+  const released = await controller.releaseSlotHold(firstHold.id, 'patient released hold', patientOne as any) as any;
   assert.equal(released.status, 'released');
 
   const secondHold = await controller.createSlotHold({
@@ -388,7 +387,7 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
 
   assert.notEqual(secondHold.id, firstHold.id);
   assert.equal(booking.holdId, secondHold.id);
-  assert.equal(controller.listSlotHolds('patient-hold-2')[0].status, 'booked');
+  assert.equal((await controller.listSlotHolds('patient-hold-2'))[0].status, 'booked');
 
   const ownerBoundHold = await controller.createSlotHold(
     {
@@ -400,9 +399,12 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
     testUser('patient-owner') as any,
   );
   assert.equal(ownerBoundHold.patientId, 'patient-owner');
-  assert.equal(controller.listSlotHolds('patient-owner', testUser('patient-owner') as any).length, 1);
-  assert.equal(controller.listSlotHolds('patient-owner', testUser('other-patient') as any).length, 0);
-  assert.throws(
+  assert.equal((await controller.listSlotHolds('patient-owner', testUser('patient-owner') as any)).length, 1);
+  await assert.rejects(
+    () => controller.listSlotHolds('patient-owner', testUser('other-patient') as any),
+    TestForbiddenException,
+  );
+  await assert.rejects(
     () =>
       controller.releaseSlotHold(
         ownerBoundHold.id,
@@ -412,11 +414,11 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
     TestForbiddenException,
   );
   assert.equal(
-    controller.releaseSlotHold(
+    (await controller.releaseSlotHold(
       ownerBoundHold.id,
       'owner released hold',
       testUser('patient-owner') as any,
-    ).status,
+    )).status,
     'released',
   );
 });

@@ -61,10 +61,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
     unawaited(_loadAppointmentPatients());
   }
 
-  String get _initialProfessionalId {
-    final id = widget.professionalId?.trim() ?? '';
-    return id.isEmpty ? 'prof-amara' : id;
-  }
+  String get _initialProfessionalId => widget.professionalId?.trim() ?? '';
 
   @override
   void dispose() {
@@ -87,7 +84,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
   Future<AvailabilitySnapshot> _load() async {
     final repository = _repository;
     if (repository == null) {
-      return AvailabilitySnapshot.demo(professionalId: _professional.text);
+      return AvailabilitySnapshot.unavailable(reason: 'repository_unavailable');
     }
     return repository.listAvailabilityWithFallback(
       professionalId: _professional.text.trim(),
@@ -166,7 +163,18 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
       setState(() => _message = 'Enter the complete address for the home visit.');
       return;
     }
-    final slot = slots[_selectedSlot.clamp(0, slots.length - 1)];
+    final selected = _selectedSlot >= 0 && _selectedSlot < slots.length
+        ? slots[_selectedSlot]
+        : null;
+    if (selected == null || selected.status != 'available') {
+      setState(() {
+        _message = selected == null
+            ? 'Choose an open time first.'
+            : _slotConflictMessage(selected);
+      });
+      return;
+    }
+    final slot = selected;
     setState(() {
       _submitting = true;
       _message = null;
@@ -203,12 +211,12 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
         context,
         '/consultations/${Uri.encodeComponent(booked.id)}',
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) {
         return;
       }
       setState(() {
-        _message = 'That visit could not be booked.';
+        _message = _bookingFailureMessage(error);
       });
     } finally {
       if (mounted) {
@@ -219,13 +227,52 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
     }
   }
 
+  String _slotStatusLabel(ConsultationSlot slot) {
+    if (slot.status == 'available') return 'Open';
+    return _slotConflictMessage(slot);
+  }
+
+  String _slotDetail(ConsultationSlot slot) {
+    final conflict = _slotConflictMessage(slot);
+    if (slot.status == 'available') return slot.mode;
+    return slot.mode.isEmpty ? conflict : '$conflict · ${slot.mode}';
+  }
+
+  String _slotConflictMessage(ConsultationSlot slot) {
+    return switch (slot.reason) {
+      'consultation_already_booked' => 'Already booked',
+      'consultation_slot_held' => 'Held for another patient',
+      null || '' => 'Not open for booking',
+      _ => slot.reason!,
+    };
+  }
+
+  String _bookingFailureMessage(Object error) {
+    final text = apiFailureText(
+      error,
+      fallback: 'That visit could not be booked.',
+    );
+    final normalized = text.toLowerCase();
+    if (normalized.contains('consultation_already_booked')) {
+      return 'That time is already booked. Choose another open slot.';
+    }
+    if (normalized.contains('consultation_slot_held')) {
+      return 'That time is held for another patient. Choose another open slot.';
+    }
+    return text;
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<AvailabilitySnapshot>(
       future: _availability,
       builder: (context, snapshot) {
         final availability = snapshot.data ??
-            AvailabilitySnapshot.demo(professionalId: _professional.text);
+            AvailabilitySnapshot.unavailable(
+              reason: snapshot.hasError
+                  ? 'availability_unavailable'
+                  : 'availability_pending',
+            );
         final loading = snapshot.connectionState != ConnectionState.done &&
             widget.repository != null;
         final slots = availability.slots;
@@ -364,10 +411,14 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
                 [
                   for (var index = 0; index < slots.length; index++)
                     LifeNestRecordCard(
-                      kicker: _selectedSlot == index ? 'Selected' : slots[index].status,
+                      kicker: slots[index].status == 'available' && _selectedSlot == index
+                          ? 'Selected'
+                          : _slotStatusLabel(slots[index]),
                       title: slots[index].startsAt,
-                      detail: slots[index].mode,
-                      onTap: () => setState(() => _selectedSlot = index),
+                      detail: _slotDetail(slots[index]),
+                      onTap: slots[index].status == 'available'
+                          ? () => setState(() => _selectedSlot = index)
+                          : null,
                     ),
                 ],
                 emptyTitle: 'No open times',

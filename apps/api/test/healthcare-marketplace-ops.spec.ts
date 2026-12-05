@@ -299,8 +299,8 @@ test('stale slot hold release uses the consultation hold release API', async () 
   });
   const now = new Date(new Date(hold.expiresAt).getTime() + 1000);
 
-  const result = ops.runStaleSlotHoldReleaseJob({ now });
-  const [released] = consultations.listSlotHolds('patient-stale-hold');
+  const result = await ops.runStaleSlotHoldReleaseJob({ now });
+  const [released] = await consultations.listSlotHolds('patient-stale-hold');
 
   assert.equal(result.affected, 1);
   assert.equal(result.items[0].status, 'released');

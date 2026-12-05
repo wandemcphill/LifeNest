@@ -571,6 +571,64 @@ export class HealthcareMarketplacePersistenceService {
     return row ? this.consultationFromPrisma(row) : undefined;
   }
 
+  async findConsultationBooking(
+    consultationId: string,
+  ): Promise<ConsultationBooking | undefined> {
+    const prisma = this.client();
+    const finder = prisma?.consultation?.findUnique || prisma?.consultation?.findFirst;
+    if (!finder) {
+      return undefined;
+    }
+
+    const row = await finder.call(prisma.consultation, {
+      where: { id: consultationId },
+    });
+    return row ? this.consultationFromPrisma(row) : undefined;
+  }
+
+  async findSlotHold(holdId: string): Promise<ConsultationSlotHold | undefined> {
+    const prisma = this.client();
+    const finder = prisma?.slotHold?.findUnique || prisma?.slotHold?.findFirst;
+    if (!finder) {
+      return undefined;
+    }
+
+    const row = await finder.call(prisma.slotHold, { where: { id: holdId } });
+    return row ? this.slotHoldFromPrisma(row) : undefined;
+  }
+
+  async findActiveSlotHoldConflict(input: {
+    professionalId: string;
+    startsAt: string;
+    endsAt: string;
+    excludeHoldId?: string;
+  }): Promise<ConsultationSlotHold | undefined> {
+    const prisma = this.client();
+    if (!prisma?.slotHold?.findFirst) {
+      return undefined;
+    }
+
+    const start = new Date(input.startsAt);
+    const end = new Date(input.endsAt);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      return undefined;
+    }
+
+    const row = await prisma.slotHold.findFirst({
+      where: {
+        profileId: input.professionalId,
+        status: "held",
+        expiresAt: { gt: new Date() },
+        ...(input.excludeHoldId ? { id: { not: input.excludeHoldId } } : {}),
+        startsAt: { lt: end },
+        endsAt: { gt: start },
+      },
+      orderBy: { startsAt: "asc" },
+    });
+
+    return row ? this.slotHoldFromPrisma(row) : undefined;
+  }
+
   async loadConsultationContinuityState(): Promise<ConsultationContinuitySnapshot> {
     const prisma = this.client();
     if (!prisma) {
@@ -1278,7 +1336,7 @@ export class HealthcareMarketplacePersistenceService {
       idempotencyKey: hold.idempotencyKey,
       expiresAt: new Date(hold.expiresAt),
       metadata:
-        hold.homeVisitAddress || hold.protectedCheckout
+        hold.homeVisitAddress || hold.protectedCheckout || hold.releaseReason
           ? {
               ...(hold.homeVisitAddress
                 ? {
@@ -1289,6 +1347,9 @@ export class HealthcareMarketplacePersistenceService {
                 : {}),
               ...(hold.protectedCheckout
                 ? { protectedCheckout: this.jsonClone(hold.protectedCheckout) }
+                : {}),
+              ...(hold.releaseReason
+                ? { releaseReason: hold.releaseReason }
                 : {}),
             }
           : undefined,
@@ -2273,6 +2334,10 @@ export class HealthcareMarketplacePersistenceService {
         ? Object.freeze({ ...(metadata.protectedCheckout as Record<string, unknown>) })
         : undefined,
       idempotencyKey: row.idempotencyKey ?? undefined,
+      releaseReason:
+        typeof metadata?.releaseReason === "string"
+          ? metadata.releaseReason
+          : undefined,
       expiresAt: this.isoDate(row.expiresAt),
       createdAt: this.isoDate(row.createdAt),
       updatedAt: this.isoDate(row.updatedAt),
