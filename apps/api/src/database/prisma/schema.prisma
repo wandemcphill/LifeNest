@@ -366,6 +366,13 @@ enum CaregiverGrantStatus {
   revoked
 }
 
+enum CareCircleTaskStatus {
+  open
+  in_progress
+  completed
+  cancelled
+}
+
 enum ConsultationStatus {
   requested
   confirmed
@@ -602,6 +609,8 @@ model User {
   dependents          User[]             @relation("GuardianRelationship")
   caregiverGrantsReceived CaregiverAccessGrant[] @relation("CaregiverGrantPatient")
   caregiverGrantsGiven CaregiverAccessGrant[] @relation("CaregiverGrantCaregiver")
+  careCircleTasksForPatient CareCircleTask[] @relation("CareCircleTaskPatient")
+  careCircleTasksCreated CareCircleTask[] @relation("CareCircleTaskCreator")
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
 
@@ -2743,6 +2752,24 @@ model CaregiverAccessGrant {
   @@unique([patientId, caregiverId])
   @@index([caregiverId, status])
   @@index([patientId, status])
+}
+
+model CareCircleTask {
+  id          String              @id @default(uuid())
+  patientId   String
+  patient     User                @relation("CareCircleTaskPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  createdById String
+  creator     User                @relation("CareCircleTaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  title       String
+  description String?
+  status      CareCircleTaskStatus @default(open)
+  dueAt       DateTime?
+  completedAt DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([patientId, status, dueAt])
+  @@index([createdById, createdAt])
 }
 
 model ConsentGrant {
