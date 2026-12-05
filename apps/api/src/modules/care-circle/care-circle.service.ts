@@ -27,7 +27,7 @@ export class CareCircleService {
       this.prisma.user.findUnique({ where: { id: input.caregiverId }, select: { id: true } }),
     ]);
     if (!patient || !caregiver) throw new NotFoundException('Patient or caregiver account was not found.');
-    if (patient.isMinor && patient.guardianId !== patientId) {
+    if (patient.isMinor) {
       throw new ForbiddenException('A minor cannot independently grant caregiver access.');
     }
     const existing = await this.prisma.caregiverAccessGrant.findUnique({
