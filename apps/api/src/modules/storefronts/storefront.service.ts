@@ -851,7 +851,8 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: now,
     });
 
-    await this.persistOrder(order);
+    const persisted = await this.persistOrder(order);
+    if (!persisted) this.reserveOrderInventory(input.storefrontId, items);
     this.orders.set(order.id, order);
 
     return this.cloneOrder(order);
@@ -1056,9 +1057,9 @@ export class StorefrontService implements OnModuleInit {
     });
   }
 
-  private async persistOrder(order: StorefrontOrder): Promise<void> {
+  private async persistOrder(order: StorefrontOrder): Promise<boolean> {
     const db = this.prisma as any;
-    if (!db.order?.create || this.storefronts.get(order.storefrontId)?.ownerId === 'owner:demo') return;
+    if (!db.order?.create || this.storefronts.get(order.storefrontId)?.ownerId === 'owner:demo') return false;
     const status = order.status === 'fulfilled' ? 'completed' : order.status;
     const data = {
       storefrontId: order.storefrontId, buyerId: order.customerId, status,
@@ -1113,6 +1114,7 @@ export class StorefrontService implements OnModuleInit {
         }));
       }
     }
+    return true;
   }
 
   private async persistOrderUpdate(order: StorefrontOrder, previous: StorefrontOrder): Promise<void> {
