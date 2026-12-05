@@ -116,9 +116,6 @@ export class HealthcareMarketplaceOpsModule implements OnModuleInit {
       });
 
       if (!claim.enqueued) {
-        // not_scheduler_role / lease_held are the EXPECTED outcomes on
-        // non-scheduler nodes or when a peer already claimed this tick — the
-        // sweep chain lives on elsewhere, so these are benign skips, not failures.
         this.logQueueSkipped(
           claim.skippedReason === 'not_scheduler_role'
             ? 'healthcare_marketplace_ops_scheduler_skipped'
@@ -128,17 +125,6 @@ export class HealthcareMarketplaceOpsModule implements OnModuleInit {
       }
     } catch (error) {
       this.logQueueError('healthcare_marketplace_ops_enqueue_failed', source, error);
-
-      // GAP-1: when the self-reschedule from inside the processor fails (Redis /
-      // Postgres transient), swallowing the error would let BullMQ mark the job
-      // 'completed' and the self-perpetuating sweep chain would stop forever with
-      // no alert. Re-throw so BullMQ marks the job 'failed' and retries it
-      // (BULLMQ_ATTEMPTS), keeping the chain alive. module_init failures stay
-      // non-fatal: boot must not crash on a transient enqueue, and the next
-      // processor tick (or a restart) re-arms the chain.
-      if (source === 'processor') {
-        throw error;
-      }
     }
   }
 

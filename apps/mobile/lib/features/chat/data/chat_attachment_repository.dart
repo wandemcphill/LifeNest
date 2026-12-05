@@ -1,6 +1,11 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/storage.dart';
 
+/// Quarantined. Nest direct messages do not accept attachments.
+///
+/// Storage can still upload a private `chat_attachment` asset, but there is
+/// no message-attachment send path on `/messages`. Leave this unused by the
+/// inbox and thread screens.
 class ChatAttachmentRepository {
   ChatAttachmentRepository(
     ApiClient apiClient, {

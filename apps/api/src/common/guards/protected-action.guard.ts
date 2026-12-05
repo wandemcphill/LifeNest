@@ -54,7 +54,7 @@ export class ProtectedActionGuard implements CanActivate {
     }
 
     const rateLimit = await this.security.checkRateLimitAsync(
-      `protected-action:${options.purpose}:${user.id}`,
+      `auth:pin:${user.id}`,
       5,
       10 * 60 * 1000,
     );
@@ -94,13 +94,7 @@ export class ProtectedActionGuard implements CanActivate {
   }
 
   private extractPin(request: any) {
-    return (
-      request.headers?.['x-lifenest-pin'] ||
-      request.headers?.['x-security-pin'] ||
-      request.body?.pin ||
-      request.body?.securityPin ||
-      request.body?.security?.pin
-    )?.toString();
+    return request.headers?.['x-lifenest-pin']?.toString();
   }
 
   private async writeSecurityEvent(

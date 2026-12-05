@@ -1,17 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:lifenest_design_system/components/lifenest_spark.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
-import 'package:lifenest_design_system/tokens/lifenest_color_tokens.dart';
-import 'package:lifenest_design_system/tokens/lifenest_spacing_tokens.dart';
-import 'package:lifenest_design_system/tokens/lifenest_typography_tokens.dart';
-import 'package:lifenest_design_system/tokens/lifenest_motion_tokens.dart';
 
 import '../config/lifenest_district_theme.dart';
 import '../state/lifenest_ui_state.dart';
 
 enum LifeNestButtonTone { primary, quiet, danger }
 
-class LifeNestButton extends StatefulWidget {
+class LifeNestButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
@@ -28,105 +23,59 @@ class LifeNestButton extends StatefulWidget {
   });
 
   @override
-  State<LifeNestButton> createState() => _LifeNestButtonState();
-}
-
-class _LifeNestButtonState extends State<LifeNestButton> {
-  bool _isPressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final district = context.lifeNestDistrictTheme;
-    final enabled = widget.onPressed != null && !widget.loading;
-
-    final foreground = switch (widget.tone) {
-      LifeNestButtonTone.primary => district.onPrimary,
-      LifeNestButtonTone.quiet => district.primaryDark,
+    final theme = Theme.of(context);
+    final enabled = onPressed != null && !loading;
+    final foreground = switch (tone) {
+      LifeNestButtonTone.primary => const Color(0xFFF6F4F0),
+      LifeNestButtonTone.quiet => const Color(0xFF18181B),
       LifeNestButtonTone.danger => Colors.white,
     };
-
-    final background = switch (widget.tone) {
-      LifeNestButtonTone.primary => district.primary,
-      LifeNestButtonTone.quiet => district.surface,
-      LifeNestButtonTone.danger => LifeNestColors.danger,
+    final background = switch (tone) {
+      LifeNestButtonTone.primary => const Color(0xFF18181B),
+      LifeNestButtonTone.quiet => const Color(0xFFFDFCFA),
+      LifeNestButtonTone.danger => theme.colorScheme.error,
     };
 
-    final borderColor = widget.tone == LifeNestButtonTone.quiet
-        ? district.primary.withOpacity(0.3)
-        : null;
-
-    return GestureDetector(
-      onTapDown: enabled ? (_) => setState(() => _isPressed = true) : null,
-      onTapUp: enabled ? (_) => setState(() => _isPressed = false) : null,
-      onTapCancel: enabled ? () => setState(() => _isPressed = false) : null,
-      onTap: enabled ? widget.onPressed : null,
-      child: Transform.translate(
-        offset: _isPressed ? const Offset(0, 2) : Offset.zero,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: LifeNestSpace.x5),
-          decoration: BoxDecoration(
-            color: enabled ? background : background.withOpacity(0.5),
-            borderRadius: BorderRadius.circular(LifeNestRadius.md),
-            border: borderColor != null
-                ? Border.all(color: borderColor, width: 0.5)
-                : null,
-            boxShadow: _isPressed
-                ? LifeNestElevation.e1(tint: background)
-                : LifeNestElevation.e2(tint: background),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: null,
-              highlightColor: Colors.transparent,
-              splashColor: Colors.transparent,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: LifeNestSpace.lg,
-                  vertical: LifeNestSpace.md,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (widget.loading)
-                      SizedBox.square(
-                        dimension: 20,
-                        child: LifeNestSpark(
-                          state: LifeNestSparkState.thinking,
-                          size: 20,
-                          color: foreground,
-                        ),
-                      )
-                    else if (widget.icon != null)
-                      Icon(widget.icon, size: 18, color: foreground),
-                    if (!widget.loading || widget.icon != null)
-                      const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        widget.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: LifeNestType.button.copyWith(color: foreground),
-                      ),
-                    ),
-                  ],
-                ),
+    return FilledButton.icon(
+      onPressed: enabled ? onPressed : null,
+      style: FilledButton.styleFrom(
+        backgroundColor: background,
+        disabledBackgroundColor: const Color(0xFFF6F4F0),
+        foregroundColor: foreground,
+        disabledForegroundColor: const Color(0xFFA1A1AA),
+        side: tone == LifeNestButtonTone.quiet
+            ? const BorderSide(color: Color(0xFFE7E5E4))
+            : null,
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      icon: loading
+          ? SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: enabled
+                    ? foreground
+                    : theme.colorScheme.onSurfaceVariant,
               ),
-            ),
-          ),
-        ),
+            )
+          : Icon(icon ?? Icons.arrow_forward_rounded, size: 18),
+      label: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w800),
       ),
     );
   }
 }
 
-class LifeNestSurfaceCard extends StatefulWidget {
+class LifeNestSurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? backgroundColor;
   final Color? borderColor;
-  final Color? glowTint;
   final VoidCallback? onTap;
 
   const LifeNestSurfaceCard({
@@ -135,66 +84,28 @@ class LifeNestSurfaceCard extends StatefulWidget {
     this.padding = const EdgeInsets.all(18),
     this.backgroundColor,
     this.borderColor,
-    this.glowTint,
     this.onTap,
   });
 
   @override
-  State<LifeNestSurfaceCard> createState() => _LifeNestSurfaceCardState();
-}
-
-class _LifeNestSurfaceCardState extends State<LifeNestSurfaceCard>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _scaleController;
-  late Animation<double> _scale;
-
-  @override
-  void initState() {
-    super.initState();
-    _scaleController = AnimationController(
-      vsync: this,
-      duration: LifeNestMotion.fast,
-    );
-    _scale = Tween<double>(begin: 1.0, end: 0.98).animate(
-      CurvedAnimation(parent: _scaleController, curve: LifeNestMotion.standard),
-    );
-  }
-
-  @override
-  void dispose() {
-    _scaleController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final district = context.lifeNestDistrictTheme;
-    final bgColor = widget.backgroundColor ?? LifeNestColors.surface;
-    final borderCol = widget.borderColor ?? LifeNestColors.ink100;
-    final glowCol = widget.glowTint ?? district.glow;
+    final radius = BorderRadius.circular(12);
+    final content = Padding(padding: padding, child: child);
 
-    final card = DecoratedBox(
-      decoration: BoxDecoration(
-        color: bgColor,
-        border: Border.all(color: borderCol, width: 0.5),
-        borderRadius: BorderRadius.circular(LifeNestRadius.lg),
-        boxShadow: _scaleController.isAnimating
-            ? LifeNestElevation.e2(tint: glowCol)
-            : LifeNestElevation.e1(tint: glowCol),
+    return Material(
+      color: backgroundColor ?? const Color(0xFFFDFCFA),
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: borderColor ?? const Color(0xFFE7E5E4)),
+        borderRadius: radius,
       ),
-      child: Padding(padding: widget.padding, child: widget.child),
-    );
-
-    if (widget.onTap == null) {
-      return card;
-    }
-
-    return GestureDetector(
-      onTapDown: (_) => _scaleController.forward(),
-      onTapUp: (_) => _scaleController.reverse(),
-      onTapCancel: () => _scaleController.reverse(),
-      onTap: widget.onTap,
-      child: ScaleTransition(scale: _scale, child: card),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null
+          ? content
+          : InkWell(
+              onTap: onTap,
+              borderRadius: radius,
+              child: content,
+            ),
     );
   }
 }
@@ -215,9 +126,8 @@ class LifeNestDistrictChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = Color(district.primaryColorValue);
-    final soft = Color(district.softColorValue);
-    final foreground = selected ? Colors.white : primary;
+    final accent = Color(district.primaryColorValue);
+    final ink = const Color(0xFF18181B);
 
     return Semantics(
       button: true,
@@ -227,37 +137,44 @@ class LifeNestDistrictChip extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(10),
           onTap: locked ? null : onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
             curve: Curves.easeOut,
             constraints: const BoxConstraints(minHeight: 40),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
             decoration: BoxDecoration(
-              color: selected ? primary : soft,
+              color: const Color(0xFFFDFCFA),
               border: Border.all(
-                color: selected ? primary : primary.withValues(alpha: 0.28),
+                color: selected ? ink : const Color(0xFFE7E5E4),
               ),
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  locked ? Icons.lock_outline_rounded : Icons.circle,
-                  size: locked ? 16 : 10,
-                  color: locked ? Colors.black45 : foreground,
+                Container(
+                  width: 3,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: locked ? const Color(0xFFA1A1AA) : accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Text(
                   district.label,
                   style: TextStyle(
-                    color: locked ? Colors.black54 : foreground,
-                    fontWeight: FontWeight.w800,
+                    color: locked ? const Color(0xFF71717A) : ink,
+                    fontWeight: FontWeight.w700,
                     fontSize: 13,
                   ),
                 ),
+                if (locked) ...[
+                  const SizedBox(width: 6),
+                  const Icon(Icons.lock_outline_rounded, size: 14, color: Color(0xFF71717A)),
+                ],
               ],
             ),
           ),
@@ -281,16 +198,16 @@ class LifeNestStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = color ?? context.lifeNestDistrictTheme.primary;
-    final labelStyle = TextStyle(
-      color: tone,
+    final tone = color ?? const Color(0xFF18181B);
+    final labelStyle = const TextStyle(
+      color: Color(0xFF18181B),
       fontSize: 12,
-      fontWeight: FontWeight.w800,
+      fontWeight: FontWeight.w700,
     );
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final hasBoundedWidth =
+        final bounded =
             constraints.hasBoundedWidth && constraints.maxWidth.isFinite;
         final labelText = Text(
           label,
@@ -302,19 +219,25 @@ class LifeNestStatusBadge extends StatelessWidget {
 
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: tone.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(999),
+            color: const Color(0xFFFDFCFA),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFE7E5E4)),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Container(width: 3, height: 12, color: tone),
+                const SizedBox(width: 6),
                 if (icon != null) ...[
-                  Icon(icon, size: 14, color: tone),
+                  Icon(icon, size: 14, color: const Color(0xFF18181B)),
                   const SizedBox(width: 5),
                 ],
-                if (hasBoundedWidth) Flexible(child: labelText) else labelText,
+                if (bounded)
+                  Flexible(fit: FlexFit.loose, child: labelText)
+                else
+                  labelText,
               ],
             ),
           ),
@@ -334,7 +257,7 @@ class LifeNestVerifiedBadge extends StatelessWidget {
     return LifeNestStatusBadge(
       label: label,
       icon: Icons.verified_rounded,
-      color: LifeNestColors.verified,
+      color: const Color(0xFF1A5F7A),
     );
   }
 }
@@ -356,7 +279,6 @@ class LifeNestStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final district = context.lifeNestDistrictTheme;
 
     return LifeNestSurfaceCard(
       child: Column(
@@ -365,7 +287,7 @@ class LifeNestStatCard extends StatelessWidget {
           Row(
             children: [
               if (icon != null) ...[
-                Icon(icon, color: district.primary, size: 18),
+                Icon(icon, color: const Color(0xFF18181B), size: 18),
                 const SizedBox(width: 8),
               ],
               Expanded(
@@ -395,8 +317,8 @@ class LifeNestStatCard extends StatelessWidget {
             Text(
               trend!,
               style: theme.textTheme.labelSmall?.copyWith(
-                color: district.primaryDark,
-                fontWeight: FontWeight.w800,
+                color: const Color(0xFF52525B),
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -432,7 +354,30 @@ class _LifeNestSkeletonBoxState extends State<LifeNestSkeletonBox>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
-    )..repeat();
+    );
+    // The repeating shimmer is started in didChangeDependencies, where
+    // MediaQuery is available, so it can be suppressed when animations are
+    // disabled (accessibility / reduced-motion, and widget tests). A
+    // perpetually-repeating controller never lets pumpAndSettle() settle.
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncShimmer();
+  }
+
+  void _syncShimmer() {
+    final disableAnimations =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (disableAnimations) {
+      if (_controller.isAnimating) {
+        _controller.stop();
+      }
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override
@@ -535,7 +480,7 @@ class LifeNestStatePanel extends StatelessWidget {
     required this.body,
     this.actionLabel = 'Retry',
     this.onAction,
-  }) : tone = const Color(0xFFB45309);
+  }) : tone = const Color(0xFF18181B);
 
   const LifeNestStatePanel.offline({
     super.key,
@@ -559,24 +504,14 @@ class LifeNestStatePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final district = context.lifeNestDistrictTheme;
-    final color = tone ?? district.primary;
-    final isEmptyState = icon == Icons.inbox_outlined && tone == null;
+    final color = tone ?? context.lifeNestDistrictTheme.primary;
 
     return LifeNestSurfaceCard(
       padding: const EdgeInsets.all(24),
-      glowTint: district.glow,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (isEmptyState)
-            LifeNestSpark(
-              state: LifeNestSparkState.rest,
-              size: 64,
-              color: color,
-            )
-          else
-            Icon(icon, color: color, size: 36),
+          Icon(icon, color: color, size: 36),
           const SizedBox(height: 12),
           Text(
             title,
@@ -590,7 +525,7 @@ class LifeNestStatePanel extends StatelessWidget {
             body,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: LifeNestColors.ink500,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           if (actionLabel != null) ...[

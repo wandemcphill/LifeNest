@@ -21,9 +21,17 @@ export class ResourceOwnerGuard implements CanActivate {
       RESOURCE_OWNER_KEY,
       [context.getHandler(), context.getClass()],
     );
+    if (ownerOptions?.skip) {
+      return true;
+    }
+
     const ownerId = this.firstOwnerValue(ownerOptions, params, body, query);
 
-    if (!ownerId || user?.id === ownerId || canManageSecurity(user?.role)) {
+    if (!ownerId) {
+      throw new ForbiddenException('You do not have access to this resource.');
+    }
+
+    if (user?.id === ownerId || canManageSecurity(user?.role)) {
       return true;
     }
 

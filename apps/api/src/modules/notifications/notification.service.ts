@@ -1,6 +1,5 @@
 
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
-import { sanitiseJobId } from '../redis/queue-contracts';
 import { NotificationRepository } from './notification.repository';
 import type {
   MarkAllReadResult,
@@ -154,15 +153,6 @@ interface NotificationRealtimeLike {
     correlationId: string;
     payload: Record<string, unknown>;
   }): unknown;
-}
-
-interface NotificationQueueRegistryLike {
-  enqueue(
-    queueName: 'push-notifications',
-    jobName: string | undefined,
-    payload: Record<string, unknown>,
-    options?: { jobId?: string; delayMs?: number },
-  ): Promise<unknown>;
 }
 
 export interface CreatorActionNotificationInput {
@@ -329,7 +319,6 @@ export class NotificationService {
     @Optional() private readonly outbox?: NotificationOutboxLike,
     @Optional() private readonly repository?: NotificationRepository,
     @Optional() private readonly realtime?: NotificationRealtimeLike,
-    @Optional() private readonly queueRegistry?: NotificationQueueRegistryLike,
   ) {}
 
   sendLivestreamReminder(userId: string, metadata: Record<string, unknown> = {}) {
@@ -672,7 +661,6 @@ export class NotificationService {
       const stored = await repository.create(notification);
       await this.publishNotificationRealtime('notification:created', stored);
       await this.emitNotificationOutbox('enqueued', stored);
-      await this.enqueueDeliveryJob(stored);
       return this.cloneNotification(stored);
     } catch (error) {
       const replay = notification.dedupeKey
@@ -819,102 +807,6 @@ export class NotificationService {
       idempotencyKey: `notification:${notification.id}:${action}:${notification.status}`,
       correlationId: notification.id,
     });
-  }
-
-  private async enqueueDeliveryJob(notification: NotificationRecord): Promise<void> {
-    if (!this.queueRegistry || !notification.channels.includes('in_app')) {
-      return;
-    }
-
-    const dedupeKey = notification.dedupeKey || notification.id;
-    const delayMs = this.deliveryDelayMs(notification.scheduledFor);
-    const payload = {
-      notificationId: notification.id,
-      userId: notification.userId,
-      type: notification.type,
-      dedupeKey,
-      sensitivePreviewPolicy: this.sensitivePreviewPolicy(notification),
-      targetRoute: this.notificationTargetRoute(notification),
-      requestedAt: notification.createdAt,
-    };
-
-    try {
-      await this.queueRegistry.enqueue('push-notifications', undefined, payload, {
-        jobId: sanitiseJobId(`notification_${dedupeKey}`),
-        delayMs,
-      });
-      await this.emitNotificationOutbox(
-        'delivery.enqueued',
-        notification,
-        {
-          queueName: 'push-notifications',
-          dedupeKey,
-          delayMs,
-          targetRoute: payload.targetRoute,
-          sensitivePreviewPolicy: payload.sensitivePreviewPolicy,
-        },
-      );
-    } catch (error) {
-      await this.emitNotificationOutbox(
-        'delivery.enqueue_failed',
-        notification,
-        {
-          queueName: 'push-notifications',
-          dedupeKey,
-          delayMs,
-          failureReason: error instanceof Error ? error.message : 'unknown queue enqueue failure',
-        },
-      );
-    }
-  }
-
-  private deliveryDelayMs(scheduledFor?: string) {
-    if (!scheduledFor) {
-      return undefined;
-    }
-
-    const scheduledAtMs = Date.parse(scheduledFor);
-    if (!Number.isFinite(scheduledAtMs)) {
-      return undefined;
-    }
-
-    return Math.max(0, scheduledAtMs - Date.now());
-  }
-
-  private sensitivePreviewPolicy(
-    notification: NotificationRecord,
-  ): 'generic' | 'safe_summary' | 'none' {
-    const requested =
-      notification.metadata?.sensitivePreviewPolicy ||
-      notification.payload?.sensitivePreviewPolicy;
-
-    if (requested === 'generic' || requested === 'safe_summary' || requested === 'none') {
-      return requested;
-    }
-
-    if (
-      notification.safetyCritical ||
-      notification.tags.includes('medical_safety') ||
-      notification.tags.includes('consultation') ||
-      notification.tags.includes('moderation')
-    ) {
-      return 'generic';
-    }
-
-    return 'safe_summary';
-  }
-
-  private notificationTargetRoute(notification: NotificationRecord) {
-    const requested =
-      this.safeRoute(notification.metadata?.targetRoute) ||
-      this.safeRoute(notification.payload?.targetRoute);
-
-    return requested || '/notifications';
-  }
-
-  private safeRoute(value: unknown) {
-    const route = `${value || ''}`.trim();
-    return route.startsWith('/') && !route.startsWith('//') ? route : undefined;
   }
 
   private async publishNotificationRealtime(

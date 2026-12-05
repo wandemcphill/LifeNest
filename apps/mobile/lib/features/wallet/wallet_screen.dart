@@ -1,24 +1,14 @@
 import 'package:flutter/material.dart';
 
 import 'data/wallet_repository.dart';
-import 'widgets/balance_card.dart';
+
+const _paper = Color(0xFFF6F4F0);
+const _ink = Color(0xFF18181B);
 
 class WalletScreen extends StatelessWidget {
-  const WalletScreen({
-    super.key,
-    this.supportIntents = _defaultSupportIntents,
-    this.repository,
-    this.accountId,
-    this.accountType = WalletAccountTypes.customer,
-  });
+  const WalletScreen({super.key, this.supportIntents = _defaultSupportIntents});
 
   final List<WalletSupportIntent> supportIntents;
-
-  /// When [repository] and [accountId] are both set, the balance card fetches
-  /// live data instead of showing the static placeholder amounts below.
-  final WalletRepository? repository;
-  final String? accountId;
-  final String accountType;
 
   static const _defaultSupportIntents = <WalletSupportIntent>[
     WalletSupportIntent.appreciation(
@@ -44,227 +34,42 @@ class WalletScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F6F1),
+      backgroundColor: _paper,
       appBar: AppBar(
         title: const Text('Wallet'),
-        backgroundColor: const Color(0xFFFDFCF7),
+        backgroundColor: _paper,
+        foregroundColor: _ink,
+        elevation: 0,
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-        children: [
-          _BalanceSection(
-            repository: repository,
-            accountId: accountId,
-            accountType: accountType,
-          ),
-          const SizedBox(height: 20),
-          const _WalletQuickActions(),
-          const SizedBox(height: 24),
-          _NestPulseSupportPanel(intents: supportIntents),
-          const SizedBox(height: 24),
-          const _RecentActivity(),
-        ],
-      ),
-    );
-  }
-}
-
-class _BalanceSection extends StatelessWidget {
-  const _BalanceSection({
-    required this.repository,
-    required this.accountId,
-    required this.accountType,
-  });
-
-  final WalletRepository? repository;
-  final String? accountId;
-  final String accountType;
-
-  @override
-  Widget build(BuildContext context) {
-    final repository = this.repository;
-    final accountId = this.accountId;
-    if (repository == null || accountId == null) {
-      return const BalanceCard(
-        amount: '₦240,000',
-        coins: '1,240',
-        heldAmount: '₦12,000',
-      );
-    }
-
-    return FutureBuilder<WalletBalance>(
-      future: repository.getWallet(accountId, accountType: accountType),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return const BalanceCard(amount: 'Loading…');
-        }
-        if (snapshot.hasError) {
-          return const BalanceCard(amount: 'Unavailable');
-        }
-
-        final balance = snapshot.data!;
-        return BalanceCard(
-          amount: '${balance.currency} ${balance.availableBalance.toStringAsFixed(2)}',
-          heldAmount: balance.pendingBalance > 0
-              ? '${balance.currency} ${balance.pendingBalance.toStringAsFixed(2)}'
-              : null,
-        );
-      },
-    );
-  }
-}
-
-class _WalletQuickActions extends StatelessWidget {
-  const _WalletQuickActions();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: const [
-        _QuickAction(icon: Icons.add_rounded, label: 'Add money', route: '/wallet/add'),
-        _QuickAction(icon: Icons.north_east_rounded, label: 'Withdraw', route: '/wallet/withdraw'),
-        _QuickAction(icon: Icons.monetization_on_outlined, label: 'Buy coins', route: '/coins/purchase'),
-        _QuickAction(icon: Icons.swap_horiz_rounded, label: 'Convert', route: '/coins/convert'),
-      ],
-    );
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.route,
-  });
-
-  final IconData icon;
-  final String label;
-  final String route;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => Navigator.of(context).pushNamed(route),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF7EF),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(icon, color: const Color(0xFF0F766E)),
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Wallet balance unavailable',
+              style: TextStyle(
+                color: _ink,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
               ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RecentActivity extends StatelessWidget {
-  const _RecentActivity();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    const entries = <_Txn>[
-      _Txn('Tip received', 'from Adaeze Wellness', '+₦1,800', true, Icons.favorite_rounded),
-      _Txn('Consultation payment', 'Dr. Sola Adeyemi', '-₦6,000', false, Icons.medical_services_outlined),
-      _Txn('Coins purchased', '500 coins', '-₦2,500', false, Icons.monetization_on_outlined),
-      _Txn('Withdrawal', 'to GTBank ••34', '-₦50,000', false, Icons.north_east_rounded),
-      _Txn('Appreciation received', 'from a supporter', '+₦2,500', true, Icons.volunteer_activism_outlined),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Recent activity',
-            style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 12),
-          for (var i = 0; i < entries.length; i++) ...[
-            _TxnRow(txn: entries[i]),
-            if (i != entries.length - 1) const Divider(height: 20),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'A static balance is not shown here. Open the wallet overview for the account ledger.',
+              style: TextStyle(color: _ink, height: 1.4),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: _ink),
+              onPressed: () => Navigator.of(context).pushNamed('/wallet'),
+              child: const Text('Open wallet overview'),
+            ),
+            const SizedBox(height: 24),
+            _NestPulseSupportPanel(intents: supportIntents),
           ],
-        ],
+        ),
       ),
-    );
-  }
-}
-
-class _Txn {
-  const _Txn(this.title, this.subtitle, this.amount, this.credit, this.icon);
-  final String title;
-  final String subtitle;
-  final String amount;
-  final bool credit;
-  final IconData icon;
-}
-
-class _TxnRow extends StatelessWidget {
-  const _TxnRow({required this.txn});
-  final _Txn txn;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = txn.credit ? const Color(0xFF15803D) : const Color(0xFF163229);
-
-    return Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: const Color(0xFFF1F5F2),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(txn.icon, size: 20, color: const Color(0xFF5F6F69)),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(txn.title,
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w700)),
-              Text(txn.subtitle,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: const Color(0xFF5F6F69))),
-            ],
-          ),
-        ),
-        Text(
-          txn.amount,
-          style: TextStyle(fontWeight: FontWeight.w900, color: color),
-        ),
-      ],
     );
   }
 }
@@ -288,15 +93,11 @@ class _NestPulseSupportPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Support a creator',
-            style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w900),
-          ),
+          Text('NestPulse support', style: theme.textTheme.titleMedium),
           const SizedBox(height: 6),
           Text(
-            'Show appreciation to creators you love, straight from your wallet.',
-            style: theme.textTheme.bodyMedium,
+            'These presets are labels. This screen does not send appreciation or charge a wallet.',
+            style: theme.textTheme.bodyMedium?.copyWith(color: _ink),
           ),
           const SizedBox(height: 16),
           Wrap(

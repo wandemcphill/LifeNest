@@ -23,10 +23,10 @@ Backend storage policy exists in `apps/api/src/modules/storage/storage.service.t
 Current active behavior:
 
 - The active object storage adapter is unconfigured.
-- Superseded Stage 6 state: signed upload intents now return provider-backed URLs when local/R2/S3 configuration is present.
-- Superseded Stage 6 state: `StorageService.providerInterface()` reports real local/R2/S3-compatible providers instead of `stub_only`.
-- Superseded Stage 6 state: providers report `writesObjects: true`, with local direct writes and S3-compatible server-side SigV4 object execution.
-- Remaining gap: Flutter still needs a production upload UX/drill that PUTs bytes, handles retry/progress, refreshes expired signed URLs, and proves completion against live object storage.
+- Signed upload intents return `status: provider_not_configured`.
+- Signed upload intents return `url: undefined`.
+- Provider description reports `signing: stub_only`.
+- Provider description reports `writesObjects: false`.
 - Upload policy names allowed MIME types, buckets, TTL, checksum headers, scan requirement, and moderation requirement, but does not write objects.
 
 The backend also contains future provider adapter code in `apps/api/src/modules/storage/storage.providers.ts`, but no mobile-facing storage controller or route contract was found for general upload intent, byte upload completion, object verification, or asset persistence.
@@ -113,7 +113,7 @@ Success state | Blocked; success cannot be truthful without verified object pers
 
 Adding Flutter code without the backend contract would require hard-coding speculative endpoints such as a general storage intent route, a direct `PUT` URL, and a completion endpoint. It would also require inventing request/response shapes for ownership binding, checksum verification, scan state, moderation state, retry semantics, and persisted asset attachment.
 
-That would violate this thread's production-readiness objective. A fake upload path could pass local UI tests while still failing on first deployment because the mobile client has not proved byte upload, retry/progress, signed URL refresh, or completion verification against live object storage.
+That would violate this thread's production-readiness objective. A fake upload path could pass local UI tests while still failing on first deployment because the API would return `provider_not_configured`, `url: undefined`, or 404 for completion.
 
 ## Backend Dependency For Thread A/C
 

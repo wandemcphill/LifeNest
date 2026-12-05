@@ -1,4 +1,3 @@
-import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
@@ -26,11 +25,6 @@ class TestNotFoundException extends Error {
 }
 
 const nestCommonStub = {
-  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
-  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
-  mixin: <T>(cls: T): T => cls,
-
-  SetMetadata: () => () => undefined,
   BadRequestException: TestBadRequestException,
   ForbiddenException: TestForbiddenException,
   Global: () => () => undefined,
@@ -45,15 +39,13 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
-const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
-
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStubProxy;
+    return nestCommonStub;
   }
   if (request.includes('operational-outbox.service')) {
     return { OperationalOutboxService: class OperationalOutboxService {} };
@@ -80,9 +72,56 @@ const { NotificationService } = require('../src/modules/notifications/notificati
 const { PaymentService } = require('../src/modules/payments/payment.service') as typeof import(
   '../src/modules/payments/payment.service'
 );
+installSignedPaymentWebhooks(PaymentService);
 const { ProtectedTransactionsService } = require('../src/modules/protected-transactions/protected-transactions.service') as typeof import(
   '../src/modules/protected-transactions/protected-transactions.service'
 );
+
+const { createHmac } = require('node:crypto') as typeof import('node:crypto');
+
+function webhookMaterial(provider: string, payload: any) {
+  if (Buffer.isBuffer(payload) || typeof payload === 'string') {
+    return payload;
+  }
+  if (provider === 'korapay' && payload && typeof payload.data === 'object' && payload.data && !Array.isArray(payload.data)) {
+    return JSON.stringify(payload.data);
+  }
+  return JSON.stringify(payload ?? {});
+}
+
+function signPaymentWebhook(input: any) {
+  if (!input || input.allowUnsigned) {
+    if (!input) return input;
+    const { allowUnsigned, ...rest } = input;
+    return rest;
+  }
+  if (input.signature) return input;
+  const provider = input.provider || 'paystack';
+  const payload = input.rawPayload ?? input.payload ?? {};
+  const secret = input.secret || (provider === 'korapay'
+    ? process.env.KORAPAY_WEBHOOK_SECRET || process.env.KORAPAY_SECRET_KEY || process.env.KORA_SECRET_KEY
+    : process.env.PAYSTACK_WEBHOOK_SECRET || process.env.PAYSTACK_SECRET_KEY);
+  if (!secret) return input;
+  const signature = createHmac(provider === 'korapay' ? 'sha256' : 'sha512', secret)
+    .update(webhookMaterial(provider, payload))
+    .digest('hex');
+  const header = provider === 'korapay' ? 'x-korapay-signature' : 'x-paystack-signature';
+  return { ...input, signature, headers: { ...(input.headers || {}), [header]: signature } };
+}
+
+function installSignedPaymentWebhooks(service: { prototype: { processWebhook: Function } }) {
+  if (!process.env.PAYSTACK_WEBHOOK_SECRET && !process.env.PAYSTACK_SECRET_KEY) {
+    process.env.PAYSTACK_WEBHOOK_SECRET = 'test-paystack-webhook-secret';
+  }
+  if (!process.env.KORAPAY_WEBHOOK_SECRET && !process.env.KORAPAY_SECRET_KEY && !process.env.KORA_SECRET_KEY) {
+    process.env.KORAPAY_WEBHOOK_SECRET = 'test-korapay-webhook-secret';
+  }
+  const original = service.prototype.processWebhook;
+  const wrapped = async function (this: unknown, input: any) {
+    return original.call(this, signPaymentWebhook(input));
+  };
+  service.prototype.processWebhook = wrapped;
+}
 const { SecurityService } = require('../src/modules/security/security.service') as typeof import(
   '../src/modules/security/security.service'
 );
@@ -213,10 +252,10 @@ test('escrow fee tiers are configurable and respect boundaries', () => {
   assert.equal(protectedTransactions.quote({ amount: 120, protectionPreference: 'escrow' }).escrowFeeAmount, 2);
 });
 
-test('direct checkout remains available by default', async () => {
+test('direct checkout remains available by default', () => {
   const { protectedTransactions } = createServices();
 
-  const result = await protectedTransactions.checkout({
+  const result = protectedTransactions.checkout({
     amount: 24000,
     buyerId: 'buyer-direct',
     recipientId: 'provider-direct',
@@ -238,7 +277,7 @@ test('protected webhook funding holds escrow without wallet settlement', async (
   });
 
   const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 24000,
       buyerId: 'buyer-held',
       recipientId: 'provider-held',
@@ -272,7 +311,7 @@ test('released escrow chargebacks reverse principal and fee accounting safely', 
   });
 
   const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 20000,
       buyerId: 'buyer-escrow-chargeback',
       recipientId: 'provider-escrow-chargeback',
@@ -386,7 +425,7 @@ test('late failed webhooks cannot regress a paid protected transaction', async (
   });
 
   const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 25000,
       buyerId: 'buyer-late-fail',
       recipientId: 'provider-late-fail',
@@ -421,7 +460,7 @@ test('release validates PIN, settles principal once, and credits escrow fee idem
   });
 
   const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 50000,
       buyerId: 'buyer-release',
       recipientId: 'provider-release',
@@ -480,7 +519,7 @@ test('QR release and admin override release use protected release gates', async 
   });
 
   const qrPaid = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 52000,
       buyerId: 'buyer-qr',
       recipientId: 'provider-qr',
@@ -511,7 +550,7 @@ test('QR release and admin override release use protected release gates', async 
   assert.equal(qrRelease.transaction.status, 'released');
 
   const adminPaid = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 33000,
       buyerId: 'buyer-admin-release',
       recipientId: 'provider-admin-release',
@@ -551,7 +590,7 @@ test('auto-release timeout settles funded escrow after release window', async ()
     mode: 'escrow_required',
   });
   const paid = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 44000,
       buyerId: 'buyer-auto-release',
       recipientId: 'provider-auto-release',
@@ -583,7 +622,7 @@ test('stale database transition blocks release before wallet settlement', async 
   });
 
   const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 22000,
       buyerId: 'buyer-stale-release',
       recipientId: 'provider-stale-release',
@@ -631,7 +670,7 @@ test('cross-worker release pending state blocks duplicate settlement attempts', 
   });
 
   const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 22000,
       buyerId: 'buyer-cross-worker',
       recipientId: 'provider-cross-worker',
@@ -676,7 +715,7 @@ test('timeout sweep resumes stale release-pending escrow with idempotent wallet 
   });
 
   const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 36000,
       buyerId: 'buyer-release-recovery',
       recipientId: 'provider-release-recovery',
@@ -754,7 +793,7 @@ test('failed protected payments do not fund escrow', async () => {
   });
 
   const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 12000,
       buyerId: 'buyer-failed',
       recipientId: 'provider-failed',
@@ -782,7 +821,7 @@ test('disputes freeze release and require funded participant disputes', async ()
   });
 
   const unpaid = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 16000,
       buyerId: 'buyer-unpaid-dispute',
       recipientId: 'provider-unpaid-dispute',
@@ -798,7 +837,7 @@ test('disputes freeze release and require funded participant disputes', async ()
   );
 
   const paid = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 18000,
       buyerId: 'buyer-dispute',
       recipientId: 'provider-dispute',
@@ -878,7 +917,7 @@ test('dispute resolutions release or freeze accounting states through admin revi
   });
 
   const releasePaid = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 26000,
       buyerId: 'buyer-resolved-release',
       recipientId: 'provider-resolved-release',
@@ -906,7 +945,7 @@ test('dispute resolutions release or freeze accounting states through admin revi
 
   for (const status of ['resolved_refunded', 'resolved_split'] as const) {
     const paid = requiredTransaction(
-      await protectedTransactions.checkout({
+      protectedTransactions.checkout({
         amount: status === 'resolved_refunded' ? 27000 : 28000,
         buyerId: `buyer-${status}`,
         recipientId: `provider-${status}`,
@@ -962,7 +1001,7 @@ test('persisted active dispute guard prevents duplicate active disputes', async 
     mode: 'escrow_required',
   });
   const paid = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 19000,
       buyerId: 'buyer-persisted-dispute',
       recipientId: 'provider-persisted-dispute',
@@ -993,7 +1032,7 @@ test('protected transaction actor access guards reject outsiders and non-buyer r
     mode: 'escrow_required',
   });
   const paid = requiredTransaction(
-    await protectedTransactions.checkout({
+    protectedTransactions.checkout({
       amount: 21000,
       buyerId: 'buyer-access',
       recipientId: 'provider-access',
@@ -1177,200 +1216,4 @@ test('visit safety hydrates persisted active sessions and logs for no-checkout s
       .listLogs('visit_safety_hydrated')
       .some((log) => log.eventType === 'no_checkout_detected'),
   );
-});
-
-// --- P1-1 escrow durability regression suite -------------------------------
-// Every escrow money-state transition (funded/released/refunded/disputed) must
-// persist synchronously and fail closed. Before the fix the persistTransaction
-// call was `void ...persistTransaction(x).catch(() => undefined)` — a
-// fire-and-forget write that swallowed DB failures and could not be rehydrated.
-
-function createFailingEscrowPrismaStub() {
-  const base = createEscrowPrismaStub();
-  const failUpsertStatuses = new Set<string>();
-  const txn = base.escrowTransaction;
-
-  return {
-    rows: base.rows,
-    failPersistForStatus(status: string) {
-      failUpsertStatuses.add(status);
-    },
-    escrowTransaction: {
-      ...txn,
-      async upsert(args: any) {
-        const status = args?.update?.status ?? args?.create?.status;
-        if (failUpsertStatuses.has(status)) {
-          throw new Error(`simulated escrow persistence failure for status ${status}`);
-        }
-        return txn.upsert(args);
-      },
-    },
-  };
-}
-
-test('P1-1: a DB failure while persisting a release is not swallowed (fail closed)', async () => {
-  const prisma = createFailingEscrowPrismaStub();
-  const { payments, protectedTransactions } = createServices(prisma);
-  protectedTransactions.upsertPolicy({ scope: 'platform', scopeId: 'default', mode: 'escrow_required' });
-
-  const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
-      amount: 20000,
-      buyerId: 'buyer-rel-fail',
-      recipientId: 'provider-rel-fail',
-      recipientType: 'professional',
-      entityType: 'provider_service',
-      entityId: 'svc-rel-fail',
-      purpose: 'consultation',
-    }),
-  );
-  await payments.processWebhook({
-    provider: 'paystack',
-    eventId: 'evt-rel-fail-paid',
-    reference: paymentReference,
-    status: 'success',
-    payload: {},
-  });
-
-  prisma.failPersistForStatus('released');
-  await assert.rejects(
-    protectedTransactions.release(transaction.id, {
-      method: 'admin_override',
-      actorId: 'admin-rel-fail',
-      actorRole: 'admin',
-      idempotencyKey: 'rel-fail-key',
-    }),
-    /simulated escrow persistence failure/,
-  );
-});
-
-test('P1-1: a DB failure while persisting a refund is not swallowed (fail closed)', async () => {
-  const prisma = createFailingEscrowPrismaStub();
-  const { payments, protectedTransactions } = createServices(prisma);
-  protectedTransactions.upsertPolicy({ scope: 'platform', scopeId: 'default', mode: 'escrow_required' });
-
-  const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
-      amount: 20000,
-      buyerId: 'buyer-ref-fail',
-      recipientId: 'provider-ref-fail',
-      recipientType: 'professional',
-      entityType: 'provider_service',
-      entityId: 'svc-ref-fail',
-      purpose: 'consultation',
-    }),
-  );
-  await payments.processWebhook({
-    provider: 'paystack',
-    eventId: 'evt-ref-fail-paid',
-    reference: paymentReference,
-    status: 'success',
-    payload: {},
-  });
-  await protectedTransactions.release(transaction.id, {
-    method: 'admin_override',
-    actorId: 'admin-ref',
-    actorRole: 'admin',
-    idempotencyKey: 'ref-rel-key',
-  });
-
-  prisma.failPersistForStatus('refunded');
-  await assert.rejects(
-    protectedTransactions.handleReversedPayment(
-      {
-        reference: paymentReference,
-        provider: 'paystack',
-        updatedAt: new Date().toISOString(),
-        metadata: { protectedTransactionId: transaction.id },
-      } as any,
-      'reversed',
-    ),
-    /simulated escrow persistence failure/,
-  );
-});
-
-test('P1-1: concurrent release attempts settle the escrow exactly once', async () => {
-  const prisma = createEscrowPrismaStub();
-  const { payments, protectedTransactions, wallet } = createServices(prisma);
-  protectedTransactions.upsertPolicy({ scope: 'platform', scopeId: 'default', mode: 'escrow_required' });
-
-  const { transaction, paymentReference } = requiredTransaction(
-    await protectedTransactions.checkout({
-      amount: 20000,
-      buyerId: 'buyer-conc',
-      recipientId: 'provider-conc',
-      recipientType: 'professional',
-      entityType: 'provider_service',
-      entityId: 'svc-conc',
-      purpose: 'consultation',
-    }),
-  );
-  await payments.processWebhook({
-    provider: 'paystack',
-    eventId: 'evt-conc-paid',
-    reference: paymentReference,
-    status: 'success',
-    payload: {},
-  });
-
-  const results = await Promise.allSettled([
-    protectedTransactions.release(transaction.id, {
-      method: 'admin_override',
-      actorId: 'admin-conc-1',
-      actorRole: 'admin',
-      idempotencyKey: 'conc-1',
-    }),
-    protectedTransactions.release(transaction.id, {
-      method: 'admin_override',
-      actorId: 'admin-conc-2',
-      actorRole: 'admin',
-      idempotencyKey: 'conc-2',
-    }),
-  ]);
-
-  const fulfilled = results.filter((r) => r.status === 'fulfilled');
-  assert.ok(fulfilled.length >= 1, 'at least one release must succeed');
-  assert.equal(protectedTransactions.getTransaction(transaction.id)?.status, 'released');
-  // Settlement is idempotent per reference, so the provider is paid exactly once.
-  assert.equal(wallet.getWallet('provider-conc', 'professional').availableBalance, 12000);
-  assert.equal(wallet.getWallet('platform:fees', 'platform').availableBalance, 8500);
-});
-
-test('P1-1: released state survives a restart via durable rehydrate', async () => {
-  const prisma = createEscrowPrismaStub();
-  const first = createServices(prisma);
-  first.protectedTransactions.upsertPolicy({ scope: 'platform', scopeId: 'default', mode: 'escrow_required' });
-
-  const { transaction, paymentReference } = requiredTransaction(
-    await first.protectedTransactions.checkout({
-      amount: 20000,
-      buyerId: 'buyer-restart',
-      recipientId: 'provider-restart',
-      recipientType: 'professional',
-      entityType: 'provider_service',
-      entityId: 'svc-restart',
-      purpose: 'consultation',
-    }),
-  );
-  await first.payments.processWebhook({
-    provider: 'paystack',
-    eventId: 'evt-restart-paid',
-    reference: paymentReference,
-    status: 'success',
-    payload: {},
-  });
-  await first.protectedTransactions.release(transaction.id, {
-    method: 'admin_override',
-    actorId: 'admin-restart',
-    actorRole: 'admin',
-    idempotencyKey: 'restart-key',
-  });
-  assert.equal(first.protectedTransactions.getTransaction(transaction.id)?.status, 'released');
-
-  // Simulate a process restart: a brand-new service rehydrates from the same
-  // durable rows. If the release had been fire-and-forget, the row would still
-  // read funded_held (or be missing) after the restart.
-  const second = createServices(prisma);
-  await second.protectedTransactions.onModuleInit();
-  assert.equal(second.protectedTransactions.getTransaction(transaction.id)?.status, 'released');
 });

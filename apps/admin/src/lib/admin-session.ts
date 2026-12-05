@@ -1,12 +1,6 @@
 import type { AdminAuthResponse, AdminRole, AdminUser } from '../types/admin-api';
 
 const SESSION_KEY = 'lifenest.admin.session.v1';
-const ADMIN_AUTH_STORAGE_KEYS = {
-  accessToken: 'lifenest.admin.accessToken',
-  refreshToken: 'lifenest.admin.refreshToken',
-  user: 'lifenest.admin.user',
-  session: 'lifenest.admin.session',
-} as const;
 
 export interface AdminAuthSession {
   accessToken: string;
@@ -60,16 +54,6 @@ export function saveAdminSession(session: AdminAuthSession) {
   }
 
   window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  window.localStorage.setItem(ADMIN_AUTH_STORAGE_KEYS.accessToken, session.accessToken);
-  window.localStorage.setItem(ADMIN_AUTH_STORAGE_KEYS.refreshToken, session.refreshToken);
-  window.localStorage.setItem(ADMIN_AUTH_STORAGE_KEYS.user, JSON.stringify(session.user));
-  window.localStorage.setItem(
-    ADMIN_AUTH_STORAGE_KEYS.session,
-    JSON.stringify({
-      id: session.sessionId,
-      expiresAt: session.expiresAt,
-    }),
-  );
 }
 
 export function clearAdminSession() {
@@ -78,8 +62,4 @@ export function clearAdminSession() {
   }
 
   window.localStorage.removeItem(SESSION_KEY);
-  window.localStorage.removeItem(ADMIN_AUTH_STORAGE_KEYS.accessToken);
-  window.localStorage.removeItem(ADMIN_AUTH_STORAGE_KEYS.refreshToken);
-  window.localStorage.removeItem(ADMIN_AUTH_STORAGE_KEYS.user);
-  window.localStorage.removeItem(ADMIN_AUTH_STORAGE_KEYS.session);
 }

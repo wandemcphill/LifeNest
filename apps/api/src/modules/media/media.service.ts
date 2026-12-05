@@ -39,10 +39,10 @@ export class MediaService {
     );
 
     return {
-      resultType: 'queued',
+      resultType: 'queued_placeholder',
       queueName: contract.queueName,
       jobName: contract.jobName,
-      status: 'queued',
+      status: 'queued_placeholder',
       file,
       idempotencyKey: input.sha256 ?? file,
       idempotency: payloadValidation.valid
@@ -73,19 +73,8 @@ export class MediaService {
       outputManifest: ['240p', '480p', '720p'],
       scanRequired: true,
       moderationRequired: true,
-      realScanExecution: true,
-      realCodecExecution: true,
-      renditionObjectWrites: true,
-      manifestPersistence: true,
-      cdnPlaybackPolicy: true,
-      productionPromotionAllowed: true,
       terminalStates: ['ready', 'failed'],
-      processorMode: 'deterministic-local-media-pipeline',
-      launchBlockers: [
-        'production_codec_provider_validation',
-        'cdn_token_revocation_integration',
-        'r2_s3_delete_sdk_execution',
-      ],
+      processorMode: 'phase2-placeholder',
     };
   }
 }

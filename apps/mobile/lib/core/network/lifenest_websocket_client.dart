@@ -23,13 +23,11 @@ class LifeNestWebSocketClient {
   final String socketPath;
   final List<String> transports;
   final Duration connectTimeout;
-  final Future<String?> Function()? accessTokenProvider;
 
   io.Socket? _socket;
   Completer<void>? _connectCompleter;
   var _connectionState = LifeNestRealtimeConnectionState.disconnected;
   int _lastSequence = 0;
-  String? _lastAccessToken;
   final LifeNestRealtimeDeduplicator _deduplicator =
       LifeNestRealtimeDeduplicator();
   final StreamController<LifeNestRealtimeMessage> _messages =
@@ -42,7 +40,6 @@ class LifeNestWebSocketClient {
     String? socketPath,
     this.transports = socketIoTransports,
     this.connectTimeout = const Duration(seconds: 20),
-    this.accessTokenProvider,
   }) : socketPath = _normalizeSocketPath(socketPath ?? _pathFromUri(uri));
 
   Stream<LifeNestRealtimeMessage> get messages => _messages.stream;
@@ -61,13 +58,8 @@ class LifeNestWebSocketClient {
     Map<String, Object?>? hello,
     LifeNestRealtimeRecoveryRequest? recovery,
   }) async {
-    final accessToken = await _resolveAccessToken();
     final currentSocket = _socket;
-    if (
-      currentSocket != null &&
-          currentSocket.connected &&
-          accessToken == _lastAccessToken
-    ) {
+    if (currentSocket != null && currentSocket.connected) {
       return;
     }
 
@@ -84,10 +76,7 @@ class LifeNestWebSocketClient {
     );
 
     final completer = Completer<void>();
-    final socket = io.io(
-      _socketOrigin.toString(),
-      _socketOptions(protocols, accessToken: accessToken),
-    );
+    final socket = io.io(_socketOrigin.toString(), _socketOptions(protocols));
 
     _socket = socket;
     _connectCompleter = completer;
@@ -102,7 +91,6 @@ class LifeNestWebSocketClient {
       if (recovery != null) {
         recover(recovery);
       }
-      _lastAccessToken = accessToken;
       _setConnectionState(LifeNestRealtimeConnectionState.connected);
     });
     socket.onConnectError((error) {
@@ -298,7 +286,6 @@ class LifeNestWebSocketClient {
     final socket = _socket;
     _socket = null;
     _connectCompleter = null;
-    _lastAccessToken = null;
     _setConnectionState(LifeNestRealtimeConnectionState.disconnected);
     socket?.offAny();
     socket?.disconnect();
@@ -319,31 +306,12 @@ class LifeNestWebSocketClient {
     return socket;
   }
 
-  Future<String?> _resolveAccessToken() async {
-    final provider = accessTokenProvider;
-    if (provider == null) {
-      return null;
-    }
-
-    final token = (await provider())?.trim();
-    return token == null || token.isEmpty ? null : token;
-  }
-
-  Map<String, dynamic> _socketOptions(
-    Iterable<String>? protocols, {
-    String? accessToken,
-  }) {
+  Map<String, dynamic> _socketOptions(Iterable<String>? protocols) {
     var builder = io.OptionBuilder()
         .setTransports(transports)
         .setPath(socketPath)
         .setTimeout(connectTimeout.inMilliseconds)
         .disableAutoConnect();
-
-    if (accessToken != null) {
-      builder = builder.setAuth(<String, Object?>{
-        'token': 'Bearer $accessToken',
-      });
-    }
 
     if (protocols != null && protocols.isNotEmpty) {
       builder = builder.setProtocols(protocols.toList(growable: false));

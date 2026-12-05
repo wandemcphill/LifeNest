@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -18,14 +19,6 @@ import {
 } from '../../common/security/secret-hashing';
 import { AuditService } from '../audit/audit.service';
 import { SecurityService } from '../security/security.service';
-import { EmailService } from '../email/email.service';
-import { SmsService } from '../sms/sms.service';
-import {
-  deviceSessionRevocationReason,
-  isRefreshSessionActive,
-  refreshSessionRevocationReason,
-  type SessionRevocationReason,
-} from './session-revocation';
 
 export type { AuthRole };
 
@@ -100,19 +93,6 @@ export interface PublicRefreshSession {
   pinVerifiedAt?: string;
 }
 
-export interface ActiveSessionValidationInput {
-  userId: string;
-  sessionId: string;
-  deviceId?: string;
-}
-
-export interface ActiveSessionValidationResult {
-  active: boolean;
-  reason?: SessionRevocationReason;
-  session?: PublicRefreshSession;
-  deviceId?: string;
-}
-
 type StoredAuthUser = {
   id: string;
   email: string;
@@ -160,126 +140,10 @@ export class AuthService {
     private readonly prisma: PrismaService,
     @Optional() private readonly auditService?: AuditService,
     @Optional() private readonly securityService?: SecurityService,
-    @Optional() private readonly emailService?: EmailService,
-    @Optional() private readonly smsService?: SmsService,
+    @Optional() private readonly otpDelivery?: {
+      deliver(input: { email: string; purpose: string; code: string }): Promise<void> | void;
+    },
   ) {}
-
-  private readonly emailVerificationTtlMs = Number(
-    process.env.EMAIL_VERIFICATION_TTL_MS ?? 24 * 60 * 60 * 1000,
-  );
-  private readonly passwordResetTtlMs = Number(
-    process.env.PASSWORD_RESET_TTL_MS ?? 60 * 60 * 1000,
-  );
-
-  private hashToken(token: string): string {
-    return createHash('sha256').update(token).digest('hex');
-  }
-
-  /** Issues a verification token, persists its hash, and sends the email. */
-  async sendEmailVerification(user: {
-    id: string;
-    email: string;
-    fullName?: string | null;
-  }): Promise<void> {
-    if (!this.emailService) return;
-    const token = randomBytes(32).toString('hex');
-    await this.prisma.emailVerificationToken.create({
-      data: {
-        userId: user.id,
-        email: user.email,
-        tokenHash: this.hashToken(token),
-        expiresAt: new Date(Date.now() + this.emailVerificationTtlMs),
-      },
-    });
-    await this.emailService.sendVerificationEmail(
-      { id: user.id, email: user.email, name: user.fullName ?? undefined },
-      token,
-    );
-  }
-
-  /** Consumes a verification token and marks the user verified. */
-  async verifyEmail(token: string): Promise<{ verified: boolean }> {
-    const record = await this.prisma.emailVerificationToken.findUnique({
-      where: { tokenHash: this.hashToken(token) },
-    });
-    if (!record || record.consumedAt || record.expiresAt.getTime() < Date.now()) {
-      throw new BadRequestException('Verification link is invalid or has expired.');
-    }
-    await this.prisma.$transaction([
-      this.prisma.emailVerificationToken.update({
-        where: { id: record.id },
-        data: { consumedAt: new Date() },
-      }),
-      this.prisma.user.update({
-        where: { id: record.userId },
-        data: { isVerified: true },
-      }),
-    ]);
-    await this.recordSecurityEvent(record.userId, 'auth.email_verified', 'low', {
-      email: record.email,
-    });
-    return { verified: true };
-  }
-
-  /**
-   * Starts a password reset. Always resolves the same way regardless of whether
-   * the email exists (no account enumeration).
-   */
-  async requestPasswordReset(rawEmail: string): Promise<{ requested: true }> {
-    const email = this.normalizeEmail(rawEmail);
-    await this.assertRateLimit(`auth:reset:${email}`, 5, 15 * 60 * 1000);
-    const user = email
-      ? await this.prisma.user.findUnique({ where: { email } })
-      : null;
-
-    if (user && this.emailService) {
-      const token = randomBytes(32).toString('hex');
-      await this.prisma.passwordResetToken.create({
-        data: {
-          userId: user.id,
-          tokenHash: this.hashToken(token),
-          expiresAt: new Date(Date.now() + this.passwordResetTtlMs),
-        },
-      });
-      await this.emailService.sendPasswordResetEmail(
-        { id: user.id, email: user.email, name: user.fullName },
-        token,
-      );
-      await this.recordSecurityEvent(user.id, 'auth.password_reset_requested', 'medium', {
-        email: user.email,
-      });
-    }
-
-    return { requested: true };
-  }
-
-  /** Completes a password reset using a single-use token. */
-  async resetPassword(token: string, newPassword: string): Promise<{ reset: boolean }> {
-    const record = await this.prisma.passwordResetToken.findUnique({
-      where: { tokenHash: this.hashToken(token) },
-    });
-    if (!record || record.consumedAt || record.expiresAt.getTime() < Date.now()) {
-      throw new BadRequestException('Reset link is invalid or has expired.');
-    }
-    const passwordHash = await hashAuthSecret(newPassword);
-    await this.prisma.$transaction([
-      this.prisma.passwordResetToken.update({
-        where: { id: record.id },
-        data: { consumedAt: new Date() },
-      }),
-      this.prisma.user.update({
-        where: { id: record.userId },
-        data: { passwordHash },
-      }),
-      // Invalidate any other outstanding reset tokens for this user.
-      this.prisma.passwordResetToken.updateMany({
-        where: { userId: record.userId, consumedAt: null },
-        data: { consumedAt: new Date() },
-      }),
-    ]);
-    await this.recordSecurityEvent(record.userId, 'auth.password_reset_completed', 'medium', {});
-    return { reset: true };
-  }
 
   async register(input: RegisterInput) {
     const email = this.normalizeEmail(input.email);
@@ -355,21 +219,6 @@ export class AuthService {
       lowFrictionOnboarding: true,
     });
 
-    // Transactional onboarding email. Never let an email failure fail signup.
-    try {
-      await this.sendEmailVerification(user);
-      await this.emailService?.sendWelcomeEmail({
-        id: user.id,
-        email: user.email,
-        name: user.fullName,
-      });
-    } catch (error) {
-      this.auditService?.logAuthEvent('auth.onboarding_email_failed', user.id, {
-        email: user.email,
-        reason: error instanceof Error ? error.message : 'unknown',
-      });
-    }
-
     return this.issueAuthResponse(user, input.device, { trusted: true, suspiciousScore: 0 });
   }
 
@@ -436,105 +285,51 @@ export class AuthService {
 
   async refresh(refreshToken: string, deviceInput?: string | AuthDeviceInput) {
     const tokenHash = this.hashOpaqueToken(refreshToken);
-    const rotation = await this.prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const session = await tx.refreshToken.findUnique({ where: { tokenHash } });
-      if (!session) {
-        return {
-          error: 'Refresh token is invalid or expired',
-        };
-      }
-
-      if (session.revokedAt || session.rotatedTo) {
-        await this.revokeRefreshReplayFamily(tx, session, now);
-        return {
-          error: 'Refresh token has already been used',
-        };
-      }
-
-      if (session.expiresAt.getTime() < now.getTime()) {
-        await tx.refreshToken.updateMany({
-          where: { id: session.id, revokedAt: null },
-          data: { revokedAt: now, lastUsedAt: now },
-        });
-        return {
-          error: 'Refresh token is invalid or expired',
-        };
-      }
-
-      const claimed = await tx.refreshToken.updateMany({
-        where: {
-          id: session.id,
-          revokedAt: null,
-          rotatedTo: null,
-          expiresAt: { gte: now },
-        },
-        data: {
-          revokedAt: now,
-          lastUsedAt: now,
-        },
-      });
-
-      if (claimed.count !== 1) {
-        return {
-          error: 'Refresh token has already been claimed',
-        };
-      }
-
-      const user = await tx.user.findUnique({ where: { id: session.userId } });
-      if (!user) {
-        throw new UnauthorizedException('Refresh token user no longer exists');
-      }
-
-      const device =
-        typeof deviceInput === 'string'
-          ? this.normalizeDeviceInput({ deviceId: deviceInput })
-          : this.normalizeDeviceInput({
-              ...deviceInput,
-              deviceId: deviceInput?.deviceId ?? session.deviceId ?? undefined,
-            });
-      const response = await this.issueAuthResponse(
-        user,
-        device,
-        {
-          trusted: Boolean(session.trusted),
-          suspiciousScore: session.suspiciousScore ?? 0,
-          biometricEnabled: Boolean(session.biometricEnabled),
-        },
-        tx,
-      );
-
-      await tx.refreshToken.update({
-        where: { id: session.id },
-        data: {
-          rotatedTo: response.session.id,
-        },
-      });
-
-      return {
-        response,
-        userId: user.id,
-        sessionId: session.id,
-        rotatedTo: response.session.id,
-        deviceId: device.deviceId,
-      };
-    });
-
-    if ('error' in rotation) {
-      throw new UnauthorizedException(rotation.error);
+    const session = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
+    if (!this.isActiveRefreshToken(session)) {
+      throw new UnauthorizedException('Refresh token is invalid or expired');
     }
 
-    this.auditService?.logAuthEvent('auth.refresh.rotated', rotation.userId, {
-      sessionId: rotation.sessionId,
-      rotatedTo: rotation.rotatedTo,
-      deviceId: rotation.deviceId,
+    const user = await this.prisma.user.findUnique({ where: { id: session.userId } });
+    if (!user) {
+      throw new UnauthorizedException('Refresh token user no longer exists');
+    }
+
+    const device =
+      typeof deviceInput === 'string'
+        ? this.normalizeDeviceInput({ deviceId: deviceInput })
+        : this.normalizeDeviceInput({ ...deviceInput, deviceId: deviceInput?.deviceId ?? session.deviceId ?? undefined });
+    const response = await this.issueAuthResponse(user, device, {
+      trusted: Boolean(session.trusted),
+      suspiciousScore: session.suspiciousScore ?? 0,
+      biometricEnabled: Boolean(session.biometricEnabled),
+    });
+    await this.prisma.refreshToken.update({
+      where: { id: session.id },
+      data: {
+        revokedAt: new Date(),
+        rotatedTo: response.session.id,
+        lastUsedAt: new Date(),
+      },
     });
 
-    return rotation.response;
+    this.auditService?.logAuthEvent('auth.refresh.rotated', user.id, {
+      sessionId: session.id,
+      rotatedTo: response.session.id,
+      deviceId: device.deviceId,
+    });
+
+    return response;
   }
 
   async requestOtp(emailInput: string, purpose = 'login') {
     const email = this.normalizeEmail(emailInput);
+    if (!this.otpDelivery) {
+      throw new ServiceUnavailableException(
+        'One-time codes are not available until delivery is configured.',
+      );
+    }
+
     await this.assertRateLimit(`auth:otp:${purpose}:${email}`, 3, 10 * 60 * 1000);
 
     const code = randomBytes(3).toString('hex').toUpperCase();
@@ -557,68 +352,13 @@ export class AuthService {
         expiresAt,
       },
     });
+    await this.otpDelivery.deliver({ email, purpose, code });
     this.auditService?.logAuthEvent('auth.otp.requested', undefined, { email, purpose });
-
-    // Deliver the code to the user. Without this the challenge row is created
-    // but the code never reaches the user in production (devCode is only
-    // returned outside production). Email is the primary OTP transport
-    // (challenges are keyed by email); SMS is a redundant second channel when
-    // the account has a phone on file. Failures on either channel are
-    // non-fatal so the flow still returns.
-    let emailDelivered = false;
-    try {
-      await this.emailService?.sendTransactionalEmail({
-        to: { email },
-        subject: `Your LifeNest ${purpose} code`,
-        heading: 'Your verification code',
-        bodyText: `Your LifeNest ${purpose} code is ${code}. It expires in 10 minutes. If you did not request this, you can safely ignore this email.`,
-        dedupeKey: `otp:${purpose}:${email}:${expiresAt.getTime()}`,
-      });
-      emailDelivered = Boolean(this.emailService);
-    } catch (error) {
-      this.auditService?.logAuthEvent('auth.otp.delivery_failed', undefined, {
-        email,
-        purpose,
-        channel: 'email',
-        reason: error instanceof Error ? error.message : 'unknown',
-      });
-    }
-
-    let smsDelivered = false;
-    if (this.smsService) {
-      try {
-        const user = await this.prisma.user.findUnique({
-          where: { email },
-          select: { phone: true },
-        });
-        if (user?.phone) {
-          const result = await this.smsService.sendOtp(user.phone, code);
-          smsDelivered = result.accepted;
-          if (!result.accepted) {
-            this.auditService?.logAuthEvent('auth.otp.delivery_failed', undefined, {
-              email,
-              purpose,
-              channel: 'sms',
-              reason: result.failureState ?? 'unknown',
-            });
-          }
-        }
-      } catch (error) {
-        this.auditService?.logAuthEvent('auth.otp.delivery_failed', undefined, {
-          email,
-          purpose,
-          channel: 'sms',
-          reason: error instanceof Error ? error.message : 'unknown',
-        });
-      }
-    }
 
     return {
       email,
       purpose,
       expiresAt: expiresAt.toISOString(),
-      delivered: emailDelivered || smsDelivered,
-      devCode: process.env.NODE_ENV === 'production' ? undefined : code,
       optional: true,
     };
   }
@@ -738,61 +478,20 @@ export class AuthService {
     };
   }
 
-  async validateUser(userId: string, sessionId?: string, deviceId?: string) {
+  async validateUser(userId: string, sessionId?: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       return null;
     }
 
     if (sessionId) {
-      const session = await this.validateActiveSession({
-        userId: user.id,
-        sessionId,
-        deviceId,
-      });
-      if (!session.active) {
+      const session = await this.prisma.refreshToken.findUnique({ where: { id: sessionId } });
+      if (!this.isActiveRefreshToken(session) || session.userId !== user.id) {
         return null;
       }
     }
 
     return this.toPublicUser(user);
-  }
-
-  async validateActiveSession(
-    input: ActiveSessionValidationInput,
-  ): Promise<ActiveSessionValidationResult> {
-    const session = await this.prisma.refreshToken.findUnique({ where: { id: input.sessionId } });
-    const refreshReason = refreshSessionRevocationReason(session, input.userId);
-    if (refreshReason) {
-      return {
-        active: false,
-        reason: refreshReason,
-      };
-    }
-
-    if (input.deviceId) {
-      const deviceSession = await this.prisma.deviceSession.findUnique({
-        where: {
-          userId_deviceId: {
-            userId: input.userId,
-            deviceId: input.deviceId,
-          },
-        },
-      });
-      const deviceReason = deviceSessionRevocationReason(deviceSession);
-      if (deviceReason) {
-        return {
-          active: false,
-          reason: deviceReason,
-        };
-      }
-    }
-
-    return {
-      active: true,
-      session: this.toPublicSession(session as StoredRefreshToken),
-      deviceId: input.deviceId,
-    };
   }
 
   async startPasswordRecovery(emailInput: string): Promise<PasswordRecoveryStartResponse> {
@@ -810,15 +509,27 @@ export class AuthService {
       hasAccount: Boolean(user),
     });
 
+    const realQuestions = user
+      ? user.recoveryQuestions.slice(0, 2).map((question) => ({
+          id: question.id,
+          question: question.question,
+        }))
+      : [];
+    const questions = [...realQuestions];
+    while (questions.length < 2) {
+      const index = questions.length;
+      questions.push({
+        id: this.placeholderRecoveryQuestionId(email, index),
+        question: index === 0
+          ? 'What was the name of your first school?'
+          : 'What city were you born in?',
+      });
+    }
+
     return {
       email,
       expiresAt: expiresAt.toISOString(),
-      questions: user
-        ? user.recoveryQuestions.slice(0, 2).map((question) => ({
-            id: question.id,
-            question: question.question,
-          }))
-        : [],
+      questions,
     };
   }
 
@@ -894,7 +605,7 @@ export class AuthService {
   ) {
     this.assertPinFormat(pin);
     const purpose = options.purpose || 'protected_action';
-    await this.assertRateLimit(`auth:pin:${userId}:${purpose}`, 5, 10 * 60 * 1000);
+    await this.assertRateLimit(`auth:pin:${userId}`, 5, 10 * 60 * 1000);
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     const verified = await verifyAuthSecret(pin, user?.pinHash);
@@ -1045,51 +756,6 @@ export class AuthService {
     return { revoked: true, trustedDeviceId };
   }
 
-  private async revokeRefreshReplayFamily(
-    client: any,
-    session: StoredRefreshToken,
-    now = new Date(),
-  ) {
-    const familyIds = [session.id, session.rotatedTo].filter(Boolean) as string[];
-    const sameDeviceActive = session.deviceId
-      ? { deviceId: session.deviceId, revokedAt: null }
-      : { revokedAt: null };
-
-    await client.refreshToken.updateMany({
-      where: {
-        userId: session.userId,
-        OR: [
-          ...(familyIds.length ? [{ id: { in: familyIds } }] : []),
-          sameDeviceActive,
-        ],
-      },
-      data: {
-        revokedAt: now,
-        lastUsedAt: now,
-      },
-    });
-
-    if (session.deviceId) {
-      await client.deviceSession.updateMany({
-        where: {
-          userId: session.userId,
-          deviceId: session.deviceId,
-        },
-        data: {
-          revokedAt: now,
-          trustState: 'revoked',
-          trusted: false,
-        },
-      });
-    }
-
-    this.auditService?.logAuthEvent('auth.refresh.replay_revoked', session.userId, {
-      sessionId: session.id,
-      rotatedTo: session.rotatedTo,
-      deviceId: session.deviceId,
-    });
-  }
-
   private async issueAuthResponse(
     user: StoredAuthUser,
     deviceInput?: AuthDeviceInput,
@@ -1099,7 +765,6 @@ export class AuthService {
       biometricEnabled?: boolean;
       trustState?: 'trusted' | 'new_device' | 'suspicious';
     } = {},
-    client: any = this.prisma,
   ) {
     const device = this.normalizeDeviceInput(deviceInput);
     const normalizedDeviceId = device.deviceId;
@@ -1108,11 +773,11 @@ export class AuthService {
       biometricEnabled: Boolean(device.biometricEnabled ?? trust.biometricEnabled),
       suspiciousScore: trust.suspiciousScore ?? 0,
       trustState: trust.trustState ?? (trust.trusted ? 'trusted' : 'new_device'),
-    }, client);
+    });
 
     const refreshToken = randomBytes(48).toString('base64url');
     const expiresAt = new Date(Date.now() + this.refreshTokenDays * 24 * 60 * 60 * 1000);
-    const session = await client.refreshToken.create({
+    const session = await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
         tokenHash: this.hashOpaqueToken(refreshToken),
@@ -1163,10 +828,9 @@ export class AuthService {
       suspiciousScore: number;
       trustState: 'trusted' | 'new_device' | 'suspicious' | 'downgraded';
     },
-    client: any = this.prisma,
   ) {
     const now = new Date();
-    await client.deviceSession.upsert({
+    await this.prisma.deviceSession.upsert({
       where: {
         userId_deviceId: {
           userId,
@@ -1210,7 +874,7 @@ export class AuthService {
     });
 
     if (trust.trusted && device.installId) {
-      await client.trustedDevice.upsert({
+      await this.prisma.trustedDevice.upsert({
         where: {
           userId_installId: {
             userId,
@@ -1417,7 +1081,11 @@ export class AuthService {
   }
 
   private isActiveRefreshToken(session?: StoredRefreshToken | null): session is StoredRefreshToken {
-    return isRefreshSessionActive(session);
+    return Boolean(session && !session.revokedAt && session.expiresAt.getTime() >= Date.now());
+  }
+
+  private placeholderRecoveryQuestionId(email: string, index: number) {
+    return createHash('sha256').update(`recovery:${email}:${index}`).digest('hex').slice(0, 24);
   }
 
   private normalizeEmail(email: string) {

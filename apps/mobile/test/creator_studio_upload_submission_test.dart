@@ -38,52 +38,51 @@ void main() {
     expect(find.text('Active'), findsOneWidget);
   });
 
-  testWidgets('metadata submission queues human review without media', (
+  testWidgets('metadata submission fails closed without moderation repository', (
     tester,
   ) async {
     await pumpCreatorStudio(tester);
 
+    await tester.enterText(
+      find.byKey(const ValueKey('creator-upload-title-field')),
+      'Evening stretch reset',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('creator-upload-caption-field')),
+      'A calm creator note for grounding before a live room.',
+    );
     await tester.tap(
       find.byKey(const ValueKey('creator-upload-submit-metadata')),
     );
     await tester.pump();
 
-    expect(find.text('Checking metadata'), findsWidgets);
-
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump();
-
-    expect(find.text('Queued for review'), findsWidgets);
-    expect(
-      find.text('Human review required before publishing'),
-      findsOneWidget,
-    );
-    expect(find.text('Media upload deferred'), findsOneWidget);
-    expect(find.text('Not requested'), findsOneWidget);
-    expect(find.text('Complete'), findsNWidgets(2));
-    expect(find.text('Active'), findsOneWidget);
-    expect(find.text('Locked'), findsNWidgets(3));
+    expect(find.text('Changes required'), findsWidgets);
+    expect(find.text('Moderation intake is unavailable'), findsOneWidget);
+    expect(find.text('No local submission id was invented'), findsOneWidget);
   });
 
-  testWidgets('health claim submissions route to medical review', (
+  testWidgets('health claim submissions still fail closed without repository', (
     tester,
   ) async {
     await pumpCreatorStudio(tester);
 
+    await tester.enterText(
+      find.byKey(const ValueKey('creator-upload-title-field')),
+      'Evening stretch reset',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('creator-upload-caption-field')),
+      'A calm creator note for grounding before a live room.',
+    );
     await tester.tap(find.byKey(const ValueKey('creator-health-claim-switch')));
     await tester.pump();
     await tester.tap(
       find.byKey(const ValueKey('creator-upload-submit-metadata')),
     );
-    await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
 
-    expect(find.text('Medical review required'), findsWidgets);
-    expect(find.text('Health claim review required'), findsOneWidget);
-    expect(find.text('Amplification locked'), findsWidgets);
-    expect(find.text('Complete'), findsNWidgets(2));
-    expect(find.text('Active'), findsOneWidget);
-    expect(find.text('Locked'), findsNWidgets(3));
+    expect(find.text('Changes required'), findsWidgets);
+    expect(find.text('Moderation intake is unavailable'), findsOneWidget);
   });
 
   testWidgets('missing metadata stays in changes required state', (
@@ -109,63 +108,33 @@ void main() {
     expect(find.text('Add a caption'), findsOneWidget);
   });
 
-  testWidgets('moderation API failures keep metadata in safe local review', (
+  testWidgets('moderation API failures fail closed without invented ids', (
     tester,
   ) async {
     final repository = _FailingCreatorUploadModerationRepository();
     await pumpCreatorStudio(tester, moderationRepository: repository);
 
+    await tester.enterText(
+      find.byKey(const ValueKey('creator-upload-title-field')),
+      'Evening stretch reset',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('creator-upload-caption-field')),
+      'A calm creator note for grounding before a live room.',
+    );
     await tester.tap(
       find.byKey(const ValueKey('creator-upload-submit-metadata')),
     );
     await tester.pump();
 
     expect(repository.submitted, isTrue);
-    expect(find.text('Checking metadata'), findsWidgets);
 
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.text('Queued for review'), findsWidgets);
-    expect(
-      find.text('Human review required before publishing'),
-      findsOneWidget,
-    );
-    expect(find.text('Media upload deferred'), findsOneWidget);
-    expect(find.text('Amplification locked'), findsWidgets);
+    expect(find.text('Changes required'), findsWidgets);
+    expect(find.text('Moderation intake is unavailable'), findsOneWidget);
+    expect(find.text('No local submission id was invented'), findsOneWidget);
   });
-
-  testWidgets(
-    'creator media handoff surfaces retry-safe guidance when repository wiring is missing',
-    (tester) async {
-      await pumpCreatorStudio(tester);
-      await tester.drag(
-        find.byKey(const ValueKey('creator-studio-scroll')),
-        const Offset(0, -1200),
-      );
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.enterText(
-        find.byKey(const ValueKey('creator-upload-creator-id-field')),
-        'creator-preview-001',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('creator-upload-media-path-field')),
-        r'C:\media\reel-preview.mp4',
-      );
-
-      await tester.tap(find.byKey(const ValueKey('creator-upload-media-button')));
-      await tester.pump();
-
-      expect(
-        find.text(
-          "Your creator account isn't ready for uploads yet. Please try again shortly.",
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Retry upload'), findsOneWidget);
-      expect(find.text('Cancel'), findsOneWidget);
-    },
-  );
 }
 
 class _FailingCreatorUploadModerationRepository

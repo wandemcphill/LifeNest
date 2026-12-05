@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, Optional, Param, Post, Query } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
-import { canManageSecurity } from '../../common/auth/roles';
+import { canAdministerPlatform } from '../../common/auth/roles';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AuditService } from '../audit/audit.service';
 import { PilotFreezeCheck } from '../healthcare-marketplace-ops/healthcare-pilot-freeze.decorator';
@@ -13,7 +13,7 @@ import type { ProfessionalMarketplaceProfileInput } from '../professionals/healt
 import type { ProfessionalRecord } from '../professionals/professional.service';
 import { ProfessionalService, ProfessionalVerificationState } from '../professionals/professional.service';
 import type { SearchFilters, SearchRankingContext } from '../search/search.service';
-import { RealtimeEventService } from '../realtime/realtime-event.service';
+import { RealtimeEventService } from '../realtime';
 import { type MedicalProviderDiscoveryContext, MedicalSearchService } from './medical-search.service';
 
 @Controller('medical')
@@ -34,7 +34,7 @@ export class MedicalController {
     return this.medicalSearch.listApprovedSearchDocuments();
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('search-documents/index')
   indexApprovedMedicalSearchDocuments(@CurrentUser() currentUser?: RequestUser) {
     const result = this.medicalSearch.indexApprovedSearchDocuments();
@@ -171,7 +171,7 @@ export class MedicalController {
     return this.toPublicHospital(this.hospitals.getHospital(id), currentUser);
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('hospitals/:id/review')
   reviewHospital(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
     const result = this.hospitals.beginHospitalReview(id);
@@ -181,7 +181,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('hospitals/:id/approve')
   approveHospital(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
     const result = this.hospitals.approveHospital(id);
@@ -191,7 +191,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('hospitals/:id/reject')
   rejectHospital(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
     const result = this.hospitals.rejectHospital(id);
@@ -201,7 +201,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('hospitals/:id/suspend')
   suspendHospital(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
     const result = this.hospitals.suspendHospital(id);
@@ -241,7 +241,7 @@ export class MedicalController {
     return this.toPublicLab(this.labs.getLab(id), currentUser);
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('laboratories/:id/review')
   reviewLab(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
     const result = this.labs.beginLabReview(id);
@@ -251,7 +251,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('laboratories/:id/approve')
   approveLab(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
     const result = this.labs.approveLab(id);
@@ -261,7 +261,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('laboratories/:id/reject')
   rejectLab(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
     const result = this.labs.rejectLab(id);
@@ -271,7 +271,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('laboratories/:id/suspend')
   suspendLab(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
     const result = this.labs.suspendLab(id);
@@ -306,7 +306,7 @@ export class MedicalController {
     return this.toPublicPharmacyVerification(result);
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('pharmacies/verifications/:id/review')
   reviewPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const result = this.pharmacies.beginReview(id, this.reviewBody(body, currentUser));
@@ -317,7 +317,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('pharmacies/verifications/:id/approve')
   approvePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const result = this.pharmacies.approve(id, this.reviewBody(body, currentUser));
@@ -345,7 +345,7 @@ export class MedicalController {
         : undefined;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('pharmacies/verifications/:id/reject')
   rejectPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const result = this.pharmacies.reject(id, this.reviewBody(body, currentUser));
@@ -356,7 +356,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('pharmacies/verifications/:id/suspend')
   suspendPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const result = this.pharmacies.suspend(id, this.reviewBody(body, currentUser));
@@ -368,7 +368,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('pharmacies/verifications/:id/revoke')
   revokePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const result = this.pharmacies.revoke(id, this.reviewBody(body, currentUser));
@@ -380,7 +380,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('pharmacies/verifications/:id/expire')
   expirePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const result = this.pharmacies.expire(id, this.reviewBody(body, currentUser));
@@ -491,7 +491,7 @@ export class MedicalController {
       : this.publiclyVisibleProfessional(professional);
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('professionals/:id/review')
   reviewProfessional(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const result = this.professionals.beginVerificationReview(id, body);
@@ -502,7 +502,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('professionals/:id/approve')
   approveProfessional(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const result = this.professionals.approveProfessional(id, body);
@@ -513,7 +513,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('professionals/:id/reject')
   rejectProfessional(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const result = this.professionals.rejectProfessional(id, body);
@@ -524,7 +524,7 @@ export class MedicalController {
     return result;
   }
 
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @Post('professionals/:id/suspend')
   suspendProfessional(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const result = this.professionals.suspendProfessional(id, body);
@@ -784,7 +784,7 @@ export class MedicalController {
   }
 
   private canReview(currentUser?: RequestUser): boolean {
-    return canManageSecurity(currentUser?.role);
+    return canAdministerPlatform(currentUser?.role);
   }
 
   private assertCanManageOwnedRecord(ownerId: string | undefined, currentUser?: RequestUser) {

@@ -1,7 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, Param, Post, Query, Req } from '@nestjs/common';
 import { IsArray, IsBoolean, IsEmail, IsOptional, IsString, Length, MinLength } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
-import { canManageSecurity } from '../../common/auth/roles';
+import { canAdministerPlatform } from '../../common/auth/roles';
 import { ProtectedAction } from '../../common/decorators/protected-action.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { AuthService, type AuthDeviceInput } from './auth.service';
@@ -175,24 +175,6 @@ export class AuthController {
   }
 
   @Public()
-  @Post('email/verify')
-  verifyEmail(@Body() body: { token: string }) {
-    return this.authService.verifyEmail(body?.token);
-  }
-
-  @Public()
-  @Post('password/forgot')
-  forgotPassword(@Body() body: { email: string }) {
-    return this.authService.requestPasswordReset(body?.email);
-  }
-
-  @Public()
-  @Post('password/reset')
-  resetPassword(@Body() body: { token: string; password: string }) {
-    return this.authService.resetPassword(body?.token, body?.password);
-  }
-
-  @Public()
   @Post('otp/request')
   requestOtp(@Body() body: OtpRequestDto) {
     return this.authService.requestOtp(body.email, body.purpose);
@@ -291,7 +273,7 @@ export class AuthController {
   }
 
   private assertCanManageUser(userId: string, currentUser?: RequestUser) {
-    if (currentUser?.id === userId || canManageSecurity(currentUser?.role)) {
+    if (currentUser?.id === userId || canAdministerPlatform(currentUser?.role)) {
       return;
     }
 
@@ -299,24 +281,28 @@ export class AuthController {
   }
 
   private withRequestDeviceMetadata(device: AuthDeviceInput | undefined, request: any): AuthDeviceInput {
+    const trustProxy = process.env.TRUST_PROXY === 'true';
     return {
       ...(device || {}),
-      ipAddress: device?.ipAddress ?? this.ipAddress(request),
-      ipRegion:
-        device?.ipRegion ??
-        this.header(request, 'x-lifenest-ip-region') ??
-        this.header(request, 'cf-ipcountry'),
+      ipAddress: trustProxy ? this.forwardedIp(request) : this.socketAddress(request),
+      ipRegion: trustProxy
+        ? this.header(request, 'x-lifenest-ip-region') ?? this.header(request, 'cf-ipcountry')
+        : undefined,
       userAgent: device?.userAgent ?? this.header(request, 'user-agent'),
     };
   }
 
-  private ipAddress(request: any) {
+  private forwardedIp(request: any) {
     const forwarded = this.header(request, 'x-forwarded-for');
     if (forwarded) {
       return forwarded.split(',')[0]?.trim();
     }
 
-    return request?.ip || request?.socket?.remoteAddress;
+    return this.socketAddress(request);
+  }
+
+  private socketAddress(request: any) {
+    return request?.socket?.remoteAddress || request?.ip;
   }
 
   private header(request: any, name: string) {

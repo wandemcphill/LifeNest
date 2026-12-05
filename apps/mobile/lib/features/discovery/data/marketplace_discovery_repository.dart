@@ -17,39 +17,6 @@ class MarketplaceDiscoveryRepository {
 
     return MarketplaceDiscoveryResponse.fromJson(ApiJson.map(response.body));
   }
-
-  Future<TopicDetail> getTopicDetail(String topicId) async {
-    final response = await _apiClient.get(
-      LifeNestApiEndpoints.discoveryTopic(topicId),
-    );
-
-    return TopicDetail.fromJson(ApiJson.map(response.body));
-  }
-}
-
-class TopicDetail {
-  const TopicDetail({
-    required this.topicId,
-    required this.title,
-    required this.description,
-    required this.relatedCards,
-  });
-
-  final String topicId;
-  final String title;
-  final String description;
-  final List<MarketplaceDiscoveryCard> relatedCards;
-
-  factory TopicDetail.fromJson(Map<String, Object?> json) {
-    return TopicDetail(
-      topicId: ApiJson.stringValue(json['topicId']),
-      title: ApiJson.stringValue(json['title']),
-      description: ApiJson.stringValue(json['description']),
-      relatedCards: ApiJson.mapList(
-        json['relatedCards'],
-      ).map(MarketplaceDiscoveryCard.fromJson).toList(growable: false),
-    );
-  }
 }
 
 class MarketplaceDiscoveryQuery {

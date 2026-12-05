@@ -1,5 +1,5 @@
 import { createHmac, createHash, timingSafeEqual } from 'crypto';
-import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'fs/promises';
 import { dirname, resolve, sep } from 'path';
 
 export type StorageProviderName = 'r2' | 's3' | 'local';
@@ -7,7 +7,6 @@ export type ObjectStorageVisibility = 'private' | 'public';
 export type SignedUrlOperation = 'upload' | 'download';
 export type StorageProviderStatus = 'configured' | 'missing_configuration';
 export type StorageSigningMode = 'aws_sigv4' | 'local_hmac';
-type S3ObjectRequestMethod = 'PUT' | 'GET' | 'DELETE';
 
 export interface StorageSignedUrlInput {
   operation: SignedUrlOperation;
@@ -46,46 +45,6 @@ export interface StorageProvider {
   readonly provider: StorageProviderName;
   describe(): StorageProviderDescription;
   createSignedUrlIntent(input: StorageSignedUrlInput): StorageSignedUrlIntent;
-  writeObjectBytes?(
-    bucket: string,
-    objectKey: string,
-    bytes: Buffer,
-    metadata?: StorageObjectWriteMetadata,
-  ): Promise<StorageObjectWriteResult>;
-  readObjectBytes?(
-    bucket: string,
-    objectKey: string,
-  ): Promise<StorageObjectReadResult>;
-  deleteObject?(bucket: string, objectKey: string): Promise<StorageObjectDeleteResult>;
-}
-
-export interface StorageObjectWriteMetadata {
-  contentType?: string;
-  sha256?: string;
-}
-
-export interface StorageObjectWriteResult {
-  bucket: string;
-  objectKey: string;
-  contentType?: string;
-  sha256?: string;
-  sizeBytes: number;
-  deleted?: false;
-}
-
-export interface StorageObjectReadResult {
-  bucket: string;
-  objectKey: string;
-  contentType: string;
-  sizeBytes: number;
-  bytes: Buffer;
-}
-
-export interface StorageObjectDeleteResult {
-  bucket: string;
-  objectKey: string;
-  deleted: boolean;
-  tombstone: boolean;
 }
 
 export interface S3CompatibleStorageProviderOptions {
@@ -184,62 +143,6 @@ export class S3CompatibleStorageProvider implements StorageProvider {
     };
   }
 
-  async writeObjectBytes(
-    bucket: string,
-    objectKey: string,
-    bytes: Buffer,
-    metadata: StorageObjectWriteMetadata = {},
-  ): Promise<StorageObjectWriteResult> {
-    await this.executeObjectRequest('PUT', bucket, objectKey, {
-      body: bytes,
-      headers: {
-        ...(metadata.contentType ? { 'content-type': metadata.contentType } : {}),
-        ...(metadata.sha256 ? { 'x-amz-checksum-sha256': metadata.sha256 } : {}),
-      },
-      payloadHash: sha256Hex(bytes),
-    });
-
-    return {
-      bucket,
-      objectKey,
-      contentType: metadata.contentType,
-      sha256: metadata.sha256,
-      sizeBytes: bytes.length,
-      deleted: false,
-    };
-  }
-
-  async readObjectBytes(
-    bucket: string,
-    objectKey: string,
-  ): Promise<StorageObjectReadResult> {
-    const response = await this.executeObjectRequest('GET', bucket, objectKey, {
-      payloadHash: UNSIGNED_PAYLOAD,
-    });
-    const bytes = Buffer.from(await response.arrayBuffer());
-
-    return {
-      bucket,
-      objectKey,
-      contentType: response.headers.get('content-type') || contentTypeForObjectKey(objectKey),
-      sizeBytes: bytes.length,
-      bytes,
-    };
-  }
-
-  async deleteObject(bucket: string, objectKey: string): Promise<StorageObjectDeleteResult> {
-    await this.executeObjectRequest('DELETE', bucket, objectKey, {
-      payloadHash: sha256Hex(''),
-    });
-
-    return {
-      bucket,
-      objectKey,
-      deleted: true,
-      tombstone: false,
-    };
-  }
-
   private endpointFor(bucket: string, objectKey: string) {
     const encodedKey = encodeObjectPath(objectKey);
     const endpoint = `${this.options.endpoint || ''}`.trim();
@@ -280,90 +183,6 @@ export class S3CompatibleStorageProvider implements StorageProvider {
     return {
       ...(input.contentType ? { 'content-type': input.contentType } : {}),
       ...(input.sha256 ? { 'x-amz-checksum-sha256': input.sha256 } : {}),
-    };
-  }
-
-  private async executeObjectRequest(
-    method: S3ObjectRequestMethod,
-    bucket: string,
-    objectKey: string,
-    input: {
-      body?: Buffer;
-      headers?: Record<string, string>;
-      payloadHash: string;
-    },
-  ) {
-    if (!this.isConfigured()) {
-      throw new Error(`${this.provider} storage is missing endpoint or credentials.`);
-    }
-    if (typeof fetch !== 'function') {
-      throw new Error('Runtime fetch is required for object storage execution.');
-    }
-
-    const endpoint = this.endpointFor(bucket, objectKey);
-    const request = this.signedHeaderRequest(method, endpoint, input);
-    const response = await fetch(endpoint, {
-      method,
-      headers: request.headers,
-      body: input.body ? new Uint8Array(input.body) : undefined,
-    });
-
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '');
-      throw new Error(
-        `${this.provider} ${method} ${bucket}/${objectKey} failed with ${response.status} ${response.statusText}${
-          detail ? `: ${detail.slice(0, 500)}` : ''
-        }`,
-      );
-    }
-
-    return response;
-  }
-
-  private signedHeaderRequest(
-    method: S3ObjectRequestMethod,
-    endpoint: URL,
-    input: {
-      headers?: Record<string, string>;
-      payloadHash: string;
-    },
-  ) {
-    const now = new Date();
-    const amzDate = isoAmzDate(now);
-    const dateStamp = amzDate.slice(0, 8);
-    const credentialScope = `${dateStamp}/${this.options.region}/s3/aws4_request`;
-    const headers = canonicalizeHeaders({
-      ...(input.headers || {}),
-      host: endpoint.hostname,
-      'x-amz-content-sha256': input.payloadHash,
-      'x-amz-date': amzDate,
-    });
-    const signedHeaderNames = Object.keys(headers).sort();
-    const signedHeaders = signedHeaderNames.join(';');
-    const canonicalHeaders = signedHeaderNames
-      .map((name) => `${name}:${headers[name]}\n`)
-      .join('');
-    const canonicalRequest = [
-      method,
-      endpoint.pathname,
-      endpoint.searchParams.toString(),
-      canonicalHeaders,
-      signedHeaders,
-      input.payloadHash,
-    ].join('\n');
-    const stringToSign = [
-      AWS_ALGORITHM,
-      amzDate,
-      credentialScope,
-      sha256Hex(canonicalRequest),
-    ].join('\n');
-    const signature = hmacHex(this.signingKey(dateStamp), stringToSign);
-
-    return {
-      headers: {
-        ...headers,
-        authorization: `${AWS_ALGORITHM} Credential=${this.options.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
-      },
     };
   }
 
@@ -445,57 +264,30 @@ export class LocalStorageProvider implements StorageProvider {
 
   async writeObject(token: string, bytes: Buffer) {
     const payload = this.verifyToken(token, 'upload');
-    return this.writeObjectBytes(payload.bucket, payload.objectKey, bytes, {
-      contentType: payload.contentType,
-      sha256: payload.sha256,
-    });
-  }
-
-  async readObject(token: string) {
-    const payload = this.verifyToken(token, 'download');
-    return this.readObjectBytes(payload.bucket, payload.objectKey);
-  }
-
-  async writeObjectBytes(
-    bucket: string,
-    objectKey: string,
-    bytes: Buffer,
-    metadata: StorageObjectWriteMetadata = {},
-  ) {
-    const target = this.objectPath(bucket, objectKey);
+    const target = this.objectPath(payload.bucket, payload.objectKey);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, bytes);
 
     return {
-      bucket,
-      objectKey,
-      contentType: metadata.contentType,
-      sha256: metadata.sha256,
+      bucket: payload.bucket,
+      objectKey: payload.objectKey,
+      contentType: payload.contentType,
+      sha256: payload.sha256,
       sizeBytes: bytes.length,
-      deleted: false as const,
     };
   }
 
-  async readObjectBytes(bucket: string, objectKey: string) {
-    const target = this.objectPath(bucket, objectKey);
+  async readObject(token: string) {
+    const payload = this.verifyToken(token, 'download');
+    const target = this.objectPath(payload.bucket, payload.objectKey);
     const [bytes, stats] = await Promise.all([readFile(target), stat(target)]);
 
     return {
-      bucket,
-      objectKey,
-      contentType: contentTypeForObjectKey(objectKey),
+      bucket: payload.bucket,
+      objectKey: payload.objectKey,
+      contentType: payload.contentType || 'application/octet-stream',
       sizeBytes: stats.size,
       bytes,
-    };
-  }
-
-  async deleteObject(bucket: string, objectKey: string) {
-    await rm(this.objectPath(bucket, objectKey), { force: true });
-    return {
-      bucket,
-      objectKey,
-      deleted: true,
-      tombstone: false,
     };
   }
 
@@ -574,7 +366,7 @@ function isoAmzDate(now: Date) {
   return now.toISOString().replace(/[:-]|\.\d{3}/g, '');
 }
 
-function sha256Hex(value: string | Buffer) {
+function sha256Hex(value: string) {
   return createHash('sha256').update(value).digest('hex');
 }
 
@@ -610,43 +402,6 @@ function joinUrlPath(...parts: string[]) {
     .filter(Boolean)
     .join('/')
     .replace(/^/, '/');
-}
-
-function canonicalizeHeaders(headers: Record<string, string>) {
-  return Object.fromEntries(
-    Object.entries(headers)
-      .filter(([, value]) => value !== undefined)
-      .map(([name, value]) => [
-        name.toLowerCase(),
-        `${value}`.trim().replace(/\s+/g, ' '),
-      ]),
-  );
-}
-
-function contentTypeForObjectKey(objectKey: string) {
-  const lower = objectKey.toLowerCase();
-  if (lower.endsWith('.json')) {
-    return 'application/json';
-  }
-  if (lower.endsWith('.m3u8')) {
-    return 'application/vnd.apple.mpegurl';
-  }
-  if (lower.endsWith('.mp4')) {
-    return 'video/mp4';
-  }
-  if (lower.endsWith('.mov')) {
-    return 'video/quicktime';
-  }
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
-    return 'image/jpeg';
-  }
-  if (lower.endsWith('.png')) {
-    return 'image/png';
-  }
-  if (lower.endsWith('.pdf')) {
-    return 'application/pdf';
-  }
-  return 'application/octet-stream';
 }
 
 function safePathPart(value: string, label: string) {

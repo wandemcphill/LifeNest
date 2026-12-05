@@ -13,7 +13,7 @@ ALTER TABLE "ConsultationClinicalAttachment"
     ADD COLUMN IF NOT EXISTS "checksumVerifiedAt" TIMESTAMP(3),
     ADD COLUMN IF NOT EXISTS "encryptionMetadata" JSONB;
 
-CREATE TABLE IF NOT EXISTS "ConsultationClinicalAccessEvent" (
+CREATE TABLE "ConsultationClinicalAccessEvent" (
     "id" TEXT NOT NULL,
     "actorId" TEXT NOT NULL,
     "actorRole" TEXT,
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS "ConsultationClinicalAccessEvent" (
     CONSTRAINT "ConsultationClinicalAccessEvent_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE IF NOT EXISTS "ConsultationClinicalEmergencyAccessGrant" (
+CREATE TABLE "ConsultationClinicalEmergencyAccessGrant" (
     "id" TEXT NOT NULL,
     "actorId" TEXT NOT NULL,
     "actorRole" TEXT,
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS "ConsultationClinicalEmergencyAccessGrant" (
     CONSTRAINT "ConsultationClinicalEmergencyAccessGrant_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE IF NOT EXISTS "ConsultationClinicalDataGovernanceRequest" (
+CREATE TABLE "ConsultationClinicalDataGovernanceRequest" (
     "id" TEXT NOT NULL,
     "requestType" TEXT NOT NULL,
     "patientId" TEXT NOT NULL,
@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS "ConsultationClinicalDataGovernanceRequest" (
     CONSTRAINT "ConsultationClinicalDataGovernanceRequest_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE IF NOT EXISTS "ConsultationClinicalAttachmentAccessGrant" (
+CREATE TABLE "ConsultationClinicalAttachmentAccessGrant" (
     "id" TEXT NOT NULL,
     "attachmentId" TEXT NOT NULL,
     "consultationId" TEXT NOT NULL,
@@ -100,30 +100,22 @@ CREATE TABLE IF NOT EXISTS "ConsultationClinicalAttachmentAccessGrant" (
     CONSTRAINT "ConsultationClinicalAttachmentAccessGrant_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX IF NOT EXISTS "ConsultationClinicalAccessEvent_patientId_createdAt_idx" ON "ConsultationClinicalAccessEvent"("patientId", "createdAt");
-CREATE INDEX IF NOT EXISTS "ConsultationClinicalAccessEvent_consultationId_createdAt_idx" ON "ConsultationClinicalAccessEvent"("consultationId", "createdAt");
-CREATE INDEX IF NOT EXISTS "ConsultationClinicalAccessEvent_actorId_createdAt_idx" ON "ConsultationClinicalAccessEvent"("actorId", "createdAt");
-CREATE INDEX IF NOT EXISTS "ConsultationClinicalAccessEvent_attachmentId_createdAt_idx" ON "ConsultationClinicalAccessEvent"("attachmentId", "createdAt");
-CREATE UNIQUE INDEX IF NOT EXISTS "ConsultationClinicalAccessEvent_actorId_source_idempotencyKey_key" ON "ConsultationClinicalAccessEvent"("actorId", "source", "idempotencyKey");
+CREATE INDEX "ConsultationClinicalAccessEvent_patientId_createdAt_idx" ON "ConsultationClinicalAccessEvent"("patientId", "createdAt");
+CREATE INDEX "ConsultationClinicalAccessEvent_consultationId_createdAt_idx" ON "ConsultationClinicalAccessEvent"("consultationId", "createdAt");
+CREATE INDEX "ConsultationClinicalAccessEvent_actorId_createdAt_idx" ON "ConsultationClinicalAccessEvent"("actorId", "createdAt");
+CREATE INDEX "ConsultationClinicalAccessEvent_attachmentId_createdAt_idx" ON "ConsultationClinicalAccessEvent"("attachmentId", "createdAt");
+CREATE UNIQUE INDEX "ConsultationClinicalAccessEvent_actorId_source_idempotencyKey_key" ON "ConsultationClinicalAccessEvent"("actorId", "source", "idempotencyKey");
 
-CREATE INDEX IF NOT EXISTS "ConsultationClinicalEmergencyAccessGrant_actorId_status_expiresAt_idx" ON "ConsultationClinicalEmergencyAccessGrant"("actorId", "status", "expiresAt");
-CREATE INDEX IF NOT EXISTS "ConsultationClinicalEmergencyAccessGrant_patientId_status_idx" ON "ConsultationClinicalEmergencyAccessGrant"("patientId", "status");
-CREATE INDEX IF NOT EXISTS "ConsultationClinicalEmergencyAccessGrant_consultationId_status_idx" ON "ConsultationClinicalEmergencyAccessGrant"("consultationId", "status");
-CREATE UNIQUE INDEX IF NOT EXISTS "ConsultationClinicalEmergencyAccessGrant_actorId_idempotencyKey_key" ON "ConsultationClinicalEmergencyAccessGrant"("actorId", "idempotencyKey");
+CREATE INDEX "ConsultationClinicalEmergencyAccessGrant_actorId_status_expiresAt_idx" ON "ConsultationClinicalEmergencyAccessGrant"("actorId", "status", "expiresAt");
+CREATE INDEX "ConsultationClinicalEmergencyAccessGrant_patientId_status_idx" ON "ConsultationClinicalEmergencyAccessGrant"("patientId", "status");
+CREATE INDEX "ConsultationClinicalEmergencyAccessGrant_consultationId_status_idx" ON "ConsultationClinicalEmergencyAccessGrant"("consultationId", "status");
+CREATE UNIQUE INDEX "ConsultationClinicalEmergencyAccessGrant_actorId_idempotencyKey_key" ON "ConsultationClinicalEmergencyAccessGrant"("actorId", "idempotencyKey");
 
--- Renamed: original names both truncate to the same 63-char pg identifier.
--- ConsultationClinicalDataGovernanceRequest_patientId_requestType_createdAt_idx (77c)
--- ConsultationClinicalDataGovernanceRequest_patientId_requestType_idempotencyKey_key (82c)
--- Both truncate to: ConsultationClinicalDataGovernanceRequest_patientId_requestType (63c) → 42P07 collision.
-CREATE INDEX IF NOT EXISTS "ClinDataGovReq_patientId_reqType_createdAt_idx" ON "ConsultationClinicalDataGovernanceRequest"("patientId", "requestType", "createdAt");
-CREATE INDEX IF NOT EXISTS "ConsultationClinicalDataGovernanceRequest_actorId_createdAt_idx" ON "ConsultationClinicalDataGovernanceRequest"("actorId", "createdAt");
-CREATE UNIQUE INDEX IF NOT EXISTS "ClinDataGovReq_patientId_reqType_idempotencyKey_key" ON "ConsultationClinicalDataGovernanceRequest"("patientId", "requestType", "idempotencyKey");
+CREATE INDEX "ConsultationClinicalDataGovernanceRequest_patientId_requestType_createdAt_idx" ON "ConsultationClinicalDataGovernanceRequest"("patientId", "requestType", "createdAt");
+CREATE INDEX "ConsultationClinicalDataGovernanceRequest_actorId_createdAt_idx" ON "ConsultationClinicalDataGovernanceRequest"("actorId", "createdAt");
+CREATE UNIQUE INDEX "ConsultationClinicalDataGovernanceRequest_patientId_requestType_idempotencyKey_key" ON "ConsultationClinicalDataGovernanceRequest"("patientId", "requestType", "idempotencyKey");
 
--- Renamed: original names both truncate to the same 63-char pg identifier.
--- ConsultationClinicalAttachmentAccessGrant_attachmentId_actorId_createdAt_idx (76c)
--- ConsultationClinicalAttachmentAccessGrant_attachmentId_actorId_idempotencyKey_key (81c)
--- Both truncate to: ConsultationClinicalAttachmentAccessGrant_attachmentId_actorId_ (63c) → 42P07 collision.
-CREATE INDEX IF NOT EXISTS "ClinAttachAccessGrant_attachmentId_actorId_createdAt_idx" ON "ConsultationClinicalAttachmentAccessGrant"("attachmentId", "actorId", "createdAt");
-CREATE INDEX IF NOT EXISTS "ConsultationClinicalAttachmentAccessGrant_patientId_createdAt_idx" ON "ConsultationClinicalAttachmentAccessGrant"("patientId", "createdAt");
-CREATE INDEX IF NOT EXISTS "ConsultationClinicalAttachmentAccessGrant_signedUrlExpiresAt_idx" ON "ConsultationClinicalAttachmentAccessGrant"("signedUrlExpiresAt");
-CREATE UNIQUE INDEX IF NOT EXISTS "ClinAttachAccessGrant_attachmentId_actorId_idempotencyKey_key" ON "ConsultationClinicalAttachmentAccessGrant"("attachmentId", "actorId", "idempotencyKey");
+CREATE INDEX "ConsultationClinicalAttachmentAccessGrant_attachmentId_actorId_createdAt_idx" ON "ConsultationClinicalAttachmentAccessGrant"("attachmentId", "actorId", "createdAt");
+CREATE INDEX "ConsultationClinicalAttachmentAccessGrant_patientId_createdAt_idx" ON "ConsultationClinicalAttachmentAccessGrant"("patientId", "createdAt");
+CREATE INDEX "ConsultationClinicalAttachmentAccessGrant_signedUrlExpiresAt_idx" ON "ConsultationClinicalAttachmentAccessGrant"("signedUrlExpiresAt");
+CREATE UNIQUE INDEX "ConsultationClinicalAttachmentAccessGrant_attachmentId_actorId_idempotencyKey_key" ON "ConsultationClinicalAttachmentAccessGrant"("attachmentId", "actorId", "idempotencyKey");

@@ -1,582 +1,188 @@
-# LifeNest — Production Render Blueprint
-#
-# Architecture (cost-reduced):
-#   - lifenest-api     : Web Service        (Starter $7)   healthCheck /api/ready
-#                        Runs BOTH the API and the queue worker/scheduler in one
-#                        process (QUEUE_RUNTIME_ROLE below includes worker+
-#                        scheduler). Render has no free tier for `type: worker`,
-#                        so the standalone lifenest-worker service was removed
-#                        to avoid a second paid instance — this is the only way
-#                        to get worker-role cost to $0 on Render.
-#   - lifenest-redis   : Render Key Value    (Free)         injects REDIS_URL
-#                        Free tier: 25MB, no persistence guarantee, resets to a
-#                        fresh empty instance after 30 days. Fine for queues/
-#                        rate-limit counters/cache; do not store anything that
-#                        must survive a reset. Non-critical, short-lived reads
-#                        (e.g. hot lookups already backed by Postgres) should
-#                        prefer an in-process (in-memory) cache over Redis so a
-#                        reset or eviction never causes a user-visible miss.
-#   - Database         : Supabase PostgreSQL (external, DATABASE_URL + DIRECT_URL)
-#   - Object storage   : Cloudflare R2       (external)
-#   - Realtime         : LiveKit Cloud       (external)
-#
-# Render Postgres is intentionally NOT provisioned — the database is external
-# (Supabase). DATABASE_URL/DIRECT_URL and all third-party secrets are sync:false
-# and must be set in the Render dashboard before the first boot. Runtime
-# validation (apps/api/src/common/runtime/runtime-env.ts) fails closed when any
-# critical secret is missing in production.
+previews:
+  generation: manual
 
-envVarGroups:
-  - name: lifenest-prod-shared
-    envVars:
-      # ---- Runtime identity ----
-      - key: NODE_ENV
-        value: production
-      - key: LIFENEST_RUNTIME_ENV_VALIDATION
-        value: production
-      - key: LIFENEST_INSTANCE_ID
-        value: lifenest-api
-      # RENDER_INSTANCE_ID is injected automatically by Render at runtime — do
-      # not hardcode it here, or it overrides the real per-instance value used
-      # for realtime event de-duplication (realtime-event.service.ts).
+projects:
+  - name: lifenest
+    environments:
+      - name: staging
+        networking:
+          isolation: enabled
+        permissions:
+          protection: enabled
 
-      # ---- Queue / BullMQ ----
-      - key: BULLMQ_PREFIX
-        value: lifenest-prod
-      - key: BULLMQ_ATTEMPTS
-        value: "3"
-      - key: BULLMQ_BACKOFF_DELAY_MS
-        value: "5000"
-      - key: BULLMQ_REMOVE_COMPLETE_COUNT
-        value: "100"
-      - key: BULLMQ_REMOVE_COMPLETE_AGE_SECONDS
-        value: "86400"
-      - key: BULLMQ_REMOVE_FAIL_COUNT
-        value: "500"
-      - key: BULLMQ_REMOVE_FAIL_AGE_SECONDS
-        value: "604800"
-      - key: BULLMQ_DEAD_LETTER_RETENTION_DAYS
-        value: "30"
+        envVarGroups:
+          - name: lifenest-staging-shared
+            envVars:
+              - key: NODE_ENV
+                value: staging
+              - key: BULLMQ_PREFIX
+                value: lifenest-render-staging
+              - key: CORS_ORIGINS
+                value: https://lifenest-staging-api.onrender.com
+              - key: ALLOWED_ORIGINS
+                value: https://lifenest-staging-api.onrender.com
+              - key: AUTH_RATE_LIMIT_BACKEND
+                value: redis
+              - key: AUTH_ARGON2_MEMORY_COST
+                value: "19456"
+              - key: AUTH_ARGON2_TIME_COST
+                value: "2"
+              - key: AUTH_ARGON2_PARALLELISM
+                value: "1"
+              - key: AUTH_BCRYPT_FALLBACK_COST
+                value: "12"
+              - key: AUTH_RECOVERY_WINDOW_MS
+                value: "600000"
+              - key: PIN_FRESHNESS_MS
+                value: "300000"
+              - key: LIFENEST_RATE_LIMIT_PREFIX
+                value: lifenest:render:staging:rate
+              - key: PAYSTACK_SECRET_KEY
+                sync: false
+              - key: PAYSTACK_PUBLIC_KEY
+                sync: false
+              - key: PAYSTACK_WEBHOOK_SECRET
+                sync: false
+              - key: KORAPAY_SECRET_KEY
+                sync: false
+              - key: KORAPAY_PUBLIC_KEY
+                sync: false
+              - key: KORAPAY_WEBHOOK_SECRET
+                sync: false
+              - key: LIVEKIT_API_KEY
+                sync: false
+              - key: LIVEKIT_API_SECRET
+                sync: false
+              - key: LIVEKIT_WS_URL
+                sync: false
+              - key: JWT_SECRET
+                generateValue: true
+              - key: JWT_EXPIRES_IN
+                value: 15m
+              - key: REFRESH_TOKEN_EXPIRES_IN_DAYS
+                value: "30"
+              - key: ENCRYPTION_KEY_ID
+                value: render-staging-v1
+              - key: ENCRYPTION_KEY
+                generateValue: true
+              - key: OBJECT_STORAGE_PROVIDER
+                value: cloudflare_r2
+              - key: OBJECT_STORAGE_PRIVATE_PREFIX
+                value: media/private
+              - key: OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS
+                value: "900"
+              - key: OBJECT_STORAGE_MAX_SIGNED_URL_TTL_SECONDS
+                value: "3600"
+              - key: MEDIA_MAX_UPLOAD_BYTES
+                value: "2147483648"
+              - key: MEDIA_MAX_DURATION_SECONDS
+                value: "7200"
+              - key: MEDIA_ALLOWED_MIME_TYPES
+                value: video/mp4,video/quicktime,image/jpeg,image/png,application/pdf
 
-      # ---- Rate limiting ----
-      - key: LIFENEST_RATE_LIMIT_PREFIX
-        value: lifenest:prod:rate
-      - key: AUTH_RATE_LIMIT_BACKEND
-        value: redis
+        services:
+          - type: keyvalue
+            name: lifenest-staging-redis
+            region: ohio
+            plan: starter
+            maxmemoryPolicy: noeviction
+            ipAllowList: []
 
-      # ---- Authentication: Argon2 / bcrypt ----
-      - key: AUTH_ARGON2_MEMORY_COST
-        value: "19456"
-      - key: AUTH_ARGON2_TIME_COST
-        value: "2"
-      - key: AUTH_ARGON2_PARALLELISM
-        value: "1"
-      - key: AUTH_BCRYPT_FALLBACK_COST
-        value: "12"
-      - key: AUTH_RECOVERY_WINDOW_MS
-        value: "600000"
-      - key: PIN_FRESHNESS_MS
-        value: "300000"
+          - type: web
+            runtime: node
+            name: lifenest-staging-api
+            region: ohio
+            plan: starter
+            numInstances: 2
+            autoDeployTrigger: checksPass
+            buildCommand: npm run render:build:api
+            preDeployCommand: npm run render:predeploy:prisma
+            startCommand: npm run render:start:api
+            healthCheckPath: /api/ready
+            maxShutdownDelaySeconds: 120
+            envVars:
+              - fromGroup: lifenest-staging-shared
+              - key: DATABASE_URL
+                fromDatabase:
+                  name: lifenest-staging-postgres
+                  property: connectionString
+              - key: REDIS_URL
+                fromService:
+                  name: lifenest-staging-redis
+                  type: keyvalue
+                  property: connectionString
+              - key: LIFENEST_QUEUE_RUNTIME_ROLE
+                value: api
+              - key: LIFENEST_INSTANCE_ID
+                value: lifenest-staging-api
 
-      # ---- CORS / origins ----
-      # localhost:8094 / 127.0.0.1:8094 are the local Flutter web preview
-      # origins (npm run start:mobile-web). Remove them once web testing is done.
-      # Web frontends that make credentialed cross-origin calls to this API and
-      # must be whitelisted: lifenest-console (institution/admin, apps/admin) and
-      # lifenest-web (Flutter consumer app, apps/mobile). Update if either gets a
-      # custom domain.
-      - key: CORS_ORIGINS
-        value: https://lifenest-api.onrender.com,https://lifenest-console.onrender.com,https://lifenest-web.onrender.com,http://localhost:8094,http://127.0.0.1:8094
-      - key: ALLOWED_ORIGINS
-        value: https://lifenest-api.onrender.com,https://lifenest-console.onrender.com,https://lifenest-web.onrender.com,http://localhost:8094,http://127.0.0.1:8094
-      - key: PUBLIC_API_BASE_URL
-        value: https://lifenest-api.onrender.com
-      - key: API_PUBLIC_URL
-        value: https://lifenest-api.onrender.com
-      - key: PAYMENT_WEBHOOK_BASE_URL
-        value: https://lifenest-api.onrender.com
+          - type: pserv
+            runtime: node
+            name: lifenest-staging-worker
+            region: ohio
+            plan: starter
+            numInstances: 2
+            autoDeployTrigger: checksPass
+            buildCommand: npm run render:build:api
+            preDeployCommand: npm run render:predeploy:prisma
+            startCommand: npm run render:start:worker
+            maxShutdownDelaySeconds: 300
+            envVars:
+              - fromGroup: lifenest-staging-shared
+              - key: DATABASE_URL
+                fromDatabase:
+                  name: lifenest-staging-postgres
+                  property: connectionString
+              - key: REDIS_URL
+                fromService:
+                  name: lifenest-staging-redis
+                  type: keyvalue
+                  property: connectionString
+              - key: LIFENEST_QUEUE_RUNTIME_ROLE
+                value: worker
+              - key: LIFENEST_INSTANCE_ID
+                value: lifenest-staging-worker
+              - key: PORT
+                value: "10000"
+              - key: WORKER_HEALTH_PORT
+                value: "10000"
 
-      # ---- JWT ----
-      - key: JWT_SECRET
-        generateValue: true
-      - key: JWT_EXPIRES_IN
-        value: 15m
-      - key: REFRESH_TOKEN_EXPIRES_IN_DAYS
-        value: "30"
+          - type: pserv
+            runtime: node
+            name: lifenest-staging-scheduler
+            region: ohio
+            plan: starter
+            numInstances: 1
+            autoDeployTrigger: checksPass
+            buildCommand: npm run render:build:api
+            preDeployCommand: npm run render:predeploy:prisma
+            startCommand: npm run render:start:worker
+            maxShutdownDelaySeconds: 300
+            envVars:
+              - fromGroup: lifenest-staging-shared
+              - key: DATABASE_URL
+                fromDatabase:
+                  name: lifenest-staging-postgres
+                  property: connectionString
+              - key: REDIS_URL
+                fromService:
+                  name: lifenest-staging-redis
+                  type: keyvalue
+                  property: connectionString
+              - key: LIFENEST_QUEUE_RUNTIME_ROLE
+                value: worker,scheduler
+              - key: LIFENEST_INSTANCE_ID
+                value: lifenest-staging-scheduler
+              - key: PORT
+                value: "10000"
+              - key: WORKER_HEALTH_PORT
+                value: "10000"
 
-      # ---- Admin bootstrap ----
-      # Registration always sets role: 'user' and there is no endpoint that
-      # promotes anyone to 'admin' (by design). Set this to the email of an
-      # account you've already registered normally, and every API boot
-      # promotes it to admin if it isn't already -- idempotent, safe to leave
-      # set permanently. See apps/api/src/modules/auth/admin-bootstrap.service.ts.
-      - key: BOOTSTRAP_ADMIN_EMAIL
-        sync: false
-      # Companion password-recovery lever for the same account. This app has
-      # no logged-in "change password" endpoint, only an SMTP-dependent
-      # forgot/reset email flow -- with SMTP unconfigured, this is the only
-      # way to change/recover the admin password. Unlike the email above,
-      # this is re-enforced on EVERY boot while set (not one-time), so remove
-      # it (or leave it -- only Render dashboard access can use it) once
-      # you've confirmed login with the new password.
-      - key: BOOTSTRAP_ADMIN_PASSWORD
-        sync: false
-
-      # ---- Encryption ----
-      - key: ENCRYPTION_KEY_ID
-        value: prod-v1
-      - key: ENCRYPTION_KEY
-        generateValue: true
-
-      # ---- Database: Supabase PostgreSQL (external) ----
-      - key: DATABASE_URL
-        sync: false
-      - key: DIRECT_URL
-        sync: false
-
-      # ---- Currency ----
-      - key: PAYMENT_CURRENCY
-        value: NGN
-      - key: DEFAULT_CURRENCY
-        value: NGN
-
-      # ---- Payments: Paystack ----
-      - key: PAYSTACK_SECRET_KEY
-        sync: false
-      - key: PAYSTACK_PUBLIC_KEY
-        sync: false
-      - key: PAYSTACK_WEBHOOK_SECRET
-        sync: false
-      - key: PAYSTACK_ENCRYPTION_KEY
-        sync: false
-      - key: PAYSTACK_BASE_URL
-        value: https://api.paystack.co
-
-      # ---- Payments: Korapay ----
-      - key: KORAPAY_SECRET_KEY
-        sync: false
-      - key: KORAPAY_PUBLIC_KEY
-        sync: false
-      - key: KORAPAY_WEBHOOK_SECRET
-        sync: false
-      - key: KORAPAY_ENCRYPTION_KEY
-        sync: false
-      - key: KORA_SECRET_KEY
-        sync: false
-      # NOTE: the Korapay provider appends `/api/v1/...` itself, so this base
-      # URL must end at `/merchant` (NOT include `/api/v1`, or the path doubles).
-      - key: KORAPAY_BASE_URL
-        value: https://api.korapay.com/merchant
-      - key: KORAPAY_ENABLED
-        value: "true"
-      - key: KORAPAY_MODE
-        value: live
-      - key: KORAPAY_CALLBACK_URL
-        sync: false
-      - key: KORAPAY_WEBHOOK_URL
-        sync: false
-      - key: KORAPAY_PAYMENT_LINK_URL
-        sync: false
-      - key: KORAPAY_PAYMENT_LINK_ENABLED
-        value: "true"
-
-      # ---- Payment provider selection & failover (Phase 1) ----
-      - key: PAYSTACK_ENABLED
-        value: "true"
-      - key: DEFAULT_PROVIDER
-        value: paystack
-      - key: AUTO_FAILOVER
-        value: "true"
-      - key: PAYMENT_PROVIDER_UNHEALTHY_THRESHOLD
-        value: "3"
-
-      # ---- Creator economy (Phase 6+) ----
-      # Tips + NGN livestream boosts. Impulse, high-frequency, low value — a lower
-      # take-rate than the legacy 40%. Code default stays 40% if unset.
-      - key: TIP_COMMISSION_PERCENT
-        value: "25"
-      - key: ORG_COMMERCE_COMMISSION_PERCENT
-        value: "10"
-      # ---- Commission policy per category (code default 40% if unset) ----
-      # Healthcare priced well below the creator-economy take-rate. Prescriptions
-      # are a capped % (floor so tiny orders still pay a service fee, cap so large
-      # ones never look predatory). These drive the actual escrow/wallet split.
-      - key: CONSULTATION_COMMISSION_PERCENT
-        value: "12"
-      - key: LAB_ORDER_COMMISSION_PERCENT
-        value: "10"
-      - key: HEALTHCARE_BOOKING_COMMISSION_PERCENT
-        value: "10"
-      - key: PRESCRIPTION_FEE_PERCENT
-        value: "5"
-      - key: PRESCRIPTION_FEE_FLOOR
-        value: "100"
-      - key: PRESCRIPTION_FEE_CAP
-        value: "2000"
-      # Creator content licensing to institutions (B2B, one-off).
-      - key: CONTENT_LICENSE_COMMISSION_PERCENT
-        value: "18"
-      # ---- Ship-dark feature flags (default enabled; set false to hide) ----
-      - key: FEATURE_LIFE_NETWORK
-        value: "true"
-      - key: FEATURE_INSTITUTION_CONSOLE
-        value: "true"
-      - key: FEATURE_LIFE_CREDITS
-        value: "true"
-      - key: FEATURE_AI_ASSISTANT
-        value: "true"
-      - key: PHOTO_POST_FEE
-        value: "0"
-      - key: VIDEO_POST_FEE
-        value: "0"
-      - key: FEATURED_POST_FEE
-        value: "0"
-      - key: SUBSCRIPTION_EXPIRY_ENABLED
-        value: "true"
-      - key: SUBSCRIPTION_EXPIRY_INTERVAL_MS
-        value: "300000"
-
-      # ---- Coin economy (Phase 4 / Phase 5) ----
-      - key: COIN_PRICE_NGN_PER_COIN
-        value: "1"
-      - key: COIN_CONVERSION_RATE
-        value: "0.8"
-      - key: COIN_CONVERSION_FEE_PERCENT
-        value: "10"
-
-      # ---- Payment operational tuning ----
-      - key: PAYMENT_WEBHOOK_INBOX_LEASE_MS
-        value: "30000"
-      - key: PAYOUT_WEBHOOK_INBOX_LEASE_MS
-        value: "30000"
-      # ESCROW_FEE_TIERS_JSON is optional. When unset, the service uses its
-      # built-in default NGN fee-tier table (protected-transactions.service.ts).
-      # Set a valid JSON array here only to override the defaults.
-      - key: ESCROW_RELEASE_ATTEMPT_HYDRATE_LIMIT
-        value: "100"
-      - key: ESCROW_STALE_RELEASE_PENDING_MINUTES
-        value: "1440"
-
-      # ---- Realtime: LiveKit Cloud ----
-      - key: LIVEKIT_WS_URL
-        sync: false
-      - key: LIVEKIT_URL
-        sync: false
-      - key: LIVEKIT_API_KEY
-        sync: false
-      - key: LIVEKIT_API_SECRET
-        sync: false
-      # Optional explicit LiveKit server (twirp) base URL for participant admin
-      # (Phase 11). Defaults to LIVEKIT_WS_URL with ws→http when unset.
-      - key: LIVEKIT_API_URL
-        sync: false
-      - key: LIFENEST_RTC_TOKEN_TTL_SECONDS
-        value: "600"
-      - key: LIFENEST_ROOMS_REQUIRE_DURABLE_STORAGE
-        value: "true"
-
-      # ---- Object storage: Cloudflare R2 ----
-      - key: STORAGE_PROVIDER
-        value: r2
-      - key: OBJECT_STORAGE_PROVIDER
-        value: cloudflare_r2
-      - key: OBJECT_STORAGE_REGION
-        value: auto
-      - key: OBJECT_STORAGE_PRIVATE_BUCKET
-        value: lifenest-private
-      - key: OBJECT_STORAGE_PUBLIC_BUCKET
-        value: lifenest-public
-      - key: OBJECT_STORAGE_PRIVATE_PREFIX
-        value: media/private
-      - key: OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS
-        value: "900"
-      - key: OBJECT_STORAGE_MAX_SIGNED_URL_TTL_SECONDS
-        value: "3600"
-      - key: OBJECT_STORAGE_ACCOUNT_ID
-        value: "0bed4106207c5d89911ef2ff66283791"
-      - key: OBJECT_STORAGE_ENDPOINT
-        value: "https://0bed4106207c5d89911ef2ff66283791.r2.cloudflarestorage.com"
-      - key: OBJECT_STORAGE_ACCESS_KEY_ID
-        sync: false
-      - key: OBJECT_STORAGE_SECRET_ACCESS_KEY
-        sync: false
-      - key: OBJECT_STORAGE_PUBLIC_URL
-        sync: false
-
-      # ---- Treasury auto-sweep (off by default; opt-in per environment) ----
-      - key: PLATFORM_SWEEP_ENABLED
-        value: "false"
-      - key: PLATFORM_SWEEP_THRESHOLD
-        value: "50000"
-      - key: PLATFORM_SWEEP_INTERVAL
-        value: "86400000"
-
-      # ---- Media limits ----
-      - key: MEDIA_MAX_UPLOAD_BYTES
-        value: "2147483648"
-      - key: MEDIA_MAX_DURATION_SECONDS
-        value: "7200"
-      - key: MEDIA_ALLOWED_MIME_TYPES
-        value: video/mp4,video/quicktime,image/jpeg,image/png,application/pdf
-      - key: MEDIA_TRANSCODING_CONCURRENCY
-        value: "2"
-
-      # ---- Notifications: Firebase / FCM ----
-      - key: FCM_SERVER_KEY
-        sync: false
-      - key: FIREBASE_PROJECT_ID
-        sync: false
-      - key: FIREBASE_CLIENT_EMAIL
-        sync: false
-      - key: FIREBASE_PRIVATE_KEY
-        sync: false
-      - key: PUSH_NOTIFICATIONS_CONCURRENCY
-        value: "4"
-
-      # ---- Email: SMTP ----
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
-      - key: SMTP_FROM
-        value: "replace-me"
-
-      # ---- SMS: Termii / Twilio ----
-      - key: TERMII_API_KEY
-        sync: false
-      - key: TWILIO_ACCOUNT_SID
-        sync: false
-      - key: TWILIO_AUTH_TOKEN
-        sync: false
-      - key: TWILIO_PHONE_NUMBER
-        value: "replace-me"
-
-      # ---- Monitoring / alerting ----
-      - key: ALERT_WEBHOOK_URL
-        sync: false
-      - key: ALERT_WEBHOOK_TIMEOUT_MS
-        value: "5000"
-      - key: SENTRY_DSN
-        sync: false
-      - key: LOG_LEVEL
-        value: info
-
-      # ---- Healthcare marketplace tuning ----
-      - key: HEALTHCARE_MARKETPLACE_OPS_CONCURRENCY
-        value: "4"
-      - key: HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS
-        value: "5000"
-
-      # ---- Creator earnings maintenance (R4 tip reconciliation + R5 release) ----
-      - key: CREATOR_EARNINGS_MAINTENANCE_CONCURRENCY
-        value: "2"
-      # How often the release + reconciliation tick runs (ms). Default 2 min.
-      - key: CREATOR_EARNINGS_MAINTENANCE_QUEUE_INTERVAL_MS
-        value: "120000"
-      # Orphaned tip debits younger than this (ms) are skipped so an in-flight tip
-      # is never reversed mid-transaction. Default 5 min.
-      - key: TIP_RECON_GRACE_MS
-        value: "300000"
-      # M-2 fail-closed assurance. When 'true', readiness (/api/ready) and worker
-      # bootstrap fail closed if the creator-earnings maintenance subsystem cannot
-      # run (missing scheduler/worker role, Redis down, or processor unregistered),
-      # so a misconfigured deploy cannot silently strand creator earnings. Set to
-      # 'false' ONLY as a deliberate, documented escape hatch.
-      - key: CREATOR_MAINTENANCE_READINESS_REQUIRED
-        value: "true"
-      # Chain-liveness watchdog. Earnings still pending/releasing more than this
-      # many minutes past their hold are "stranded" — the maintenance tick pages
-      # (creator_earnings_maintenance_stranded → ALERT_WEBHOOK_URL) and the signal
-      # is exposed at /api/ops/observability/incidents/stranded_creator_earnings.
-      - key: OBSERVABILITY_STRANDED_EARNINGS_MINUTES
-        value: "30"
-      # Per-process throttle between stranded-earnings pages (ms). Default 1h.
-      - key: STRANDED_EARNINGS_ALERT_INTERVAL_MS
-        value: "3600000"
-
-      # ---- Visit safety ----
-      - key: VISIT_SAFETY_MAX_DURATION_SECONDS
-        value: "7200"
-      - key: VISIT_SAFETY_MIN_DURATION_SECONDS
-        value: "60"
-      - key: VISIT_SAFETY_ABSOLUTE_NO_CHECKOUT_SECONDS
-        value: "10800"
-      - key: VISIT_SAFETY_NO_CHECKOUT_GRACE_SECONDS
-        value: "300"
-      - key: VISIT_SAFETY_NO_CHECKOUT_CONCURRENCY
-        value: "4"
-      - key: VISIT_SAFETY_NO_CHECKOUT_QUEUE_INTERVAL_MS
-        value: "60000"
-      - key: VISIT_SAFETY_HYDRATE_SESSION_LIMIT
-        value: "500"
-      - key: VISIT_SAFETY_HYDRATE_LOG_LIMIT
-        value: "1000"
-
-      # ---- Protected transaction timeouts ----
-      - key: PROTECTED_TRANSACTION_TIMEOUTS_CONCURRENCY
-        value: "4"
-      - key: PROTECTED_TRANSACTION_TIMEOUTS_QUEUE_INTERVAL_MS
-        value: "30000"
-
-      # ---- Moderation ----
-      - key: MODERATION_EVENTS_CONCURRENCY
-        value: "4"
-
-      # ---- Outbox / replay ----
-      - key: OPERATIONAL_OUTBOX_AUTORUN
-        value: "true"
-      - key: REPLAY_PROCESSING_CONCURRENCY
-        value: "4"
-      - key: REALTIME_SCOPE_EVENT_LIMIT
-        value: "1000"
-
-      # ---- Feature flags: core ----
-      - key: LIFENEST_PRISMA_READINESS_CHECK
-        value: "true"
-      - key: ENABLE_SCHEDULER
-        value: "true"
-      - key: ENABLE_WORKER
-        value: "true"
-      - key: ENABLE_NOTIFICATIONS
-        value: "true"
-      - key: LIFENEST_ALLOW_LOCAL_LEASES
-        value: "false"
-
-      # ---- Feature flags: wallet & payments ----
-      - key: WALLET_ENABLED
-        value: "true"
-      - key: WALLET_TOPUP_ENABLED
-        value: "true"
-      - key: MANUAL_TOPUP_ENABLED
-        value: "true"
-      - key: WITHDRAWALS_ENABLED
-        value: "true"
-      - key: RECEIPTS_ENABLED
-        value: "true"
-      - key: LEDGER_ENABLED
-        value: "true"
-      - key: ADMIN_MANUAL_PAYMENT_REVIEW_ENABLED
-        value: "true"
-      - key: PAYMENT_IDEMPOTENCY_ENABLED
-        value: "true"
-      - key: WEBHOOK_IDEMPOTENCY_ENABLED
-        value: "true"
-      - key: PAYMENT_VERIFY_BEFORE_CREDIT
-        value: "true"
-      - key: ESCROW_CREATE_ONLY_AFTER_VERIFIED_PAYMENT
-        value: "true"
-      - key: WALLET_CREDIT_PENDING_TOPUPS
-        value: "false"
-      - key: ACTIVATE_PLAN_ENTITLEMENT_ONLY_AFTER_PAYMENT
-        value: "true"
-      - key: ACTIVATE_SLOT_ENTITLEMENT_ONLY_AFTER_PAYMENT
-        value: "true"
-
-      # ---- Feature flags: withdrawals ----
-      - key: WITHDRAWAL_REQUIRES_KYC
-        value: "true"
-      - key: WITHDRAWAL_REQUIRES_ADMIN_REVIEW
-        value: "true"
-      - key: WITHDRAWAL_LOCK_FUNDS_ON_REQUEST
-        value: "true"
-
-services:
-  # ---- Render Key Value (Free) ----
-  - type: redis
-    name: lifenest-redis
-    plan: free
-    region: frankfurt
-    maxmemoryPolicy: noeviction
-    ipAllowList: []
-
-  # ---- API + Worker: Web Service (Starter) ----
-  # Combined process: serves the API and also runs the BullMQ worker +
-  # scheduler in-process (no standalone lifenest-worker service — see the
-  # architecture note at the top of this file). maxShutdownDelaySeconds is
-  # raised from the API-only 120s to the former worker's 300s so in-flight
-  # jobs get the same graceful-drain window a dedicated worker had.
-  - type: web
-    name: lifenest-api
-    runtime: node
-    plan: starter
-    region: frankfurt
-    autoDeploy: true
-    buildCommand: npm run render:build:api
-    preDeployCommand: npm run render:predeploy:prisma
-    startCommand: npm run render:start:api
-    healthCheckPath: /api/ready
-    maxShutdownDelaySeconds: 300
-    envVars:
-      - fromGroup: lifenest-prod-shared
-      - key: PORT
-        value: "10000"
-      - key: LIFENEST_QUEUE_RUNTIME_ROLE
-        value: api,worker,scheduler
-      - key: QUEUE_RUNTIME_ROLE
-        value: api,worker,scheduler
-      - key: QUEUE_ROLE
-        value: api
-      - key: LIFENEST_INSTANCE_ID
-        value: lifenest-api
-      - key: LIFENEST_LEASE_OWNER_ID
-        value: lifenest-api
-      - key: WEB_CONCURRENCY_INSTANCE
-        value: "1"
-      - key: WORKER_HEALTH_PORT
-        value: "3001"
-      - key: REDIS_URL
-        fromService:
-          name: lifenest-redis
-          type: redis
-          property: connectionString
-
-  # ---- Console: Institution/Admin Web App (Next.js) ----
-  # One Next.js app (apps/admin) serving all browser personas behind login:
-  #   - Platform admin  (/analytics, /moderation, /treasury, /security, …)
-  #   - Institution Console for pharmacies/clinics (/console/*: inventory,
-  #     prescriptions, prescription routing, staff, billing, …)
-  #   - Store owners    (/store/*)
-  # NEXT_PUBLIC_LIFENEST_API_BASE_URL is baked at build time (client-side fetch
-  # target), so it must be present during buildCommand — Render exposes service
-  # env vars to the build. The API whitelists this service's origin via
-  # CORS_ORIGINS in the lifenest-prod-shared group.
-  - type: web
-    name: lifenest-console
-    runtime: node
-    plan: starter
-    region: frankfurt
-    autoDeploy: true
-    buildCommand: npm run render:build:console
-    startCommand: npm run render:start:console
-    healthCheckPath: /console/login
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: NEXT_PUBLIC_LIFENEST_API_BASE_URL
-        value: https://lifenest-api.onrender.com
-
-  # ---- Web App: Flutter consumer app (Docker) ----
-  # The patient/creator app compiled to Flutter web. Render has no native
-  # Flutter runtime, so this is a Docker service: a multi-stage build compiles
-  # the web bundle and serves it with nginx on $PORT. The build context is the
-  # repo root because apps/mobile depends on packages/design-system by path.
-  # The app targets the deployed API via --dart-define baked at image build; its
-  # origin is whitelisted in CORS_ORIGINS above.
-  # Web push (FCM) is off until a Web app is registered in the Firebase
-  # console — fill the ARG defaults in apps/mobile/Dockerfile once you have
-  # them (see the comment there). Render blueprints don't pass custom
-  # --build-arg values to Docker services, so those defaults are the only
-  # place to set them.
-  - type: web
-    name: lifenest-web
-    runtime: docker
-    plan: starter
-    region: frankfurt
-    autoDeploy: true
-    dockerfilePath: apps/mobile/Dockerfile
-    dockerContext: .
-    healthCheckPath: /
+        databases:
+          - name: lifenest-staging-postgres
+            region: ohio
+            plan: basic-256mb
+            databaseName: lifenest_staging
+            user: lifenest_app
+            ipAllowList: []
+            postgresMajorVersion: "16"

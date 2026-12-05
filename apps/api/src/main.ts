@@ -7,40 +7,12 @@ import {
   runtimeDependencySummary,
   validateRuntimeEnvironment,
 } from './common/runtime/runtime-env';
-import { emitFatalAlert, installGlobalCrashHandlers } from './common/observability/alerting';
 import { AppModule } from './app.module';
-import {
-  createLifeNestWorkerRuntime,
-  startWorkerReadinessServer,
-  type LifeNestWorkerRuntime,
-} from './modules/redis/worker-entrypoint';
-import { queueRuntimeCanProcess, queueRuntimeCanSchedule, queueRuntimeRoles } from './modules/redis/queue-contracts';
 
 async function bootstrap() {
-  installGlobalCrashHandlers('lifenest-api');
   process.env.LIFENEST_QUEUE_RUNTIME_ROLE ??= 'api';
   const runtime = validateRuntimeEnvironment({ service: 'api' });
   const port = Number(process.env.PORT ?? 3000);
-
-  // Cost-reduced deployment: when QUEUE_RUNTIME_ROLE includes worker/scheduler
-  // (Render's standalone lifenest-worker service was removed), run the BullMQ
-  // worker + scheduler in this same process instead of a second paid service.
-  const roles = queueRuntimeRoles();
-  let workerRuntime: LifeNestWorkerRuntime | undefined;
-  if (queueRuntimeCanProcess(roles) || queueRuntimeCanSchedule(roles)) {
-    workerRuntime = createLifeNestWorkerRuntime();
-    startWorkerReadinessServer(workerRuntime);
-    workerRuntime.waitUntilReady().catch((error) => {
-      void emitFatalAlert({
-        service: 'lifenest-api',
-        event: 'worker.not_ready',
-        error,
-        context: { runtimeRoles: workerRuntime?.runtimeRoles },
-      }).finally(() => {
-        process.exit(1);
-      });
-    });
-  }
 
   logRuntimeEvent('api.starting', {
     service: 'lifenest-api',
@@ -73,14 +45,12 @@ async function bootstrap() {
       service: 'lifenest-api',
       signal: 'SIGINT',
     }, 'warn');
-    void workerRuntime?.close();
   });
   process.once('SIGTERM', () => {
     logRuntimeEvent('api.shutdown_signal', {
       service: 'lifenest-api',
       signal: 'SIGTERM',
     }, 'warn');
-    void workerRuntime?.close();
   });
 
   await app.listen(port);
@@ -90,7 +60,6 @@ async function bootstrap() {
     port,
     readinessPath: '/api/ready',
     healthPath: '/api/health',
-    workerRolesInProcess: workerRuntime?.runtimeRoles ?? [],
   });
 }
 
@@ -109,11 +78,9 @@ function resolveCorsOrigins() {
 }
 
 bootstrap().catch((error) => {
-  void emitFatalAlert({
+  logRuntimeEvent('api.startup_failed', {
     service: 'lifenest-api',
-    event: 'api.startup_failed',
-    error,
-  }).finally(() => {
-    process.exit(1);
-  });
+    error: error.message,
+  }, 'error');
+  process.exit(1);
 });

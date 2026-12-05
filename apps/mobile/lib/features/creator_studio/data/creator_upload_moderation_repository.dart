@@ -1,4 +1,5 @@
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_json.dart';
 import '../../../core/network/lifenest_api_contracts.dart';
 import '../../../core/storage/storage.dart';
 import '../models/creator_upload_moderation.dart';
@@ -14,6 +15,26 @@ class CreatorUploadModerationRepository {
 
   StorageRepository get _storageRepositoryOrDefault =>
       _storageRepository ?? StorageRepository(_apiClient);
+
+  Future<List<CreatorUploadCaseSummary>> listCreatorUploadCases() async {
+    final response = await _apiClient.get(
+      LifeNestApiEndpoints.moderationCases,
+    );
+    final body = response.body;
+    final records = body is List
+        ? ApiJson.mapList(body)
+        : ApiJson.mapList(
+            ApiJson.map(body)['cases'] ?? ApiJson.map(body)['items'],
+          );
+    return records
+        .where(
+          (json) =>
+              ApiJson.stringValue(json['source']) == 'creator_upload_metadata',
+        )
+        .map(CreatorUploadCaseSummary.fromJson)
+        .where((item) => item.id.isNotEmpty)
+        .toList(growable: false);
+  }
 
   Future<CreatorUploadModerationSubmission> submitMetadata(
     CreatorUploadMetadataSubmissionRequest request,

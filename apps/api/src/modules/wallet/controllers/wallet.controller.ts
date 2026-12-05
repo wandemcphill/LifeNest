@@ -1,11 +1,19 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../../common/auth/current-user.decorator';
-import { canManageSecurity } from '../../../common/auth/roles';
+import { canAdministerPlatform } from '../../../common/auth/roles';
 import { ProtectedAction } from '../../../common/decorators/protected-action.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
+import { ResourceOwner } from '../../../common/decorators/resource-owner.decorator';
 import { ResourceOwnerGuard } from '../../../common/guards/resource-owner.guard';
 import { PilotFreezeCheck } from '../../healthcare-marketplace-ops/healthcare-pilot-freeze.decorator';
 import { WalletAccountType, WalletService } from '../wallet.service';
+import {
+  WalletCreditDto,
+  WalletPayoutDto,
+  WalletPayoutTransitionDto,
+  WalletSettlementDto,
+  WalletWithdrawalDto,
+} from '../dto/wallet-command.dto';
 
 @UseGuards(ResourceOwnerGuard)
 @Controller('wallets')
@@ -13,12 +21,14 @@ export class WalletController {
   constructor(private readonly wallets: WalletService) {}
 
   @Get('ledger-integrity')
-  @Roles('admin', 'moderator')
+  @Roles('admin')
+  @ResourceOwner({ skip: true })
   verifyLedgerIntegrity() {
     return this.wallets.verifyLedgerIntegrity();
   }
 
   @Get('ledger-reconciliation')
+  @ResourceOwner({ skip: true })
   reconcileLedgerBalances(
     @Query('accountId') accountId?: string,
     @CurrentUser() currentUser?: RequestUser,
@@ -28,33 +38,37 @@ export class WalletController {
   }
 
   @Post('settlements')
-  @Roles('admin', 'moderator')
-  settlePayment(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+  @Roles('admin')
+  @ResourceOwner({ skip: true })
+  settlePayment(@Body() body: WalletSettlementDto, @CurrentUser() currentUser?: RequestUser) {
     return this.wallets.settlePayment({
       ...body,
       actorId: currentUser?.id,
-    });
+    } as any);
   }
 
   @Post('settlements/subscriptions')
-  @Roles('admin', 'moderator')
-  settleSubscription(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+  @Roles('admin')
+  @ResourceOwner({ skip: true })
+  settleSubscription(@Body() body: WalletSettlementDto, @CurrentUser() currentUser?: RequestUser) {
     return this.wallets.settleSubscription({
       ...body,
       actorId: currentUser?.id,
-    });
+    } as any);
   }
 
   @Post('settlements/room-rentals')
-  @Roles('admin', 'moderator')
-  settleRoomRental(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+  @Roles('admin')
+  @ResourceOwner({ skip: true })
+  settleRoomRental(@Body() body: WalletSettlementDto, @CurrentUser() currentUser?: RequestUser) {
     return this.wallets.settleRoomRental({
       ...body,
       actorId: currentUser?.id,
-    });
+    } as any);
   }
 
   @Get('payouts')
+  @ResourceOwner({ skip: true })
   listPayouts(
     @Query('accountId') accountId?: string,
     @CurrentUser() currentUser?: RequestUser,
@@ -66,17 +80,19 @@ export class WalletController {
   @Post('payouts')
   @ProtectedAction({ purpose: 'wallet_payout' })
   @PilotFreezeCheck('freeze_payouts')
-  requestPayout(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+  @ResourceOwner({ skip: true })
+  requestPayout(@Body() body: WalletPayoutDto, @CurrentUser() currentUser?: RequestUser) {
     const reference = this.requiredIdempotencyKey(body, 'Wallet payout requests require reference or idempotencyKey.');
     return this.wallets.requestPayout({
       ...body,
       accountId: this.scopedAccountId(body?.accountId, currentUser),
       actorId: currentUser?.id,
       reference,
-    });
+    } as any);
   }
 
   @Get('payouts/:payoutId')
+  @ResourceOwner({ skip: true })
   getPayout(
     @Param('payoutId') payoutId: string,
     @CurrentUser() currentUser?: RequestUser,
@@ -91,44 +107,48 @@ export class WalletController {
   }
 
   @Post('payouts/:payoutId/transitions')
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   @PilotFreezeCheck('freeze_payouts')
+  @ResourceOwner({ skip: true })
   transitionPayout(
     @Param('payoutId') payoutId: string,
-    @Body() body: any,
+    @Body() body: WalletPayoutTransitionDto,
     @CurrentUser() currentUser?: RequestUser,
   ) {
     return this.wallets.transitionPayout({
       ...body,
       payoutId,
       actorId: currentUser?.id,
-    });
+    } as any);
   }
 
   @Get(':accountId')
   getWallet(
     @Param('accountId') accountId: string,
     @Query('accountType') accountType: WalletAccountType = 'customer',
+    @CurrentUser() currentUser?: RequestUser,
   ) {
+    this.assertAccountScope(accountId, currentUser);
     return this.wallets.getWallet(accountId, accountType);
   }
 
   @Get(':accountId/ledger')
-  getLedger(@Param('accountId') accountId: string) {
+  getLedger(@Param('accountId') accountId: string, @CurrentUser() currentUser?: RequestUser) {
+    this.assertAccountScope(accountId, currentUser);
     return this.wallets.getLedger(accountId);
   }
 
   @Post(':accountId/credits')
-  @Roles('admin', 'moderator')
+  @Roles('admin')
   credit(
     @Param('accountId') accountId: string,
-    @Body() body: any,
+    @Body() body: WalletCreditDto,
     @CurrentUser() currentUser?: RequestUser,
   ) {
     return this.wallets.recordCredit({
       accountId,
       amount: Number(body.amount),
-      reason: body.reason,
+      reason: body.reason as any,
       reference: this.requiredIdempotencyKey(body, 'Manual wallet credits require reference or idempotencyKey.'),
       actorId: currentUser?.id,
       metadata: {
@@ -143,7 +163,7 @@ export class WalletController {
   @PilotFreezeCheck('freeze_payouts')
   withdraw(
     @Param('accountId') accountId: string,
-    @Body() body: any,
+    @Body() body: WalletWithdrawalDto,
     @CurrentUser() currentUser?: RequestUser,
   ) {
     return this.wallets.withdraw(
@@ -151,22 +171,7 @@ export class WalletController {
       Number(body.amount),
       currentUser?.id,
       this.requiredIdempotencyKey(body, 'Wallet withdrawals require reference or idempotencyKey.'),
-      this.walletAccountTypeForRole(currentUser?.role),
     );
-  }
-
-  private walletAccountTypeForRole(role?: string): WalletAccountType {
-    switch (role) {
-      case 'creator':
-        return 'creator';
-      case 'doctor':
-      case 'pharmacist':
-      case 'hospital':
-      case 'laboratory':
-        return 'professional';
-      default:
-        return 'customer';
-    }
   }
 
   private requiredIdempotencyKey(body: any, message: string): string {
@@ -182,7 +187,7 @@ export class WalletController {
     requestedAccountId: string | undefined,
     currentUser?: RequestUser,
   ) {
-    if (canManageSecurity(currentUser?.role)) {
+    if (canAdministerPlatform(currentUser?.role)) {
       return requestedAccountId;
     }
 
@@ -201,7 +206,7 @@ export class WalletController {
     accountId: string | undefined,
     currentUser?: RequestUser,
   ) {
-    if (canManageSecurity(currentUser?.role)) {
+    if (canAdministerPlatform(currentUser?.role)) {
       return;
     }
 

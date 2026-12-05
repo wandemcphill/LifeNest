@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_mobile/core/network/api_client.dart';
 import 'package:lifenest_mobile/core/theme.dart';
-import 'package:lifenest_mobile/core/widgets/lifenest_primitives.dart';
 import 'package:lifenest_mobile/features/health_ai/health_ai.dart';
 import 'package:lifenest_mobile/features/health_vault/health_vault.dart';
 
@@ -35,7 +34,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: HealthVaultShell(
           initialSnapshot: initialSnapshot ?? HealthVaultSnapshot.demo(),
           repository: repository,
@@ -145,8 +144,8 @@ void main() {
       await tester.tap(find.text('Reports'));
       await tester.pumpAndSettle();
 
-      final button = tester.widget<LifeNestButton>(
-        find.widgetWithText(LifeNestButton, 'Interpret with AI'),
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Interpret with AI'),
       );
       expect(button.onPressed, isNull);
       expect(openedRoute, isNull);
@@ -320,6 +319,31 @@ void main() {
     expect(find.text('Cached saved reel'), findsOneWidget);
   });
 
+  testWidgets('shows an unavailable state when the repository fails cold', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: LifeNestTheme.build(),
+        home: HealthVaultShell(
+          repository: _FakeHealthVaultRepository(shouldFail: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Health Vault unavailable'), findsOneWidget);
+    expect(find.text('The vault could not be loaded.'), findsOneWidget);
+    expect(find.text('Blood pressure signs worth checking'), findsNothing);
+  });
+
   testWidgets('shows cached Health Vault snapshot before initial fallback', (
     tester,
   ) async {
@@ -341,7 +365,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: HealthVaultShell(
           initialSnapshot: _healthVaultSnapshot(title: 'Initial fallback reel'),
           repository: _FlakyHealthVaultRepository.seededOffline(

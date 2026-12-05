@@ -74,13 +74,6 @@ import type {
   VisitSafetyEventType,
   VisitSafetySessionStatus,
 } from './enums';
-import type {
-  CrisisHandoffStatus,
-  GuardianAccessStatus,
-  LabTestOrderLifecycleStatus,
-  MediaPipelineStatus,
-  PrescriptionLifecycleStatus,
-} from './clinical-lifecycle';
 
 export type JsonObject = Record<string, unknown>;
 
@@ -343,64 +336,6 @@ export interface CreateHealthVaultMilestoneDto {
   occurredAt?: string;
   dueAt?: string;
   noteSummary?: string;
-}
-
-export interface PrescriptionLifecycleDto {
-  id: string;
-  consultationId: string;
-  patientId: string;
-  professionalId: string;
-  status: PrescriptionLifecycleStatus;
-  reviewRequired: boolean;
-  clinicianReviewedAt?: string;
-  pharmacyId?: string;
-  updatedAt: string;
-}
-
-export interface LabTestOrderLifecycleDto {
-  id: string;
-  consultationId: string;
-  patientId: string;
-  professionalId: string;
-  status: LabTestOrderLifecycleStatus;
-  reviewRequired: boolean;
-  abnormalResult: boolean;
-  labId?: string;
-  releasedToPatientAt?: string;
-  updatedAt: string;
-}
-
-export interface CrisisHandoffDto {
-  id: string;
-  source: 'support_group' | 'consultation' | 'moderation' | 'health_ai';
-  status: CrisisHandoffStatus;
-  caseId?: string;
-  assignedToId?: string;
-  acknowledgedAt?: string;
-  resolvedAt?: string;
-  updatedAt: string;
-}
-
-export interface GuardianAccessDto {
-  id: string;
-  minorUserId: string;
-  guardianUserId: string;
-  status: GuardianAccessStatus;
-  consentPolicyVersion: string;
-  grantedAt?: string;
-  expiresAt?: string;
-  updatedAt: string;
-}
-
-export interface MediaPipelineLifecycleDto {
-  id: string;
-  assetId: string;
-  ownerId: string;
-  source: 'nestreel' | 'consultation_attachment' | 'replay' | 'health_vault';
-  status: MediaPipelineStatus;
-  quarantineReason?: string;
-  manifestUrl?: string;
-  updatedAt: string;
 }
 
 export interface AuthUserDto {

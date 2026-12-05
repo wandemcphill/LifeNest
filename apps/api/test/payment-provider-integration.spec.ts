@@ -1,4 +1,3 @@
-import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
@@ -6,11 +5,6 @@ import { KorapayProvider } from '../src/modules/payments/providers/korapay.provi
 import { PaystackProvider } from '../src/modules/payments/providers/paystack.provider';
 
 const nestCommonStub = {
-  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
-  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
-  mixin: <T>(cls: T): T => cls,
-
-  SetMetadata: () => () => undefined,
   Global: () => () => undefined,
   Inject: () => () => undefined,
   Injectable: () => () => undefined,
@@ -22,15 +16,13 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
-const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
-
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStubProxy;
+    return nestCommonStub;
   }
   if (request.includes('operational-outbox.service')) {
     return { OperationalOutboxService: class OperationalOutboxService {} };
@@ -48,9 +40,56 @@ moduleWithLoad._load = function loadWithNestCommonStub(
 const { PaymentService } = require('../src/modules/payments/payment.service') as typeof import(
   '../src/modules/payments/payment.service'
 );
+installSignedPaymentWebhooks(PaymentService);
 const { WalletService } = require('../src/modules/wallet/wallet.service') as typeof import(
   '../src/modules/wallet/wallet.service'
 );
+
+const { createHmac } = require('node:crypto') as typeof import('node:crypto');
+
+function webhookMaterial(provider: string, payload: any) {
+  if (Buffer.isBuffer(payload) || typeof payload === 'string') {
+    return payload;
+  }
+  if (provider === 'korapay' && payload && typeof payload.data === 'object' && payload.data && !Array.isArray(payload.data)) {
+    return JSON.stringify(payload.data);
+  }
+  return JSON.stringify(payload ?? {});
+}
+
+function signPaymentWebhook(input: any) {
+  if (!input || input.allowUnsigned) {
+    if (!input) return input;
+    const { allowUnsigned, ...rest } = input;
+    return rest;
+  }
+  if (input.signature) return input;
+  const provider = input.provider || 'paystack';
+  const payload = input.rawPayload ?? input.payload ?? {};
+  const secret = input.secret || (provider === 'korapay'
+    ? process.env.KORAPAY_WEBHOOK_SECRET || process.env.KORAPAY_SECRET_KEY || process.env.KORA_SECRET_KEY
+    : process.env.PAYSTACK_WEBHOOK_SECRET || process.env.PAYSTACK_SECRET_KEY);
+  if (!secret) return input;
+  const signature = createHmac(provider === 'korapay' ? 'sha256' : 'sha512', secret)
+    .update(webhookMaterial(provider, payload))
+    .digest('hex');
+  const header = provider === 'korapay' ? 'x-korapay-signature' : 'x-paystack-signature';
+  return { ...input, signature, headers: { ...(input.headers || {}), [header]: signature } };
+}
+
+function installSignedPaymentWebhooks(service: { prototype: { processWebhook: Function } }) {
+  if (!process.env.PAYSTACK_WEBHOOK_SECRET && !process.env.PAYSTACK_SECRET_KEY) {
+    process.env.PAYSTACK_WEBHOOK_SECRET = 'test-paystack-webhook-secret';
+  }
+  if (!process.env.KORAPAY_WEBHOOK_SECRET && !process.env.KORAPAY_SECRET_KEY && !process.env.KORA_SECRET_KEY) {
+    process.env.KORAPAY_WEBHOOK_SECRET = 'test-korapay-webhook-secret';
+  }
+  const original = service.prototype.processWebhook;
+  const wrapped = async function (this: unknown, input: any) {
+    return original.call(this, signPaymentWebhook(input));
+  };
+  service.prototype.processWebhook = wrapped;
+}
 
 test('Paystack live initialization calls provider API with subunit amount and bearer auth', async () => {
   const calls: any[] = [];
@@ -127,69 +166,6 @@ test('Korapay live initialization calls provider API with customer and notificat
   assert.deepEqual(calls[0].body.metadata, { purpose: 'consultation' });
   assert.equal(result.checkoutUrl, 'https://checkout.kora.test/LN-KORA-1/pay');
   assert.equal(result.providerExecution, 'live');
-});
-
-test('Korapay disburse posts a bank transfer with idempotency reference, subunit-safe amount and bearer auth', async () => {
-  const calls: any[] = [];
-  const provider = new KorapayProvider({
-    secretKey: 'sk_test_kora',
-    baseUrl: 'https://kora.test/merchant',
-    fetch: async (url, init) => {
-      calls.push({ url, init, body: JSON.parse(String(init.body || '{}')) });
-      return jsonResponse({
-        status: true,
-        message: 'Disbursement queued successfully',
-        data: { reference: 'payout:wp-1', status: 'success' },
-      });
-    },
-  });
-
-  const result = await provider.disburse({
-    amount: 4200,
-    currency: 'ngn',
-    reference: 'payout:wp-1',
-    narration: 'LifeNest creator payout',
-    accountNumber: '0123456789',
-    bankCode: '058',
-    accountName: 'Ada Creator',
-    email: 'ada@example.test',
-  });
-
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'https://kora.test/merchant/api/v1/transactions/disburse');
-  assert.equal(calls[0].init.method, 'POST');
-  assert.equal(calls[0].init.headers.Authorization, 'Bearer sk_test_kora');
-  // `reference` is the provider idempotency key — replays must not double-send.
-  assert.equal(calls[0].body.reference, 'payout:wp-1');
-  assert.equal(calls[0].body.destination.type, 'bank_account');
-  assert.equal(calls[0].body.destination.amount, 4200);
-  assert.equal(calls[0].body.destination.currency, 'NGN');
-  assert.equal(calls[0].body.destination.narration, 'LifeNest creator payout');
-  assert.equal(calls[0].body.destination.bank_account.bank, '058');
-  assert.equal(calls[0].body.destination.bank_account.account, '0123456789');
-  assert.equal(calls[0].body.destination.customer.name, 'Ada Creator');
-  assert.equal(result.provider, 'korapay');
-  assert.equal(result.status, 'success');
-  assert.equal(result.providerReference, 'payout:wp-1');
-});
-
-test('Korapay disburse throws on provider rejection so the payout stays reserved/retryable', async () => {
-  const provider = new KorapayProvider({
-    secretKey: 'sk_test_kora',
-    baseUrl: 'https://kora.test/merchant',
-    fetch: async () => jsonResponse({ status: false, message: 'insufficient balance' }, 400),
-  });
-
-  await assert.rejects(
-    provider.disburse({
-      amount: 100,
-      currency: 'NGN',
-      reference: 'payout:wp-2',
-      accountNumber: '0123456789',
-      bankCode: '058',
-    }),
-    /Korapay disbursement failed \(400\): insufficient balance/,
-  );
 });
 
 test('provider-backed payment initialization suppresses duplicate charges by reference', async () => {

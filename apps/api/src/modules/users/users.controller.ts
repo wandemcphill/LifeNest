@@ -11,6 +11,7 @@ export class UsersController {
   constructor(private readonly users: UserService) {}
 
   @Roles('admin', 'moderator')
+  @ResourceOwner({ skip: true })
   @Get()
   listProfiles() {
     return this.users.listProfiles();

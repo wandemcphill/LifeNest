@@ -2,10 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_mobile/core/navigation/lifenest_route_registry.dart';
 
 void main() {
-  test('registry carries the 86-screen LifeNest UI map', () {
-    expect(LifeNestUiRouteRegistry.routes, hasLength(86));
+  test('registry carries the 91-screen LifeNest UI map', () {
+    expect(LifeNestUiRouteRegistry.routes, hasLength(91));
 
-    for (var index = 1; index <= 86; index += 1) {
+    for (var index = 1; index <= 91; index += 1) {
       final screenId = 'S${index.toString().padLeft(3, '0')}';
       expect(
         LifeNestUiRouteRegistry.findByScreenId(screenId),
@@ -24,10 +24,10 @@ void main() {
       counts.update(route.effectiveStatus, (count) => count + 1);
     }
 
-    expect(LifeNestUiRouteRegistry.routes, hasLength(86));
+    expect(LifeNestUiRouteRegistry.routes, hasLength(91));
     expect(counts, <LifeNestUiRouteStatus, int>{
-      LifeNestUiRouteStatus.scaffolded: 84,
-      LifeNestUiRouteStatus.sourceOnlyPlanned: 2,
+      LifeNestUiRouteStatus.scaffolded: 91,
+      LifeNestUiRouteStatus.sourceOnlyPlanned: 0,
       LifeNestUiRouteStatus.reviewGatedPlaceholder: 0,
     });
   });
@@ -73,34 +73,58 @@ void main() {
     expect(facilityAlias.route.screenId, 'S068');
   });
 
-  test('previously review-gated routes now resolve with real screens', () {
+  test('formerly gated care routes resolve as scaffolded surfaces', () {
     final nextGen = LifeNestUiRouteRegistry.resolve('/districts/nextgen');
     expect(nextGen.isFallback, isFalse);
     expect(nextGen.isReviewGated, isFalse);
     expect(nextGen.route.effectiveStatus, LifeNestUiRouteStatus.scaffolded);
     expect(nextGen.placeholder, isNull);
 
-    final facility = LifeNestUiRouteRegistry.resolve(
-      '/healthcare/facilities/facility_123',
+    final prescription = LifeNestUiRouteRegistry.resolve(
+      '/consultations/prescriptions/rx_123',
     );
-    expect(facility.route.screenId, 'S068');
-    expect(facility.isReviewGated, isFalse);
-    expect(facility.placeholder, isNull);
+    expect(prescription.route.screenId, 'S066');
+    expect(prescription.isReviewGated, isFalse);
+    expect(prescription.placeholder, isNull);
 
-    final supportGroupLive = LifeNestUiRouteRegistry.resolve(
-      '/support/groups/group_123/live',
-    );
-    expect(supportGroupLive.route.screenId, 'S036');
-    expect(supportGroupLive.isReviewGated, isFalse);
-    expect(supportGroupLive.placeholder, isNull);
+    final crisis = LifeNestUiRouteRegistry.resolve('/crisis');
+    expect(crisis.route.screenId, 'S071');
+    expect(crisis.isReviewGated, isFalse);
+    expect(crisis.placeholder, isNull);
   });
 
-  test('no routes remain review-gated', () {
+  test('no registry routes remain review-gated', () {
     final reviewGatedRoutes = LifeNestUiRouteRegistry.routes
         .where((route) => route.isReviewGated)
         .toList(growable: false);
 
     expect(reviewGatedRoutes, isEmpty);
+
+    for (final screenId in <String>[
+      'S008',
+      'S019',
+      'S020',
+      'S021',
+      'S026',
+      'S036',
+      'S056',
+      'S060',
+      'S061',
+      'S062',
+      'S063',
+      'S064',
+      'S065',
+      'S066',
+      'S067',
+      'S068',
+      'S071',
+      'S079',
+    ]) {
+      final route = LifeNestUiRouteRegistry.findByScreenId(screenId);
+      expect(route, isNotNull);
+      expect(route!.isReviewGated, isFalse);
+      expect(route.effectiveStatus, LifeNestUiRouteStatus.scaffolded);
+    }
   });
 
   test(
@@ -179,6 +203,38 @@ void main() {
             'canonical terms.',
       );
     }
+  });
+
+  test('care bridge paths resolve to registered screens', () {
+    expect(
+      LifeNestUiRouteRegistry.resolve('/health-vault').route.screenId,
+      'S086',
+    );
+    expect(
+      LifeNestUiRouteRegistry.resolve('/awareness').route.screenId,
+      'S087',
+    );
+    expect(
+      LifeNestUiRouteRegistry.resolve('/awareness/blood').route.screenId,
+      'S087',
+    );
+    expect(LifeNestUiRouteRegistry.resolve('/blood').route.screenId, 'S087');
+    final report = LifeNestUiRouteRegistry.resolve(
+      '/health-ai/report-interpretation?reportId=report-1',
+    );
+    expect(report.isFallback, isFalse);
+    expect(report.route.screenId, 'S088');
+    final discovery = LifeNestUiRouteRegistry.resolve(
+      '/medical/search-documents/search?reportId=report-route',
+    );
+    expect(discovery.isFallback, isFalse);
+    expect(discovery.route.screenId, 'S089');
+    expect(
+      LifeNestUiRouteRegistry.resolve(
+        '/medical/provider-marketplace',
+      ).route.screenId,
+      'S090',
+    );
   });
 
   test('unknown and empty routes resolve to deep-link fallback', () {

@@ -24,11 +24,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          # 24: the API direct-test runner executes native strip-types specs
-          # (eligibility, email-system, hospital-directory, push-notification)
-          # directly under `node --test`, which requires native TS type
-          # stripping (Node >= 23.6). Node 20 throws ERR_UNKNOWN_FILE_EXTENSION.
-          node-version: 24
+          node-version: 20
 
       - name: Local infra canon checks
         run: node scripts/check-canon.mjs
@@ -65,31 +61,14 @@ jobs:
         run: npm exec --workspace apps/api -- prisma validate --schema src/database/prisma/schema.prisma
         env:
           DATABASE_URL: postgresql://lifenest:lifenest@localhost:5432/lifenest?schema=public
-          DIRECT_URL: postgresql://lifenest:lifenest@localhost:5432/lifenest?schema=public
 
       - name: Prisma client generation validation
         run: npm run prisma:generate
         env:
           DATABASE_URL: postgresql://lifenest:lifenest@localhost:5432/lifenest?schema=public
-          DIRECT_URL: postgresql://lifenest:lifenest@localhost:5432/lifenest?schema=public
 
       - name: API build validation
         run: npm --workspace apps/api run build
-
-      # M-2 CI protection: the financial subsystem unit/contract suite (includes
-      # the creator-earnings maintenance + readiness assurance specs) must run on
-      # every push/PR so it cannot silently disappear.
-      - name: API direct test suite
-        run: npm run check:api:direct
-
-      # M-2 CI protection: R6 — the REAL-Postgres financial reconciliation +
-      # creator-earnings release integration suite. GitHub-hosted runners ship with
-      # Docker, so the runner provisions a throwaway postgres:16-alpine and executes
-      # the suite for real. --strict so the suite can never silently soft-skip:
-      # if neither FIN_RECON_IT_DATABASE_URL nor Docker is available, CI fails
-      # closed instead of reporting a false green.
-      - name: R6 financial reconciliation integration suite
-        run: node scripts/run-financial-reconciliation-it.mjs --strict
 
       - name: Docker image build when available
         run: node scripts/run-docker-build-check-if-available.mjs

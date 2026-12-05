@@ -1,0 +1,96 @@
+{
+  "routes": {
+    "policy": {
+      "responseFields": [
+        "ai",
+        "boosting",
+        "horizontalSwipe",
+        "maxDurationSeconds",
+        "misinformationAmplification",
+        "monetaryActionsAffectRanking",
+        "poweredBy",
+        "trustGate",
+        "verticalSwipe"
+      ]
+    },
+    "feed": {
+      "responseFields": [
+        "strategy",
+        "category",
+        "generatedAt",
+        "maxDurationSeconds",
+        "nextCursor",
+        "items"
+      ]
+    },
+    "edges": {
+      "responseFields": [
+        "reelId",
+        "category",
+        "verticalContext",
+        "leftAlternative",
+        "rightAdjacent",
+        "depthChildren",
+        "rules"
+      ]
+    },
+    "actions": {
+      "allowedActions": ["like", "save", "completion", "tip", "report"],
+      "rejectedLegacyActions": ["boost"],
+      "responseFields": [
+        "reelId",
+        "action",
+        "accepted",
+        "visibility",
+        "moderation",
+        "notification"
+      ]
+    }
+  },
+  "feedItemFields": [
+    "id",
+    "title",
+    "caption",
+    "category",
+    "adjacentCategory",
+    "durationSeconds",
+    "creator",
+    "tags",
+    "thumbnailTone",
+    "mediaUrl",
+    "aiConfidence",
+    "aiConfidenceDisclosure",
+    "professionalEscalationAvailable",
+    "moderation",
+    "visibility"
+  ],
+  "creatorFields": ["id", "displayName", "trustTier", "verified"],
+  "moderationSummaryFields": [
+    "status",
+    "healthClaimReviewRequired",
+    "amplificationAllowed",
+    "publicLabel"
+  ],
+  "visibilityFields": ["poweredBy", "ordering"],
+  "forbiddenPublicFields": [
+    "amountCoins",
+    "auditReasons",
+    "boostCoins",
+    "boostContribution",
+    "boostCount",
+    "boostEffectiveScore",
+    "creatorEarnings",
+    "diminishingBoost",
+    "misinformationRisk",
+    "rankerScore",
+    "rawScore",
+    "scoreBreakdown",
+    "tipSupport",
+    "tipTotal",
+    "trustScore",
+    "visibilityReasons",
+    "visibilityScore",
+    "visibilitySignals",
+    "walletBalance"
+  ]
+}

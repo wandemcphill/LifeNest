@@ -1,3 +1,5 @@
+// Preview-only stub. Routed discovery is features/discovery/ui/discovery_highlights_screen.dart.
+// See lib/features/preview/PREVIEW_ONLY.md.
 import 'package:flutter/material.dart';
 
 class DiscoveryScreen extends StatelessWidget {

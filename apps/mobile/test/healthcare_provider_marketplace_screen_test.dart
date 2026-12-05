@@ -12,7 +12,7 @@ void main() {
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: LifeNestTheme.light(),
+          theme: LifeNestTheme.build(),
           home: const HealthcareProviderMarketplaceScreen(),
         ),
       );
@@ -65,7 +65,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: LifeNestTheme.light(),
+          theme: LifeNestTheme.build(),
           home: HealthcareProviderMarketplaceScreen(
             repository: repository,
             professionalId: 'professional-1',
@@ -101,7 +101,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: HealthcareProviderMarketplaceScreen(
           repository: repository,
           professionalId: 'professional-1',

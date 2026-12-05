@@ -2,23 +2,18 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
   Optional,
   ServiceUnavailableException,
+  forwardRef,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { canManageSecurity } from '../../common/auth/roles';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ReplayProcessingQueue } from '../../queues/replay-processing.queue';
 import { ConsultationService } from '../consultations/consultation.service';
 import { LiveKitTokenService } from '../livekit/services/livekit-token.service';
-import {
-  ROOM_ACCESS_TYPES,
-  RoomAccessService,
-  type RoomAccessType,
-} from './room-access.service';
-import { RoomModerationService } from './room-moderation.service';
 import { RealtimeEventService } from '../realtime/realtime-event.service';
 import { ReplayService } from '../replays/replay.service';
 
@@ -150,8 +145,6 @@ interface HealthcareRoomRecord {
   participants: HealthcareParticipant[];
   messages: HealthcareThreadMessage[];
   recordings?: HealthcareRoomRecording[];
-  accessType?: RoomAccessType;
-  accessPriceNgn?: number;
 }
 
 interface HealthcareThreadMessage {
@@ -272,9 +265,7 @@ export class RoomService {
     @Optional() replays?: ReplayService,
     @Optional() private readonly consultations?: ConsultationService,
     @Optional() private readonly rtcTokens?: LiveKitTokenService,
-    @Optional() private readonly realtime?: RealtimeEventService,
-    @Optional() private readonly roomAccess?: RoomAccessService,
-    @Optional() private readonly roomModeration?: RoomModerationService,
+    @Optional() @Inject(forwardRef(() => RealtimeEventService)) private readonly realtime?: RealtimeEventService,
   ) {
     this.replays = replays || new ReplayService(new ReplayProcessingQueue());
     this.seedFallbackRoom();
@@ -298,12 +289,8 @@ export class RoomService {
         orderBy: [{ status: 'asc' }, { scheduledAt: 'asc' }, { updatedAt: 'desc' }],
       });
 
-      const scopedRooms = rooms
-        .map((room) => this.toRoomRecord(room))
-        .filter((room) => this.canAccessRoomRecord(room, actor));
-
       return Promise.all(
-        scopedRooms.map((room) => this.toHealthcareRoomResponse(room, actor)),
+        rooms.map((room) => this.toHealthcareRoomResponse(room, actor)),
       );
     });
 
@@ -312,20 +299,15 @@ export class RoomService {
     }
 
     return Promise.all(
-      Array.from(this.fallbackRooms.values())
-        .filter((room) => this.canAccessRoomRecord(room, actor))
-        .map((room) => this.toHealthcareRoomResponse(room, actor)),
+      Array.from(this.fallbackRooms.values()).map((room) =>
+        this.toHealthcareRoomResponse(room, actor),
+      ),
     );
   }
 
   async getRoom(roomId: string, actor: any = {}) {
     const room = await this.loadRoom(roomId);
-    this.assertRoomAccess(
-      room,
-      this.actorId(actor),
-      undefined,
-      this.actorAuthRole(actor),
-    );
+    this.assertRoomAccess(room, this.actorId(actor), actor?.role);
     return this.toHealthcareRoomResponse(room, actor);
   }
 
@@ -528,42 +510,12 @@ export class RoomService {
     };
   }
 
-  // Rooms default to FREE. A host may opt into ONE_TIME/SUBSCRIPTION/
-  // INVITE_ONLY at creation time; ONE_TIME requires a positive price so
-  // RoomAccessService.grantPurchase always has something real to charge.
-  private resolveRoomAccessConfig(data: any): {
-    accessType: RoomAccessType;
-    accessPriceNgn?: number;
-  } {
-    const requested = normaliseText(data.accessType)?.toUpperCase();
-    if (!requested) {
-      return { accessType: 'FREE' };
-    }
-    if (!ROOM_ACCESS_TYPES.includes(requested as RoomAccessType)) {
-      throw new BadRequestException(
-        `accessType must be one of ${ROOM_ACCESS_TYPES.join(', ')}.`,
-      );
-    }
-    const accessType = requested as RoomAccessType;
-    if (accessType === 'ONE_TIME') {
-      const price = Number(data.accessPriceNgn);
-      if (!Number.isFinite(price) || price <= 0) {
-        throw new BadRequestException(
-          'accessPriceNgn must be a positive amount for ONE_TIME rooms.',
-        );
-      }
-      return { accessType, accessPriceNgn: price };
-    }
-    return { accessType };
-  }
-
   async createRoom(data: any = {}) {
     this.assertNoDirectLifecycleMutation(data);
     const healthcareType = this.normaliseHealthcareRoomType(
       data.healthcareType ?? data.type ?? data.roomType,
     );
     const hostId = this.resolveHostId(data, healthcareType);
-    const accessConfig = this.resolveRoomAccessConfig(data);
     const roomType = healthcareType === 'consultation' ? 'consultation_room' : 'support_room';
     const participants = this.initialParticipants(data, hostId, healthcareType);
     const scheduledAt = toIso(data.scheduledAt ?? data.scheduledFor ?? data.startsAt);
@@ -590,8 +542,6 @@ export class RoomService {
           creatorOwnsStage: false,
           recordingEnabled: Boolean(data.recordingEnabled),
           scheduledAt: scheduledAt ? new Date(scheduledAt) : undefined,
-          accessType: accessConfig.accessType,
-          accessPriceNgn: accessConfig.accessPriceNgn,
           healthcareParticipants: {
             create: participants.map((participant) => ({
               userId: participant.userId,
@@ -652,8 +602,6 @@ export class RoomService {
       recordingEnabled: Boolean(data.recordingEnabled),
       recordingConsentRequired: Boolean(data.recordingConsentRequired ?? data.recordingEnabled),
       scheduledAt,
-      accessType: accessConfig.accessType,
-      accessPriceNgn: accessConfig.accessPriceNgn,
       createdAt: now,
       updatedAt: now,
       providerVerificationStatus:
@@ -677,52 +625,10 @@ export class RoomService {
     return this.toHealthcareRoomResponse(room);
   }
 
-  async isRoomHost(roomId: string, userId: string): Promise<boolean> {
-    if (!userId) {
-      return false;
-    }
-    const room = await this.loadRoom(roomId);
-    return (room as any).hostId === userId;
-  }
-
-  // Paywall info for a one-time purchase: host (payment recipient), access type,
-  // and the SERVER-authoritative price. Not member-gated — a buyer must be able
-  // to see the price before they can access the room.
-  async getRoomAccessInfo(
-    roomId: string,
-  ): Promise<{ hostId: string; accessType: RoomAccessType; accessPriceNgn: number }> {
-    const room = await this.loadRoom(roomId);
-    const priceRaw = Number((room as any).accessPriceNgn);
-    return {
-      hostId: (room as any).hostId,
-      accessType: ((room as any).accessType as RoomAccessType) ?? 'FREE',
-      accessPriceNgn: Number.isFinite(priceRaw) && priceRaw > 0 ? priceRaw : 0,
-    };
-  }
-
   async joinRoom(roomId: string, data: any = {}) {
     this.assertNoDirectHealthcareMutation(data);
     const actorId = this.requireActorId(data);
     const room = await this.loadRoom(roomId);
-
-    // Phase 10: banned users cannot rejoin.
-    if (this.roomModeration?.isBanned(room.id, actorId)) {
-      throw new ForbiddenException('You have been banned from this room.');
-    }
-
-    // Phase 8: server-side entitlement gate. FREE rooms (and hosts/admins) pass
-    // through; non-FREE rooms require an active subscription, purchase, or invite.
-    if (this.roomAccess) {
-      await this.roomAccess.assertCanJoin(
-        {
-          roomId: room.id,
-          hostId: (room as any).hostId,
-          accessType: ((room as any).accessType as RoomAccessType) ?? 'FREE',
-        },
-        { userId: actorId, isAdmin: canManageSecurity(data.role) },
-      );
-    }
-
     const participant = this.requireHealthcareParticipant(room, actorId, data.role);
 
     if (TERMINAL_LIFECYCLES.has(room.healthcareLifecycle)) {
@@ -1293,8 +1199,6 @@ export class RoomService {
       );
     }
 
-    this.assertLinkedConsultationLifecycleAllowed(room, input.toLifecycle);
-
     const durable = await this.tryPrisma(async (client) => {
       const updated = await client.room.update({
         where: { id: room.id },
@@ -1331,9 +1235,7 @@ export class RoomService {
       });
 
       this.durableVersions.set(updated.id, updated.healthcareLifecycleEvents?.length || currentVersion + 1);
-      const record = this.toRoomRecord(updated);
-      this.syncLinkedConsultationLifecycle(record);
-      return record;
+      return this.toRoomRecord(updated);
     });
 
     if (durable) {
@@ -1365,7 +1267,6 @@ export class RoomService {
         ? nowIso()
         : fallback.endedAt;
     fallback.updatedAt = nowIso();
-    this.syncLinkedConsultationLifecycle(fallback);
     return fallback;
   }
 
@@ -1426,72 +1327,17 @@ export class RoomService {
       throw new ForbiddenException('Recording consent has not been granted.');
     }
 
-    const consultationId = normaliseText(room.consultationId ?? data.consultationId);
+    const consultationId = normaliseText(data.consultationId);
     if (consultationId && this.consultations) {
       const booking = this.consultations.getConsultation(consultationId);
-      if (!booking) {
-        throw new ForbiddenException('Linked consultation booking was not found.');
-      }
-
       if (
+        booking &&
         participant.userId !== booking.patientId &&
         participant.userId !== booking.professionalId &&
         participant.role !== 'clinical_moderator'
       ) {
         throw new ForbiddenException('You do not have access to this consultation room.');
       }
-
-      if (booking.status === 'cancelled') {
-        throw new ForbiddenException('This consultation has been cancelled.');
-      }
-
-      if (booking.paymentStatus !== 'paid' && participant.role !== 'clinical_moderator') {
-        throw new ForbiddenException('Consultation payment must be confirmed before room entry.');
-      }
-    }
-  }
-
-  private assertLinkedConsultationLifecycleAllowed(
-    room: HealthcareRoomRecord,
-    toLifecycle: HealthcareRoomLifecycle,
-  ) {
-    if (room.healthcareType !== 'consultation' || !room.consultationId || !this.consultations) {
-      return;
-    }
-
-    const booking = this.consultations.getConsultation(room.consultationId);
-    if (!booking) {
-      throw new ForbiddenException('Linked consultation booking was not found.');
-    }
-
-    if (booking.status === 'cancelled') {
-      throw new ForbiddenException('This consultation has been cancelled.');
-    }
-
-    if (toLifecycle === 'active' && booking.paymentStatus !== 'paid') {
-      throw new ForbiddenException('Consultation payment must be confirmed before going live.');
-    }
-  }
-
-  private syncLinkedConsultationLifecycle(room: HealthcareRoomRecord) {
-    if (room.healthcareType !== 'consultation' || !room.consultationId || !this.consultations) {
-      return;
-    }
-
-    const booking = this.consultations.getConsultation(room.consultationId);
-    if (!booking) {
-      return;
-    }
-
-    if (
-      room.healthcareLifecycle === 'active' &&
-      (booking.status === 'booked' || booking.status === 'confirmed')
-    ) {
-      this.consultations.startConsultation(room.consultationId);
-    }
-
-    if (room.healthcareLifecycle === 'ended' && booking.status === 'live') {
-      this.consultations.completeConsultation(room.consultationId);
     }
   }
 
@@ -1721,11 +1567,6 @@ export class RoomService {
       endedAt: toIso(room.endedAt),
       createdAt: toIso(room.createdAt) || nowIso(),
       updatedAt: toIso(room.updatedAt) || nowIso(),
-      accessType: (room.accessType as RoomAccessType) || 'FREE',
-      accessPriceNgn:
-        room.accessPriceNgn === null || room.accessPriceNgn === undefined
-          ? undefined
-          : Number(room.accessPriceNgn),
       participants: (room.healthcareParticipants || []).map((participant) => ({
         userId: participant.userId,
         role: participant.role,
@@ -1773,8 +1614,6 @@ export class RoomService {
       patientId: record.patientId,
       providerId: record.providerId,
       recordingEnabled: Boolean(record.recordingEnabled),
-      accessType: record.accessType || 'FREE',
-      accessPriceNgn: record.accessPriceNgn,
       scheduledAt: record.scheduledAt,
       startedAt: record.startedAt,
       endedAt: record.endedAt,
@@ -1992,38 +1831,25 @@ export class RoomService {
     return participant;
   }
 
-  private canAccessRoomRecord(room: HealthcareRoomRecord, actor: any = {}) {
-    if (canManageSecurity(this.actorAuthRole(actor))) {
-      return true;
-    }
-
-    const actorId = this.actorId(actor);
-    if (!actorId) {
+  async hasActiveParticipant(roomId: string, userId: string): Promise<boolean> {
+    const normalizedUserId = `${userId || ''}`.trim();
+    if (!normalizedUserId) {
       return false;
     }
 
-    return Boolean(
-      room.hostId === actorId ||
-        room.patientId === actorId ||
-        room.providerId === actorId ||
-        room.participants.some(
-          (participant) => participant.userId === actorId && !participant.removedAt,
-        ),
-    );
+    try {
+      const room = await this.loadRoom(roomId);
+      return room.participants.some(
+        (participant) => participant.userId === normalizedUserId && !participant.removedAt,
+      );
+    } catch {
+      return false;
+    }
   }
 
-  private assertRoomAccess(
-    room: HealthcareRoomRecord,
-    userId?: string,
-    requestedRole?: unknown,
-    actorRole?: unknown,
-  ) {
-    if (canManageSecurity(actorRole)) {
-      return;
-    }
-
+  private assertRoomAccess(room: HealthcareRoomRecord, userId?: string, requestedRole?: unknown) {
     if (!userId) {
-      throw new ForbiddenException('Room access requires a signed-in participant.');
+      return;
     }
 
     this.requireHealthcareParticipant(room, userId, requestedRole);
@@ -2042,10 +1868,6 @@ export class RoomService {
     return normaliseText(
       data?.currentUser?.id ?? data?.actorId ?? data?.userId ?? data?.uid ?? data?.participantId,
     );
-  }
-
-  private actorAuthRole(data: any) {
-    return data?.currentUser?.role ?? data?.authRole;
   }
 
   private assertNoDirectLifecycleMutation(data: any = {}) {

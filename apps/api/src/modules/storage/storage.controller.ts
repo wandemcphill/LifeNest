@@ -16,13 +16,14 @@ import {
   type RequestUser,
 } from '../../common/auth/current-user.decorator';
 import { StorageService } from './storage.service';
+import { StorageCompleteUploadDto, StorageUploadUrlDto } from './dto/storage-upload.dto';
 
 @Controller('storage')
 export class StorageController {
   constructor(private readonly storage: StorageService) {}
 
   @Post('upload-url')
-  requestUploadUrl(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+  requestUploadUrl(@Body() body: StorageUploadUrlDto, @CurrentUser() currentUser?: RequestUser) {
     return this.storage.requestUploadUrl({
       assetType: body.assetType,
       ownerId: currentUser?.id ?? body.ownerId,
@@ -33,11 +34,11 @@ export class StorageController {
       visibility: body.visibility,
       metadata: body.metadata,
       expiresInSeconds: body.expiresInSeconds,
-    });
+    } as any);
   }
 
   @Post('complete')
-  completeUpload(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+  completeUpload(@Body() body: StorageCompleteUploadDto, @CurrentUser() currentUser?: RequestUser) {
     return this.storage.completeUpload({
       assetId: body.assetId,
       ownerId: currentUser?.id ?? body.ownerId,
@@ -48,7 +49,7 @@ export class StorageController {
       sizeBytes: body.sizeBytes,
       filename: body.filename,
       metadata: body.metadata,
-    });
+    } as any);
   }
 
   @Get('download-url')
@@ -62,62 +63,6 @@ export class StorageController {
       expiresInSeconds: query.expiresInSeconds
         ? Number(query.expiresInSeconds)
         : undefined,
-    });
-  }
-
-  @Get('playback-url')
-  getPlaybackUrl(@Query() query: any, @CurrentUser() currentUser?: RequestUser) {
-    return this.storage.getPlaybackUrl({
-      assetId: query.assetId,
-      ownerId: currentUser?.id ?? query.ownerId,
-      bucket: query.bucket,
-      objectKey: query.objectKey,
-      expiresInSeconds: query.expiresInSeconds
-        ? Number(query.expiresInSeconds)
-        : undefined,
-    });
-  }
-
-  @Post('scan')
-  runScan(@Body() body: any) {
-    return this.storage.runScan({
-      assetId: body.assetId,
-      bucket: body.bucket,
-      objectKey: body.objectKey,
-      scanner: body.scanner,
-      clean: body.clean,
-      reason: body.reason,
-    });
-  }
-
-  @Post('transcode')
-  persistTranscodeManifest(@Body() body: any) {
-    return this.storage.persistTranscodeManifest({
-      assetId: body.assetId,
-      bucket: body.bucket,
-      objectKey: body.objectKey,
-      qualities: body.qualities,
-      moderationStatus: body.moderationStatus,
-    });
-  }
-
-  @Post('quarantine')
-  quarantineAsset(@Body() body: any) {
-    return this.storage.quarantineAsset({
-      assetId: body.assetId,
-      bucket: body.bucket,
-      objectKey: body.objectKey,
-      reason: body.reason,
-    });
-  }
-
-  @Post('delete')
-  deleteAsset(@Body() body: any) {
-    return this.storage.deleteAsset({
-      assetId: body.assetId,
-      bucket: body.bucket,
-      objectKey: body.objectKey,
-      reason: body.reason,
     });
   }
 

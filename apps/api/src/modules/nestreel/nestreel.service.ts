@@ -1,22 +1,12 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
   Optional,
-  ServiceUnavailableException,
-  UnauthorizedException,
 } from '@nestjs/common';
-import type { RequestUser } from '../../common/auth/current-user.decorator';
-import { canManageSecurity } from '../../common/auth/roles';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { NestPulseService } from '../nestpulse/nestpulse.service';
-import { PostingFeeService } from '../posting-fees/posting-fee.service';
-import { RealtimeEventService } from '../realtime/realtime-event.service';
-import {
-  type MediaPipelineManifest,
-  StorageService,
-} from '../storage/storage.service';
+import { RealtimeEventService } from '../realtime';
 import {
   rankNestReelCandidate,
   type NestReelRankCandidate,
@@ -133,18 +123,6 @@ export interface NestReelActionInput {
   idempotencyKey?: string;
 }
 
-export interface NestReelMediaPublicationInput {
-  assetId?: string;
-  mediaUrl?: string;
-}
-
-export interface NestReelMediaPublicationResult {
-  reelId: string;
-  assetId: string;
-  publishedAt: string;
-  item: NestReelFeedItem;
-}
-
 interface NestReelSeed {
   id: string;
   title: string;
@@ -155,14 +133,6 @@ interface NestReelSeed {
   tags: string[];
   thumbnailTone: string;
   mediaUrl?: string;
-  mediaAssetId?: string;
-  mediaManifestObjectKey?: string;
-  mediaPipelineStatus?: string;
-  mediaScanStatus?: string;
-  mediaModerationStatus?: string;
-  mediaManifestReady?: boolean;
-  mediaObjectsWritten?: boolean;
-  mediaPublishedAt?: string;
   aiConfidence: number;
   professionalEscalationAvailable: boolean;
   trustScore: number;
@@ -429,8 +399,6 @@ export class NestReelService {
     private readonly nestPulse: NestPulseService,
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly realtime?: RealtimeEventService,
-    @Optional() private readonly storage?: StorageService,
-    @Optional() private readonly postingFees?: PostingFeeService,
   ) {}
 
   private readonly actionOverrides = new Map<
@@ -703,93 +671,6 @@ export class NestReelService {
     );
   }
 
-  async publishMediaAsset(
-    reelId: string,
-    input: NestReelMediaPublicationInput,
-    currentUser?: RequestUser,
-  ): Promise<NestReelMediaPublicationResult> {
-    if (!currentUser?.id) {
-      throw new UnauthorizedException('Sign-in is required to publish media.');
-    }
-
-    const reel = await this.requireReel(reelId);
-    if (reel.creator.id !== currentUser.id && !canManageSecurity(currentUser.role)) {
-      throw new ForbiddenException('Only the creator or a security admin can publish this reel.');
-    }
-
-    if (!this.prisma?.nestReel?.upsert || !this.prisma?.$transaction) {
-      throw new ServiceUnavailableException(
-        'NestReel publication persistence is unavailable.',
-      );
-    }
-
-    if (!this.storage?.getReadyPublicMediaAssetForOwner) {
-      throw new ServiceUnavailableException(
-        'Storage media readiness checks are unavailable.',
-      );
-    }
-
-    const asset = await this.storage.getReadyPublicMediaAssetForOwner({
-      assetId: input.assetId,
-      ownerId: reel.creator.id,
-      allowedAssetTypes: ['nestreel_video'],
-    });
-
-    const mediaUrl = this.normalizePublicationUrl(input.mediaUrl);
-    if (!mediaUrl) {
-      throw new BadRequestException('A public media URL is required.');
-    }
-
-    // Phase 7: charge the creator posting fee before publishing. The fee
-    // subsystem is mandatory — publishing fails closed if it is unavailable
-    // rather than silently publishing for free. Insufficient balance throws
-    // inside chargeForPost, so publication never proceeds without payment.
-    if (!this.postingFees?.chargeForPost) {
-      throw new ServiceUnavailableException(
-        'Posting fee enforcement is unavailable.',
-      );
-    }
-    await this.postingFees.chargeForPost({
-      creatorId: reel.creator.id,
-      postType: 'VIDEO',
-      reference: `nestreel:${reel.id}`,
-      actorId: currentUser.id,
-    });
-
-    const publishedAt = new Date().toISOString();
-    const manifest = asset.metadata?.manifest as MediaPipelineManifest | undefined;
-    const updated = {
-      ...reel,
-      mediaUrl,
-      mediaAssetId: asset.id,
-      mediaManifestObjectKey: manifest?.manifestObjectKey,
-      mediaPipelineStatus: 'ready',
-      mediaScanStatus: asset.scanStatus,
-      mediaModerationStatus: asset.moderationStatus,
-      mediaManifestReady: true,
-      mediaObjectsWritten: true,
-      mediaPublishedAt: publishedAt,
-    } satisfies NestReelSeed;
-
-    await this.prisma.$transaction(async (tx) => {
-      await tx.nestReel.upsert({
-        where: { id: reel.id },
-        update: this.toPrismaReelData(updated),
-        create: {
-          id: reel.id,
-          ...this.toPrismaReelData(updated),
-        },
-      });
-    });
-
-    return {
-      reelId: reel.id,
-      assetId: asset.id,
-      publishedAt,
-      item: this.toFeedItem(updated),
-    };
-  }
-
   private async allReels(): Promise<NestReelSeed[]> {
     const persisted = await this.reelsFromPrisma();
 
@@ -900,62 +781,12 @@ export class NestReelService {
       },
       tags: [...reel.tags],
       thumbnailTone: reel.thumbnailTone,
-      mediaUrl: this.publicMediaUrl(reel),
+      mediaUrl: reel.mediaUrl,
       aiConfidence: this.cap(reel.aiConfidence),
       professionalEscalationAvailable: reel.professionalEscalationAvailable,
       moderation: this.moderationSummary(reel),
       visibility,
     };
-  }
-
-  private normalizePublicationUrl(value?: string): string | undefined {
-    const url = typeof value === 'string' ? value.trim() : '';
-    if (!url) {
-      return undefined;
-    }
-
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      throw new BadRequestException('Public media URL is invalid.');
-    }
-
-    if (parsed.protocol !== 'https:') {
-      throw new BadRequestException('Public media URLs must use https.');
-    }
-
-    return parsed.toString();
-  }
-
-  private publicMediaUrl(reel: NestReelSeed): string | undefined {
-    const mediaUrl =
-      typeof reel.mediaUrl === 'string' && reel.mediaUrl.trim()
-        ? reel.mediaUrl.trim()
-        : undefined;
-
-    if (!mediaUrl || !this.mediaPublicationReady(reel)) {
-      return undefined;
-    }
-
-    return mediaUrl;
-  }
-
-  private mediaPublicationReady(reel: NestReelSeed): boolean {
-    return Boolean(
-      reel.mediaAssetId &&
-        reel.mediaManifestObjectKey &&
-        reel.mediaPipelineStatus === 'ready' &&
-        ['passed', 'clean', 'not_required'].includes(
-          reel.mediaScanStatus || '',
-        ) &&
-        ['approved', 'not_required'].includes(
-          reel.mediaModerationStatus || '',
-        ) &&
-        reel.mediaManifestReady &&
-        reel.mediaObjectsWritten &&
-        reel.mediaPublishedAt,
-    );
   }
 
   private visibility(reel: NestReelSeed): NestReelFeedItem['visibility'] {
@@ -1079,16 +910,6 @@ export class NestReelService {
 
   private round(value: number) {
     return Math.round(value * 1000) / 1000;
-  }
-
-  private optionalIso(value: unknown): string | undefined {
-    if (value instanceof Date) {
-      return value.toISOString();
-    }
-
-    return typeof value === 'string' && value.trim()
-      ? value.trim()
-      : undefined;
   }
 
   private async reelsFromPrisma(): Promise<NestReelSeed[] | undefined> {
@@ -1231,16 +1052,6 @@ export class NestReelService {
       tags: [...reel.tags],
       thumbnailTone: reel.thumbnailTone,
       mediaUrl: reel.mediaUrl,
-      mediaAssetId: reel.mediaAssetId,
-      mediaManifestObjectKey: reel.mediaManifestObjectKey,
-      mediaPipelineStatus: reel.mediaPipelineStatus,
-      mediaScanStatus: reel.mediaScanStatus,
-      mediaModerationStatus: reel.mediaModerationStatus,
-      mediaManifestReady: Boolean(reel.mediaManifestReady),
-      mediaObjectsWritten: Boolean(reel.mediaObjectsWritten),
-      mediaPublishedAt: reel.mediaPublishedAt
-        ? new Date(reel.mediaPublishedAt)
-        : undefined,
       aiConfidence: this.cap(reel.aiConfidence),
       professionalEscalationAvailable: reel.professionalEscalationAvailable,
       trustScore: this.cap(reel.trustScore),
@@ -1274,14 +1085,6 @@ export class NestReelService {
       tags: Array.isArray(row.tags) ? [...row.tags] : [],
       thumbnailTone: row.thumbnailTone,
       mediaUrl: row.mediaUrl ?? undefined,
-      mediaAssetId: row.mediaAssetId ?? undefined,
-      mediaManifestObjectKey: row.mediaManifestObjectKey ?? undefined,
-      mediaPipelineStatus: row.mediaPipelineStatus ?? undefined,
-      mediaScanStatus: row.mediaScanStatus ?? undefined,
-      mediaModerationStatus: row.mediaModerationStatus ?? undefined,
-      mediaManifestReady: Boolean(row.mediaManifestReady),
-      mediaObjectsWritten: Boolean(row.mediaObjectsWritten),
-      mediaPublishedAt: this.optionalIso(row.mediaPublishedAt),
       aiConfidence: this.cap(Number(row.aiConfidence) || 0),
       professionalEscalationAvailable: Boolean(
         row.professionalEscalationAvailable,

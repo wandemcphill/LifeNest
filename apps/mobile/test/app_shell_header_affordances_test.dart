@@ -2,20 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
 import 'package:lifenest_mobile/core/navigation/lifenest_navigation_shell.dart';
+import 'package:lifenest_mobile/core/navigation/lifenest_route_dispatcher.dart';
 import 'package:lifenest_mobile/core/network/api_client.dart';
 import 'package:lifenest_mobile/core/providers/lifenest_providers.dart';
 import 'package:lifenest_mobile/core/widgets/lifenest_primitives.dart';
 import 'package:lifenest_mobile/features/notifications/data/notifications_repository.dart';
+import 'package:lifenest_mobile/main.dart';
 import 'package:lifenest_mobile/navigation/app_shell.dart';
 
 void main() {
+  RouteFactory signedInRoutes() {
+    return LifeNestRouteDispatcher.onGenerateRouteWithDependencies(
+      LifeNestRouteDependencies.fromProviders(
+        LifeNestProviders.local(),
+        startSignedIn: true,
+      ),
+    );
+  }
+
   group('App shell header affordances', () {
     testWidgets('exposes search, notifications, cart, and safety resources', (
       tester,
     ) async {
-      await tester.pumpWidget(
-        MaterialApp(home: AppShell(providers: LifeNestProviders.local())),
-      );
+      await tester.pumpWidget(LifeNestApp(onGenerateRoute: signedInRoutes()));
       await tester.pump();
 
       expect(find.byTooltip('Search'), findsOneWidget);
@@ -89,9 +98,7 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      await tester.pumpWidget(
-        MaterialApp(home: AppShell(providers: LifeNestProviders.local())),
-      );
+      await tester.pumpWidget(LifeNestApp(onGenerateRoute: signedInRoutes()));
       await tester.pump();
 
       expect(find.text('Safety'), findsOneWidget);

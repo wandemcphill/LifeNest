@@ -48,6 +48,7 @@ export interface UserProfile {
     interestsSelected: boolean;
     safetyConsentAccepted: boolean;
     profileComplete: boolean;
+    parentGuardianReviewRequested: boolean;
   };
   updatedAt: string;
 }
@@ -80,6 +81,7 @@ export class UserService {
       bio?: string;
       avatarUrl?: string;
       safetyConsentAccepted?: boolean;
+      parentGuardianReviewRequested?: boolean;
     } = {},
   ) {
     const profile = this.ensureProfile(userId);
@@ -94,6 +96,10 @@ export class UserService {
           input.safetyConsentAccepted === undefined
             ? profile.onboarding.safetyConsentAccepted
             : input.safetyConsentAccepted === true,
+        parentGuardianReviewRequested:
+          input.parentGuardianReviewRequested === undefined
+            ? profile.onboarding.parentGuardianReviewRequested
+            : input.parentGuardianReviewRequested === true,
       },
       updatedAt: new Date().toISOString(),
     });
@@ -288,6 +294,7 @@ export class UserService {
         interestsSelected: false,
         safetyConsentAccepted: false,
         profileComplete: false,
+        parentGuardianReviewRequested: false,
       },
       updatedAt: now,
     };

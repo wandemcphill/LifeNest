@@ -14,11 +14,9 @@ class LifeNestDistrictThemeData
   final String summary;
   final Color primary;
   final Color primaryDark;
-  final Color onPrimary;
   final Color surface;
   final Color surfaceAlt;
   final Color accent;
-  final Color secondaryAccent;
   final Color glow;
   final List<Color> gradientStops;
 
@@ -31,14 +29,32 @@ class LifeNestDistrictThemeData
     required this.summary,
     required this.primary,
     required this.primaryDark,
-    required this.onPrimary,
     required this.surface,
     required this.surfaceAlt,
     required this.accent,
-    required this.secondaryAccent,
     required this.glow,
     required this.gradientStops,
   });
+
+  static const paper = LifeNestDistrictThemeData(
+    token: 'lifenest.neutral',
+    id: 'lifenest',
+    label: 'LifeNest',
+    routeSegment: '',
+    subtitle: '',
+    summary: '',
+    primary: Color(0xFF18181B),
+    primaryDark: Color(0xFF18181B),
+    surface: Color(0xFFF6F4F0),
+    surfaceAlt: Color(0xFFE7E5E4),
+    accent: Color(0xFF18181B),
+    glow: Color(0x2618181B),
+    gradientStops: [
+      Color(0xFF18181B),
+      Color(0xFF3F3F46),
+      Color(0xFF18181B),
+    ],
+  );
 
   factory LifeNestDistrictThemeData.fromDistrict(LifeNestDistrict district) {
     return LifeNestDistrictThemeData(
@@ -50,11 +66,9 @@ class LifeNestDistrictThemeData
       summary: district.summary,
       primary: Color(district.primaryColorValue),
       primaryDark: Color(district.primaryDarkColorValue),
-      onPrimary: Color(district.onPrimaryColorValue),
       surface: Color(district.softColorValue),
       surfaceAlt: Color(district.surfaceAltColorValue),
       accent: Color(district.accentColorValue),
-      secondaryAccent: Color(district.secondaryAccentColorValue),
       glow: Color(district.glowColorValue),
       gradientStops: List<Color>.unmodifiable(
         district.gradientColorValues.map(Color.new),
@@ -93,11 +107,9 @@ class LifeNestDistrictThemeData
     String? summary,
     Color? primary,
     Color? primaryDark,
-    Color? onPrimary,
     Color? surface,
     Color? surfaceAlt,
     Color? accent,
-    Color? secondaryAccent,
     Color? glow,
     List<Color>? gradientStops,
   }) {
@@ -110,11 +122,9 @@ class LifeNestDistrictThemeData
       summary: summary ?? this.summary,
       primary: primary ?? this.primary,
       primaryDark: primaryDark ?? this.primaryDark,
-      onPrimary: onPrimary ?? this.onPrimary,
       surface: surface ?? this.surface,
       surfaceAlt: surfaceAlt ?? this.surfaceAlt,
       accent: accent ?? this.accent,
-      secondaryAccent: secondaryAccent ?? this.secondaryAccent,
       glow: glow ?? this.glow,
       gradientStops: gradientStops ?? this.gradientStops,
     );
@@ -138,11 +148,9 @@ class LifeNestDistrictThemeData
       summary: t < 0.5 ? summary : other.summary,
       primary: Color.lerp(primary, other.primary, t)!,
       primaryDark: Color.lerp(primaryDark, other.primaryDark, t)!,
-      onPrimary: Color.lerp(onPrimary, other.onPrimary, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
       surfaceAlt: Color.lerp(surfaceAlt, other.surfaceAlt, t)!,
       accent: Color.lerp(accent, other.accent, t)!,
-      secondaryAccent: Color.lerp(secondaryAccent, other.secondaryAccent, t)!,
       glow: Color.lerp(glow, other.glow, t)!,
       gradientStops: _lerpGradientStops(gradientStops, other.gradientStops, t),
     );

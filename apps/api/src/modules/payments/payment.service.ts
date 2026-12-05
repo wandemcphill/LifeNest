@@ -1,18 +1,13 @@
 import type { OnModuleInit } from '@nestjs/common';
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import {
   compactCorrelation,
   logRuntimeEvent,
 } from '../../common/observability/runtime-logger';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { ConsultationService } from '../consultations/consultation.service';
-import {
-  CommissionCategory,
-  CommissionPolicyService,
-} from '../commission-policy/commission-policy.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
-import { RealtimeEventService } from '../realtime/realtime-event.service';
+import { RealtimeEventService } from '../realtime';
 import {
   WalletAccountType,
   WalletLedgerEntry,
@@ -23,11 +18,6 @@ import {
 } from '../wallet/wallet.service';
 import { KorapayProvider } from './providers/korapay.provider';
 import { PaystackProvider } from './providers/paystack.provider';
-import {
-  PaymentProviderRegistry,
-  type ProviderStatusSnapshot,
-  type ProviderToggleConfig,
-} from './providers/provider-registry';
 
 export type PaymentProviderName = 'paystack' | 'korapay';
 
@@ -38,7 +28,6 @@ export type PaymentPurpose =
   | 'room_rental'
   | 'tip'
   | 'wallet_topup'
-  | 'coin_purchase'
   | 'other';
 
 export type PaymentRecipientType =
@@ -82,10 +71,8 @@ export interface PaymentSplit {
   readonly grossAmount: number;
   readonly platformAmount: number;
   readonly recipientAmount: number;
-  // Widened from the old literal 40/60 — resolved per category by
-  // CommissionPolicyService; defaults remain 40/60 until a category is re-priced.
-  readonly platformPercentage: number;
-  readonly recipientPercentage: number;
+  readonly platformPercentage: 40;
+  readonly recipientPercentage: 60;
 }
 
 export interface PaymentReconciliationSettlementBreakdown {
@@ -186,16 +173,6 @@ export type ProtectedPaymentReversalHandler = (
   transaction: PaymentTransaction,
   reversalStatus: Extract<PaymentStatus, 'refunded' | 'reversed'>,
 ) => Promise<PaymentReversalAccountingResult | undefined>;
-
-/** Fulfillment hook for `coin_purchase` transactions (credits the CoinWallet). */
-export type CoinPurchaseSettlementHandler = (
-  transaction: PaymentTransaction,
-) => Promise<Record<string, unknown> | undefined>;
-
-export type CoinPurchaseReversalHandler = (
-  transaction: PaymentTransaction,
-  reversalStatus: Extract<PaymentStatus, 'refunded' | 'reversed'>,
-) => Promise<Record<string, unknown> | undefined>;
 
 export interface WebhookReceiptIdempotencyStatus {
   readonly provider: PaymentProviderName;
@@ -327,6 +304,7 @@ interface ProviderClient {
     readonly metadata?: Record<string, unknown>;
   }): Promise<Readonly<Record<string, unknown>>>;
   createRefund?(input: Record<string, unknown>): Promise<unknown>;
+  verifyTransaction?(reference: string): Promise<unknown>;
 }
 
 const ALLOWED_PROVIDERS: PaymentProviderName[] = ['paystack', 'korapay'];
@@ -344,16 +322,12 @@ const WEBHOOK_INBOX_LEASE_MS = Number(process.env.PAYMENT_WEBHOOK_INBOX_LEASE_MS
 export class PaymentService implements OnModuleInit {
   private readonly paystackProvider = new PaystackProvider();
   private readonly korapayProvider = new KorapayProvider();
-  private readonly providerRegistry: PaymentProviderRegistry;
   private readonly transactions = new Map<string, PaymentTransaction>();
   private readonly webhookReceipts = new Map<string, WebhookReceipt>();
   private readonly reconciliationReports = new Map<string, PaymentReconciliationReport>();
   private protectedSettlementHandler?: ProtectedPaymentSettlementHandler;
   private protectedReversalHandler?: ProtectedPaymentReversalHandler;
-  private coinPurchaseSettlementHandler?: CoinPurchaseSettlementHandler;
-  private coinPurchaseReversalHandler?: CoinPurchaseReversalHandler;
-
-  private readonly commissionPolicy: CommissionPolicyService;
+  private consultationPaidHandler?: (consultationId: string) => void | Promise<void>;
 
   constructor(
     private readonly wallet?: WalletService,
@@ -361,18 +335,7 @@ export class PaymentService implements OnModuleInit {
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly outbox?: OperationalOutboxService,
     @Optional() private readonly realtime?: RealtimeEventService,
-    @Optional() private readonly consultations?: ConsultationService,
-    @Optional() registry?: PaymentProviderRegistry,
-    @Optional() commissionPolicy?: CommissionPolicyService,
-  ) {
-    this.providerRegistry = registry ?? new PaymentProviderRegistry();
-    // Defaulted so `new PaymentService()` and the direct tests keep working.
-    this.commissionPolicy = commissionPolicy ?? new CommissionPolicyService();
-  }
-
-  getProviderRegistry(): PaymentProviderRegistry {
-    return this.providerRegistry;
-  }
+  ) {}
 
   async onModuleInit() {
     await this.hydrateFromPrisma().catch(() => undefined);
@@ -380,7 +343,7 @@ export class PaymentService implements OnModuleInit {
 
   calculatePlatformCommission(amount: number): number {
     this.assertPositiveAmount(amount);
-    return this.calculateSplit(amount).platformAmount;
+    return this.roundMoney(amount * 0.4);
   }
 
   registerProtectedSettlementHandler(handler: ProtectedPaymentSettlementHandler): void {
@@ -391,39 +354,30 @@ export class PaymentService implements OnModuleInit {
     this.protectedReversalHandler = handler;
   }
 
-  registerCoinPurchaseSettlementHandler(handler: CoinPurchaseSettlementHandler): void {
-    this.coinPurchaseSettlementHandler = handler;
-  }
-
-  registerCoinPurchaseReversalHandler(handler: CoinPurchaseReversalHandler): void {
-    this.coinPurchaseReversalHandler = handler;
+  registerConsultationPaidHandler(handler: (consultationId: string) => void | Promise<void>): void {
+    this.consultationPaidHandler = handler;
   }
 
   calculateHostRevenue(amount: number): number {
     this.assertPositiveAmount(amount);
-    return this.calculateSplit(amount).recipientAmount;
+    return this.roundMoney(amount * 0.6);
   }
 
-  calculateSplit(amount: number, category: CommissionCategory = 'other'): PaymentSplit {
+  calculateSplit(amount: number): PaymentSplit {
     this.assertPositiveAmount(amount);
 
     const grossAmount = this.roundMoney(amount);
-    const outcome = this.commissionPolicy.resolve(category, grossAmount);
-    const platformAmount = this.roundMoney(outcome.platformAmount);
+    const platformAmount = this.calculatePlatformCommission(grossAmount);
     const recipientAmount = this.roundMoney(grossAmount - platformAmount);
-    const platformPercentage =
-      grossAmount > 0 ? this.roundMoney((platformAmount / grossAmount) * 100) : 0;
     const split = Object.freeze({
       grossAmount,
       platformAmount,
       recipientAmount,
-      platformPercentage,
-      recipientPercentage: this.roundMoney(100 - platformPercentage),
+      platformPercentage: 40 as const,
+      recipientPercentage: 60 as const,
     });
 
-    // resolve() already enforces the category ceiling for percent policies; here
-    // we only guard value conservation (platform + recipient == gross).
-    this.assertSplitConserves(split);
+    this.assertFortySixtySplit(split);
 
     return split;
   }
@@ -523,9 +477,7 @@ export class PaymentService implements OnModuleInit {
 
     this.assertStoresCannotReceiveTips(request.purpose, request.recipientType);
 
-    const requestedProvider = request.provider
-      ? this.assertAllowedProvider(request.provider)
-      : undefined;
+    const provider = this.assertAllowedProvider(request.provider || 'paystack');
     const reference = this.normalizeReference(request.reference || this.generateTransactionReference());
     const currency = this.normalizeCurrency(request.currency);
     const amount = this.roundMoney(request.amount);
@@ -541,7 +493,7 @@ export class PaymentService implements OnModuleInit {
     if (existing) {
       this.assertSameTransactionIntent(existing, {
         amount,
-        provider: requestedProvider ?? existing.provider,
+        provider,
         currency,
         purpose,
         recipientType: request.recipientType,
@@ -552,33 +504,29 @@ export class PaymentService implements OnModuleInit {
       return this.cloneTransaction(existing);
     }
 
-    const { provider, result: providerPayload } = await this.providerRegistry.executeWithFailover(
-      requestedProvider,
-      (candidate) => {
-        const providerClient = this.providerFor(candidate);
-        return Promise.resolve(
-          providerClient.initializeTransactionLive
-            ? providerClient.initializeTransactionLive({
-                amount,
-                currency,
-                reference,
-                email: request.email,
-                callbackUrl: request.callbackUrl,
-                webhookUrl: request.webhookUrl || this.defaultWebhookUrl(candidate),
-                metadata: request.metadata,
-              })
-            : providerClient.initializeTransaction({
-                amount,
-                currency,
-                reference,
-                email: request.email,
-                callbackUrl: request.callbackUrl,
-                webhookUrl: request.webhookUrl || this.defaultWebhookUrl(candidate),
-                metadata: request.metadata,
-              }),
-        );
-      },
-    );
+    const providerClient = this.providerFor(provider);
+    if (!providerClient.initializeTransactionLive) {
+      throw this.paymentProviderUnavailable(
+        new Error('Live payment initialization is not available'),
+      );
+    }
+    let providerPayload: Readonly<Record<string, unknown>>;
+    try {
+      providerPayload = await providerClient.initializeTransactionLive({
+        amount,
+        currency,
+        reference,
+        email: request.email,
+        callbackUrl: request.callbackUrl,
+        webhookUrl: request.webhookUrl || this.defaultWebhookUrl(provider),
+        metadata: request.metadata,
+      });
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) {
+        throw error;
+      }
+      throw this.paymentProviderUnavailable(error);
+    }
     const transaction = this.createInitializedTransaction({
       provider,
       reference,
@@ -626,28 +574,93 @@ export class PaymentService implements OnModuleInit {
     return this.cloneTransaction(transaction);
   }
 
-  getProviderStatus(): ProviderStatusSnapshot {
-    return this.providerRegistry.status();
-  }
-
-  getProviderConfig(): ProviderToggleConfig {
-    return this.providerRegistry.getConfig();
-  }
-
-  updateProviderConfig(patch: Partial<ProviderToggleConfig>): ProviderToggleConfig {
-    const updated = this.providerRegistry.setConfig(patch);
-    this.audit?.log({
-      action: 'payment.providers.config_updated',
-      entityType: 'payment_provider_config',
-      entityId: 'global',
-      metadata: { ...updated },
-    });
-    return updated;
-  }
-
   getTransaction(reference: string): PaymentTransaction | undefined {
     const transaction = this.transactions.get(this.normalizeReference(reference));
     return transaction ? this.cloneTransaction(transaction) : undefined;
+  }
+
+  async getTransactionResolved(reference: string): Promise<PaymentTransaction | undefined> {
+    const existing = this.getTransaction(reference);
+    if (existing) {
+      return existing;
+    }
+
+    await this.hydrateTransactionFromPrisma(reference).catch(() => undefined);
+    return this.getTransaction(reference);
+  }
+
+  /**
+   * Ask the provider whether an existing intent is paid.
+   * Missing secrets leave the stored status unchanged and do not credit a wallet.
+   */
+  async refreshPaymentStatus(reference: string): Promise<{
+    readonly transaction?: PaymentTransaction;
+    readonly providerCheck: 'live' | 'unavailable' | 'not_confirmed';
+    readonly walletCredited: boolean;
+    readonly reason?: string;
+  }> {
+    const existing = await this.getTransactionResolved(reference);
+    if (!existing) {
+      return {
+        providerCheck: 'not_confirmed',
+        walletCredited: false,
+        reason: 'not_found',
+      };
+    }
+
+    let verified: unknown;
+    try {
+      const client = this.providerFor(existing.provider);
+      if (!client.verifyTransaction) {
+        return {
+          transaction: existing,
+          providerCheck: 'unavailable',
+          walletCredited: false,
+          reason: 'verify_unavailable',
+        };
+      }
+      verified = await client.verifyTransaction(existing.reference);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      const secretMissing = /SECRET_KEY is required|required for live/i.test(message);
+      return {
+        transaction: existing,
+        providerCheck: 'unavailable',
+        walletCredited: false,
+        reason: secretMissing ? 'provider_secret_missing' : 'provider_unavailable',
+      };
+    }
+
+    const nextStatus = this.statusFromProviderVerify(verified);
+    if (!nextStatus) {
+      return {
+        transaction: existing,
+        providerCheck: 'not_confirmed',
+        walletCredited: false,
+        reason: 'provider_status_unconfirmed',
+      };
+    }
+
+    const transaction =
+      nextStatus === existing.status
+        ? existing
+        : (await this.applyWebhookStatus(existing.reference, nextStatus)) || existing;
+    if (transaction.status !== 'paid') {
+      return {
+        transaction,
+        providerCheck: 'live',
+        walletCredited: false,
+        reason: transaction.status,
+      };
+    }
+
+    const settlement = await this.settlePaidTransaction(transaction);
+    return {
+      transaction,
+      providerCheck: 'live',
+      walletCredited: this.isCustomerWalletCredit(settlement),
+      reason: nextStatus === existing.status ? 'unchanged' : 'paid',
+    };
   }
 
   listTransactions(input: PaymentReconciliationInput = {}): ReadonlyArray<PaymentTransaction> {
@@ -661,6 +674,13 @@ export class PaymentService implements OnModuleInit {
     });
 
     return Object.freeze(transactions.map((transaction) => this.cloneTransaction(transaction)));
+  }
+
+  async listTransactionsResolved(
+    input: PaymentReconciliationInput = {},
+  ): Promise<ReadonlyArray<PaymentTransaction>> {
+    await this.hydrateMissingTransactionsFromPrisma().catch(() => undefined);
+    return this.listTransactions(input);
   }
 
   async processWebhook(input: PaymentWebhookInput): Promise<PaymentWebhookResult> {
@@ -905,7 +925,7 @@ export class PaymentService implements OnModuleInit {
     const signatureHeader = this.signatureHeaderFor(provider);
     const signature = input.signature || this.headerValue(input.headers, signatureHeader);
     const secret = input.secret || this.webhookSecretFor(provider);
-    const required = Boolean(secret);
+    const required = true;
 
     if (!secret) {
       return Object.freeze({
@@ -1828,6 +1848,8 @@ export class PaymentService implements OnModuleInit {
       return undefined;
     }
 
+    await this.recordSettledConsultationPayment(transaction);
+
     const protectedTransactionId = this.metadataString(transaction.metadata?.protectedTransactionId);
     if (protectedTransactionId) {
       const settlement = this.protectedSettlementHandler
@@ -1840,20 +1862,6 @@ export class PaymentService implements OnModuleInit {
         settled: Boolean(resolvedSettlement),
       }, `payment:${transaction.reference}:protected_settlement_delegated`);
       return resolvedSettlement;
-    }
-
-    this.syncDirectConsultationPayment(transaction);
-
-    if (transaction.purpose === 'coin_purchase') {
-      const fulfillment = this.coinPurchaseSettlementHandler
-        ? await this.coinPurchaseSettlementHandler(transaction)
-        : undefined;
-      await this.emitPaymentOutbox('coin_purchase.fulfilled', transaction.id, {
-        reference: transaction.reference,
-        coinPurchaseId: this.metadataString(transaction.metadata?.coinPurchaseId),
-        fulfilled: Boolean(fulfillment),
-      }, `payment:${transaction.reference}:coin_purchase_fulfilled`);
-      return undefined;
     }
 
     if (transaction.purpose === 'wallet_topup') {
@@ -1957,21 +1965,6 @@ export class PaymentService implements OnModuleInit {
       return reversal;
     }
 
-    this.syncDirectConsultationPayment(transaction);
-
-    if (transaction.purpose === 'coin_purchase') {
-      const reversal = this.coinPurchaseReversalHandler
-        ? await this.coinPurchaseReversalHandler(transaction, reversalStatus)
-        : undefined;
-      await this.emitPaymentOutbox('coin_purchase.reversed', transaction.id, {
-        reference: transaction.reference,
-        coinPurchaseId: this.metadataString(transaction.metadata?.coinPurchaseId),
-        reversalStatus,
-        reversed: Boolean(reversal),
-      }, `payment:${transaction.reference}:coin_purchase_reversed:${reversalStatus}`);
-      return reversal;
-    }
-
     if (transaction.purpose === 'wallet_topup') {
       const accountId =
         transaction.recipientId ||
@@ -2057,12 +2050,8 @@ export class PaymentService implements OnModuleInit {
     return reversal;
   }
 
-  private isSettlementPurpose(purpose: PaymentPurpose): purpose is Exclude<PaymentPurpose, 'wallet_topup' | 'other'> {
-    return ['order', 'consultation', 'subscription', 'room_rental', 'tip'].includes(purpose);
-  }
-
-  private syncDirectConsultationPayment(transaction: PaymentTransaction): void {
-    if (!this.consultations || transaction.purpose !== 'consultation') {
+  private async recordSettledConsultationPayment(transaction: PaymentTransaction) {
+    if (transaction.purpose !== 'consultation' || !this.consultationPaidHandler) {
       return;
     }
 
@@ -2073,14 +2062,11 @@ export class PaymentService implements OnModuleInit {
       return;
     }
 
-    if (transaction.status === 'paid') {
-      this.consultations.markConsultationPaid(consultationId);
-      return;
-    }
+    await this.consultationPaidHandler(consultationId);
+  }
 
-    if (transaction.status === 'refunded' || transaction.status === 'reversed') {
-      this.consultations.markConsultationRefunded(consultationId);
-    }
+  private isSettlementPurpose(purpose: PaymentPurpose): purpose is Exclude<PaymentPurpose, 'wallet_topup' | 'other'> {
+    return ['order', 'consultation', 'subscription', 'room_rental', 'tip'].includes(purpose);
   }
 
   private toWalletAccountType(recipientType: PaymentRecipientType): WalletAccountType {
@@ -2116,6 +2102,44 @@ export class PaymentService implements OnModuleInit {
       const transaction = this.transactionFromPrisma(row);
       this.transactions.set(transaction.reference, transaction);
     }
+  }
+
+  private async hydrateMissingTransactionsFromPrisma(): Promise<void> {
+    const model = this.prisma?.paymentTransaction;
+    if (!model?.findMany) {
+      return;
+    }
+
+    const rows = await model.findMany({ orderBy: { createdAt: 'asc' } });
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const reference = this.normalizeReference(row?.reference);
+      if (!reference || this.transactions.has(reference)) {
+        continue;
+      }
+
+      const transaction = this.transactionFromPrisma(row);
+      this.transactions.set(transaction.reference, transaction);
+    }
+  }
+
+  private async hydrateTransactionFromPrisma(reference: string): Promise<void> {
+    const normalized = this.normalizeReference(reference);
+    if (!normalized || this.transactions.has(normalized)) {
+      return;
+    }
+
+    const model = this.prisma?.paymentTransaction;
+    if (!model?.findUnique) {
+      return;
+    }
+
+    const row = await model.findUnique({ where: { reference: normalized } });
+    if (!row || this.transactions.has(this.normalizeReference(row.reference))) {
+      return;
+    }
+
+    const transaction = this.transactionFromPrisma(row);
+    this.transactions.set(transaction.reference, transaction);
   }
 
   private async hydrateWebhookReceiptsFromPrisma(): Promise<void> {
@@ -2516,6 +2540,70 @@ export class PaymentService implements OnModuleInit {
     return 'initialized';
   }
 
+  private paymentProviderUnavailable(error: unknown): ServiceUnavailableException {
+    const message = error instanceof Error ? error.message : 'Payment provider is unavailable';
+    const secretMissing = /SECRET_KEY is required|required for live/i.test(message);
+    return new ServiceUnavailableException({
+      status: 'unavailable',
+      paid: false,
+      walletCredited: false,
+      reason: secretMissing ? 'provider_secret_missing' : 'provider_unavailable',
+      message: secretMissing
+        ? 'Payment provider secrets are not configured. No charge was made and the wallet was not credited.'
+        : `Payment could not be started. No charge was made and the wallet was not credited. ${message}`,
+    });
+  }
+
+  private statusFromProviderVerify(body: unknown): PaymentStatus | undefined {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return undefined;
+    }
+
+    const record = body as Record<string, unknown>;
+    const data =
+      record.data && typeof record.data === 'object' && !Array.isArray(record.data)
+        ? (record.data as Record<string, unknown>)
+        : undefined;
+    if (!data) {
+      return undefined;
+    }
+
+    const providerOk =
+      record.status === true || record.status === 'true' || record.status === 'success';
+    const raw = `${data.status || data.transaction_status || ''}`.trim().toLowerCase();
+    if (!raw) {
+      return undefined;
+    }
+
+    if (
+      providerOk &&
+      (raw === 'success' || raw === 'successful' || raw === 'paid' || raw === 'completed')
+    ) {
+      return 'paid';
+    }
+
+    if (raw === 'failed' || raw === 'fail' || raw === 'declined') {
+      return 'failed';
+    }
+
+    if (raw === 'abandoned' || raw === 'expired') {
+      return 'abandoned';
+    }
+
+    return undefined;
+  }
+
+  private isCustomerWalletCredit(
+    settlement: WalletSettlementResult | WalletLedgerEntry | undefined,
+  ): boolean {
+    return Boolean(
+      settlement &&
+        typeof settlement === 'object' &&
+        'direction' in settlement &&
+        settlement.direction === 'credit',
+    );
+  }
+
   private providerFor(provider: PaymentProviderName): ProviderClient {
     switch (this.assertAllowedProvider(provider)) {
       case 'paystack':
@@ -2550,11 +2638,13 @@ export class PaymentService implements OnModuleInit {
     }
   }
 
-  // The split percentage is now category-driven (CommissionPolicyService); value
-  // must still be conserved: platform + recipient always equals gross.
-  private assertSplitConserves(split: PaymentSplit): void {
-    if (this.roundMoney(split.platformAmount + split.recipientAmount) !== split.grossAmount) {
-      throw new Error('Payment split must balance to the gross amount');
+  private assertFortySixtySplit(split: PaymentSplit): void {
+    if (
+      split.platformPercentage !== 40 ||
+      split.recipientPercentage !== 60 ||
+      this.roundMoney(split.platformAmount + split.recipientAmount) !== split.grossAmount
+    ) {
+      throw new Error('Payment split must remain 40/60 and balance to the gross amount');
     }
   }
 
@@ -2889,18 +2979,12 @@ export class PaymentService implements OnModuleInit {
 
       if (principalAmount !== undefined && escrowFeeAmount !== undefined) {
         const principalSplit = this.calculateSplit(principalAmount);
-        const grossAmount = transaction.amount;
-        const platformAmount = this.roundMoney(principalSplit.platformAmount + escrowFeeAmount);
-        // Derive the percentage from the actual amounts (platform cut includes
-        // the escrow fee) rather than assuming a fixed 40/60.
-        const platformPercentage =
-          grossAmount > 0 ? this.roundMoney((platformAmount / grossAmount) * 100) : 0;
         return Object.freeze({
-          grossAmount,
-          platformAmount,
+          grossAmount: transaction.amount,
+          platformAmount: this.roundMoney(principalSplit.platformAmount + escrowFeeAmount),
           recipientAmount: principalSplit.recipientAmount,
-          platformPercentage,
-          recipientPercentage: this.roundMoney(100 - platformPercentage),
+          platformPercentage: 40 as const,
+          recipientPercentage: 60 as const,
         });
       }
     }

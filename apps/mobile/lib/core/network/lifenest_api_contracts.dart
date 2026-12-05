@@ -28,13 +28,12 @@ class LifeNestApiRoutes {
   static const nestReel = '/nestreel';
   static const nestPulse = '/nestpulse';
   static const moderation = '/moderation';
-  static const creatorContent = '/creator-content';
-  static const hospitals = '/hospitals';
   static const analytics = '/analytics';
   static const verification = '/verification';
   static const awareness = '/awareness';
   static const notifications = '/notifications';
-  static const featureFlags = '/feature-flags';
+  static const messages = '/messages';
+  static const districts = '/districts';
 
   static const all = <String>[
     livekit,
@@ -66,13 +65,12 @@ class LifeNestApiRoutes {
     nestReel,
     nestPulse,
     moderation,
-    creatorContent,
-    hospitals,
     analytics,
     verification,
     awareness,
     notifications,
-    featureFlags,
+    messages,
+    districts,
   ];
 
   const LifeNestApiRoutes._();
@@ -100,8 +98,6 @@ class LifeNestDistrictCodes {
 
 class LifeNestApiEndpoints {
   const LifeNestApiEndpoints._();
-
-  static const featureFlags = LifeNestApiRoutes.featureFlags;
 
   static const livekitToken = '${LifeNestApiRoutes.livekit}/token';
   static const aiMedicineRecognition =
@@ -195,13 +191,13 @@ class LifeNestApiEndpoints {
 
   static const feedHome = LifeNestApiRoutes.feed;
   static const feedDistricts = '${LifeNestApiRoutes.feed}/districts';
+
+  static String districtHome(String districtId) {
+    return '${LifeNestApiRoutes.districts}/${_segment(districtId)}/home';
+  }
   static const discoveryHome = LifeNestApiRoutes.discovery;
   static const discoveryMarketplace =
       '${LifeNestApiRoutes.discovery}/marketplace';
-
-  static String discoveryTopic(String topicId) {
-    return '${LifeNestApiRoutes.discovery}/topics/${_segment(topicId)}';
-  }
   static const communitySupportThreads =
       '${LifeNestApiRoutes.community}/support-threads';
 
@@ -336,8 +332,6 @@ class LifeNestApiEndpoints {
   static const replayJobs = '${LifeNestApiRoutes.replays}/jobs';
 
   static const paymentIntents = '${LifeNestApiRoutes.payments}/intents';
-  static const paymentProviderStatus =
-      '${LifeNestApiRoutes.payments}/providers/status';
   static const paymentTransactions =
       '${LifeNestApiRoutes.payments}/transactions';
   static const paymentWebhookReceipts =
@@ -348,75 +342,6 @@ class LifeNestApiEndpoints {
       '${LifeNestApiRoutes.payments}/reconciliation-reports';
   static const paymentSplitPreview =
       '${LifeNestApiRoutes.payments}/split-preview';
-  static const paymentPayoutsExecute =
-      '${LifeNestApiRoutes.payments}/payouts/execute';
-
-  static const coinPackages = '/coins/packages';
-  static const coinBalance = '/coins/balance';
-  static const coinPurchases = '/coins/purchases';
-  static const coinConversions = '/coins/conversions';
-  static const coinConversionQuote = '/coins/conversions/quote';
-  static const coinTips = '/coins/tips';
-
-  static const livestreamBoosts = '/livestream-boosts';
-  static const tippingAppreciationsEndpoint = '/tipping/appreciations';
-
-  static const adminEconomy = '/admin/economy';
-  static const adminTreasury = '/admin/treasury';
-  static const analyticsEconomyCreator = '/analytics/economy/creator';
-  static const analyticsEconomyPlatform = '/analytics/economy/platform';
-
-  static String roomStageRaiseHand(String roomId) {
-    return '${room(roomId)}/stage/raise-hand';
-  }
-
-  static String roomStageQueue(String roomId) {
-    return '${room(roomId)}/stage/requests';
-  }
-
-  static String roomStageApprove(String roomId, String requestId) {
-    return '${room(roomId)}/stage/requests/${_segment(requestId)}/approve';
-  }
-
-  static String roomStageDecline(String roomId, String requestId) {
-    return '${room(roomId)}/stage/requests/${_segment(requestId)}/decline';
-  }
-
-  static String roomStagePromote(String roomId) {
-    return '${room(roomId)}/stage/promote';
-  }
-
-  static String roomStageDemote(String roomId) {
-    return '${room(roomId)}/stage/demote';
-  }
-
-  static String roomStageAudienceOnly(String roomId) {
-    return '${room(roomId)}/stage/audience-only';
-  }
-
-  static String roomStagePrivateConversationStart(String roomId) {
-    return '${room(roomId)}/stage/private-conversation/start';
-  }
-
-  static String roomStagePrivateConversationEnd(String roomId) {
-    return '${room(roomId)}/stage/private-conversation/end';
-  }
-
-  static String roomModerationState(String roomId) {
-    return '${room(roomId)}/moderation';
-  }
-
-  static String roomModerationAction(String roomId, String action) {
-    return '${room(roomId)}/moderation/${_segment(action)}';
-  }
-
-  static String roomAccessPurchaseEndpoint(String roomId) {
-    return '${room(roomId)}/access/purchase';
-  }
-
-  static String roomAccessTypesEndpoint(String roomId) {
-    return '${room(roomId)}/access/types';
-  }
 
   static const protectedTransactionQuote =
       '${LifeNestApiRoutes.protectedTransactions}/quote';
@@ -441,6 +366,9 @@ class LifeNestApiEndpoints {
   static String protectedTransactionRelease(String id) {
     return '${protectedTransaction(id)}/release';
   }
+
+  static const protectedTransactionDisputeQueue =
+      '${LifeNestApiRoutes.protectedTransactions}/disputes';
 
   static String protectedTransactionDisputes(String id) {
     return '${protectedTransaction(id)}/disputes';
@@ -524,28 +452,24 @@ class LifeNestApiEndpoints {
     return '${LifeNestApiRoutes.consultations}/prescriptions/${_segment(prescriptionId)}/cancel';
   }
 
-  static String consultationPrescriptionSendToPharmacy(String prescriptionId) {
-    return '${LifeNestApiRoutes.consultations}/prescriptions/${_segment(prescriptionId)}/send-to-pharmacy';
-  }
-
-  static String consultationPrescriptionRequestRevision(String prescriptionId) {
-    return '${LifeNestApiRoutes.consultations}/prescriptions/${_segment(prescriptionId)}/request-revision';
-  }
-
-  static String consultationPatientExportRequests(String patientId) {
-    return '${LifeNestApiRoutes.consultations}/patients/${_segment(patientId)}/export-requests';
-  }
-
-  static String consultationPatientDeletionRequests(String patientId) {
-    return '${LifeNestApiRoutes.consultations}/patients/${_segment(patientId)}/deletion-requests';
-  }
-
-  static String consultationPatientGovernanceRequests(String patientId) {
-    return '${LifeNestApiRoutes.consultations}/patients/${_segment(patientId)}/governance-requests';
-  }
-
   static String consultationTests(String id) {
     return '${consultation(id)}/tests';
+  }
+
+  static String consultationIntake(String id) {
+    return '${consultation(id)}/intake';
+  }
+
+  static String consultationNotes(String id) {
+    return '${consultation(id)}/notes';
+  }
+
+  static String consultationTimeline(String id) {
+    return '${consultation(id)}/timeline';
+  }
+
+  static String consultationAttachments(String id) {
+    return '${consultation(id)}/attachments';
   }
 
   static String consultationTestStatus(String orderId) {
@@ -779,16 +703,8 @@ class LifeNestApiEndpoints {
     return '${storefront(id)}/orders';
   }
 
-  static String storefrontOrder(String orderId) {
-    return '${LifeNestApiRoutes.storefronts}/orders/${_segment(orderId)}';
-  }
-
   static String storefrontOrderStatus(String orderId) {
     return '${LifeNestApiRoutes.storefronts}/orders/${_segment(orderId)}/status';
-  }
-
-  static String storefrontProduct(String productId) {
-    return '${LifeNestApiRoutes.storefronts}/products/${_segment(productId)}';
   }
 
   static String storefrontOrderLogistics(String orderId) {
@@ -900,40 +816,6 @@ class LifeNestApiEndpoints {
     return '$moderationCases/${_segment(id)}/status';
   }
 
-  static String moderationCase(String id) {
-    return '$moderationCases/${_segment(id)}';
-  }
-
-  static const moderationReports = '${LifeNestApiRoutes.moderation}/reports';
-
-  static const creatorContentItems = LifeNestApiRoutes.creatorContent;
-
-  static String creatorContentItem(String id) {
-    return '$creatorContentItems/${_segment(id)}';
-  }
-
-  static String creatorContentSchedule(String id) {
-    return '${creatorContentItem(id)}/schedule';
-  }
-
-  static String creatorContentUnschedule(String id) {
-    return '${creatorContentItem(id)}/unschedule';
-  }
-
-  static String creatorContentPublish(String id) {
-    return '${creatorContentItem(id)}/publish';
-  }
-
-  static String creatorContentArchive(String id) {
-    return '${creatorContentItem(id)}/archive';
-  }
-
-  static const hospitalFacilities = LifeNestApiRoutes.hospitals;
-
-  static String hospitalFacility(String id) {
-    return '$hospitalFacilities/${_segment(id)}';
-  }
-
   static const awarenessPolicy = '${LifeNestApiRoutes.awareness}/policy';
   static const awarenessCampaigns = '${LifeNestApiRoutes.awareness}/campaigns';
   static const awarenessImpactSummary =
@@ -953,6 +835,16 @@ class LifeNestApiEndpoints {
     return '${awarenessCampaign(campaignId)}/amplify';
   }
 
+  static const directMessages = LifeNestApiRoutes.messages;
+
+  static String directMessageThread(String threadId) {
+    return '${LifeNestApiRoutes.messages}/${_segment(threadId)}';
+  }
+
+  static String directMessageSend(String threadId) {
+    return '${directMessageThread(threadId)}/messages';
+  }
+
   static const notifications = LifeNestApiRoutes.notifications;
   static const notificationLivestreamReminders =
       '${LifeNestApiRoutes.notifications}/livestream-reminders';
@@ -968,9 +860,6 @@ class LifeNestApiEndpoints {
   static String notificationRead(String id) {
     return '${LifeNestApiRoutes.notifications}/${_segment(id)}/read';
   }
-
-  static const notificationReadAll =
-      '${LifeNestApiRoutes.notifications}/read-all';
 
   static String notificationFailed(String id) {
     return '${LifeNestApiRoutes.notifications}/${_segment(id)}/failed';

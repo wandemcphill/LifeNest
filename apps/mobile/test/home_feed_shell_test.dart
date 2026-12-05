@@ -1,188 +1,116 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
+import 'package:lifenest_mobile/core/network/api_client.dart';
+import 'package:lifenest_mobile/features/feed/data/nestreel_repository.dart';
 import 'package:lifenest_mobile/features/home/ui/home_feed_shell.dart';
 
 void main() {
-  Finder mainScroll() {
-    return find
-        .byWidgetPredicate(
-          (widget) =>
-              widget is Scrollable &&
-              (widget.axisDirection == AxisDirection.down ||
-                  widget.axisDirection == AxisDirection.up),
-        )
-        .first;
+  testWidgets('home renders the repository story and save calls the repository', (
+    tester,
+  ) async {
+    final repository = _FakeNestReels();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeFeedShell(
+            activeDistrict: DistrictRegistry.vively,
+            nestReelRepository: repository,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(repository.fetchCount, 1);
+    expect(find.text('Clinic questions before a checkup'), findsOneWidget);
+    expect(find.text('Dr. Test Creator'), findsOneWidget);
+    expect(find.text('Vively start here'), findsNothing);
+    expect(find.text('Recommended Courses'), findsNothing);
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(repository.saveCount, 1);
+    expect(find.text('Saved'), findsOneWidget);
+  });
+}
+
+class _FakeNestReels extends NestReelRepository {
+  _FakeNestReels() : super(ApiClient(baseUri: Uri.parse('http://localhost/api')));
+
+  int fetchCount = 0;
+  int saveCount = 0;
+
+  @override
+  Future<NestReelFeedResponse> fetchFeed({
+    String category = 'vively',
+    String? cursor,
+    int limit = 5,
+  }) async {
+    fetchCount += 1;
+    return NestReelFeedResponse(
+      strategy: 'vertical_contextual_continuity',
+      category: category,
+      generatedAt: '2026-12-01T00:00:00.000Z',
+      maxDurationSeconds: 180,
+      items: [
+        NestReelFeedItem(
+          id: 'reel-test-001',
+          title: 'Clinic questions before a checkup',
+          caption: 'A question, not a diagnosis.',
+          category: category,
+          adjacentCategory: 'thrivemen',
+          durationSeconds: 72,
+          creator: const NestReelCreatorSummary(
+            id: 'creator-test-001',
+            displayName: 'Dr. Test Creator',
+            trustTier: 'verified_educator',
+            verified: true,
+          ),
+          tags: const ['questions'],
+          thumbnailTone: 'blue',
+          aiConfidence: 0.84,
+          professionalEscalationAvailable: true,
+          moderation: const NestReelModerationSummary(
+            status: 'approved',
+            healthClaimReviewRequired: true,
+            amplificationAllowed: true,
+            publicLabel: 'Verified Educator',
+          ),
+          visibility: const NestReelVisibility(
+            poweredBy: 'nestpulse',
+            ordering: 'healthcare_safety_ranked',
+          ),
+        ),
+      ],
+    );
   }
 
-  Finder semanticsLabel(String label) {
-    return find.byWidgetPredicate(
-      (widget) => widget is Semantics && widget.properties.label == label,
+  @override
+  Future<NestReelActionResult> recordAction(
+    String reelId, {
+    required String action,
+    num? amount,
+    String? userId,
+    NestReelActionAttempt? attempt,
+  }) async {
+    saveCount += 1;
+    return NestReelActionResult(
+      reelId: reelId,
+      action: action,
+      accepted: true,
+      visibility: const NestReelVisibility(
+        poweredBy: 'nestpulse',
+        ordering: 'healthcare_safety_ranked',
+      ),
+      moderation: const NestReelModerationSummary(
+        status: 'approved',
+        healthClaimReviewRequired: true,
+        amplificationAllowed: true,
+        publicLabel: 'Verified Educator',
+      ),
     );
   }
-
-  testWidgets('home feed renders Wave 2 content sections', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: HomeFeedShell(activeDistrict: DistrictRegistry.vively),
-        ),
-      ),
-    );
-
-    expect(find.text('Made for you in Vively'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.text('Vively start here'),
-      420,
-      scrollable: mainScroll(),
-    );
-    expect(find.text('Vively start here'), findsOneWidget);
-    expect(find.text('For You'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.text('Upcoming Live Rooms'),
-      420,
-      scrollable: mainScroll(),
-    );
-
-    expect(find.text('Upcoming Live Rooms'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.text('Support Groups'),
-      420,
-      scrollable: mainScroll(),
-    );
-
-    expect(find.text('Support Groups'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.text('Recommended Courses'),
-      520,
-      scrollable: mainScroll(),
-    );
-
-    expect(find.text('Recommended Courses'), findsOneWidget);
-    expect(find.text('Creators to Follow'), findsOneWidget);
-  });
-
-  testWidgets('home feed keeps review-gated states visible', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: HomeFeedShell(activeDistrict: DistrictRegistry.medSphere),
-        ),
-      ),
-    );
-
-    await tester.scrollUntilVisible(
-      find.text('MedSphere start here'),
-      420,
-      scrollable: mainScroll(),
-    );
-    expect(find.text('MedSphere start here'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.text('Ask a doctor: staying hydrated the right way'),
-      360,
-      scrollable: mainScroll(),
-    );
-
-    expect(find.text('Doctor reviewed'), findsWidgets);
-
-    await tester.scrollUntilVisible(
-      find.text('Talking to your teen about screen time'),
-      360,
-      scrollable: mainScroll(),
-    );
-
-    expect(find.text('Review required'), findsWidgets);
-
-    await tester.scrollUntilVisible(
-      find.text('State Coverage'),
-      640,
-      scrollable: mainScroll(),
-    );
-
-    expect(find.text('NextGen placeholder'), findsOneWidget);
-    expect(find.text('You are offline'), findsOneWidget);
-  });
-
-  testWidgets('home feed exposes feed accessibility states', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: HomeFeedShell(activeDistrict: DistrictRegistry.vively),
-        ),
-      ),
-    );
-
-    await tester.scrollUntilVisible(
-      find.text('Morning check-in: build a calmer routine'),
-      420,
-      scrollable: mainScroll(),
-    );
-    expect(
-      semanticsLabel(
-        'Morning check-in: build a calmer routine, video, captions ready',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Captions'), findsOneWidget);
-    expect(
-      semanticsLabel('Reset your form: a 10-minute mobility flow, course'),
-      findsOneWidget,
-    );
-
-    await tester.scrollUntilVisible(
-      find.text('Upcoming Live Rooms'),
-      420,
-      scrollable: mainScroll(),
-    );
-
-    expect(
-      semanticsLabel(
-        'Trainer warm-up room, live, live room, captions available',
-      ),
-      findsOneWidget,
-    );
-
-    await tester.scrollUntilVisible(
-      find.text('Support Groups'),
-      420,
-      scrollable: mainScroll(),
-    );
-
-    expect(
-      semanticsLabel('Study and sleep, locked, locked guest preview'),
-      findsOneWidget,
-    );
-
-    await tester.scrollUntilVisible(
-      find.text('Recommended Courses'),
-      520,
-      scrollable: mainScroll(),
-    );
-
-    expect(
-      semanticsLabel(
-        'Creator room hosting, saved, commerce appreciation setup',
-      ),
-      findsOneWidget,
-    );
-
-    await tester.scrollUntilVisible(
-      find.text('State Coverage'),
-      640,
-      scrollable: mainScroll(),
-    );
-
-    expect(
-      semanticsLabel(
-        'Home state previews: loading, empty, error, offline, locked',
-      ),
-      findsOneWidget,
-    );
-    expect(semanticsLabel('Home loading preview'), findsOneWidget);
-  });
 }

@@ -8,10 +8,6 @@ export interface RequestUser {
   verified: boolean;
   sessionId?: string;
   deviceId?: string;
-  isMinor?: boolean;
-  guardianId?: string;
-  guardianAccessStatus?: string;
-  dependentIds?: string[];
 }
 
 export const CurrentUser = createParamDecorator(

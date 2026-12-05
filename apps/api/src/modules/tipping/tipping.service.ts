@@ -13,13 +13,6 @@ import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
 import { WalletService, type WalletAccountType } from '../wallet/wallet.service';
-import { TipCommissionConfig } from './tip-commission.config';
-import {
-  acquireTipAdvisoryLock,
-  runTipKeyProcessExclusive,
-  tipReconciliationLockId,
-} from './tip-reconciliation-lock';
-import { normalizeTipTargetType, type TipTargetType } from './tip-target-type';
 
 export type AppreciationRecipientType = 'creator' | 'professional';
 
@@ -46,7 +39,6 @@ export interface SendAppreciationInput {
   readonly contextType?: string;
   readonly contentType?: string;
   readonly contentId?: string;
-  readonly targetType?: string;
   readonly roomId?: string;
   readonly note?: string;
   readonly contentSafety?: AppreciationContentSafetyInput;
@@ -96,8 +88,7 @@ export interface AppreciationResult {
 export type AppreciationFailureCode =
   | 'safety_blocked'
   | 'insufficient_funds'
-  | 'idempotency_conflict'
-  | 'appreciation_reversed';
+  | 'idempotency_conflict';
 
 export interface AppreciationFailureResult {
   readonly status: 'failed';
@@ -139,7 +130,22 @@ interface ContentSafetySnapshot {
   readonly contentId?: string;
 }
 
+interface LedgerAppendInput {
+  readonly accountId: string;
+  readonly accountType: WalletAccountType;
+  readonly walletId: string;
+  readonly direction: 'credit' | 'debit';
+  readonly amount: number;
+  readonly currency: string;
+  readonly balanceAfter: number;
+  readonly reference: string;
+  readonly reason: 'payment_split' | 'adjustment';
+  readonly entryType: 'tip' | 'platform_commission';
+  readonly metadata: Record<string, unknown>;
+}
+
 const PLATFORM_ACCOUNT_ID = 'platform:fees';
+const GENESIS_HASH = 'genesis';
 const APPRECIATION_MIN_AMOUNT = 1;
 const APPRECIATION_MAX_AMOUNT = 500;
 const CREATOR_HOLD_DAYS = 7;
@@ -153,24 +159,11 @@ const IDEMPOTENCY_KEY_PATTERN =
 
 @Injectable()
 export class TippingService {
-  private readonly commissionConfig: TipCommissionConfig;
-
   constructor(
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly outbox?: OperationalOutboxService,
     @Optional() private readonly wallets?: WalletService,
-    @Optional() commissionConfig?: TipCommissionConfig,
-  ) {
-    this.commissionConfig = commissionConfig ?? new TipCommissionConfig();
-  }
-
-  getCommissionPercent(): number {
-    return this.commissionConfig.getPercent();
-  }
-
-  setCommissionPercent(percent: number): number {
-    return this.commissionConfig.setPercent(percent);
-  }
+  ) {}
 
   sendTip(amount: number) {
     const split = this.calculateAppreciationSplit(amount);
@@ -185,7 +178,6 @@ export class TippingService {
     input: SendAppreciationInput = {},
   ): Promise<AppreciationResult> {
     const prisma = this.requirePrisma();
-    const wallets = this.requireWallets();
     const command = this.normalizeCommand(input);
     const requestHash = this.hashRequest(command);
     const replay = await this.findIdempotentReplay(
@@ -198,101 +190,87 @@ export class TippingService {
       return replay;
     }
 
-    // EARLY terminal guard (M-1): if the R4 sweeper already reversed — or is
-    // reversing — this appreciation's orphaned debit, refuse BEFORE moving any
-    // money, so a retry of a reversed appreciation leaves NO wallet side effects
-    // (not even a re-issued platform-fee credit). The in-transaction guard below
-    // additionally closes the concurrent race atomically.
-    await this.assertNotReversed(prisma, command.idempotencyKey);
-
-    // Eligibility + safety are read-only gates that must pass BEFORE any money
-    // moves, so an unsafe/ineligible tip never debits the sender.
-    const sender = await this.requireSender(prisma, command.senderId);
-    const recipient = await this.requireRecipientEligibility(prisma, command);
-    const safety = await this.requireContentSafety(prisma, command, recipient);
-    const split = this.calculateAppreciationSplit(command.amount);
-    const reference = this.createReference('appreciation');
-    const now = new Date();
-    const holdUntil = new Date(
-      now.getTime() + CREATOR_HOLD_DAYS * 24 * 60 * 60 * 1000,
-    );
-
-    const ledgerMetadata = {
-      appreciationReference: reference,
-      idempotencyKey: command.idempotencyKey,
-      senderId: command.senderId,
-      recipientId: command.recipientId,
-      recipientType: command.recipientType,
-      contextType: command.contextType,
-      contentType: command.contentType,
-      contentId: command.contentId,
-      grossAmount: split.grossAmount,
-      platformFee: split.platformFee,
-      creatorAmount: split.creatorAmount,
-      split: '40/60',
-      rankingIsolation: 'not_a_visibility_signal',
-    };
-
-    // SINGLE BALANCE AUTHORITY: route the sender debit and the platform-fee
-    // credit through WalletService.recordDebit/recordCredit, which own the
-    // durable balance mutation (advisory lock + balanceVersion CAS +
-    // WalletBalanceMutation marker + ledger row, one transaction). The business
-    // keys are deterministic from the idempotency key, so a retry or a
-    // concurrent duplicate replays the SAME mutation instead of double-charging.
-    const senderDebit = await this.debitSenderThroughWallet(
-      wallets,
-      command,
-      split.grossAmount,
-      { ...ledgerMetadata, ledgerRole: 'sender_debit' },
-    );
-    const platformCredit = await wallets.recordCredit({
-      accountId: PLATFORM_ACCOUNT_ID,
-      accountType: 'platform',
-      amount: split.platformFee,
-      currency: command.currency,
-      reference: `tip:${command.idempotencyKey}:platform_fee`,
-      reason: 'payment_split',
-      metadata: { ...ledgerMetadata, ledgerRole: 'platform_fee' },
-    });
-
     try {
-      const result = await runTipKeyProcessExclusive(
-        tipReconciliationLockId(command.idempotencyKey),
-        () =>
-          this.runDurableTransaction(prisma, async (tx) => {
-            // Serialize this completion against the R4 reversal claim on the same
-            // idempotencyKey (advisory lock; the process chain above models it for
-            // the in-memory harness and removes same-process interleaving).
-            await acquireTipAdvisoryLock(tx, command.idempotencyKey);
+      const result = await this.runDurableTransaction(prisma, async (tx) => {
+        const inTransactionReplay = await this.findIdempotentReplay(
+          tx,
+          command.idempotencyKey,
+          requestHash,
+        );
 
-            // TERMINAL GUARD (M-1): if this appreciation's orphaned debit was — or is
-            // being — reversed by the R4 sweeper, REFUSE to complete. Creating the Tip
-            // now would leave it both reversed and accepted, double-paying the creator.
-            // The sender's debit is made whole by the reversal, so refusing here is the
-            // correct, balance-conserving terminal outcome.
-            const reconciliation = await tx.tipReconciliation?.findUnique({
-              where: { businessKey: command.idempotencyKey },
-            });
-            if (
-              reconciliation &&
-              (reconciliation.status === 'reversing' ||
-                reconciliation.status === 'reversed')
-            ) {
-              throw this.reversedAppreciationException();
-            }
+        if (inTransactionReplay) {
+          return inTransactionReplay;
+        }
 
-            const inTransactionReplay = await this.findIdempotentReplay(
-              tx,
-              command.idempotencyKey,
-              requestHash,
-            );
+        const sender = await this.requireSender(tx, command.senderId);
+        const recipient = await this.requireRecipientEligibility(tx, command);
+        const safety = await this.requireContentSafety(tx, command, recipient);
+        const split = this.calculateAppreciationSplit(command.amount);
+        const reference = this.createReference('appreciation');
+        const now = new Date();
+        const holdUntil = new Date(
+          now.getTime() + CREATOR_HOLD_DAYS * 24 * 60 * 60 * 1000,
+        );
 
-            if (inTransactionReplay) {
-              return inTransactionReplay;
-            }
-
-        const senderLedgerEntry = { id: senderDebit.id };
-        const platformLedgerEntry = { id: platformCredit.id };
+        const senderWallet = await this.requireSenderWallet(tx, command);
+        const debitedSenderWallet = await this.debitSenderWallet(
+          tx,
+          senderWallet,
+          split.grossAmount,
+          command.currency,
+        );
+        const platformWallet = await this.creditPlatformWallet(
+          tx,
+          split.platformFee,
+          command.currency,
+        );
+        const ledgerMetadata = {
+          appreciationReference: reference,
+          idempotencyKey: command.idempotencyKey,
+          senderId: command.senderId,
+          recipientId: command.recipientId,
+          recipientType: command.recipientType,
+          contextType: command.contextType,
+          contentType: command.contentType,
+          contentId: command.contentId,
+          grossAmount: split.grossAmount,
+          platformFee: split.platformFee,
+          creatorAmount: split.creatorAmount,
+          split: '40/60',
+          rankingIsolation: 'not_a_visibility_signal',
+        };
+        const senderLedgerEntry = await this.appendDurableLedgerEntry(tx, {
+          accountId: command.senderId,
+          accountType: 'customer',
+          walletId: senderWallet.id,
+          direction: 'debit',
+          amount: split.grossAmount,
+          currency: command.currency,
+          balanceAfter: debitedSenderWallet.availableBalance,
+          reference: `${reference}:sender_debit`,
+          reason: 'adjustment',
+          entryType: 'tip',
+          metadata: {
+            ...ledgerMetadata,
+            ledgerRole: 'sender_debit',
+          },
+        });
+        const platformLedgerEntry = await this.appendDurableLedgerEntry(tx, {
+          accountId: PLATFORM_ACCOUNT_ID,
+          accountType: 'platform',
+          walletId: platformWallet.id,
+          direction: 'credit',
+          amount: split.platformFee,
+          currency: command.currency,
+          balanceAfter: platformWallet.availableBalance,
+          reference: `${reference}:platform_fee`,
+          reason: 'payment_split',
+          entryType: 'platform_commission',
+          metadata: {
+            ...ledgerMetadata,
+            ledgerRole: 'platform_fee',
+          },
+        });
         const auditEvent = this.auditEvent(command, reference, split, safety, now);
         const senderReceipt = this.senderReceipt(
           command,
@@ -432,8 +410,7 @@ export class TippingService {
         );
 
         return response;
-          }),
-      );
+      });
 
       await this.wallets?.hydrateDurableState().catch(() => undefined);
       return result;
@@ -501,15 +478,11 @@ export class TippingService {
       );
     }
 
-    // Room / livestream / replay appreciation is supported. Moderation
-    // protections are preserved downstream: requireContentSafety() still gates
-    // every appreciation on an approved moderation state + misinformation
-    // threshold, so an unsafe room/replay surface fails closed.
-    const targetType: TipTargetType =
-      normalizeTipTargetType(
-        input.targetType ?? (input.roomId ? 'room' : undefined) ?? input.contentType ?? contextType,
-      ) ?? 'REEL';
-    const baseMetadata = this.safeMetadata(input.metadata) || {};
+    if (input.roomId || contextType.includes('room')) {
+      throw this.safetyBlockedException(
+        'Peer-to-peer room appreciation is not supported.',
+      );
+    }
 
     return Object.freeze({
       idempotencyKey,
@@ -522,10 +495,9 @@ export class TippingService {
       contextType,
       contentType: this.optionalText(input.contentType, 80),
       contentId: this.optionalText(input.contentId, 160),
-      targetType,
       note: this.normalizeNote(input.note),
       contentSafety: input.contentSafety,
-      metadata: Object.freeze({ ...baseMetadata, targetType }),
+      metadata: this.safeMetadata(input.metadata),
     });
   }
 
@@ -770,52 +742,184 @@ export class TippingService {
     });
   }
 
-  private requireWallets(): WalletService {
-    if (!this.wallets) {
-      throw new ServiceUnavailableException(
-        'Wallet balance authority is unavailable for appreciation.',
-      );
-    }
-
-    return this.wallets;
-  }
-
-  /**
-   * Debit the sender through the authoritative WalletService path. recordDebit
-   * fails closed by throwing when the balance would go negative; we translate
-   * that single failure mode into the appreciation insufficient-funds response.
-   */
-  private async debitSenderThroughWallet(
-    wallets: WalletService,
+  private async requireSenderWallet(
+    tx: any,
     command: NormalizedAppreciationCommand,
-    amount: number,
-    metadata: Record<string, unknown>,
-  ): Promise<{ id: string }> {
-    try {
-      return await wallets.recordDebit({
-        accountId: command.senderId,
-        accountType: 'customer',
-        amount,
-        currency: command.currency,
-        reference: `tip:${command.idempotencyKey}:sender_debit`,
-        reason: 'adjustment',
-        metadata,
-      });
-    } catch (error) {
-      if (this.isInsufficientFundsError(error)) {
-        throw this.insufficientFundsException();
-      }
+  ): Promise<any> {
+    const wallet = await tx.wallet.findUnique({
+      where: {
+        userId_accountType_currency: {
+          userId: command.senderId,
+          accountType: 'customer',
+          currency: command.currency,
+        },
+      },
+    });
 
-      throw error;
+    if (!wallet || this.decimalNumber(wallet.availableBalance) < command.amount) {
+      throw this.insufficientFundsException();
     }
+
+    return wallet;
   }
 
-  private isInsufficientFundsError(error: unknown): boolean {
-    const message =
-      error && typeof error === 'object' && 'message' in error
-        ? String((error as { message?: unknown }).message)
-        : '';
-    return /negative available balance|insufficient/i.test(message);
+  private async debitSenderWallet(
+    tx: any,
+    wallet: any,
+    amount: number,
+    currency: string,
+  ): Promise<{ availableBalance: number }> {
+    const result = await tx.wallet.updateMany({
+      where: {
+        id: wallet.id,
+        currency,
+        availableBalance: { gte: amount },
+      },
+      data: {
+        availableBalance: { decrement: amount },
+      },
+    });
+
+    if (Number(result?.count || 0) !== 1) {
+      throw this.insufficientFundsException();
+    }
+
+    const updated = await tx.wallet.findUnique({
+      where: { id: wallet.id },
+      select: { availableBalance: true },
+    });
+
+    return Object.freeze({
+      availableBalance: this.decimalNumber(updated?.availableBalance),
+    });
+  }
+
+  private async creditPlatformWallet(
+    tx: any,
+    amount: number,
+    currency: string,
+  ): Promise<{ id: string; availableBalance: number }> {
+    await tx.user.upsert({
+      where: { id: PLATFORM_ACCOUNT_ID },
+      update: {},
+      create: {
+        id: PLATFORM_ACCOUNT_ID,
+        email: 'platform-ledger@lifenest.local',
+        fullName: 'LifeNest Platform Ledger',
+        displayName: 'Platform Ledger',
+        passwordHash: 'system-account',
+        role: 'admin',
+        isVerified: true,
+        verificationStatus: 'approved',
+        onboardingCompleted: true,
+      },
+    });
+
+    const wallet = await tx.wallet.upsert({
+      where: {
+        userId_accountType_currency: {
+          userId: PLATFORM_ACCOUNT_ID,
+          accountType: 'platform',
+          currency,
+        },
+      },
+      update: {
+        availableBalance: { increment: amount },
+      },
+      create: {
+        userId: PLATFORM_ACCOUNT_ID,
+        accountType: 'platform',
+        currency,
+        availableBalance: amount,
+      },
+    });
+
+    return Object.freeze({
+      id: wallet.id,
+      availableBalance: this.decimalNumber(wallet.availableBalance),
+    });
+  }
+
+  private async appendDurableLedgerEntry(
+    tx: any,
+    input: LedgerAppendInput,
+  ): Promise<{ id: string; hash: string }> {
+    const previous = await tx.ledgerEntry.findFirst({
+      orderBy: { createdAt: 'desc' },
+      select: {
+        metadata: true,
+        entryHash: true,
+      },
+    });
+    const previousPayload = this.recordFromJson(previous?.metadata)?.durableWalletLedger;
+    const previousSequence = Number((previousPayload as any)?.sequence);
+    const count = Number.isFinite(previousSequence)
+      ? previousSequence
+      : await tx.ledgerEntry.count();
+    const entryId = this.createReference('ledger');
+    const createdAt = new Date().toISOString();
+    const metadata = this.jsonObject(input.metadata);
+    const businessKey = [
+      input.accountId,
+      input.accountType,
+      input.direction,
+      input.currency,
+      input.reason,
+      input.reference,
+    ].join('|');
+    const unsignedEntry = {
+      id: entryId,
+      sequence: count + 1,
+      accountId: input.accountId,
+      accountType: input.accountType,
+      direction: input.direction,
+      amount: input.amount,
+      currency: input.currency,
+      balanceAfter: input.balanceAfter,
+      reference: input.reference,
+      reason: input.reason,
+      previousHash: previous?.entryHash || GENESIS_HASH,
+      createdAt,
+      metadata,
+    };
+    const hash = this.hashLedgerEntry(unsignedEntry);
+
+    await tx.ledgerEntry.create({
+      data: {
+        walletId: input.walletId,
+        reference: `${input.reference}:${entryId}`,
+        idempotencyKey: entryId,
+        businessKey,
+        entryType: input.entryType,
+        direction: input.direction,
+        amount: input.amount,
+        currency: input.currency,
+        runningBalance: input.balanceAfter,
+        metadata: this.jsonObject({
+          ...metadata,
+          sourceLedgerId: entryId,
+          sourceSequence: unsignedEntry.sequence,
+          sourceCreatedAt: createdAt,
+          originalReference: input.reference,
+          accountType: input.accountType,
+          walletLedgerBusinessKey: businessKey,
+          durableWalletLedger: {
+            ...unsignedEntry,
+            hash,
+          },
+        }),
+        previousHash: unsignedEntry.previousHash,
+        entryHash: hash,
+        createdAt: new Date(createdAt),
+      },
+    });
+
+    await tx.wallet.update({
+      where: { id: input.walletId },
+      data: { lastEntryHash: hash },
+    });
+
+    return Object.freeze({ id: entryId, hash });
   }
 
   private async findIdempotentReplay(
@@ -984,16 +1088,15 @@ export class TippingService {
       throw new BadRequestException('Amount must be a positive number.');
     }
 
-    const platformPercentage = this.commissionConfig.getPercent();
-    const platformFee = this.roundMoney(grossAmount * (platformPercentage / 100));
+    const platformFee = this.roundMoney(grossAmount * 0.4);
     const creatorAmount = this.roundMoney(grossAmount - platformFee);
 
     return Object.freeze({
       grossAmount,
       platformFee,
       creatorAmount,
-      platformPercentage,
-      recipientPercentage: this.roundMoney(100 - platformPercentage),
+      platformPercentage: 40 as const,
+      recipientPercentage: 60 as const,
     });
   }
 
@@ -1059,6 +1162,10 @@ export class TippingService {
       .digest('hex');
   }
 
+  private hashLedgerEntry(entry: Record<string, unknown>): string {
+    return createHash('sha256').update(this.stableStringify(entry)).digest('hex');
+  }
+
   private stableStringify(value: unknown): string {
     if (Array.isArray(value)) {
       return `[${value.map((item) => this.stableStringify(item)).join(',')}]`;
@@ -1108,26 +1215,6 @@ export class TippingService {
     return this.prisma as any;
   }
 
-  /**
-   * Early terminal guard (M-1): reads the TipReconciliation marker BEFORE moving
-   * any money. If the sweeper already reversed (or is reversing) this appreciation,
-   * refuse immediately so a retry causes no wallet side-effects.
-   */
-  private async assertNotReversed(prisma: any, idempotencyKey: string): Promise<void> {
-    if (!prisma?.tipReconciliation?.findUnique) {
-      return; // no marker table in this env — in-transaction guard handles it
-    }
-    const marker = await prisma.tipReconciliation.findUnique({
-      where: { businessKey: idempotencyKey },
-    });
-    if (
-      marker &&
-      (marker.status === 'reversing' || marker.status === 'reversed')
-    ) {
-      throw this.reversedAppreciationException();
-    }
-  }
-
   private safetyBlockedException(message = APPRECIATION_UNAVAILABLE_MESSAGE) {
     return new UnprocessableEntityException(
       this.failureResponse('safety_blocked', message),
@@ -1147,20 +1234,6 @@ export class TippingService {
   private idempotencyConflictException(message: string) {
     return new ConflictException(
       this.failureResponse('idempotency_conflict', message),
-    );
-  }
-
-  /**
-   * Terminal refusal (M-1): the orphaned debit for this appreciation was, or is
-   * being, reversed by the R4 sweeper, so the Tip must never be completed. 409 —
-   * not retryable; the sender's debit is already (or will be) made whole.
-   */
-  private reversedAppreciationException() {
-    return new ConflictException(
-      this.failureResponse(
-        'appreciation_reversed',
-        'This appreciation was reversed and can no longer be completed. You have not been charged.',
-      ),
     );
   }
 
@@ -1218,12 +1291,36 @@ export class TippingService {
     return Object.fromEntries(Object.entries(record).slice(0, 30));
   }
 
+  private recordFromJson(value: unknown): Record<string, any> | undefined {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return undefined;
+    }
+
+    return JSON.parse(JSON.stringify(value));
+  }
+
   private jsonObject(value: unknown): Record<string, unknown> {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return {};
     }
 
     return JSON.parse(JSON.stringify(value));
+  }
+
+  private decimalNumber(value: unknown): number {
+    if (typeof value === 'number') {
+      return this.roundMoney(value);
+    }
+
+    if (typeof value === 'string') {
+      return this.roundMoney(Number(value));
+    }
+
+    if (value && typeof value === 'object' && 'toString' in value) {
+      return this.roundMoney(Number(String(value)));
+    }
+
+    return 0;
   }
 
   private cap(value: number): number {

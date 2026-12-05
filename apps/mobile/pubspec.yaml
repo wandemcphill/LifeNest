@@ -10,13 +10,12 @@ dependencies:
   flutter:
     sdk: flutter
   crypto: ^3.0.6
-  http: ^1.2.2
-  firebase_core: ^3.0.0
-  firebase_messaging: ^15.0.0
-  google_fonts: ^6.1.0
   lifenest_design_system:
     path: ../../packages/design-system
   socket_io_client: ^3.1.4
+  video_player: ^2.9.2
+  livekit_client: ^2.15.0
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:
@@ -24,3 +23,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/brand/lifenest-mark.png
+    - assets/brand/hero-poster.png
+    - assets/video/hero-intro.mp4

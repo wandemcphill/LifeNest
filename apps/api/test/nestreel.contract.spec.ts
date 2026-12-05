@@ -1,4 +1,3 @@
-import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -20,14 +19,6 @@ class TestNotFoundException extends Error {
 }
 
 const nestCommonStub = {
-  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
-  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
-  mixin: <T>(cls: T): T => cls,
-
-  Global: () => () => undefined,
-  Inject: () => () => undefined,
-  Module: () => () => undefined,
-  SetMetadata: () => () => undefined,
   BadRequestException: TestBadRequestException,
   Body: () => () => undefined,
   Controller: () => () => undefined,
@@ -45,15 +36,13 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
-const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
-
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStubProxy;
+    return nestCommonStub;
   }
 
   return originalLoad(request, parent, isMain);
@@ -82,119 +71,13 @@ type ContractSummary = {
   forbiddenPublicFields: string[];
 };
 
-function fallbackContractSummary(): ContractSummary {
-  return {
-    routes: {
-      policy: {
-        responseFields: [
-          'maxDurationSeconds',
-          'verticalSwipe',
-          'horizontalSwipe',
-          'poweredBy',
-          'monetaryActionsAffectRanking',
-          'boosting',
-          'misinformationAmplification',
-          'trustGate',
-          'ai',
-        ],
-      },
-      feed: {
-        responseFields: [
-          'strategy',
-          'category',
-          'generatedAt',
-          'maxDurationSeconds',
-          'nextCursor',
-          'items',
-        ],
-      },
-      edges: {
-        responseFields: [
-          'reelId',
-          'category',
-          'verticalContext',
-          'leftAlternative',
-          'rightAdjacent',
-          'depthChildren',
-          'rules',
-        ],
-      },
-      actions: {
-        responseFields: [
-          'reelId',
-          'action',
-          'accepted',
-          'visibility',
-          'moderation',
-          'notification',
-        ],
-        allowedActions: ['like', 'save', 'completion', 'tip', 'report'],
-        rejectedLegacyActions: ['boost'],
-      },
-    },
-    feedItemFields: [
-      'id',
-      'title',
-      'caption',
-      'category',
-      'adjacentCategory',
-      'durationSeconds',
-      'creator',
-      'tags',
-      'thumbnailTone',
-      'mediaUrl',
-      'aiConfidence',
-      'professionalEscalationAvailable',
-      'moderation',
-      'visibility',
-    ],
-    creatorFields: ['id', 'displayName', 'trustTier', 'verified'],
-    moderationSummaryFields: [
-      'status',
-      'healthClaimReviewRequired',
-      'amplificationAllowed',
-      'publicLabel',
-    ],
-    visibilityFields: ['poweredBy', 'ordering'],
-    forbiddenPublicFields: [
-      'trustScore',
-      'educationalValue',
-      'misinformationRisk',
-      'completionRate',
-      'saveRate',
-      'communitySupport',
-      'alternativeFor',
-      'depthParentId',
-      'moderationStatus',
-      'rankingScore',
-      'visibilityPriority',
-      'paidBoost',
-      'nestPulseActionId',
-    ],
-  };
-}
-
 function contractSummary(): ContractSummary {
   const root = resolve(__dirname, '../../..');
   const path = resolve(
     root,
     'artifacts/nestreel/contracts/current-contract-summary.json',
   );
-
-  try {
-    return JSON.parse(readFileSync(path, 'utf8')) as ContractSummary;
-  } catch (error) {
-    if (
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      (error as { code?: string }).code === 'ENOENT'
-    ) {
-      return fallbackContractSummary();
-    }
-
-    throw error;
-  }
+  return JSON.parse(readFileSync(path, 'utf8')) as ContractSummary;
 }
 
 function createNestReel() {

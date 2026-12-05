@@ -1,4 +1,4 @@
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { Inject, Optional, UnauthorizedException, forwardRef } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
@@ -12,20 +12,36 @@ import {
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import {
-  canManageSecurity,
   normalizeAuthRole,
   type AuthRole,
 } from '../../common/auth/roles';
 import type { RequestUser } from '../../common/auth/current-user.decorator';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { RoomService } from '../rooms/room.service';
 import {
   RealtimeEnvelope,
   RealtimeEventService,
   RealtimeRecoveryQuery,
 } from './realtime-event.service';
 
+function resolveGatewayCors() {
+  const raw = process.env.CORS_ORIGINS ?? process.env.ALLOWED_ORIGINS;
+  if (!raw) {
+    return false;
+  }
+
+  const origins = raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  return origins.length
+    ? { origin: origins, credentials: true }
+    : false;
+}
+
 @WebSocketGateway({
-  cors: true,
+  cors: resolveGatewayCors(),
 })
 export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
@@ -36,6 +52,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     private readonly realtime: RealtimeEventService,
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
+    @Optional() @Inject(forwardRef(() => RoomService)) private readonly rooms?: RoomService,
   ) {}
 
   afterInit(server: Server): void {
@@ -56,6 +73,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       client.emit('realtime:unauthenticated', {
         serverTime: new Date().toISOString(),
       });
+      client.disconnect(true);
     }
   }
 
@@ -70,10 +88,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   ) {
     const currentUser = await this.resolveSocketUser(client);
     client.join(this.userRoom(currentUser.id));
-    const roomIds = await this.authorizedRoomIds(
-      currentUser,
-      this.sanitizedRoomIds(data?.roomIds),
-    );
+    const roomIds = await this.allowedRoomIds(currentUser.id, data?.roomIds);
 
     for (const roomId of roomIds) {
       client.join(this.roomRoom(roomId));
@@ -94,15 +109,11 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   ) {
     const currentUser = await this.resolveSocketUser(client);
     client.join(this.userRoom(currentUser.id));
-    const roomIds = await this.authorizedRoomIds(
-      currentUser,
-      this.sanitizedRoomIds(data?.roomIds),
-    );
 
     const query: RealtimeRecoveryQuery = {
       userId: currentUser.id,
-      roomIds,
-      domains: this.authorizedDomains(currentUser, this.sanitizedDomains(data?.domains)),
+      roomIds: await this.allowedRoomIds(currentUser.id, data?.roomIds),
+      domains: this.sanitizedDomains(data?.domains),
       sinceSequence: this.optionalNumber(data?.sinceSequence ?? data?.lastSequence),
       lastEventId: this.optionalString(data?.lastEventId),
       limit: this.optionalNumber(data?.limit),
@@ -155,17 +166,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
 
   private async resolveSocketUser(client: Socket): Promise<RequestUser> {
     const cachedUser = client?.data?.currentUser as RequestUser | undefined;
-    if (cachedUser?.id && cachedUser.sessionId) {
-      const currentUser = await this.loadActiveSocketUser(
-        cachedUser.id,
-        cachedUser.sessionId,
-        cachedUser.deviceId,
-      );
-      client.data = {
-        ...(client.data || {}),
-        currentUser,
-      };
-      return currentUser;
+    if (cachedUser?.id) {
+      return cachedUser;
     }
 
     const token = this.socketToken(client);
@@ -184,26 +186,9 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       throw new UnauthorizedException('Realtime session is missing.');
     }
 
-    const currentUser = await this.loadActiveSocketUser(
-      payload.sub,
-      payload.sid,
-      payload.did,
-    );
-    client.data = {
-      ...(client.data || {}),
-      currentUser,
-    };
-    return currentUser;
-  }
-
-  private async loadActiveSocketUser(
-    userId: string,
-    sessionId: string,
-    deviceId?: string,
-  ): Promise<RequestUser> {
     const [user, session] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: userId } }),
-      this.prisma.refreshToken.findUnique({ where: { id: sessionId } }),
+      this.prisma.user.findUnique({ where: { id: payload.sub } }),
+      this.prisma.refreshToken.findUnique({ where: { id: payload.sid } }),
     ]);
 
     if (
@@ -216,12 +201,12 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       throw new UnauthorizedException('Realtime session is no longer active.');
     }
 
-    if (deviceId) {
+    if (payload.did) {
       const deviceSession = await this.prisma.deviceSession.findUnique({
         where: {
           userId_deviceId: {
             userId: user.id,
-            deviceId,
+            deviceId: payload.did,
           },
         },
       });
@@ -231,74 +216,42 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       }
     }
 
-    return {
+    const currentUser: RequestUser = {
       id: user.id,
       email: user.email,
       role: (normalizeAuthRole(user.role) ?? 'user') as AuthRole,
       verified: Boolean(user.isVerified),
-      sessionId,
-      deviceId,
+      sessionId: payload.sid,
+      deviceId: payload.did,
     };
-  }
-
-  private async authorizedRoomIds(
-    currentUser: RequestUser,
-    requestedRoomIds: readonly string[],
-  ): Promise<readonly string[]> {
-    if (!requestedRoomIds.length) {
-      return [];
-    }
-
-    if (canManageSecurity(currentUser.role)) {
-      return requestedRoomIds;
-    }
-
-    const uniqueRoomIds = [...new Set(requestedRoomIds)];
-    const rows = await this.prisma.room.findMany({
-      where: {
-        id: { in: uniqueRoomIds },
-        healthcareType: { in: ['consultation', 'support'] },
-        creatorLiveEnabled: false,
-        healthcareParticipants: {
-          some: {
-            userId: currentUser.id,
-            removedAt: null,
-          },
-        },
-      },
-      select: { id: true },
-    });
-    const allowed = new Set(rows.map((row) => row.id));
-
-    if (allowed.size !== uniqueRoomIds.length) {
-      throw new ForbiddenException('Realtime room subscriptions require room participation.');
-    }
-
-    return requestedRoomIds.filter((roomId) => allowed.has(roomId));
-  }
-
-  private authorizedDomains(
-    currentUser: RequestUser,
-    requestedDomains: readonly string[],
-  ): readonly string[] {
-    if (!requestedDomains.length) {
-      return [];
-    }
-
-    if (canManageSecurity(currentUser.role)) {
-      return requestedDomains;
-    }
-
-    throw new ForbiddenException('Realtime domain recovery requires operational privileges.');
+    client.data = {
+      ...(client.data || {}),
+      currentUser,
+    };
+    return currentUser;
   }
 
   private socketToken(client: Socket) {
     const authToken = client?.handshake?.auth?.token;
     const authorization = client?.handshake?.headers?.authorization;
-    const queryToken = client?.handshake?.query?.token;
-    const token = Array.isArray(queryToken) ? queryToken[0] : queryToken;
 
-    return this.bearerToken(authToken) || this.bearerToken(authorization) || this.bearerToken(token);
+    return this.bearerToken(authToken) || this.bearerToken(authorization);
+  }
+
+  private async allowedRoomIds(userId: string, value: unknown): Promise<string[]> {
+    const requested = this.sanitizedRoomIds(value);
+    if (!this.rooms || requested.length === 0) {
+      return [];
+    }
+
+    const allowed: string[] = [];
+    for (const roomId of requested) {
+      if (await this.rooms.hasActiveParticipant(roomId, userId)) {
+        allowed.push(roomId);
+      }
+    }
+
+    return allowed;
   }
 
   private bearerToken(value: unknown) {

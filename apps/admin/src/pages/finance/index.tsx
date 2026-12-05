@@ -1,0 +1,637 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { PAYMENT_STATUSES } from '@lifenest/contracts';
+import { useAdminAuth, type GuardedAdminPage } from '../../modules/auth/admin-auth';
+import {
+  createPaymentReconciliationReport,
+  fetchLedgerIntegrity,
+  fetchLedgerReconciliation,
+  getPaymentReconciliationReport,
+  listFinancePayouts,
+  listPaymentReconciliationReports,
+  payoutTransitionsForStatus,
+  settleFinancePayment,
+  transitionFinancePayout,
+  type LedgerIntegrityRecord,
+  type LedgerReconciliationRecord,
+} from '../../modules/finance/platform-revenue';
+import { ReconciliationDetail } from '../../modules/reports/reconciliation-detail';
+import {
+  AdminAlert,
+  AdminButton,
+  AdminFacts,
+  AdminField,
+  AdminPage,
+  AdminPanel,
+  AdminState,
+  AdminToolbar,
+  adminInputStyle,
+  formatAmount,
+  formatWhen,
+  messageFromUnknown,
+  returnedLabel,
+  textOrMissing,
+} from '../../modules/ui/admin-console';
+import type {
+  AdminWalletAccountType,
+  AdminWalletPayoutDto,
+  AdminWalletPayoutStatus,
+  AdminWalletSettlementKind,
+  AdminWalletSettlementPurpose,
+  AdminWalletSettlementResultDto,
+  PaymentReconciliationReportDto,
+  PaymentStatus,
+} from '../../types/admin-api';
+
+const accountTypes: readonly AdminWalletAccountType[] = [
+  'customer',
+  'creator',
+  'professional',
+  'store',
+  'storefront',
+  'platform',
+];
+
+const settlementPurposes: readonly AdminWalletSettlementPurpose[] = [
+  'order',
+  'consultation',
+  'subscription',
+  'room_rental',
+  'tip',
+  'wallet_topup',
+  'other',
+];
+
+type SectionResult<T> = { ok: true; data: T } | { ok: false; message: string };
+
+interface FinanceSnapshot {
+  payouts: SectionResult<AdminWalletPayoutDto[]>;
+  integrity: SectionResult<LedgerIntegrityRecord>;
+  reconciliation: SectionResult<LedgerReconciliationRecord>;
+  reports: SectionResult<PaymentReconciliationReportDto[]>;
+}
+
+const FinancePage: GuardedAdminPage = () => {
+  const { authorizedRequest } = useAdminAuth();
+  const [accountId, setAccountId] = useState('');
+  const accountIdRef = useRef(accountId);
+  accountIdRef.current = accountId;
+  const [snapshot, setSnapshot] = useState<FinanceSnapshot>();
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const [actionError, setActionError] = useState<string>();
+  const [busy, setBusy] = useState<string>();
+  const [selectedReportId, setSelectedReportId] = useState<string>();
+  const [reportDetail, setReportDetail] = useState<PaymentReconciliationReportDto>();
+  const [reportDetailError, setReportDetailError] = useState<string>();
+  const [settlement, setSettlement] = useState<AdminWalletSettlementResultDto>();
+  const [settlementKind, setSettlementKind] = useState<AdminWalletSettlementKind>('payment');
+  const [amount, setAmount] = useState('');
+  const [recipientId, setRecipientId] = useState('');
+  const [recipientType, setRecipientType] = useState<AdminWalletAccountType>('creator');
+  const [reference, setReference] = useState('');
+  const [currency, setCurrency] = useState('');
+  const [purpose, setPurpose] = useState<'' | AdminWalletSettlementPurpose>('');
+  const [subscriptionId, setSubscriptionId] = useState('');
+  const [roomRentalId, setRoomRentalId] = useState('');
+  const [transitionPayoutId, setTransitionPayoutId] = useState<string>();
+  const [nextStatus, setNextStatus] = useState<AdminWalletPayoutStatus | ''>('');
+  const [providerReference, setProviderReference] = useState('');
+  const [failureReason, setFailureReason] = useState('');
+  const [reportFrom, setReportFrom] = useState('');
+  const [reportTo, setReportTo] = useState('');
+  const [reportStatus, setReportStatus] = useState<'' | PaymentStatus>('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(undefined);
+    const scopedAccountId = accountIdRef.current.trim() || undefined;
+
+    try {
+      const next = await authorizedRequest((token) =>
+        loadFinanceSnapshot(token, scopedAccountId),
+      );
+      setSnapshot(next);
+    } catch (error) {
+      setSnapshot(undefined);
+      setLoadError(messageFromUnknown(error, 'Finance data could not be loaded.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [authorizedRequest]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function openReport(reportId: string) {
+    setSelectedReportId(reportId);
+    setReportDetail(undefined);
+    setReportDetailError(undefined);
+    setBusy(`report:${reportId}`);
+
+    try {
+      const detail = await authorizedRequest((token) => getPaymentReconciliationReport(token, reportId));
+      setReportDetail(detail);
+    } catch (error) {
+      setReportDetailError(messageFromUnknown(error, 'Reconciliation report detail could not be loaded.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function onCreateReport() {
+    setBusy('create-report');
+    setActionError(undefined);
+    setNotice(undefined);
+
+    try {
+      const created = await authorizedRequest((token) =>
+        createPaymentReconciliationReport(token, {
+          ...(reportStatus ? { status: reportStatus } : {}),
+          ...(reportFrom.trim() ? { from: reportFrom.trim() } : {}),
+          ...(reportTo.trim() ? { to: reportTo.trim() } : {}),
+        }),
+      );
+
+      if (!created?.id) {
+        throw new Error('Reconciliation report response did not include a report id.');
+      }
+
+      setNotice(`Payment reconciliation report ${created.id} was created.`);
+      setSelectedReportId(created.id);
+      setReportDetail(created);
+      setReportDetailError(undefined);
+      await load();
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Reconciliation report could not be created.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function onSettle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsedAmount = Number(amount);
+
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setActionError('Enter a settlement amount greater than zero.');
+      return;
+    }
+
+    if (!recipientId.trim()) {
+      setActionError('Recipient id is required.');
+      return;
+    }
+
+    setBusy('settle');
+    setActionError(undefined);
+    setNotice(undefined);
+    setSettlement(undefined);
+
+    try {
+      const result = await authorizedRequest((token) =>
+        settleFinancePayment(token, settlementKind, {
+          amount: parsedAmount,
+          recipientId: recipientId.trim(),
+          recipientType,
+          ...(reference.trim() ? { reference: reference.trim() } : {}),
+          ...(currency.trim() ? { currency: currency.trim() } : {}),
+          ...(purpose ? { purpose } : {}),
+          ...(subscriptionId.trim() ? { subscriptionId: subscriptionId.trim() } : {}),
+          ...(roomRentalId.trim() ? { roomRentalId: roomRentalId.trim() } : {}),
+        }),
+      );
+      setSettlement(result);
+      setNotice(`Settlement ${result.reference} was recorded by the wallet API.`);
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Settlement could not be recorded.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function onTransition(payout: AdminWalletPayoutDto) {
+    if (!nextStatus) {
+      setActionError('Choose a payout status.');
+      return;
+    }
+
+    if (nextStatus === 'paid' && !providerReference.trim() && !payout.providerReference) {
+      setActionError('Paid payout transitions require a provider reference.');
+      return;
+    }
+
+    setBusy(`payout:${payout.id}`);
+    setActionError(undefined);
+    setNotice(undefined);
+
+    try {
+      const updated = await authorizedRequest((token) =>
+        transitionFinancePayout(token, payout.id, {
+          status: nextStatus,
+          ...(providerReference.trim() ? { providerReference: providerReference.trim() } : {}),
+          ...(failureReason.trim() ? { failureReason: failureReason.trim() } : {}),
+        }),
+      );
+
+      if (!updated?.id) {
+        throw new Error('Payout transition response did not include a payout.');
+      }
+
+      setSnapshot((current) => {
+        if (!current?.payouts.ok) {
+          return current;
+        }
+
+        return {
+          ...current,
+          payouts: {
+            ok: true,
+            data: current.payouts.data.map((item) => (item.id === updated.id ? updated : item)),
+          },
+        };
+      });
+      setNotice(`Payout ${updated.id} is now ${updated.status}.`);
+      setTransitionPayoutId(undefined);
+      setNextStatus('');
+      setProviderReference('');
+      setFailureReason('');
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Payout transition failed.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  const payouts = snapshot?.payouts;
+  const integrity = snapshot?.integrity;
+  const reconciliation = snapshot?.reconciliation;
+  const reports = snapshot?.reports;
+
+  return (
+    <AdminPage
+      eyebrow="Wallet operations"
+      title="Finance"
+      description="Settlements, payout transitions, ledger checks, and payment reconciliation reports are loaded from Nest. This page does not calculate platform revenue."
+      actions={
+        <AdminButton disabled={loading} onClick={() => void load()}>
+          {loading ? 'Refreshing...' : 'Refresh'}
+        </AdminButton>
+      }
+    >
+      {loadError ? <AdminAlert tone="error" message={loadError} /> : null}
+      {actionError ? <AdminAlert tone="error" message={actionError} /> : null}
+      {notice ? <AdminAlert tone="success" message={notice} /> : null}
+
+      <AdminPanel title="Account scope">
+        <AdminField label="Account id">
+          <input
+            value={accountId}
+            onChange={(event) => setAccountId(event.target.value)}
+            placeholder="Leave blank to ask the API for the admin-scoped list"
+            style={adminInputStyle}
+          />
+        </AdminField>
+        <div style={{ marginTop: 12 }}>
+          <AdminButton disabled={loading} onClick={() => void load()}>
+            Apply account filter
+          </AdminButton>
+        </div>
+      </AdminPanel>
+
+      <AdminPanel title="Ledger integrity" meta="GET /wallets/ledger-integrity">
+        {loading && !integrity ? <AdminState title="Loading ledger integrity" detail="Waiting for the wallet API." /> : null}
+        {integrity && integrity.ok === false ? <AdminAlert tone="error" message={integrity.message} /> : null}
+        {integrity?.ok ? (
+          <AdminFacts
+            items={[
+              { label: 'Valid', value: textOrMissing(integrity.data.valid) },
+              { label: 'Checked', value: formatWhen(integrity.data.checkedAt) },
+              { label: 'Entries', value: textOrMissing(integrity.data.entryCount) },
+              {
+                label: 'Failures',
+                value: Array.isArray(integrity.data.failures)
+                  ? String(integrity.data.failures.length)
+                  : 'Not provided',
+              },
+            ]}
+          />
+        ) : null}
+        {integrity?.ok && integrity.data.failures?.length ? (
+          <ul style={listStyle}>
+            {integrity.data.failures.map((failure) => (
+              <li key={failure}>{failure}</li>
+            ))}
+          </ul>
+        ) : null}
+      </AdminPanel>
+
+      <AdminPanel title="Ledger reconciliation" meta="GET /wallets/ledger-reconciliation">
+        {loading && !reconciliation ? (
+          <AdminState title="Loading ledger reconciliation" detail="Waiting for the wallet API." />
+        ) : null}
+        {reconciliation && reconciliation.ok === false ? <AdminAlert tone="error" message={reconciliation.message} /> : null}
+        {reconciliation?.ok ? (
+          <AdminFacts
+            items={[
+              { label: 'Valid', value: textOrMissing(reconciliation.data.valid) },
+              { label: 'Checked', value: formatWhen(reconciliation.data.checkedAt) },
+              { label: 'Entries', value: textOrMissing(reconciliation.data.entryCount) },
+              { label: 'Accounts', value: textOrMissing(reconciliation.data.accountCount) },
+              { label: 'Mismatched accounts', value: textOrMissing(reconciliation.data.mismatchedAccountCount) },
+              { label: 'Failures', value: textOrMissing(reconciliation.data.failureCount) },
+            ]}
+          />
+        ) : null}
+        {reconciliation?.ok && reconciliation.data.failures?.length ? (
+          <ul style={listStyle}>
+            {reconciliation.data.failures.map((failure) => (
+              <li key={failure}>{failure}</li>
+            ))}
+          </ul>
+        ) : null}
+      </AdminPanel>
+
+      <AdminPanel title="Record a settlement" meta="POST /wallets/settlements">
+        <form onSubmit={onSettle} style={{ display: 'grid', gap: 12 }}>
+          <AdminToolbar>
+            {(['payment', 'subscription', 'room_rental'] as const).map((kind) => (
+              <AdminButton
+                key={kind}
+                tone={settlementKind === kind ? 'selected' : 'default'}
+                onClick={() => setSettlementKind(kind)}
+              >
+                {kind.replace('_', ' ')}
+              </AdminButton>
+            ))}
+          </AdminToolbar>
+          <div style={formGridStyle}>
+            <AdminField label="Amount">
+              <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" style={adminInputStyle} />
+            </AdminField>
+            <AdminField label="Recipient id">
+              <input value={recipientId} onChange={(event) => setRecipientId(event.target.value)} style={adminInputStyle} />
+            </AdminField>
+            <AdminField label="Recipient type">
+              <select
+                value={recipientType}
+                onChange={(event) => setRecipientType(event.target.value as AdminWalletAccountType)}
+                style={adminInputStyle}
+              >
+                {accountTypes.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </AdminField>
+            <AdminField label="Reference">
+              <input value={reference} onChange={(event) => setReference(event.target.value)} style={adminInputStyle} />
+            </AdminField>
+            <AdminField label="Currency">
+              <input value={currency} onChange={(event) => setCurrency(event.target.value)} placeholder="API default if blank" style={adminInputStyle} />
+            </AdminField>
+            <AdminField label="Purpose">
+              <select
+                value={purpose}
+                onChange={(event) => setPurpose(event.target.value as '' | AdminWalletSettlementPurpose)}
+                style={adminInputStyle}
+              >
+                <option value="">Leave unset</option>
+                {settlementPurposes.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </AdminField>
+            {settlementKind === 'subscription' ? (
+              <AdminField label="Subscription id">
+                <input value={subscriptionId} onChange={(event) => setSubscriptionId(event.target.value)} style={adminInputStyle} />
+              </AdminField>
+            ) : null}
+            {settlementKind === 'room_rental' ? (
+              <AdminField label="Room rental id">
+                <input value={roomRentalId} onChange={(event) => setRoomRentalId(event.target.value)} style={adminInputStyle} />
+              </AdminField>
+            ) : null}
+          </div>
+          <AdminButton type="submit" disabled={busy === 'settle'}>
+            {busy === 'settle' ? 'Recording...' : 'Record settlement'}
+          </AdminButton>
+        </form>
+        {settlement ? (
+          <div style={{ marginTop: 14 }}>
+            <AdminFacts
+              items={[
+                { label: 'Reference', value: textOrMissing(settlement.reference) },
+                { label: 'Currency', value: textOrMissing(settlement.currency) },
+                { label: 'Gross', value: formatAmount(settlement.grossAmount, settlement.currency) },
+                { label: 'Platform fee', value: formatAmount(settlement.platformFee, settlement.currency) },
+                { label: 'Recipient amount', value: formatAmount(settlement.creatorAmount, settlement.currency) },
+              ]}
+            />
+          </div>
+        ) : null}
+      </AdminPanel>
+
+      <AdminPanel
+        title="Payouts"
+        meta={payouts?.ok ? returnedLabel(payouts.data.length, 'payouts') : 'GET /wallets/payouts'}
+      >
+        {loading && !payouts ? <AdminState title="Loading payouts" detail="Waiting for the wallet API." /> : null}
+        {payouts && payouts.ok === false ? <AdminAlert tone="error" message={payouts.message} /> : null}
+        {payouts?.ok && payouts.data.length === 0 ? (
+          <AdminState title="No payouts returned" detail="The payout list endpoint returned an empty list." />
+        ) : null}
+        {payouts?.ok
+          ? payouts.data.map((payout) => {
+              const transitions = payoutTransitionsForStatus(payout.status);
+              const open = transitionPayoutId === payout.id;
+
+              return (
+                <div key={payout.id} style={nestedCardStyle}>
+                  <AdminFacts
+                    items={[
+                      { label: 'Payout', value: textOrMissing(payout.id) },
+                      { label: 'Reference', value: textOrMissing(payout.reference) },
+                      { label: 'Account', value: textOrMissing(payout.accountId) },
+                      { label: 'Type', value: textOrMissing(payout.accountType) },
+                      { label: 'Status', value: textOrMissing(payout.status) },
+                      { label: 'Amount', value: formatAmount(payout.amount, payout.currency) },
+                      { label: 'Updated', value: formatWhen(payout.updatedAt) },
+                      { label: 'Provider reference', value: textOrMissing(payout.providerReference) },
+                    ]}
+                  />
+                  <div style={{ marginTop: 12 }}>
+                    {transitions.length === 0 ? (
+                      <span style={{ color: '#647067', fontSize: 13 }}>
+                        No further transition is available from {textOrMissing(payout.status)}.
+                      </span>
+                    ) : (
+                      <AdminButton
+                        onClick={() => {
+                          setTransitionPayoutId(open ? undefined : payout.id);
+                          setNextStatus('');
+                          setProviderReference('');
+                          setFailureReason('');
+                        }}
+                      >
+                        {open ? 'Close transition' : 'Transition payout'}
+                      </AdminButton>
+                    )}
+                  </div>
+                  {open ? (
+                    <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+                      <AdminField label="Next status">
+                        <select
+                          value={nextStatus}
+                          onChange={(event) => setNextStatus(event.target.value as AdminWalletPayoutStatus | '')}
+                          style={adminInputStyle}
+                        >
+                          <option value="">Choose status</option>
+                          {transitions.map((status) => (
+                            <option key={status} value={status}>
+                              {status}
+                            </option>
+                          ))}
+                        </select>
+                      </AdminField>
+                      <AdminField label="Provider reference">
+                        <input
+                          value={providerReference}
+                          onChange={(event) => setProviderReference(event.target.value)}
+                          style={adminInputStyle}
+                        />
+                      </AdminField>
+                      <AdminField label="Failure reason">
+                        <input
+                          value={failureReason}
+                          onChange={(event) => setFailureReason(event.target.value)}
+                          style={adminInputStyle}
+                        />
+                      </AdminField>
+                      <AdminButton disabled={busy === `payout:${payout.id}`} onClick={() => void onTransition(payout)}>
+                        {busy === `payout:${payout.id}` ? 'Updating...' : 'Apply transition'}
+                      </AdminButton>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })
+          : null}
+      </AdminPanel>
+
+      <AdminPanel
+        title="Payment reconciliation reports"
+        meta={reports?.ok ? returnedLabel(reports.data.length, 'reports') : 'GET /payments/reconciliation-reports'}
+      >
+        <div style={{ ...formGridStyle, marginBottom: 12 }}>
+          <AdminField label="From">
+            <input value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} style={adminInputStyle} />
+          </AdminField>
+          <AdminField label="To">
+            <input value={reportTo} onChange={(event) => setReportTo(event.target.value)} style={adminInputStyle} />
+          </AdminField>
+          <AdminField label="Status">
+            <select
+              value={reportStatus}
+              onChange={(event) => setReportStatus(event.target.value as '' | PaymentStatus)}
+              style={adminInputStyle}
+            >
+              <option value="">Leave unset</option>
+              {PAYMENT_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </select>
+          </AdminField>
+        </div>
+        <AdminButton disabled={busy === 'create-report'} onClick={() => void onCreateReport()}>
+          {busy === 'create-report' ? 'Creating...' : 'Create reconciliation report'}
+        </AdminButton>
+        {loading && !reports ? <AdminState title="Loading reports" detail="Waiting for the payments API." /> : null}
+        {reports && reports.ok === false ? <AdminAlert tone="error" message={reports.message} /> : null}
+        {reports?.ok && reports.data.length === 0 ? (
+          <AdminState title="No reconciliation reports returned" detail="Create a report to ask the payments API for a new one." />
+        ) : null}
+        {reports?.ok ? (
+          <AdminToolbar>
+            {reports.data.map((report) => (
+              <AdminButton
+                key={report.id}
+                tone={selectedReportId === report.id ? 'selected' : 'default'}
+                onClick={() => void openReport(report.id)}
+              >
+                {report.id}
+              </AdminButton>
+            ))}
+          </AdminToolbar>
+        ) : null}
+        {reportDetailError ? <AdminAlert tone="error" message={reportDetailError} /> : null}
+        {busy?.startsWith('report:') ? <AdminState title="Loading report detail" detail="Reading the reconciliation report endpoint." /> : null}
+        {reportDetail ? <ReconciliationDetail report={reportDetail} /> : null}
+      </AdminPanel>
+    </AdminPage>
+  );
+};
+
+FinancePage.requiredRoles = ['admin'];
+
+export default FinancePage;
+
+async function loadFinanceSnapshot(token: string, accountId?: string): Promise<FinanceSnapshot> {
+  const [payouts, integrity, reconciliation, reports] = await Promise.all([
+    capture(() => listFinancePayouts(token, accountId)),
+    capture(() => fetchLedgerIntegrity(token)),
+    capture(() => fetchLedgerReconciliation(token, accountId)),
+    capture(() => listPaymentReconciliationReports(token)),
+  ]);
+
+  return { payouts, integrity, reconciliation, reports };
+}
+
+async function capture<T>(work: () => Promise<T>): Promise<SectionResult<T>> {
+  try {
+    return { ok: true, data: await work() };
+  } catch (error) {
+    if (isUnauthorized(error)) {
+      throw error;
+    }
+
+    return { ok: false, message: messageFromUnknown(error, 'Request failed.') };
+  }
+}
+
+function isUnauthorized(error: unknown) {
+  return Boolean(
+    error &&
+      typeof error === 'object' &&
+      'status' in error &&
+      (error as { status?: number }).status === 401,
+  );
+}
+
+const formGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+  gap: 12,
+};
+
+const nestedCardStyle = {
+  marginTop: 12,
+  padding: 12,
+  border: '1px solid #E1E5DD',
+  borderRadius: 8,
+  background: '#FBFCFA',
+};
+
+const listStyle = {
+  margin: '12px 0 0',
+  paddingLeft: 18,
+  color: '#991B1B',
+  fontSize: 13,
+  lineHeight: 1.5,
+};

@@ -1,4 +1,3 @@
-import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
@@ -6,13 +5,6 @@ import test from 'node:test';
 const noopDecorator = () => undefined;
 const decoratorFactory = () => noopDecorator;
 const nestCommonStub = {
-  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
-  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
-  mixin: <T>(cls: T): T => cls,
-
-  Global: () => () => undefined,
-  Inject: () => () => undefined,
-  Module: () => () => undefined,
   Body: decoratorFactory,
   Controller: decoratorFactory,
   Get: decoratorFactory,
@@ -29,15 +21,13 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
-const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
-
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStubProxy;
+    return nestCommonStub;
   }
 
   return originalLoad(request, parent, isMain);
@@ -316,7 +306,7 @@ test('DiscoveryCoreController honors aliases, false booleans, limit, and offset 
     type: 'pharmacy',
     verified: true,
   });
-  const product = await storefronts.addProduct({
+  const product = storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Alias Medication Pack',
     description: 'Query alias medication',
@@ -324,7 +314,7 @@ test('DiscoveryCoreController honors aliases, false booleans, limit, and offset 
     stock: 3,
     approvedForSale: true,
   });
-  await storefronts.addProduct({
+  storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Alias Medication Refill',
     description: 'Query alias medication refill',
@@ -581,28 +571,28 @@ test('DiscoveryCore applies inclusive product price min and max boundaries', asy
     type: 'pharmacy',
     verified: true,
   });
-  await storefronts.addProduct({
+  storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Below Boundary Pack',
     price: 999,
     stock: 8,
     approvedForSale: true,
   });
-  await storefronts.addProduct({
+  storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Minimum Boundary Pack',
     price: 1000,
     stock: 8,
     approvedForSale: true,
   });
-  await storefronts.addProduct({
+  storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Maximum Boundary Pack',
     price: 2000,
     stock: 8,
     approvedForSale: true,
   });
-  await storefronts.addProduct({
+  storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Above Boundary Pack',
     price: 2001,
@@ -641,7 +631,7 @@ test('DiscoveryCore keeps zero-price filters inclusive and tie ranking determini
     type: 'general',
     verified: true,
   });
-  await storefronts.addProduct({
+  storefronts.addProduct({
     storefrontId: zeroStore.id,
     name: 'Zeroboundary Free Pack',
     description: 'Zeroboundary free product',
@@ -649,7 +639,7 @@ test('DiscoveryCore keeps zero-price filters inclusive and tie ranking determini
     stock: 3,
     approvedForSale: true,
   });
-  await storefronts.addProduct({
+  storefronts.addProduct({
     storefrontId: zeroStore.id,
     name: 'Zeroboundary Paid Pack',
     description: 'Zeroboundary paid product',
@@ -886,7 +876,7 @@ test('DiscoveryCore covers healthcare worker, wellness provider, pharmacy, store
     type: 'general',
     verified: true,
   });
-  const product = await storefronts.addProduct({
+  const product = storefronts.addProduct({
     storefrontId: productStore.id,
     name: 'Kindmatrixproduct Recovery Kit',
     description: 'Kindmatrix product discovery card',
@@ -961,7 +951,7 @@ test('DiscoveryCore surfaces verified pharmacies and products without leaking ra
     type: 'pharmacy',
     verified: true,
   });
-  await storefronts.addProduct({
+  storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Thyroid Medication Pack',
     description: 'Medication availability card',
@@ -970,7 +960,7 @@ test('DiscoveryCore surfaces verified pharmacies and products without leaking ra
     approvedForSale: true,
     requiresNafdacVerification: true,
   });
-  await storefronts.addProduct({
+  storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Unapproved Thyroid Product',
     description: 'Should not appear',
@@ -1086,7 +1076,7 @@ test('DiscoveryCore does not leak credential, license, moderation, or private es
     type: 'general',
     verified: true,
   });
-  const product = await storefronts.addProduct({
+  const product = storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Leakguard Protected Kit',
     description: 'Leakguard product discovery',
@@ -1100,7 +1090,7 @@ test('DiscoveryCore does not leak credential, license, moderation, or private es
     mode: 'escrow_optional',
     metadata: { internalPolicy: 'PRIVATE-ESCROW-POLICY-001' },
   });
-  await protectedTransactions.checkout({
+  protectedTransactions.checkout({
     amount: 2500,
     buyerId: 'buyer:leakguard',
     recipientId: storefront.id,
@@ -1160,7 +1150,7 @@ test('DiscoveryCore exposes escrow only when backed by protected transaction pol
     type: 'pharmacy',
     verified: true,
   });
-  const product = await storefronts.addProduct({
+  const product = storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Escrow Thyroid Medication Pack',
     description: 'Medication availability card',
@@ -1227,7 +1217,7 @@ test('DiscoveryCore exposes escrow across provider, pharmacy, storefront, and pr
     type: 'general',
     verified: true,
   });
-  const product = await storefronts.addProduct({
+  const product = storefronts.addProduct({
     storefrontId: productStore.id,
     name: 'Escrowpolicy Product Kit',
     description: 'Escrowpolicy product discovery',
@@ -1342,7 +1332,7 @@ test('DiscoveryCore honors card-level protected transaction signals without poli
     type: 'general',
     verified: true,
   });
-  const product = await storefronts.addProduct({
+  const product = storefronts.addProduct({
     storefrontId: productStore.id,
     name: 'Signalsescrow Product Kit',
     description: 'Signalsescrow product discovery',
@@ -1364,7 +1354,7 @@ test('DiscoveryCore honors card-level protected transaction signals without poli
     [],
   );
 
-  await protectedTransactions.checkout({
+  protectedTransactions.checkout({
     amount: 5000,
     buyerId: 'buyer:signal-provider',
     recipientId: provider.id,
@@ -1376,7 +1366,7 @@ test('DiscoveryCore honors card-level protected transaction signals without poli
     protectionPreference: 'escrow',
     metadata: { internalSignal: 'PRIVATE-SIGNAL-PROVIDER' },
   });
-  await protectedTransactions.checkout({
+  protectedTransactions.checkout({
     amount: 3000,
     buyerId: 'buyer:signal-pharmacy',
     recipientId: 'platform:pharmacy',
@@ -1387,7 +1377,7 @@ test('DiscoveryCore honors card-level protected transaction signals without poli
     protectionPreference: 'escrow',
     metadata: { internalSignal: 'PRIVATE-SIGNAL-PHARMACY' },
   });
-  await protectedTransactions.checkout({
+  protectedTransactions.checkout({
     amount: 2200,
     buyerId: 'buyer:signal-storefront',
     recipientId: storefront.id,
@@ -1398,7 +1388,7 @@ test('DiscoveryCore honors card-level protected transaction signals without poli
     protectionPreference: 'escrow',
     metadata: { internalSignal: 'PRIVATE-SIGNAL-STOREFRONT' },
   });
-  await protectedTransactions.checkout({
+  protectedTransactions.checkout({
     amount: 4100,
     buyerId: 'buyer:signal-product',
     recipientId: productStore.id,
@@ -1502,40 +1492,5 @@ test('DiscoveryCore keeps nearby healthcare and recommendation rails compatible 
     (searchedEvent?.metadata.resultKinds as string[]).some((kind) =>
       ['room', 'replay'].includes(kind),
     ),
-  );
-});
-
-test('DiscoveryCore.getTopicDetail matches a real category/providerCategory before falling back to free text', async () => {
-  const { discovery, storefronts } = createDiscoveryCore();
-  const pharmacy = await storefronts.createStorefront({
-    name: 'Lagos Central Pharmacy',
-    type: 'pharmacy',
-    verified: true,
-  });
-  await storefronts.addProduct({
-    storefrontId: pharmacy.id,
-    name: 'Everyday Medication Pack',
-    description: 'Category-matched medication',
-    price: 1200,
-    stock: 5,
-    approvedForSale: true,
-  });
-
-  const structured = discovery.getTopicDetail('pharmacy');
-  assert.equal(structured.topicId, 'pharmacy');
-  assert.equal(structured.title, 'Pharmacy');
-  assert.ok(
-    structured.relatedCards.some((card) =>
-      card.id.startsWith(`storefront:${pharmacy.id}`),
-    ),
-    'a topicId matching a real providerCategory should return those cards structurally, not via free text',
-  );
-
-  const fallback = discovery.getTopicDetail('unknown-topic-xyz');
-  assert.equal(fallback.title, 'Unknown Topic Xyz');
-  assert.equal(fallback.description, 'Marketplace results related to Unknown Topic Xyz.');
-  assert.ok(
-    !fallback.relatedCards.some((card) => card.id.startsWith(`storefront:${pharmacy.id}`)),
-    'a topicId with no structural match and no keyword overlap should not surface the unrelated pharmacy card',
   );
 });

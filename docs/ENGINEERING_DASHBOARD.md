@@ -1,6 +1,6 @@
 # LifeNest Engineering Dashboard
 
-Last updated: 2026-06-09
+Last updated: 2026-05-27
 
 ## Sidebar Snapshot
 
@@ -26,7 +26,7 @@ Current priority: visible local feature breadth, active UI alignment, accurate c
 | H | Moderation + Trust | Thread landed | 58% | Moderation cases, severity states, support safety signals, AI moderation service | Queue-backed escalation and reviewer workflow |
 | I | Infra + DevOps | Phase 1 worker bootstrap landed | 76% | Local Compose, nginx realtime routing, BullMQ topology/contracts, API/worker Docker targets, worker readiness, CI/local check wrappers | Docker/Compose execution in CI or a machine with Docker |
 | J | Analytics + Recommendations | Thread landed | 64% | Analytics events, creator metrics, district feed/room/replay/trending ranking | Durable event ingestion and ranking tests |
-| K | Production Hardening | Phase 1 source gate landed | 36% | `check:phase1`, `check:hardening`, public registration role lock, audit/security guard coverage, guarded search indexing, replay transition/idempotency guard, bounded BullMQ worker bootstrap, media upload policy, guarded media publication flow, route privacy and production hardening docs | Live provider/CDN validation, deployment evidence, and remaining operator drills |
+| K | Production Hardening | Phase 1 source gate landed | 34% | `check:phase1`, `check:hardening`, public registration role lock, audit/security guard coverage, guarded search indexing, replay transition/idempotency guard, bounded BullMQ worker bootstrap, media upload policy, route privacy and production hardening docs | Generated Prisma/migrations, broad ownership checks, real worker processors, deployment validation |
 
 ## Canon Locks
 

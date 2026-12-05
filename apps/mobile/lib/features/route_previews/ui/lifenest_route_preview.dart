@@ -904,7 +904,7 @@ String _routeBodyCopy(
     return 'This surface keeps $gates policy, safety, or regulatory review visible while the route stays non-production.';
   }
   if (route.status == LifeNestUiRouteStatus.sourceOnlyPlanned) {
-    return 'This route is planned and visible for navigation testing, but the production workflow is unavailable until its backend contract and review gates are complete.';
+    return 'The registry knows this route, but the production feature is not implemented yet. This preview gives the dispatcher a richer placeholder that still feels navigable.';
   }
   return 'The route can be backed by an implemented shell. This preview still documents disabled actions, required states, and backend contracts for handoff.';
 }

@@ -1,3 +1,5 @@
+// Preview-only stub. The routed feed is features/feed/ui/fyp_reels_shell.dart.
+// See lib/features/preview/PREVIEW_ONLY.md.
 import 'package:flutter/material.dart';
 
 class FeedScreen extends StatelessWidget {

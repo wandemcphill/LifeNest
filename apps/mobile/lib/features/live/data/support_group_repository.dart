@@ -58,16 +58,49 @@ class SupportGroupRepository {
     return SupportThreadMessageResult.fromJson(ApiJson.map(response.body));
   }
 
-  Future<SupportThreadMessageResult> createAnonymousMessage(
-    String groupId,
-    SupportThreadMessageCommand command,
-  ) async {
-    final response = await _apiClient.post(
-      LifeNestApiEndpoints.supportGroupAnonymousMessages(groupId),
-      body: command.toJson(),
+  Future<AnonymousThreadRead> readAnonymousThread(String threadId) async {
+    final response = await _apiClient.get(
+      LifeNestApiEndpoints.supportGroup(threadId),
     );
+    return AnonymousThreadRead.fromJson(
+      ApiJson.map(response.body),
+      fallbackId: threadId,
+    );
+  }
 
-    return SupportThreadMessageResult.fromJson(ApiJson.map(response.body));
+  Future<RedactedSupportMessage> postAnonymousMessage(
+    String threadId, {
+    required String body,
+    String? userId,
+  }) async {
+    final accountId = userId?.trim() ?? '';
+    final response = await _apiClient.post(
+      LifeNestApiEndpoints.supportGroupAnonymousMessages(threadId),
+      body: {
+        'body': body,
+        'anonymous': true,
+        'threadOnly': true,
+        if (accountId.isNotEmpty) 'userId': accountId,
+      },
+    );
+    final json = ApiJson.map(response.body);
+    final message = ApiJson.optionalMap(json['message']) ?? json;
+    return RedactedSupportMessage.fromJson(message);
+  }
+
+  Future<CommunitySupportThreadReceipt> openCommunitySupportThread({
+    String? district,
+  }) async {
+    final districtId = district?.trim() ?? '';
+    final response = await _apiClient.post(
+      LifeNestApiEndpoints.communitySupportThreads,
+      body: {
+        'anonymous': true,
+        'threadOnly': true,
+        if (districtId.isNotEmpty) 'district': districtId,
+      },
+    );
+    return CommunitySupportThreadReceipt.fromJson(ApiJson.map(response.body));
   }
 }
 
@@ -282,6 +315,118 @@ class SupportThreadMessageResult {
       event: ApiJson.stringValue(json['event']),
       groupId: ApiJson.stringValue(json['groupId']),
       message: SupportThreadMessage.fromJson(ApiJson.map(json['message'])),
+    );
+  }
+}
+
+/// Public label for an anonymous thread.
+///
+/// Names, emails, phone numbers, and account ids are never returned.
+String anonymousParticipantLabel(Map<String, Object?> json) {
+  final alias = _firstText(json['authorAlias'], json['alias']);
+  if (!_safeAlias(alias)) {
+    return 'Anonymous';
+  }
+  return alias;
+}
+
+bool _safeAlias(String value) {
+  if (value.isEmpty || value.contains('@')) {
+    return false;
+  }
+  return !RegExp(r'\d{7,}').hasMatch(value);
+}
+
+String _firstText(Object? primary, Object? fallback) {
+  final first = ApiJson.stringValue(primary).trim();
+  if (first.isNotEmpty) {
+    return first;
+  }
+  return ApiJson.stringValue(fallback).trim();
+}
+
+class RedactedSupportMessage {
+  const RedactedSupportMessage({
+    required this.id,
+    required this.label,
+    required this.body,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String label;
+  final String body;
+  final String createdAt;
+
+  factory RedactedSupportMessage.fromJson(Map<String, Object?> json) {
+    return RedactedSupportMessage(
+      id: ApiJson.stringValue(json['id']),
+      label: anonymousParticipantLabel(json),
+      body: _firstText(json['body'], json['message']),
+      createdAt: ApiJson.stringValue(json['createdAt']),
+    );
+  }
+}
+
+class AnonymousThreadRead {
+  const AnonymousThreadRead({
+    required this.threadId,
+    required this.title,
+    required this.messages,
+  });
+
+  final String threadId;
+  final String title;
+  final List<RedactedSupportMessage> messages;
+
+  factory AnonymousThreadRead.fromJson(
+    Map<String, Object?> json, {
+    required String fallbackId,
+  }) {
+    final messages = <RedactedSupportMessage>[
+      for (final item in ApiJson.mapList(json['thread'] ?? json['messages']))
+        RedactedSupportMessage.fromJson(item),
+    ];
+    final id = ApiJson.stringValue(json['id']).trim();
+    return AnonymousThreadRead(
+      threadId: id.isEmpty ? fallbackId : id,
+      title: ApiJson.stringValue(json['title']).trim(),
+      messages: List<RedactedSupportMessage>.unmodifiable(messages),
+    );
+  }
+}
+
+class CommunitySupportThreadReceipt {
+  const CommunitySupportThreadReceipt({
+    required this.anonymous,
+    required this.participantNamesHidden,
+    required this.threadOnly,
+    required this.district,
+    required this.messages,
+  });
+
+  final bool? anonymous;
+  final bool? participantNamesHidden;
+  final bool? threadOnly;
+  final String district;
+  final List<RedactedSupportMessage> messages;
+
+  factory CommunitySupportThreadReceipt.fromJson(Map<String, Object?> json) {
+    return CommunitySupportThreadReceipt(
+      anonymous: json.containsKey('anonymous')
+          ? ApiJson.boolValue(json['anonymous'])
+          : null,
+      participantNamesHidden: json.containsKey('participantNamesHidden')
+          ? ApiJson.boolValue(json['participantNamesHidden'])
+          : null,
+      threadOnly: json.containsKey('threadOnly')
+          ? ApiJson.boolValue(json['threadOnly'])
+          : null,
+      district: ApiJson.stringValue(json['district']).trim(),
+      messages: List<RedactedSupportMessage>.unmodifiable([
+        for (final item in ApiJson.mapList(json['messages'] ?? json['thread']))
+          RedactedSupportMessage.fromJson(item),
+      ]),
     );
   }
 }

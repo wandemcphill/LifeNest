@@ -11,7 +11,7 @@ Hard blockers before a strict `staging` or `production` Render deploy:
 
 1. `render.yaml` does not provide the strict payment secrets required by `apps/api/src/common/runtime/runtime-env.ts`: `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, `KORAPAY_SECRET_KEY`, and `KORAPAY_WEBHOOK_SECRET`. Because `NODE_ENV=staging` is strict, missing values fail startup.
 2. Rooms media uses LiveKit runtime variables in `apps/api/src/modules/livekit/services/livekit-token.service.ts`: `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_WS_URL`. The Render/env examples now expose those values for manual secret injection.
-3. Object storage is source-wired but not live-certified. `apps/api/src/modules/storage/storage.service.ts` now selects local, R2, or S3-compatible providers, issues signed URL intents when configured, and supports server-side SigV4 object execution for worker media objects. Live credentials, bucket policy, object verification, CDN behavior, and staging upload/delete drills are still required.
+3. Object storage is policy/stub only. `apps/api/src/modules/storage/storage.service.ts` reads storage variables, but the adapter is `UnconfiguredObjectStorageProvider`; signed URL responses remain `provider_not_configured` with `url: undefined`.
 4. Email and push notification providers are stubs. No SMTP, Firebase, FCM, SendGrid, SES, or Cloudinary runtime variables are currently consumed by production services.
 5. `OPENSEARCH_NODE` appears in examples, Kubernetes, and checks, but no API runtime module currently consumes it as a service dependency. Treat it as stale/dead for the current Render deployment unless search is wired later.
 

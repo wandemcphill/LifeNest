@@ -52,7 +52,7 @@ class _RouteCatalogGoldenApp extends StatelessWidget {
     return MaterialApp(
       title: 'LifeNest Route Map Golden',
       debugShowCheckedModeBanner: false,
-      theme: LifeNestTheme.light(),
+      theme: LifeNestTheme.build(),
       initialRoute: LifeNestRouteDispatcher.routeCatalogPath,
       onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
     );

@@ -12,7 +12,7 @@ class LifeNestAuthRepository {
       LifeNestApiEndpoints.authRegister,
       body: request.toJson(),
     );
-    return LifeNestAuthSession.fromJson(_authPayload(response.body));
+    return LifeNestAuthSession.fromJson(ApiJson.map(response.body));
   }
 
   Future<LifeNestAuthSession> login(LifeNestLoginRequest request) async {
@@ -20,7 +20,30 @@ class LifeNestAuthRepository {
       LifeNestApiEndpoints.authLogin,
       body: request.toJson(),
     );
-    return LifeNestAuthSession.fromJson(_authPayload(response.body));
+    return LifeNestAuthSession.fromJson(ApiJson.map(response.body));
+  }
+
+  Future<LifeNestOtpChallenge> requestOtp({
+    required String email,
+    String purpose = 'verify_contact',
+  }) async {
+    final response = await client.post(
+      LifeNestApiEndpoints.authOtpRequest,
+      body: {'email': email, 'purpose': purpose},
+    );
+    return LifeNestOtpChallenge.fromJson(ApiJson.map(response.body));
+  }
+
+  Future<LifeNestOtpVerification> verifyOtp({
+    required String email,
+    required String code,
+    String purpose = 'verify_contact',
+  }) async {
+    final response = await client.post(
+      LifeNestApiEndpoints.authOtpVerify,
+      body: {'email': email, 'code': code, 'purpose': purpose},
+    );
+    return LifeNestOtpVerification.fromJson(ApiJson.map(response.body));
   }
 
   Future<LifeNestAuthSession> refresh({
@@ -34,7 +57,7 @@ class LifeNestAuthRepository {
         if (device != null) 'device': device.toJson(),
       },
     );
-    return LifeNestAuthSession.fromJson(_authPayload(response.body));
+    return LifeNestAuthSession.fromJson(ApiJson.map(response.body));
   }
 
   Future<void> logout(String refreshToken) async {
@@ -59,7 +82,7 @@ class LifeNestAuthRepository {
       LifeNestApiEndpoints.authRecoveryComplete,
       body: request.toJson(),
     );
-    return LifeNestAuthSession.fromJson(_authPayload(response.body));
+    return LifeNestAuthSession.fromJson(ApiJson.map(response.body));
   }
 
   Future<LifeNestPinVerification> verifyPin({
@@ -322,7 +345,7 @@ class LifeNestAuthUser {
       id: ApiJson.stringValue(json['id']),
       email: ApiJson.stringValue(json['email']),
       phoneNumber: ApiJson.optionalString(json['phoneNumber']),
-      fullName: ApiJson.stringValue(json['fullName'] ?? json['displayName']),
+      fullName: ApiJson.stringValue(json['fullName']),
       role: ApiJson.stringValue(json['role'], 'user'),
       verified: ApiJson.boolValue(json['verified']),
       trustState: ApiJson.stringValue(json['trustState'], 'continuity_active'),
@@ -330,11 +353,6 @@ class LifeNestAuthUser {
       verificationStatus: ApiJson.optionalString(json['verificationStatus']),
     );
   }
-}
-
-Map<String, Object?> _authPayload(Object? body) {
-  final json = ApiJson.map(body);
-  return ApiJson.optionalMap(json['data']) ?? json;
 }
 
 class LifeNestRefreshSession {
@@ -459,6 +477,49 @@ class LifeNestPinVerification {
       verified: ApiJson.boolValue(json['verified']),
       purpose: ApiJson.stringValue(json['purpose']),
       pinFreshUntil: ApiJson.stringValue(json['pinFreshUntil']),
+    );
+  }
+}
+
+class LifeNestOtpChallenge {
+  const LifeNestOtpChallenge({
+    required this.email,
+    required this.purpose,
+    required this.expiresAt,
+    required this.optional,
+  });
+
+  final String email;
+  final String purpose;
+  final String expiresAt;
+  final bool optional;
+
+  factory LifeNestOtpChallenge.fromJson(Map<String, Object?> json) {
+    return LifeNestOtpChallenge(
+      email: ApiJson.stringValue(json['email']),
+      purpose: ApiJson.stringValue(json['purpose']),
+      expiresAt: ApiJson.stringValue(json['expiresAt']),
+      optional: ApiJson.boolValue(json['optional']),
+    );
+  }
+}
+
+class LifeNestOtpVerification {
+  const LifeNestOtpVerification({
+    required this.verified,
+    required this.email,
+    required this.purpose,
+  });
+
+  final bool verified;
+  final String email;
+  final String purpose;
+
+  factory LifeNestOtpVerification.fromJson(Map<String, Object?> json) {
+    return LifeNestOtpVerification(
+      verified: ApiJson.boolValue(json['verified']),
+      email: ApiJson.stringValue(json['email']),
+      purpose: ApiJson.stringValue(json['purpose']),
     );
   }
 }

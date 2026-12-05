@@ -213,6 +213,20 @@ class ProtectedCheckoutResult {
   }
 }
 
+class ProtectedDisputeSummary {
+  final String id;
+  final String status;
+
+  const ProtectedDisputeSummary({required this.id, required this.status});
+
+  factory ProtectedDisputeSummary.fromJson(JsonMap json) {
+    return ProtectedDisputeSummary(
+      id: json['id']?.toString().trim() ?? '',
+      status: json['status']?.toString().trim() ?? '',
+    );
+  }
+}
+
 class ProtectedTransactionsRepository {
   final ApiClient _apiClient;
 
@@ -270,6 +284,21 @@ class ProtectedTransactionsRepository {
       },
     );
     return _map(response.body);
+  }
+
+  Future<List<ProtectedDisputeSummary>> listDisputes() async {
+    final response = await _apiClient.get(
+      LifeNestApiEndpoints.protectedTransactionDisputeQueue,
+    );
+    final body = response.body;
+    final wrapped = _map(body);
+    final records = body is List
+        ? _list(body)
+        : _list(wrapped['disputes'] ?? wrapped['items'] ?? wrapped['data']);
+    return records
+        .map(ProtectedDisputeSummary.fromJson)
+        .where((item) => item.id.isNotEmpty)
+        .toList(growable: false);
   }
 
   Future<JsonMap> openDispute(

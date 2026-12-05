@@ -1619,17 +1619,17 @@ export function ProtectedTransactionMonitor({
 
         setReadState({
           state: 'error',
-          data: emptyProtectedTransactionMonitorData,
+          data: isPermissionFailure ? emptyProtectedTransactionMonitorData : defaultProtectedTransactionMonitorData,
           loadedAt: new Date().toISOString(),
-          usingFallback: false,
+          usingFallback: !isPermissionFailure,
           message,
           sources: [
             {
               name: 'Protected transaction reads',
-              state: 'error',
+              state: isPermissionFailure ? 'error' : 'fallback',
               detail: isPermissionFailure
                 ? 'Live reads blocked by admin authentication or permissions.'
-                : 'Live reads failed; no synthetic protected transaction rows are shown.',
+                : 'Showing redacted fallback snapshot because live reads failed.',
             },
           ],
         });
@@ -2036,23 +2036,20 @@ function LoadStateBanner({
     return null;
   }
 
-  const hasSourceErrors = readState.sources.some((source) => source.state === 'error');
   const tone =
-    readState.state === 'error' || hasSourceErrors
+    readState.state === 'error'
       ? { background: '#FFF1F1', border: '#E6B8B8', color: '#7F1D1D' }
       : readState.state === 'loading'
         ? { background: '#EEF4FB', border: '#C7D8EA', color: '#1E4B7A' }
         : { background: '#FFF8E6', border: '#E5D6A7', color: '#5F4700' };
   const message =
-    readState.state === 'error'
-      ? 'Live TrustCore read failed. No synthetic protected transaction rows are shown.'
-      : hasSourceErrors
-        ? 'Live TrustCore reads loaded with source errors.'
-        : readState.state === 'loading'
-          ? 'Loading live TrustCore protected transaction reads...'
-          : readState.state === 'empty'
-            ? 'Live TrustCore reads returned no protected transaction activity.'
-            : 'Live TrustCore reads loaded with derived or optional-source visibility.';
+    readState.state === 'loading'
+      ? 'Loading live TrustCore protected transaction reads...'
+      : readState.state === 'empty'
+        ? 'Live TrustCore reads returned no protected transaction activity.'
+        : readState.state === 'error'
+          ? `Live TrustCore read failed. ${readState.usingFallback ? 'Showing redacted fallback snapshot.' : ''}`
+          : 'Live TrustCore reads loaded with derived or optional-source visibility.';
 
   return (
     <section
@@ -2086,7 +2083,7 @@ function LoadStateBanner({
       {readState.sources.length > 0 ? (
         <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {readState.sources.map((source) => (
-            <span key={`${source.name}-${source.state}`} style={sourceChipStyleFor(source.state)}>
+            <span key={`${source.name}-${source.state}`} style={sourceChipStyle}>
               {source.name}: {source.state} - {source.detail}
             </span>
           ))}
@@ -2110,7 +2107,7 @@ function emptyDetailFor(state: ProtectedTransactionLoadState, label: string) {
     return `Loading live ${label} from TrustCore.`;
   }
   if (state === 'error') {
-    return `No live ${label} are shown because the read failed.`;
+    return `No fallback ${label} are available for this panel.`;
   }
   return `No live ${label} are visible for the current admin session.`;
 }
@@ -2239,28 +2236,6 @@ const sourceChipStyle: CSSProperties = {
   fontWeight: 700,
   lineHeight: 1.35,
 };
-
-function sourceChipStyleFor(state: TrustCoreReadSourceState): CSSProperties {
-  if (state === 'error') {
-    return {
-      ...sourceChipStyle,
-      border: '1px solid #E6B8B8',
-      background: '#FFF7F7',
-      color: '#7F1D1D',
-    };
-  }
-
-  if (state === 'unsupported' || state === 'derived') {
-    return {
-      ...sourceChipStyle,
-      border: '1px solid #E5D6A7',
-      background: '#FFFCF0',
-      color: '#5F4700',
-    };
-  }
-
-  return sourceChipStyle;
-}
 
 const buttonStyle: CSSProperties = {
   minHeight: 34,

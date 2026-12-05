@@ -97,20 +97,8 @@ group('M2 Auth and permissions', (name) => {
   requireToken(name, authServicePath, authService, 'sid: session.id', 'JWT payload must include sid');
   requireToken(name, authServicePath, authService, 'did: normalizedDeviceId', 'JWT payload must include did');
   requireToken(name, authServicePath, authService, 'rotatedTo: response.session.id', 'refresh rotation must persist rotatedTo');
-  requireOneOf(
-    name,
-    jwtStrategyPath,
-    jwtStrategy,
-    ['session.revokedAt', 'isRefreshSessionActiveForUser'],
-    'JWT strategy must reject revoked sessions',
-  );
-  requireOneOf(
-    name,
-    jwtStrategyPath,
-    jwtStrategy,
-    ['deviceSession.revokedAt', 'isDeviceSessionActive'],
-    'JWT strategy must validate device sessions',
-  );
+  requireToken(name, jwtStrategyPath, jwtStrategy, 'session.revokedAt', 'JWT strategy must reject revoked sessions');
+  requireToken(name, jwtStrategyPath, jwtStrategy, 'deviceSession.revokedAt', 'JWT strategy must validate device sessions');
   requireToken(name, authControllerPath, authController, '@Public()', 'auth public routes must be explicit');
   requireToken(name, authControllerPath, authController, 'assertCanManageUser', 'session endpoints must enforce owner/admin scope');
   requireToken(name, walletControllerPath, walletController, '@UseGuards(ResourceOwnerGuard)', 'wallet routes must enforce resource ownership');

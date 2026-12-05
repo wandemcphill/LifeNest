@@ -21,6 +21,7 @@ export const PRIVILEGED_AUTH_ROLES: readonly AuthRole[] = [
 ];
 
 export const SECURITY_ADMIN_ROLES: readonly AuthRole[] = ['moderator', 'admin'];
+export const PLATFORM_ADMIN_ROLES: readonly AuthRole[] = ['admin'];
 
 const AUTH_ROLE_SET = new Set<string>(AUTH_ROLES);
 
@@ -53,4 +54,8 @@ export function isPrivilegedRole(role: unknown): boolean {
 
 export function canManageSecurity(role: unknown): boolean {
   return hasAnyRole(role, SECURITY_ADMIN_ROLES);
+}
+
+export function canAdministerPlatform(role: unknown): boolean {
+  return hasAnyRole(role, PLATFORM_ADMIN_ROLES);
 }

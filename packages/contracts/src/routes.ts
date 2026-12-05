@@ -25,8 +25,6 @@ export const API_ROUTES = {
   subscriptions: '/subscriptions',
   creatorEconomy: '/creator-economy',
   tipping: '/tipping',
-  postingFees: '/posting-fees',
-  coins: '/coins',
   medical: '/medical',
   storefronts: '/storefronts',
   search: '/search',
@@ -39,18 +37,8 @@ export const API_ROUTES = {
   verification: '/verification',
   awareness: '/awareness',
   notifications: '/notifications',
-  treasury: '/admin/treasury',
-  hospitals: '/admin/hospitals',
-  supportEscalations: '/admin/support-escalations',
-  adminEconomy: '/admin/economy',
-  // Institution OS + Life Network (Phase 1). Org identity is capability-gated;
-  // these back the institution console and the mobile donor surfaces.
-  organizations: '/organizations',
-  lifeCredits: '/life-credits',
-  lifeEligibility: '/life/eligibility',
-  donor: '/donor',
-  assistant: '/assistant',
-  contentLicenses: '/content-licenses',
+  messages: '/messages',
+  districts: '/districts',
 } as const;
 
 export type ApiRouteKey = keyof typeof API_ROUTES;
@@ -107,6 +95,9 @@ export const API_ENDPOINTS = {
   feed: {
     home: API_ROUTES.feed,
     districts: `${API_ROUTES.feed}/districts`,
+  },
+  districts: {
+    home: `${API_ROUTES.districts}/:id/home`,
   },
   discovery: {
     home: API_ROUTES.discovery,
@@ -175,8 +166,6 @@ export const API_ENDPOINTS = {
   },
   payments: {
     intents: `${API_ROUTES.payments}/intents`,
-    providersStatus: `${API_ROUTES.payments}/providers/status`,
-    providersConfig: `${API_ROUTES.payments}/providers/config`,
     transactions: `${API_ROUTES.payments}/transactions`,
     transaction: `${API_ROUTES.payments}/:reference`,
     webhookReceipts: `${API_ROUTES.payments}/webhook-receipts`,
@@ -186,27 +175,6 @@ export const API_ENDPOINTS = {
     reconciliationReports: `${API_ROUTES.payments}/reconciliation-reports`,
     reconciliationReport: `${API_ROUTES.payments}/reconciliation-reports/:reportId`,
     splitPreview: `${API_ROUTES.payments}/split-preview`,
-    payoutsExecute: `${API_ROUTES.payments}/payouts/execute`,
-    payoutRetry: `${API_ROUTES.payments}/payouts/:payoutId/retry`,
-    platformPayouts: `${API_ROUTES.payments}/platform-payouts`,
-  },
-  treasury: {
-    snapshot: API_ROUTES.treasury,
-  },
-  hospitals: {
-    list: API_ROUTES.hospitals,
-    services: `${API_ROUTES.hospitals}/services`,
-    register: API_ROUTES.hospitals,
-    review: `${API_ROUTES.hospitals}/:id/review`,
-    approve: `${API_ROUTES.hospitals}/:id/approve`,
-    reject: `${API_ROUTES.hospitals}/:id/reject`,
-    suspend: `${API_ROUTES.hospitals}/:id/suspend`,
-  },
-  supportEscalations: {
-    list: API_ROUTES.supportEscalations,
-    create: API_ROUTES.supportEscalations,
-    assign: `${API_ROUTES.supportEscalations}/:id/assign`,
-    resolve: `${API_ROUTES.supportEscalations}/:id/resolve`,
   },
   consultations: {
     list: API_ROUTES.consultations,
@@ -223,15 +191,10 @@ export const API_ENDPOINTS = {
     cancel: `${API_ROUTES.consultations}/:id/cancel`,
     reschedule: `${API_ROUTES.consultations}/:id/reschedule`,
     prescriptions: `${API_ROUTES.consultations}/:id/prescriptions`,
-    pharmacyPrescriptions: `${API_ROUTES.consultations}/prescriptions/pharmacy`,
-    clinicPrescriptions: `${API_ROUTES.consultations}/prescriptions/clinic`,
-    dispensePrescription: `${API_ROUTES.consultations}/prescriptions/:prescriptionId/dispense`,
-    sendPrescriptionToPharmacy: `${API_ROUTES.consultations}/prescriptions/:prescriptionId/send-to-pharmacy`,
     cancelPrescription: `${API_ROUTES.consultations}/prescriptions/:prescriptionId/cancel`,
     tests: `${API_ROUTES.consultations}/:id/tests`,
     testStatus: `${API_ROUTES.consultations}/tests/:orderId/status`,
     triageSpecialist: `${API_ROUTES.consultations}/triage/specialist`,
-    emergencyAccess: `${API_ROUTES.consultations}/governance/emergency-access`,
   },
   subscriptions: {
     list: API_ROUTES.subscriptions,
@@ -249,24 +212,6 @@ export const API_ENDPOINTS = {
   },
   tipping: {
     appreciations: `${API_ROUTES.tipping}/appreciations`,
-    targetTypes: `${API_ROUTES.tipping}/target-types`,
-    commission: `${API_ROUTES.tipping}/commission`,
-  },
-  postingFees: {
-    list: API_ROUTES.postingFees,
-    update: API_ROUTES.postingFees,
-    charge: `${API_ROUTES.postingFees}/charge`,
-  },
-  coins: {
-    packages: `${API_ROUTES.coins}/packages`,
-    balance: `${API_ROUTES.coins}/balance`,
-    purchases: `${API_ROUTES.coins}/purchases`,
-    conversions: `${API_ROUTES.coins}/conversions`,
-    conversionQuote: `${API_ROUTES.coins}/conversions/quote`,
-    conversionConfig: `${API_ROUTES.coins}/conversions/config`,
-  },
-  adminEconomy: {
-    settings: API_ROUTES.adminEconomy,
   },
   analytics: {
     events: `${API_ROUTES.analytics}/events`,
@@ -350,7 +295,6 @@ export const API_ENDPOINTS = {
   storefronts: {
     tippingRules: `${API_ROUTES.storefronts}/rules/tipping`,
     list: API_ROUTES.storefronts,
-    mine: `${API_ROUTES.storefronts}/mine`,
     create: API_ROUTES.storefronts,
     detail: `${API_ROUTES.storefronts}/:id`,
     products: `${API_ROUTES.storefronts}/:id/products`,
@@ -430,6 +374,12 @@ export const API_ENDPOINTS = {
     markRead: `${API_ROUTES.notifications}/:id/read`,
     markFailed: `${API_ROUTES.notifications}/:id/failed`,
   },
+  messages: {
+    inbox: API_ROUTES.messages,
+    open: API_ROUTES.messages,
+    thread: `${API_ROUTES.messages}/:threadId`,
+    send: `${API_ROUTES.messages}/:threadId/messages`,
+  },
   protectedTransactions: {
     quote: `${API_ROUTES.protectedTransactions}/quote`,
     checkout: `${API_ROUTES.protectedTransactions}/checkout`,
@@ -457,56 +407,6 @@ export const API_ENDPOINTS = {
     sessionLogs: `${API_ROUTES.visitSafety}/sessions/:id/logs`,
     noCheckoutDetection: `${API_ROUTES.visitSafety}/no-checkout/run`,
     adminNotes: `${API_ROUTES.visitSafety}/sessions/:id/admin-notes`,
-  },
-  organizations: {
-    create: API_ROUTES.organizations,
-    get: `${API_ROUTES.organizations}/:id`,
-    setPlan: `${API_ROUTES.organizations}/:id/plan`,
-    createBranch: `${API_ROUTES.organizations}/:id/branches`,
-    listBranches: `${API_ROUTES.organizations}/:id/branches`,
-    inviteMember: `${API_ROUTES.organizations}/:id/members`,
-    listMembers: `${API_ROUTES.organizations}/:id/members`,
-    acceptMember: `${API_ROUTES.organizations}/members/:membershipId/accept`,
-    setMemberRole: `${API_ROUTES.organizations}/members/:membershipId/role`,
-    removeMember: `${API_ROUTES.organizations}/members/:membershipId`,
-    submitVerification: `${API_ROUTES.organizations}/:id/verification`,
-    reviewVerification: `${API_ROUTES.organizations}/verification/:submissionId/review`,
-    capabilities: `${API_ROUTES.organizations}/:id/capabilities`,
-    inventory: `${API_ROUTES.organizations}/:orgId/inventory`,
-    inventoryAlerts: `${API_ROUTES.organizations}/:orgId/inventory/alerts`,
-    inventoryMovements: `${API_ROUTES.organizations}/:orgId/inventory/:itemId/movements`,
-    services: `${API_ROUTES.organizations}/:orgId/services`,
-    service: `${API_ROUTES.organizations}/:orgId/services/:serviceId`,
-    catalog: `${API_ROUTES.organizations}/:orgId/catalog`,
-    bookService: `${API_ROUTES.organizations}/:orgId/services/:serviceId/book`,
-    bookings: `${API_ROUTES.organizations}/:orgId/bookings`,
-    bookingStatus: `${API_ROUTES.organizations}/:orgId/bookings/:bookingId/status`,
-    sales: `${API_ROUTES.organizations}/:orgId/sales`,
-  },
-  lifeCredits: {
-    balance: `${API_ROUTES.lifeCredits}/balance`,
-    ledger: API_ROUTES.lifeCredits,
-    earn: `${API_ROUTES.lifeCredits}/earn`,
-    redeem: `${API_ROUTES.lifeCredits}/redeem`,
-  },
-  lifeEligibility: {
-    check: `${API_ROUTES.lifeEligibility}/check`,
-  },
-  donor: {
-    me: `${API_ROUTES.donor}/me`,
-    eligibility: `${API_ROUTES.donor}/me/eligibility`,
-  },
-  assistant: {
-    message: `${API_ROUTES.assistant}/message`,
-  },
-  contentLicenses: {
-    listings: API_ROUTES.contentLicenses,
-    myListings: `${API_ROUTES.contentLicenses}/mine`,
-    myAgreements: `${API_ROUTES.contentLicenses}/mine/agreements`,
-    listing: `${API_ROUTES.contentLicenses}/:listingId`,
-    catalog: `${API_ROUTES.contentLicenses}/catalog`,
-    purchase: `${API_ROUTES.contentLicenses}/:listingId/purchase`,
-    agreements: `${API_ROUTES.contentLicenses}/agreements`,
   },
 } as const;
 

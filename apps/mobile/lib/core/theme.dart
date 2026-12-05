@@ -1,101 +1,58 @@
 import 'package:flutter/material.dart';
-import 'package:lifenest_design_system/tokens/lifenest_color_tokens.dart';
-import 'package:lifenest_design_system/tokens/lifenest_typography_tokens.dart';
-import 'package:lifenest_design_system/tokens/lifenest_spacing_tokens.dart';
 
 import 'config/lifenest_district_theme.dart';
+import '../design/design_tokens.dart';
 
 class LifeNestTheme {
-  static ThemeData light() {
-    final colorScheme = ColorScheme(
-      brightness: Brightness.light,
-      primary: LifeNestColors.ember,
-      onPrimary: LifeNestColors.onEmber,
-      secondary: LifeNestColors.ink500,
-      onSecondary: LifeNestColors.surface,
-      tertiary: LifeNestColors.verified,
-      onTertiary: Colors.white,
-      error: LifeNestColors.danger,
-      onError: Colors.white,
-      surface: LifeNestColors.surface,
-      onSurface: LifeNestColors.ink900,
-      outline: LifeNestColors.ink100,
-    );
+  static ThemeData build() {
+    final districtTheme = LifeNestDistrictThemeRegistry.byId('vively');
+    final colorScheme =
+        ColorScheme.fromSeed(seedColor: LifeNestColors.vivelyPrimary).copyWith(
+          primary: LifeNestColors.vivelyPrimary,
+          secondary: LifeNestColors.vivelyAccent,
+          surface: LifeNestColors.surface,
+          onSurface: LifeNestColors.charcoal,
+          onSurfaceVariant: LifeNestColors.muted,
+          outlineVariant: LifeNestColors.ivory3,
+        );
 
     return ThemeData(
+      scaffoldBackgroundColor: LifeNestColors.background,
       useMaterial3: true,
+      fontFamily: 'DMSans',
+      textTheme: const TextTheme(
+        headlineMedium: TextStyle(
+          fontFamily: 'Georgia',
+          fontSize: 32,
+          height: 1.15,
+          fontWeight: FontWeight.w700,
+          color: LifeNestColors.charcoal,
+        ),
+      ),
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: LifeNestColors.paper,
-      canvasColor: LifeNestColors.surface,
-      cardColor: LifeNestColors.surface,
-      textTheme: TextTheme(
-        displayLarge: LifeNestType.displayXL,
-        displayMedium: LifeNestType.displayL,
-        headlineSmall: LifeNestType.h1,
-        titleLarge: LifeNestType.h2,
-        titleMedium: LifeNestType.h3,
-        bodyLarge: LifeNestType.bodyL,
-        bodyMedium: LifeNestType.bodyM,
-        labelLarge: LifeNestType.label,
-        labelSmall: LifeNestType.caption,
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: LifeNestColors.ember,
-          foregroundColor: LifeNestColors.onEmber,
-          minimumSize: const Size.fromHeight(LifeNestSpace.x5),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(LifeNestRadius.md),
-          ),
-        ),
-      ),
-      cardTheme: CardThemeData(
-        color: LifeNestColors.surface,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: LifeNestColors.background,
+        foregroundColor: LifeNestColors.charcoal,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(LifeNestRadius.lg),
-          side: const BorderSide(color: LifeNestColors.ink100, width: 0.5),
+      ),
+      navigationRailTheme: const NavigationRailThemeData(
+        backgroundColor: LifeNestColors.rail,
+        indicatorColor: LifeNestColors.railActive,
+        selectedIconTheme: IconThemeData(color: Colors.white),
+        unselectedIconTheme: IconThemeData(color: LifeNestColors.railTextMuted),
+        selectedLabelTextStyle: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: 12,
+        ),
+        unselectedLabelTextStyle: TextStyle(
+          color: LifeNestColors.railTextMuted,
+          fontWeight: FontWeight.w500,
+          fontSize: 12,
         ),
       ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: LifeNestColors.paper,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(LifeNestRadius.md),
-          borderSide:
-              const BorderSide(color: LifeNestColors.ink100, width: 0.5),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(LifeNestRadius.md),
-          borderSide:
-              const BorderSide(color: LifeNestColors.ink100, width: 0.5),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: LifeNestSpace.md,
-          vertical: LifeNestSpace.sm,
-        ),
-      ),
-      extensions: [_hubThemeExtension()],
-    );
-  }
-
-  static LifeNestDistrictThemeData _hubThemeExtension() {
-    return LifeNestDistrictThemeData(
-      token: 'hub',
-      id: 'hub',
-      label: 'Home',
-      routeSegment: 'home',
-      subtitle: 'The nest',
-      summary: 'Central hub',
-      primary: LifeNestColors.ember,
-      primaryDark: LifeNestColors.emberDark,
-      onPrimary: LifeNestColors.onEmber,
-      surface: LifeNestColors.emberSoft,
-      surfaceAlt: LifeNestColors.paper,
-      accent: LifeNestColors.ink500,
-      secondaryAccent: LifeNestColors.verified,
-      glow: LifeNestColors.emberGlow,
-      gradientStops: LifeNestColors.hubGradient,
+      extensions: <ThemeExtension<dynamic>>[districtTheme],
     );
   }
 }

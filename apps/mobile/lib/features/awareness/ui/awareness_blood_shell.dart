@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../../../core/widgets/lifenest_primitives.dart';
 import '../data/awareness_repository.dart';
@@ -83,12 +84,12 @@ class _AwarenessBloodShellState extends State<AwarenessBloodShell> {
     final bloodRequest = snapshot.primaryBloodRequest;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAF7),
+      backgroundColor: const Color(0xFFFDFCFA),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 112),
           children: [
-            _Hero(theme: theme),
+            const _Hero(),
             const SizedBox(height: 14),
             const _SafetyNotice(),
             if (repositoryBacked) ...[
@@ -208,41 +209,25 @@ class _AwarenessBloodShellState extends State<AwarenessBloodShell> {
 }
 
 class _Hero extends StatelessWidget {
-  const _Hero({required this.theme});
-
-  final ThemeData theme;
+  const _Hero();
 
   @override
   Widget build(BuildContext context) {
-    return LifeNestSurfaceCard(
-      backgroundColor: const Color(0xFFFFFBEB),
-      borderColor: const Color(0xFFF59E0B).withValues(alpha: 0.34),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const LifeNestStatusBadge(
-            label: 'Awareness foundation',
-            icon: Icons.campaign_outlined,
-            color: Color(0xFFB45309),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Community health campaigns',
-            style: theme.textTheme.headlineSmall?.copyWith(
-              color: const Color(0xFF10201D),
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Blood donation, HIV awareness, screenings, appointments, and community support are tracked as social impact signals, not popularity metrics.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF4B5F58),
-              height: 1.45,
-            ),
-          ),
-        ],
-      ),
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LifeNestPageHeader(
+          title: 'Community health campaigns',
+          line:
+              'Blood donation, HIV awareness, screenings, appointments, and community support are tracked as social impact signals, not popularity metrics.',
+        ),
+        SizedBox(height: 12),
+        LifeNestStatusBadge(
+          label: 'Awareness foundation',
+          icon: Icons.campaign_outlined,
+          color: Color(0xFF18181B),
+        ),
+      ],
     );
   }
 }
@@ -261,7 +246,7 @@ class _AwarenessDataBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tone = offline ? const Color(0xFFB45309) : const Color(0xFF0F766E);
+    final tone = offline ? const Color(0xFF18181B) : const Color(0xFF18181B);
     final title = offline
         ? 'Offline fallback active'
         : loading
@@ -279,11 +264,11 @@ class _AwarenessDataBanner extends StatelessWidget {
       label: title,
       child: LifeNestSurfaceCard(
         backgroundColor: offline
-            ? const Color(0xFFFFFBEB)
-            : const Color(0xFFEFF6F3),
+            ? const Color(0xFFFDFCFA)
+            : const Color(0xFFFDFCFA),
         borderColor: offline
             ? const Color(0xFFFDE68A)
-            : const Color(0xFFCFE7DD),
+            : const Color(0xFFE7E5E4),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -303,7 +288,7 @@ class _AwarenessDataBanner extends StatelessWidget {
                   Text(
                     title,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      color: const Color(0xFF10201D),
+                      color: const Color(0xFF18181B),
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -311,7 +296,7 @@ class _AwarenessDataBanner extends StatelessWidget {
                   Text(
                     body,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFF4B5F58),
+                      color: const Color(0xFF52525B),
                       height: 1.35,
                     ),
                   ),
@@ -335,21 +320,21 @@ class _SafetyNotice extends StatelessWidget {
       label:
           'Blood donation safety notice. LifeNest records pledge intent only. Verified facilities confirm donor eligibility.',
       child: LifeNestSurfaceCard(
-        backgroundColor: const Color(0xFFEFF6F3),
-        borderColor: const Color(0xFFCFE7DD),
+        backgroundColor: const Color(0xFFFDFCFA),
+        borderColor: const Color(0xFFE7E5E4),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Icon(
               Icons.health_and_safety_outlined,
-              color: Color(0xFF0F766E),
+              color: Color(0xFF18181B),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'LifeNest never decides clinical eligibility. Donor pledges require contact consent and final screening by verified blood-bank staff.',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: const Color(0xFF31463F),
+                  color: const Color(0xFF18181B),
                   height: 1.45,
                   fontWeight: FontWeight.w700,
                 ),
@@ -379,7 +364,7 @@ class _CampaignCard extends StatelessWidget {
             children: [
               const _IconTile(
                 icon: Icons.radar_outlined,
-                color: Color(0xFF7C3AED),
+                color: Color(0xFF18181B),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -395,7 +380,7 @@ class _CampaignCard extends StatelessWidget {
                     Text(
                       '${campaign.topic} - ${campaign.region}',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF5F6F69),
+                        color: const Color(0xFF71717A),
                       ),
                     ),
                   ],
@@ -404,7 +389,7 @@ class _CampaignCard extends StatelessWidget {
               const LifeNestStatusBadge(
                 label: 'Live',
                 icon: Icons.wifi_tethering,
-                color: Color(0xFF7C3AED),
+                color: Color(0xFF18181B),
               ),
             ],
           ),
@@ -475,7 +460,7 @@ class _CommunityAmplificationCard extends StatelessWidget {
                       Text(
                         'Community support',
                         style: theme.textTheme.titleMedium?.copyWith(
-                          color: const Color(0xFF10201D),
+                          color: const Color(0xFF18181B),
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -483,7 +468,7 @@ class _CommunityAmplificationCard extends StatelessWidget {
                       Text(
                         '$currency visibility support is for verified campaign reach, not medical claims.',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: const Color(0xFF4B5F58),
+                          color: const Color(0xFF52525B),
                           height: 1.35,
                         ),
                       ),
@@ -502,7 +487,7 @@ class _CommunityAmplificationCard extends StatelessWidget {
             const SizedBox(height: 14),
             _SupportSignalRow(
               icon: Icons.people_outline,
-              color: const Color(0xFF0F766E),
+              color: const Color(0xFF18181B),
               label: 'Community amplifiers',
               value: _formatCompact(campaign.communityAmplifiers),
               description: 'People helping reviewed guidance travel.',
@@ -510,7 +495,7 @@ class _CommunityAmplificationCard extends StatelessWidget {
             const SizedBox(height: 10),
             _SupportSignalRow(
               icon: Icons.favorite_border,
-              color: const Color(0xFF7C3AED),
+              color: const Color(0xFF18181B),
               label: '$currency support',
               value: _formatCompact(campaign.nestPulseAmplification),
               description:
@@ -567,7 +552,7 @@ class _SupportSignalRow extends StatelessWidget {
                 Text(
                   label,
                   style: theme.textTheme.labelLarge?.copyWith(
-                    color: const Color(0xFF10201D),
+                    color: const Color(0xFF18181B),
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -575,7 +560,7 @@ class _SupportSignalRow extends StatelessWidget {
                 Text(
                   description,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF5F6F69),
+                    color: const Color(0xFF71717A),
                     height: 1.25,
                   ),
                 ),
@@ -631,7 +616,7 @@ class _PolicySupportLine extends StatelessWidget {
                 child: Text(
                   'Misinformation amplification ${_policyValueLabel(policy.misinformationAmplification)}. Donor privacy stays ${_policyValueLabel(policy.donorPrivacy)}.',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF31463F),
+                    color: const Color(0xFF18181B),
                     fontWeight: FontWeight.w800,
                     height: 1.35,
                   ),
@@ -689,7 +674,7 @@ class _BloodRequestCard extends StatelessWidget {
                     Text(
                       '${request.facilityName} - ${request.contactWindow}',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF5F6F69),
+                        color: const Color(0xFF71717A),
                       ),
                     ),
                   ],
@@ -706,7 +691,7 @@ class _BloodRequestCard extends StatelessWidget {
           Text(
             '${request.unitsNeeded} units requested. Pledges are shared only after consent and facility review.',
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF31463F),
+              color: const Color(0xFF18181B),
             ),
           ),
           const SizedBox(height: 12),
@@ -731,7 +716,7 @@ class _BloodRequestCard extends StatelessWidget {
             Text(
               feedback!,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: const Color(0xFF5F6F69),
+                color: const Color(0xFF71717A),
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -756,14 +741,14 @@ class _ImpactSummaryCard extends StatelessWidget {
       label:
           'Social impact summary. ${summary.totalLivesTouched} lives touched across ${summary.campaigns} ${_plural(summary.campaigns, 'campaign')}.',
       child: LifeNestSurfaceCard(
-        backgroundColor: const Color(0xFFEFF6F3),
-        borderColor: const Color(0xFFCFE7DD),
+        backgroundColor: const Color(0xFFFDFCFA),
+        borderColor: const Color(0xFFE7E5E4),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Icon(
               Icons.public_outlined,
-              color: Color(0xFF0F766E),
+              color: Color(0xFF18181B),
               size: 28,
             ),
             const SizedBox(width: 12),
@@ -774,7 +759,7 @@ class _ImpactSummaryCard extends StatelessWidget {
                   Text(
                     'Social outcomes',
                     style: theme.textTheme.titleMedium?.copyWith(
-                      color: const Color(0xFF10201D),
+                      color: const Color(0xFF18181B),
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -782,7 +767,7 @@ class _ImpactSummaryCard extends StatelessWidget {
                   Text(
                     '${_formatCompact(summary.totalLivesTouched)} lives touched across ${summary.campaigns} ${_plural(summary.campaigns, 'campaign')}. Counts stay as static text for low-bandwidth review.',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFF31463F),
+                      color: const Color(0xFF18181B),
                       height: 1.35,
                     ),
                   ),
@@ -808,7 +793,7 @@ class _ImpactGrid extends StatelessWidget {
         'Screenings',
         _formatCompact(impact.screening),
         Icons.fact_check_outlined,
-        const Color(0xFF0F766E),
+        const Color(0xFF18181B),
       ),
       _ImpactItem(
         'Donations',
@@ -826,7 +811,7 @@ class _ImpactGrid extends StatelessWidget {
         'Education',
         _formatCompact(impact.education),
         Icons.school_outlined,
-        const Color(0xFFB45309),
+        const Color(0xFF18181B),
       ),
       _ImpactItem(
         'Recovery saves',
@@ -838,7 +823,7 @@ class _ImpactGrid extends StatelessWidget {
         'Awareness',
         _formatCompact(impact.awareness),
         Icons.campaign_outlined,
-        const Color(0xFF7C3AED),
+        const Color(0xFF18181B),
       ),
     ];
 
@@ -878,7 +863,7 @@ class _ImpactGrid extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: const Color(0xFF4B5F58),
+                    color: const Color(0xFF52525B),
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -910,7 +895,7 @@ class _SectionHeader extends StatelessWidget {
         Text(
           title,
           style: theme.textTheme.titleLarge?.copyWith(
-            color: const Color(0xFF10201D),
+            color: const Color(0xFF18181B),
             fontWeight: FontWeight.w900,
           ),
         ),
@@ -918,7 +903,7 @@ class _SectionHeader extends StatelessWidget {
         Text(
           subtitle,
           style: theme.textTheme.bodySmall?.copyWith(
-            color: const Color(0xFF5F6F69),
+            color: const Color(0xFF71717A),
           ),
         ),
       ],
@@ -963,7 +948,7 @@ class _MetricPill extends StatelessWidget {
         child: Text(
           label,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: const Color(0xFF31463F),
+            color: const Color(0xFF18181B),
             fontWeight: FontWeight.w800,
           ),
         ),

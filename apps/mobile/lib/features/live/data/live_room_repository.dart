@@ -42,6 +42,13 @@ class LiveRoomRepository {
     return LiveRoomJoinResult.fromJson(ApiJson.map(response.body));
   }
 
+  Future<void> leaveRoom(String roomId, LiveParticipantCommand command) async {
+    await _apiClient.post(
+      LifeNestApiEndpoints.roomLeave(roomId),
+      body: command.toJson(),
+    );
+  }
+
   Future<LiveRoomThreadMessageResult> createThreadMessage(
     String roomId,
     LiveThreadMessageCommand command,

@@ -15,7 +15,6 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<List<LifeNestNotification>>? _notifications;
-  bool _isMarkingAllRead = false;
 
   @override
   void initState() {
@@ -40,24 +39,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Notifications'),
-        actions: [
-          if (widget.repository != null)
-            IconButton(
-              tooltip: 'Mark all notifications read',
-              onPressed: _isMarkingAllRead ? null : _markAllRead,
-              icon: _isMarkingAllRead
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.done_all),
-            ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Notifications')),
       body: widget.repository == null
-          ? const _StaticNotificationsFallback()
+          ? const _InboxStateMessage(
+              title: 'Notifications unavailable',
+              body:
+                  'The inbox needs a live notifications repository. Fake alerts stay off this path.',
+            )
           : FutureBuilder<List<LifeNestNotification>>(
               future: _notifications,
               builder: (context, snapshot) {
@@ -101,55 +89,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 );
               },
             ),
-    );
-  }
-
-  Future<void> _markAllRead() async {
-    final repository = widget.repository;
-    if (repository == null || _isMarkingAllRead) {
-      return;
-    }
-
-    setState(() {
-      _isMarkingAllRead = true;
-    });
-
-    try {
-      await repository.markAllRead(userId: widget.userId);
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _isMarkingAllRead = false;
-        _load();
-      });
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _isMarkingAllRead = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not mark notifications read. Try again soon.'),
-        ),
-      );
-    }
-  }
-}
-
-class _StaticNotificationsFallback extends StatelessWidget {
-  const _StaticNotificationsFallback();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _InboxStateMessage(
-      title: 'Notification inbox unavailable',
-      body:
-          'Connect to your LifeNest account to refresh durable in-app notifications.',
     );
   }
 }
@@ -258,15 +197,8 @@ class _NotificationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final routePath = _notificationRoute(notification);
+    final routeTarget = notification.routeTarget;
     final chips = <Widget>[
-      if (notification.isUnread)
-        const _NotificationChip(
-          label: 'Unread',
-          icon: Icons.markunread_outlined,
-        )
-      else if (notification.isRead)
-        const _NotificationChip(label: 'Read', icon: Icons.done_all),
       if (notification.isDeferred)
         const _NotificationChip(label: 'Deferred', icon: Icons.schedule),
       if (notification.isSafetyCritical)
@@ -296,10 +228,10 @@ class _NotificationTile extends StatelessWidget {
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      onTap: routePath == null
+      onTap: routeTarget == null
           ? null
           : () {
-              Navigator.of(context).pushNamed(routePath);
+              Navigator.of(context).pushNamed(routeTarget);
             },
       leading: Icon(
         notification.isDeferred
@@ -334,7 +266,9 @@ class _NotificationTile extends StatelessWidget {
           ],
         ),
       ),
-      trailing: routePath == null ? null : const Icon(Icons.chevron_right_rounded),
+      trailing: routeTarget == null
+          ? null
+          : const Icon(Icons.chevron_right_rounded),
     );
   }
 
@@ -378,37 +312,6 @@ class _NotificationTile extends StatelessWidget {
         '${utc.hour.toString().padLeft(2, '0')}:'
         '${utc.minute.toString().padLeft(2, '0')} UTC';
   }
-}
-
-String? _notificationRoute(LifeNestNotification notification) {
-  if (notification.creatorActionTag != null) {
-    return '/creator/studio';
-  }
-
-  final type = notification.type.toLowerCase();
-  final tags = notification.tags.map((tag) => tag.toLowerCase()).toList(growable: false);
-
-  if (notification.isSafetyCritical || type.contains('moderation') || tags.contains('medical_safety')) {
-    return '/moderation?status=medical_escalated';
-  }
-
-  if (type.contains('support') || tags.contains('support')) {
-    return '/support/groups';
-  }
-
-  if (type.contains('consult')) {
-    return '/consultations';
-  }
-
-  if (type.contains('wallet') || tags.contains('payment')) {
-    return '/wallet';
-  }
-
-  if (type.contains('hospital') || tags.contains('hospital')) {
-    return '/medical/provider-marketplace';
-  }
-
-  return null;
 }
 
 class _NotificationChip extends StatelessWidget {

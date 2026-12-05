@@ -1,0 +1,436 @@
+import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
+
+import '../../../core/widgets/lifenest_primitives.dart';
+import '../../wallet/data/wallet_repository.dart';
+
+class PayoutOverviewScreen extends StatefulWidget {
+  const PayoutOverviewScreen({
+    super.key,
+    this.walletRepository,
+    this.accountId,
+  });
+
+  final WalletRepository? walletRepository;
+  final String? accountId;
+
+  @override
+  State<PayoutOverviewScreen> createState() => _PayoutOverviewScreenState();
+}
+
+class _PayoutOverviewScreenState extends State<PayoutOverviewScreen> {
+  late Future<_PayoutBoard> _board = _load();
+
+  Future<_PayoutBoard> _load() async {
+    final repository = widget.walletRepository;
+    final accountId = widget.accountId?.trim() ?? '';
+    if (repository == null || accountId.isEmpty) {
+      return const _PayoutBoard(
+        error: 'Payouts open after an account id is present.',
+      );
+    }
+
+    try {
+      final wallet = await repository.getWallet(accountId);
+      final payouts = await repository.listPayouts(accountId: accountId);
+      return _PayoutBoard(wallet: wallet, payouts: payouts);
+    } catch (_) {
+      return const _PayoutBoard(error: 'Payouts could not be loaded.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_PayoutBoard>(
+      future: _board,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final board = snapshot.data!;
+        if (board.error != null) {
+          return LifeNestStatusMessage(
+            title: 'Payouts unavailable',
+            body: board.error!,
+          );
+        }
+
+        final wallet = board.wallet!;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+          children: [
+            const LifeNestPageHeader(
+              title: 'Payouts',
+              line: 'Balance readiness and recent payout history.',
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                LifeNestMetric(
+                  label: 'Available',
+                  value: '${wallet.availableBalance} ${wallet.currency}',
+                ),
+                LifeNestMetric(
+                  label: 'Pending',
+                  value: '${wallet.pendingBalance} ${wallet.currency}',
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            LifeNestSection(
+              title: 'Readiness',
+              child: Column(
+                children: [
+                  LifeNestRecordCard(
+                    title: wallet.availableBalance > 0
+                        ? 'Ready for a payout request'
+                        : 'No payout balance yet',
+                    detail: wallet.availableBalance > 0
+                        ? 'Open the request route to submit an amount against this balance.'
+                        : 'A payout request needs available funds first.',
+                    onTap: wallet.availableBalance > 0
+                        ? () => Navigator.of(
+                            context,
+                          ).pushNamed('/wallet/payouts/request')
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            LifeNestSection(
+              title: 'Recent payouts',
+              child: board.payouts.isEmpty
+                  ? const LifeNestStatusMessage(
+                      title: 'No payouts yet',
+                      body: 'Payout history will appear here after a request.',
+                    )
+                  : Column(
+                      children: [
+                        for (final payout in board.payouts)
+                          LifeNestRecordCard(
+                            title: '${payout.amount} ${payout.currency}',
+                            detail: '${payout.status} · ${payout.reference}',
+                            onTap: payout.id.trim().isEmpty
+                                ? null
+                                : () => Navigator.of(context).pushNamed(
+                                    '/wallet/payouts/${Uri.encodeComponent(payout.id)}/review',
+                                  ),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class PayoutRequestScreen extends StatefulWidget {
+  const PayoutRequestScreen({super.key, this.walletRepository, this.accountId});
+
+  final WalletRepository? walletRepository;
+  final String? accountId;
+
+  @override
+  State<PayoutRequestScreen> createState() => _PayoutRequestScreenState();
+}
+
+class _PayoutRequestScreenState extends State<PayoutRequestScreen> {
+  late Future<WalletBalance?> _wallet = _load();
+  final TextEditingController _amount = TextEditingController();
+  final TextEditingController _reference = TextEditingController();
+  bool _submitting = false;
+  String? _status;
+
+  Future<WalletBalance?> _load() async {
+    final repository = widget.walletRepository;
+    final accountId = widget.accountId?.trim() ?? '';
+    if (repository == null || accountId.isEmpty) {
+      return null;
+    }
+    return repository.getWallet(accountId);
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _reference.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit(WalletBalance wallet) async {
+    final repository = widget.walletRepository;
+    final accountId = widget.accountId?.trim() ?? '';
+    if (repository == null || accountId.isEmpty || _submitting) {
+      return;
+    }
+
+    final amount = num.tryParse(_amount.text.trim());
+    if (amount == null || amount <= 0) {
+      setState(() {
+        _status = 'Enter a payout amount greater than zero.';
+      });
+      return;
+    }
+    if (amount > wallet.availableBalance) {
+      setState(() {
+        _status = 'That amount is above the available balance.';
+      });
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _status = null;
+    });
+
+    try {
+      final result = await repository.requestPayout(
+        WalletPayoutRequest(
+          accountId: accountId,
+          amount: amount,
+          currency: wallet.currency,
+          reference: _reference.text.trim().isEmpty
+              ? null
+              : _reference.text.trim(),
+          metadata: const {'destinationConfirmation': 'pending_provider_form'},
+        ),
+      );
+      if (!mounted) {
+        return;
+      }
+      if (result.isRejected) {
+        setState(() {
+          _status =
+              result.rejection?.reason ?? 'The payout request was rejected.';
+        });
+      } else {
+        setState(() {
+          _status =
+              'Payout requested${result.payout == null ? '' : ' · ${result.payout!.status}'}. Destination confirmation still finishes with the provider form.';
+          _wallet = _load();
+        });
+      }
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _status = 'The payout request could not be submitted.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<WalletBalance?>(
+      future: _wallet,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final wallet = snapshot.data;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+          children: [
+            const LifeNestPageHeader(
+              title: 'Request payout',
+              line: 'Submit an amount against available wallet balance.',
+            ),
+            const SizedBox(height: 16),
+            if (wallet == null)
+              const LifeNestStatusMessage(
+                title: 'Payout request unavailable',
+                body: 'This request opens after an account id is present.',
+              )
+            else ...[
+              LifeNestSection(
+                title: 'Balance check',
+                child: Column(
+                  children: [
+                    LifeNestRecordCard(
+                      title:
+                          '${wallet.availableBalance} ${wallet.currency} ready',
+                      detail:
+                          '${wallet.pendingBalance} ${wallet.currency} still pending',
+                    ),
+                    const LifeNestRecordCard(
+                      title: 'Destination confirmation stays outside',
+                      detail:
+                          'Provider destination details finish after this amount request is accepted.',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _amount,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Amount',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _reference,
+                decoration: const InputDecoration(
+                  labelText: 'Reference (optional)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (_status != null) ...[
+                const SizedBox(height: 12),
+                LifeNestStatusMessage(title: 'Request status', body: _status!),
+              ],
+              const SizedBox(height: 16),
+              LifeNestButton(
+                label: _submitting ? 'Submitting…' : 'Submit payout request',
+                icon: Icons.send_rounded,
+                onPressed: _submitting || wallet.availableBalance <= 0
+                    ? null
+                    : () => _submit(wallet),
+              ),
+              const SizedBox(height: 8),
+              LifeNestButton(
+                label: 'Back to payouts',
+                tone: LifeNestButtonTone.quiet,
+                icon: Icons.arrow_back_rounded,
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class AccountSettingsScreen extends StatelessWidget {
+  const AccountSettingsScreen({
+    super.key,
+    this.accountId,
+    this.notificationUserId,
+  });
+
+  final String? accountId;
+  final String? notificationUserId;
+
+  void _open(BuildContext context, String route) {
+    Navigator.of(context).pushNamed(route);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+      children: [
+        const LifeNestPageHeader(
+          title: 'Settings',
+          line: 'Account routing and nearby member surfaces.',
+        ),
+        const SizedBox(height: 16),
+        LifeNestSection(
+          title: 'Account',
+          child: Column(
+            children: [
+              LifeNestRecordCard(
+                title: 'Signed-in account',
+                detail: accountId?.trim().isNotEmpty == true
+                    ? accountId!.trim()
+                    : 'No account id on this session.',
+              ),
+              LifeNestRecordCard(
+                title: 'Notification routing',
+                detail: notificationUserId?.trim().isNotEmpty == true
+                    ? notificationUserId!.trim()
+                    : 'No notification user id available.',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        LifeNestSection(
+          title: 'Nearby routes',
+          child: Column(
+            children: [
+              LifeNestRecordCard(
+                title: 'Wallet',
+                detail: 'Open balances and recent ledger activity.',
+                onTap: () => _open(context, '/wallet'),
+              ),
+              LifeNestRecordCard(
+                title: 'Add money',
+                detail: 'Open the amount form. Provider collection stays off.',
+                onTap: () => _open(context, '/wallet/add-money'),
+              ),
+              LifeNestRecordCard(
+                title: 'Payment providers',
+                detail: 'Choose a Korapay or Paystack label.',
+                onTap: () => _open(context, '/wallet/payments/providers'),
+              ),
+              LifeNestRecordCard(
+                title: 'Appreciation history',
+                detail: 'Open tip and appreciation ledger lines.',
+                onTap: () => _open(context, '/wallet/tips'),
+              ),
+              LifeNestRecordCard(
+                title: 'Payouts',
+                detail: 'Open wallet payout readiness and history.',
+                onTap: () => _open(context, '/wallet/payouts'),
+              ),
+              LifeNestRecordCard(
+                title: 'Creator studio',
+                detail: 'Open metadata submission for creator uploads.',
+                onTap: () => _open(context, '/creator/studio'),
+              ),
+              LifeNestRecordCard(
+                title: 'Storefronts',
+                detail: 'Browse open storefronts and catalogs.',
+                onTap: () => _open(context, '/storefronts'),
+              ),
+              LifeNestRecordCard(
+                title: 'Notifications',
+                detail: 'Open the member notification inbox.',
+                onTap: () => _open(context, '/notifications'),
+              ),
+              LifeNestRecordCard(
+                title: 'Privacy and consent',
+                detail:
+                    'Member profile preferences. Parent and NextGen consent are open on their own routes.',
+                onTap: () => _open(context, '/settings/privacy-consent'),
+              ),
+              LifeNestRecordCard(
+                title: 'Messages',
+                detail: 'Open direct messages for this account.',
+                onTap: () => _open(context, '/messages'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PayoutBoard {
+  const _PayoutBoard({this.wallet, this.payouts = const [], this.error});
+
+  final WalletBalance? wallet;
+  final List<WalletPayout> payouts;
+  final String? error;
+}

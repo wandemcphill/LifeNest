@@ -1,3 +1,5 @@
+// Preview-only stub. The routed home is features/home/ui/home_feed_shell.dart.
+// See lib/features/preview/PREVIEW_ONLY.md.
 import 'package:flutter/material.dart';
 
 class LifeNestHomeScreen extends StatelessWidget {

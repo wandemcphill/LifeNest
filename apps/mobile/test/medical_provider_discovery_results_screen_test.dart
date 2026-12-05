@@ -10,7 +10,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: MedicalProviderDiscoveryResultsScreen(
           query: MedicalProviderDiscoveryQuery.fromLocation(
             '/medical/search-documents/search?source=report_interpretation'
@@ -61,7 +61,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: MedicalProviderDiscoveryResultsScreen(
           query: const MedicalProviderDiscoveryQuery(query: 'midwife'),
           repository: repository,

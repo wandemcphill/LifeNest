@@ -39,7 +39,7 @@ export class LiveKitTokenService {
 
     const apiKey = `${process.env.LIVEKIT_API_KEY || ''}`.trim();
     const apiSecret = `${process.env.LIVEKIT_API_SECRET || ''}`.trim();
-    const serverUrl = `${process.env.LIVEKIT_WS_URL || process.env.LIVEKIT_URL || ''}`.trim();
+    const serverUrl = `${process.env.LIVEKIT_WS_URL || ''}`.trim();
 
     if (!apiKey || !apiSecret || !serverUrl) {
       throw new ServiceUnavailableException(

@@ -1,4 +1,3 @@
-import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
@@ -17,11 +16,6 @@ class TestLogger {
   warn() {}
 }
 const nestCommonStub = {
-  mixin: <T>(cls: T): T => cls,
-
-  Global: () => () => undefined,
-  Inject: () => () => undefined,
-  Module: () => () => undefined,
   BadRequestException: TestBadRequestException,
   Body: decoratorFactory,
   Controller: decoratorFactory,
@@ -42,15 +36,13 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
-const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
-
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStubProxy;
+    return nestCommonStub;
   }
 
   return originalLoad(request, parent, isMain);
@@ -85,9 +77,6 @@ const { VerificationService } = require('../src/modules/verification/verificatio
 );
 const { VerificationController } = require('../src/modules/verification/verification.controller') as typeof import(
   '../src/modules/verification/verification.controller'
-);
-const { OrganizationService } = require('../src/modules/organizations/organization.service') as typeof import(
-  '../src/modules/organizations/organization.service'
 );
 
 type TestUser = {
@@ -240,7 +229,7 @@ test('medical provider taxonomy and profile endpoints expose marketplace shape w
   assert.equal(updated.marketplaceProfile.serviceRadiusKm, 12);
 });
 
-test('verification credential upload intent binds to current user and subject trust follows approval', async () => {
+test('verification credential upload intent binds to current user and subject trust follows approval', () => {
   const controller = new VerificationController(new VerificationService());
   const provider = testUser('provider-verification-owner');
   const intent = controller.createCredentialUploadIntent(
@@ -270,9 +259,7 @@ test('verification credential upload intent binds to current user and subject tr
       credentialType: 'professional_license',
       documentIds: [intent.document.id],
       evidence: { reviewerOnly: 'private-note' },
-      // Relative future expiry so the subject-trust assertion does not rot once
-      // this calendar date elapses.
-      expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
+      expiresAt: '2027-07-01T00:00:00.000Z',
     },
     provider as any,
   ) as any;
@@ -286,7 +273,7 @@ test('verification credential upload intent binds to current user and subject tr
   });
 
   const inReview = controller.beginReview(submission.id, 'credential review started');
-  const approved = await controller.approve(inReview.id, 'credential approved');
+  const approved = controller.approve(inReview.id, 'credential approved');
   const trust = controller.subjectTrust(
     'professional',
     'professional-verification-subject',
@@ -340,7 +327,7 @@ test('moderation case action endpoint attributes admin actor and audit history',
   assert.ok(Date.parse(actioned.history.at(-1).at));
 });
 
-test('consultation hold endpoint is idempotent, blocks conflicts, and releases slots', async () => {
+test('consultation hold endpoint is idempotent, blocks conflicts, and releases slots', () => {
   const controller = new ConsultationsController(new ConsultationService());
   const scheduledFor = tomorrowAt(9);
   const firstHold = controller.createSlotHold({
@@ -387,7 +374,7 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
     scheduledFor,
     durationMinutes: 30,
   }) as any;
-  const booking = await controller.book({
+  const booking = controller.book({
     holdId: secondHold.id,
     patientId: 'patient-hold-2',
   }) as any;
@@ -427,41 +414,9 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
   );
 });
 
-test('legacy consultation routes are scoped to participants, providers, and admins', async () => {
-  const controller = new ConsultationsController(new ConsultationService());
-  const booking = await controller.book({
-    patientId: 'patient-legacy-access',
-    professionalId: 'provider-legacy-access',
-    scheduledFor: tomorrowAt(10),
-    durationMinutes: 30,
-  }) as any;
-  const patient = testUser('patient-legacy-access') as any;
-  const provider = testUser('provider-legacy-access', 'doctor') as any;
-  const stranger = testUser('patient-legacy-stranger') as any;
-  const admin = testUser('admin-legacy-access', 'admin') as any;
-
-  assert.equal((await controller.get(booking.id, patient) as any).id, booking.id);
-  assert.equal((await controller.get(booking.id, provider) as any).id, booking.id);
-  assert.equal(
-    (await controller.get(booking.id, admin, { accessReason: 'clinical audit' }) as any).id,
-    booking.id,
-  );
-  assert.equal((controller.list(undefined, undefined, provider) as any[]).length, 1);
-  assert.equal((controller.list('patient-legacy-access', undefined, provider) as any[]).length, 1);
-
-  await assert.rejects(() => controller.get(booking.id, stranger));
-  await assert.rejects(async () => controller.list(undefined, undefined, undefined as any));
-  await assert.rejects(() => controller.confirm(booking.id, {}, patient));
-
-  assert.equal((await controller.confirm(booking.id, {}, provider) as any).status, 'confirmed');
-  assert.equal((await controller.markPaid(booking.id, {}, patient) as any).paymentStatus, 'paid');
-  assert.equal((await controller.start(booking.id, {}, provider) as any).status, 'live');
-  assert.equal((await controller.complete(booking.id, {}, provider) as any).status, 'completed');
-});
-
 test('clinical continuity endpoints require consultation participants or admins', async () => {
   const controller = new ConsultationsController(new ConsultationService());
-  const booking = await controller.book({
+  const booking = controller.book({
     patientId: 'patient-clinical-access',
     professionalId: 'provider-clinical-access',
     scheduledFor: tomorrowAt(11),
@@ -564,7 +519,7 @@ test('clinical continuity endpoints require consultation participants or admins'
 test('clinical governance blocks cross-provider leakage and quarantined attachment access', async () => {
   const consultations = new ConsultationService();
   const controller = new ConsultationsController(consultations);
-  const booking = await controller.book({
+  const booking = controller.book({
     patientId: 'patient-governed-access',
     professionalId: 'provider-governed-access',
     scheduledFor: tomorrowAt(12),
@@ -680,64 +635,6 @@ test('clinical governance blocks cross-provider leakage and quarantined attachme
   assert.equal(deletion.legalRetentionOverride, true);
 });
 
-test('a patient can file and list their own data-governance requests; strangers cannot', async () => {
-  const consultations = new ConsultationService();
-  const controller = new ConsultationsController(consultations);
-  const patient = testUser('patient-governance-list') as any;
-  const stranger = testUser('stranger-governance-list') as any;
-
-  // Nothing filed yet.
-  assert.deepEqual(
-    await controller.listPatientContinuityGovernanceRequests(
-      'patient-governance-list',
-      patient,
-    ),
-    [],
-  );
-
-  const exportRequest = await controller.requestPatientContinuityExport(
-    'patient-governance-list',
-    { reason: 'personal records request', idempotencyKey: 'export-list-1' },
-    patient,
-  ) as any;
-  assert.equal(exportRequest.requestType, 'export');
-
-  const deletionRequest = await controller.requestPatientContinuityDeletion(
-    'patient-governance-list',
-    { reason: 'account closure', idempotencyKey: 'delete-list-1' },
-    patient,
-  ) as any;
-  assert.equal(deletionRequest.requestType, 'delete');
-
-  const listed = await controller.listPatientContinuityGovernanceRequests(
-    'patient-governance-list',
-    patient,
-  ) as any;
-  assert.equal(listed.length, 2);
-  assert.deepEqual(
-    listed.map((r: any) => r.requestType).sort(),
-    ['delete', 'export'],
-  );
-
-  // A stranger with no relationship to this patient cannot see the requests.
-  await assert.rejects(
-    () =>
-      controller.listPatientContinuityGovernanceRequests(
-        'patient-governance-list',
-        stranger,
-      ),
-    TestForbiddenException,
-  );
-  await assert.rejects(
-    () =>
-      controller.listPatientContinuityGovernanceRequests(
-        'patient-governance-list',
-        undefined as any,
-      ),
-    TestForbiddenException,
-  );
-});
-
 test('medical search endpoint keeps provider facets filterable without leaking private credential data', async () => {
   const { controller, professionals } = createMedicalController();
   const professional = await professionals.onboardProfessional('visiting_nurse', {
@@ -817,199 +714,4 @@ test('medical search endpoint keeps provider facets filterable without leaking p
   assert.doesNotMatch(serialized, /credential-document-search-private/);
   assert.doesNotMatch(serialized, /review-only-private/);
   assert.doesNotMatch(serialized, /\blicenseNumber\b|\bevidence\b|\breviewNotes\b/);
-});
-
-test('pharmacy organization members can view and dispense prescriptions sent to their pharmacy; outsiders cannot', async () => {
-  const orgs = new OrganizationService();
-  const consultations = new ConsultationService();
-  const controller = new ConsultationsController(consultations, orgs);
-
-  const owner = testUser('pharmacy-owner-1') as any;
-  const staff = testUser('pharmacy-staff-1') as any;
-  const stranger = testUser('unrelated-user-1') as any;
-  const provider = testUser('provider-dispense-1', 'doctor') as any;
-  const patient = testUser('patient-dispense-1') as any;
-
-  const pharmacy = await orgs.createOrganization({
-    name: 'Corner Pharmacy',
-    kind: 'pharmacy',
-    ownerUserId: owner.id,
-  });
-  // 'prescriptions' requires the professional plan tier + document_verified.
-  await orgs.setPlanTier(pharmacy.id, 'professional');
-  const submission = await orgs.requestVerification(pharmacy.id, {
-    requestedTier: 'document_verified',
-  });
-  await orgs.reviewVerification(submission.id, { approve: true, reviewerId: 'platform-admin' });
-  const invite = await orgs.inviteMember(pharmacy.id, { email: 'staff@corner-pharmacy.test', role: 'ops' });
-  await orgs.acceptInvite(invite.id, staff.id);
-
-  const booking = await controller.book({
-    patientId: patient.id,
-    professionalId: provider.id,
-    scheduledFor: tomorrowAt(9),
-    durationMinutes: 20,
-  }) as any;
-  const prescription = await controller.issuePrescription(
-    booking.id,
-    { items: [{ medicineName: 'Amoxicillin', dosage: '500mg' }], idempotencyKey: 'pharmacy-dispense-rx' },
-    provider,
-  ) as any;
-
-  // A stranger cannot see the pharmacy's queue before anything is sent to it.
-  assert.throws(
-    () => controller.listPrescriptionsForPharmacy(pharmacy.id, stranger),
-    TestForbiddenException,
-  );
-
-  await controller.sendPrescriptionToPharmacy(
-    prescription.id,
-    { pharmacyId: pharmacy.id, reason: 'nearest verified pharmacy', reviewerId: provider.id, reviewerRole: 'doctor' },
-    provider,
-  );
-
-  // Owner sees it queued.
-  const queue = await controller.listPrescriptionsForPharmacy(pharmacy.id, owner) as any;
-  assert.equal(queue.length, 1);
-  assert.equal(queue[0].id, prescription.id);
-  assert.equal(queue[0].status, 'sent_to_pharmacy');
-
-  // An unrelated user still cannot view or dispense it.
-  assert.throws(
-    () => controller.listPrescriptionsForPharmacy(pharmacy.id, stranger),
-    TestForbiddenException,
-  );
-  await assert.rejects(
-    () => controller.markPrescriptionDispensed(prescription.id, {}, stranger),
-    TestForbiddenException,
-  );
-
-  // A pharmacy STAFF member (not the owner, not the prescriber) can dispense it.
-  const dispensed = await controller.markPrescriptionDispensed(prescription.id, {}, staff) as any;
-  assert.equal(dispensed.status, 'dispensed');
-});
-
-test('clinic organization members can route their clinicians prescriptions to a pharmacy from the Console; outsiders cannot', async () => {
-  const orgs = new OrganizationService();
-  const consultations = new ConsultationService();
-  const controller = new ConsultationsController(consultations, orgs);
-
-  const clinicOwner = testUser('clinic-owner-1') as any;
-  const clinician = testUser('clinic-doctor-1', 'doctor') as any; // member + prescriber
-  const coordinator = testUser('clinic-coordinator-1') as any; // member, not the prescriber
-  const stranger = testUser('clinic-stranger-1') as any;
-  const patient = testUser('clinic-patient-1') as any;
-
-  // A verified clinic that runs consultations (telemedicine capability).
-  const clinic = await orgs.createOrganization({
-    name: 'Riverside Clinic',
-    kind: 'clinic',
-    ownerUserId: clinicOwner.id,
-  });
-  await orgs.setPlanTier(clinic.id, 'professional');
-  const clinicVer = await orgs.requestVerification(clinic.id, { requestedTier: 'document_verified' });
-  await orgs.reviewVerification(clinicVer.id, { approve: true, reviewerId: 'platform-admin' });
-  const clinicianInvite = await orgs.inviteMember(clinic.id, { email: 'doctor@riverside.test', role: 'ops' });
-  await orgs.acceptInvite(clinicianInvite.id, clinician.id);
-  const coordinatorInvite = await orgs.inviteMember(clinic.id, { email: 'coord@riverside.test', role: 'ops' });
-  await orgs.acceptInvite(coordinatorInvite.id, coordinator.id);
-
-  // A verified pharmacy to receive the routed prescription.
-  const pharmacy = await orgs.createOrganization({
-    name: 'Riverside Pharmacy',
-    kind: 'pharmacy',
-    ownerUserId: testUser('rx-owner-1').id,
-  });
-  await orgs.setPlanTier(pharmacy.id, 'professional');
-  const rxVer = await orgs.requestVerification(pharmacy.id, { requestedTier: 'document_verified' });
-  await orgs.reviewVerification(rxVer.id, { approve: true, reviewerId: 'platform-admin' });
-
-  const booking = await controller.book({
-    patientId: patient.id,
-    professionalId: clinician.id,
-    scheduledFor: tomorrowAt(10),
-    durationMinutes: 20,
-  }) as any;
-  const prescription = await controller.issuePrescription(
-    booking.id,
-    { items: [{ medicineName: 'Lisinopril', dosage: '10mg' }], idempotencyKey: 'clinic-route-rx' },
-    clinician,
-  ) as any;
-
-  // The clinic's routing queue surfaces the prescription its clinician wrote.
-  const clinicQueue = controller.listPrescriptionsForClinic(clinic.id, coordinator) as any;
-  assert.equal(clinicQueue.length, 1);
-  assert.equal(clinicQueue[0].id, prescription.id);
-
-  // A stranger cannot view the clinic's routing queue.
-  assert.throws(
-    () => controller.listPrescriptionsForClinic(clinic.id, stranger),
-    TestForbiddenException,
-  );
-
-  // A clinic COORDINATOR (member, not the prescriber) can route on the
-  // clinic's behalf by naming the acting clinic org.
-  const routed = await controller.sendPrescriptionToPharmacy(
-    prescription.id,
-    { pharmacyId: pharmacy.id, providerOrganizationId: clinic.id, reason: 'patient preferred pharmacy' },
-    coordinator,
-  ) as any;
-  assert.equal(routed.status, 'sent_to_pharmacy');
-  assert.equal(routed.pharmacyId, pharmacy.id);
-
-  // It now appears in the pharmacy's dispensing queue — the loop is closed.
-  const pharmacyQueue = controller.listPrescriptionsForPharmacy(pharmacy.id, testUser('rx-owner-1')) as any;
-  assert.equal(pharmacyQueue.length, 1);
-  assert.equal(pharmacyQueue[0].id, prescription.id);
-
-  // A stranger with no clinic membership cannot route, even naming the clinic.
-  const other = await controller.issuePrescription(
-    booking.id,
-    { items: [{ medicineName: 'Metformin', dosage: '500mg' }], idempotencyKey: 'clinic-route-rx-2' },
-    clinician,
-  ) as any;
-  await assert.rejects(
-    () => controller.sendPrescriptionToPharmacy(
-      other.id,
-      { pharmacyId: pharmacy.id, providerOrganizationId: clinic.id },
-      stranger,
-    ),
-    TestForbiddenException,
-  );
-});
-
-test('an operator can list emergency clinical access grants they issued; a non-operator cannot', async () => {
-  const consultations = new ConsultationService();
-  const controller = new ConsultationsController(consultations);
-  const admin = testUser('emergency-grants-admin', 'admin') as any;
-  const provider = testUser('emergency-grants-provider', 'doctor') as any;
-
-  assert.deepEqual(
-    await controller.listEmergencyClinicalAccess(admin, { accessReason: 'audit review' }),
-    [],
-  );
-
-  await controller.grantEmergencyClinicalAccess(
-    {
-      actorId: provider.id,
-      actorRole: 'doctor',
-      patientId: 'patient-emergency-grants-list',
-      reason: 'break-glass continuity review',
-      accessReason: 'break-glass continuity review',
-      idempotencyKey: 'emergency-grants-list-1',
-    },
-    admin,
-  );
-
-  const grants = await controller.listEmergencyClinicalAccess(
-    admin,
-    { accessReason: 'audit review', patientId: 'patient-emergency-grants-list' },
-  ) as any;
-  assert.equal(grants.length, 1);
-  assert.equal(grants[0].patientId, 'patient-emergency-grants-list');
-
-  await assert.rejects(
-    () => controller.listEmergencyClinicalAccess(provider, { accessReason: 'not an operator' }),
-    TestForbiddenException,
-  );
 });

@@ -1,126 +1,461 @@
-import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { fetchModerationCases } from '../../lib/admin-api';
-import type { ModerationCaseDto } from '../../types/admin-api';
+import { useCallback, useEffect, useState } from 'react';
+import { ESCROW_TRANSACTION_STATUSES, PAYMENT_STATUSES } from '@lifenest/contracts';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
+import { ReconciliationDetail } from '../../modules/reports/reconciliation-detail';
+import {
+  createEscrowReconciliationReport,
+  createPaymentReconciliationReport,
+  getEscrowReconciliationReport,
+  getPaymentReconciliationReport,
+  listEscrowReconciliationReports,
+  listMemberReports,
+  listPaymentReconciliationReports,
+  listRoomMemberReports,
+  type EscrowReportRecord,
+  type MemberReportRecord,
+  type PaymentReportRecord,
+  type RoomMemberReportRecord,
+} from '../../modules/reports/reports.service';
+import {
+  AdminAlert,
+  AdminButton,
+  AdminFacts,
+  AdminField,
+  AdminPage,
+  AdminPanel,
+  AdminState,
+  AdminToolbar,
+  adminInputStyle,
+  formatWhen,
+  messageFromUnknown,
+  returnedLabel,
+  textOrMissing,
+} from '../../modules/ui/admin-console';
+import type { EscrowTransactionStatus, PaymentStatus } from '../../types/admin-api';
 
-type LoadState = 'loading' | 'ready' | 'error';
+type SectionResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
 export default function ReportsPage() {
-  const { authorizedRequest } = useAdminAuth();
-  const [state, setState] = useState<LoadState>('loading');
-  const [message, setMessage] = useState('Loading report actions…');
-  const [cases, setCases] = useState<ModerationCaseDto[]>([]);
+  const { authorizedRequest, session } = useAdminAuth();
+  const isAdmin = session?.user.role === 'admin';
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string>();
+  const [members, setMembers] = useState<SectionResult<MemberReportRecord[]>>();
+  const [paymentReports, setPaymentReports] = useState<SectionResult<PaymentReportRecord[]>>();
+  const [escrowReports, setEscrowReports] = useState<SectionResult<EscrowReportRecord[]>>();
+  const [roomId, setRoomId] = useState('');
+  const [roomReports, setRoomReports] = useState<SectionResult<RoomMemberReportRecord[]>>();
+  const [roomLoading, setRoomLoading] = useState(false);
+  const [selectedPaymentId, setSelectedPaymentId] = useState<string>();
+  const [paymentDetail, setPaymentDetail] = useState<PaymentReportRecord>();
+  const [paymentDetailError, setPaymentDetailError] = useState<string>();
+  const [selectedEscrowId, setSelectedEscrowId] = useState<string>();
+  const [escrowDetail, setEscrowDetail] = useState<EscrowReportRecord>();
+  const [escrowDetailError, setEscrowDetailError] = useState<string>();
+  const [paymentStatus, setPaymentStatus] = useState<'' | PaymentStatus>('');
+  const [escrowStatus, setEscrowStatus] = useState<'' | EscrowTransactionStatus>('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState<string>();
+  const [actionError, setActionError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
 
   const load = useCallback(async () => {
-    setState('loading');
+    setLoading(true);
+    setLoadError(undefined);
+
     try {
-      const rows = await authorizedRequest((token) => fetchModerationCases(token));
-      setCases(rows);
-      setState('ready');
+      const next = await authorizedRequest(async (token) => {
+        const [memberResult, escrowResult, paymentResult] = await Promise.all([
+          capture(() => listMemberReports(token)),
+          capture(() => listEscrowReconciliationReports(token)),
+          isAdmin
+            ? capture(() => listPaymentReconciliationReports(token))
+            : Promise.resolve<SectionResult<PaymentReportRecord[]>>({
+                ok: false,
+                message: 'Payment reconciliation reports require an admin role.',
+              }),
+        ]);
+        return { memberResult, escrowResult, paymentResult };
+      });
+      setMembers(next.memberResult);
+      setEscrowReports(next.escrowResult);
+      setPaymentReports(next.paymentResult);
     } catch (error) {
-      setState('error');
-      setMessage(error instanceof Error ? error.message : 'Failed to load reports.');
+      setMembers(undefined);
+      setEscrowReports(undefined);
+      setPaymentReports(undefined);
+      setLoadError(messageFromUnknown(error, 'Reports could not be loaded.'));
+    } finally {
+      setLoading(false);
     }
-  }, [authorizedRequest]);
+  }, [authorizedRequest, isAdmin]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const counts = useMemo(() => {
-    const c = { resolved: 0, escalated: 0, open: 0 };
-    for (const r of cases) {
-      if (r.status === 'resolved' || r.status === 'dismissed') c.resolved += 1;
-      else if (String(r.status).includes('escalated')) c.escalated += 1;
-      else c.open += 1;
+  async function loadRoomReports() {
+    const id = roomId.trim();
+
+    if (!id) {
+      setActionError('Enter a room id to load room member reports.');
+      return;
     }
-    return c;
-  }, [cases]);
+
+    setRoomLoading(true);
+    setRoomReports(undefined);
+    setActionError(undefined);
+
+    try {
+      const next = await authorizedRequest((token) => listRoomMemberReports(token, id));
+      setRoomReports({ ok: true, data: next });
+    } catch (error) {
+      setRoomReports({
+        ok: false,
+        message: messageFromUnknown(error, 'Room reports could not be loaded.'),
+      });
+    } finally {
+      setRoomLoading(false);
+    }
+  }
+
+  async function openPaymentReport(reportId: string) {
+    setSelectedPaymentId(reportId);
+    setPaymentDetail(undefined);
+    setPaymentDetailError(undefined);
+    setBusy(`payment:${reportId}`);
+
+    try {
+      const detail = await authorizedRequest((token) => getPaymentReconciliationReport(token, reportId));
+      setPaymentDetail(detail);
+    } catch (error) {
+      setPaymentDetailError(messageFromUnknown(error, 'Payment report detail could not be loaded.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function openEscrowReport(reportId: string) {
+    if (!reportId) {
+      setEscrowDetailError('This escrow report did not include an id.');
+      return;
+    }
+
+    setSelectedEscrowId(reportId);
+    setEscrowDetail(undefined);
+    setEscrowDetailError(undefined);
+    setBusy(`escrow:${reportId}`);
+
+    try {
+      const detail = await authorizedRequest((token) => getEscrowReconciliationReport(token, reportId));
+      setEscrowDetail(detail);
+    } catch (error) {
+      setEscrowDetailError(messageFromUnknown(error, 'Escrow report detail could not be loaded.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function createPaymentReport() {
+    setBusy('create-payment');
+    setActionError(undefined);
+    setNotice(undefined);
+
+    try {
+      const created = await authorizedRequest((token) =>
+        createPaymentReconciliationReport(token, {
+          ...(paymentStatus ? { status: paymentStatus } : {}),
+          ...(from.trim() ? { from: from.trim() } : {}),
+          ...(to.trim() ? { to: to.trim() } : {}),
+        }),
+      );
+
+      if (!created?.id) {
+        throw new Error('Payment reconciliation response did not include a report id.');
+      }
+
+      setPaymentDetail(created);
+      setSelectedPaymentId(created.id);
+      setPaymentDetailError(undefined);
+      setNotice(`Payment reconciliation report ${created.id} was created.`);
+      await load();
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Payment reconciliation report could not be created.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function createEscrowReport() {
+    setBusy('create-escrow');
+    setActionError(undefined);
+    setNotice(undefined);
+
+    try {
+      const created = await authorizedRequest((token) =>
+        createEscrowReconciliationReport(token, {
+          ...(escrowStatus ? { status: escrowStatus } : {}),
+          ...(from.trim() ? { from: from.trim() } : {}),
+          ...(to.trim() ? { to: to.trim() } : {}),
+        }),
+      );
+
+      if (!created?.id) {
+        throw new Error('Escrow reconciliation response did not include a report id.');
+      }
+
+      setEscrowDetail(created);
+      setSelectedEscrowId(created.id);
+      setEscrowDetailError(undefined);
+      setNotice(`Escrow reconciliation report ${created.id} was created.`);
+      await load();
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Escrow reconciliation report could not be created.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
 
   return (
-    <main style={pageStyle}>
-      <header style={headerStyle}>
-        <div>
-          <p style={eyebrowStyle}>Safety review</p>
-          <h1 style={titleStyle}>Reports &amp; Follow-through</h1>
-          <p style={detailStyle}>Live moderation cases and report actions from the moderation backend.</p>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={() => void load()} style={linkStyle}>Refresh</button>
-          <Link href="/moderation" style={linkStyle}>Moderation</Link>
-          <Link href="/" style={linkStyle}>Dashboard</Link>
-        </div>
-      </header>
+    <AdminPage
+      eyebrow="Reports"
+      title="Member reports"
+      description="Member reports are moderation cases that include a report payload, plus room reports when a room id is supplied. Reconciliation detail is loaded from the report endpoints."
+      actions={
+        <AdminButton disabled={loading} onClick={() => void load()}>
+          {loading ? 'Refreshing...' : 'Refresh'}
+        </AdminButton>
+      }
+    >
+      {loadError ? <AdminAlert tone="error" message={loadError} /> : null}
+      {actionError ? <AdminAlert tone="error" message={actionError} /> : null}
+      {notice ? <AdminAlert tone="success" message={notice} /> : null}
 
-      {state === 'loading' && <p style={detailStyle}>{message}</p>}
-      {state === 'error' && (
-        <div style={errorStyle} role="alert">{message} <button onClick={() => void load()} style={linkStyle}>Retry</button></div>
-      )}
+      <AdminPanel
+        title="Member reports"
+        meta={members?.ok ? returnedLabel(members.data.length, 'reports') : 'GET /moderation/cases'}
+      >
+        {loading && !members ? <AdminState title="Loading member reports" detail="Reading moderation cases." /> : null}
+        {members && members.ok === false ? <AdminAlert tone="error" message={members.message} /> : null}
+        {members?.ok && members.data.length === 0 ? (
+          <AdminState
+            title="No member reports returned"
+            detail="None of the loaded moderation cases included a member report."
+          />
+        ) : null}
+        {members?.ok
+          ? members.data.map((reportCase) => (
+              <div key={reportCase.id} style={nestedCardStyle}>
+                <AdminFacts
+                  items={[
+                    { label: 'Case', value: textOrMissing(reportCase.id) },
+                    { label: 'Severity', value: textOrMissing(reportCase.severity) },
+                    { label: 'Status', value: textOrMissing(reportCase.status) },
+                    { label: 'Reason', value: textOrMissing(reportCase.report?.reason) },
+                    { label: 'Reporter', value: textOrMissing(reportCase.report?.reporterId) },
+                    { label: 'Target type', value: textOrMissing(reportCase.report?.targetType) },
+                    { label: 'Target', value: textOrMissing(reportCase.report?.targetId) },
+                    { label: 'Received', value: formatWhen(reportCase.report?.receivedAt) },
+                  ]}
+                />
+              </div>
+            ))
+          : null}
+      </AdminPanel>
 
-      {state === 'ready' && (
-        <>
-          <section style={summaryStyle}>
-            <Metric label="Resolved / dismissed" value={String(counts.resolved)} />
-            <Metric label="Escalated" value={String(counts.escalated)} />
-            <Metric label="Open / in review" value={String(counts.open)} />
-            <Metric label="Total cases" value={String(cases.length)} />
-          </section>
-          {cases.length === 0 ? (
-            <p style={detailStyle}>No moderation cases found.</p>
+      <AdminPanel title="Room member reports" meta="GET /rooms/:id/reports">
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 360px) auto', gap: 12, alignItems: 'end' }}>
+          <AdminField label="Room id">
+            <input value={roomId} onChange={(event) => setRoomId(event.target.value)} style={adminInputStyle} />
+          </AdminField>
+          <AdminButton disabled={roomLoading} onClick={() => void loadRoomReports()}>
+            {roomLoading ? 'Loading...' : 'Load room reports'}
+          </AdminButton>
+        </div>
+        {roomReports && roomReports.ok === false ? <AdminAlert tone="error" message={roomReports.message} /> : null}
+        {roomReports?.ok && roomReports.data.length === 0 ? (
+          <AdminState title="No room reports returned" detail="The room report endpoint returned an empty list." />
+        ) : null}
+        {roomReports?.ok ? (
+          <p style={{ margin: '12px 0', color: '#647067', fontSize: 13, fontWeight: 700 }}>
+            {returnedLabel(roomReports.data.length, 'room reports')}
+          </p>
+        ) : null}
+        {roomReports?.ok
+          ? roomReports.data.map((report) => (
+              <div key={report.id} style={nestedCardStyle}>
+                <AdminFacts
+                  items={[
+                    { label: 'Report', value: textOrMissing(report.id) },
+                    { label: 'Room', value: textOrMissing(report.roomId) },
+                    { label: 'Status', value: textOrMissing(report.status) },
+                    { label: 'Category', value: textOrMissing(report.category) },
+                    { label: 'Reason', value: textOrMissing(report.reason) },
+                    { label: 'Reporter', value: textOrMissing(report.reporterId) },
+                    { label: 'Subject', value: textOrMissing(report.subjectUserId) },
+                    { label: 'Created', value: formatWhen(report.createdAt) },
+                  ]}
+                />
+              </div>
+            ))
+          : null}
+      </AdminPanel>
+
+      <AdminPanel title="Report window">
+        <div style={formGridStyle}>
+          <AdminField label="From">
+            <input value={from} onChange={(event) => setFrom(event.target.value)} style={adminInputStyle} />
+          </AdminField>
+          <AdminField label="To">
+            <input value={to} onChange={(event) => setTo(event.target.value)} style={adminInputStyle} />
+          </AdminField>
+          <AdminField label="Payment status">
+            <select
+              value={paymentStatus}
+              onChange={(event) => setPaymentStatus(event.target.value as '' | PaymentStatus)}
+              style={adminInputStyle}
+            >
+              <option value="">Leave unset</option>
+              {PAYMENT_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </select>
+          </AdminField>
+          <AdminField label="Escrow status">
+            <select
+              value={escrowStatus}
+              onChange={(event) => setEscrowStatus(event.target.value as '' | EscrowTransactionStatus)}
+              style={adminInputStyle}
+            >
+              <option value="">Leave unset</option>
+              {ESCROW_TRANSACTION_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </select>
+          </AdminField>
+        </div>
+      </AdminPanel>
+
+      <AdminPanel
+        title="Payment reconciliation detail"
+        meta={
+          paymentReports?.ok
+            ? returnedLabel(paymentReports.data.length, 'reports')
+            : 'GET /payments/reconciliation-reports/:reportId'
+        }
+      >
+        {isAdmin ? (
+          <AdminButton disabled={busy === 'create-payment'} onClick={() => void createPaymentReport()}>
+            {busy === 'create-payment' ? 'Creating...' : 'Create payment report'}
+          </AdminButton>
+        ) : null}
+        {loading && !paymentReports ? <AdminState title="Loading payment reports" detail="Reading payment reconciliation reports." /> : null}
+        {paymentReports && paymentReports.ok === false ? (
+          isAdmin ? (
+            <AdminAlert tone="error" message={paymentReports.message} />
           ) : (
-            <table style={tableStyle}>
-              <thead>
-                <tr>
-                  <th style={thStyle}>Case</th>
-                  <th style={thStyle}>Subject</th>
-                  <th style={thStyle}>Reason</th>
-                  <th style={thStyle}>Severity</th>
-                  <th style={thStyle}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cases.map((c) => (
-                  <tr key={c.id}>
-                    <td style={tdStyle}>{c.id}</td>
-                    <td style={tdStyle}>{c.subjectId}</td>
-                    <td style={tdStyle}>{c.reason}</td>
-                    <td style={tdStyle}>{String(c.severity)}</td>
-                    <td style={tdStyle}>{String(c.status)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </>
-      )}
-    </main>
+            <AdminState title="Admin role required" detail={paymentReports.message} />
+          )
+        ) : null}
+        {paymentReports?.ok && paymentReports.data.length === 0 ? (
+          <AdminState title="No payment reports returned" detail="The payments reconciliation list was empty." />
+        ) : null}
+        {paymentReports?.ok ? (
+          <AdminToolbar>
+            {paymentReports.data.map((report) => (
+              <AdminButton
+                key={report.id}
+                tone={selectedPaymentId === report.id ? 'selected' : 'default'}
+                onClick={() => void openPaymentReport(report.id)}
+              >
+                {report.id}
+              </AdminButton>
+            ))}
+          </AdminToolbar>
+        ) : null}
+        {paymentDetailError ? <AdminAlert tone="error" message={paymentDetailError} /> : null}
+        {busy?.startsWith('payment:') ? (
+          <AdminState title="Loading payment report" detail="Reading the reconciliation report detail endpoint." />
+        ) : null}
+        {paymentDetail ? <ReconciliationDetail report={paymentDetail} /> : null}
+      </AdminPanel>
+
+      <AdminPanel
+        title="Escrow reconciliation detail"
+        meta={
+          escrowReports?.ok
+            ? returnedLabel(escrowReports.data.length, 'reports')
+            : 'GET /protected-transactions/reconciliation-reports/:reportId'
+        }
+      >
+        <AdminButton disabled={busy === 'create-escrow'} onClick={() => void createEscrowReport()}>
+          {busy === 'create-escrow' ? 'Creating...' : 'Create escrow report'}
+        </AdminButton>
+        {loading && !escrowReports ? <AdminState title="Loading escrow reports" detail="Reading protected transaction reconciliation reports." /> : null}
+        {escrowReports && escrowReports.ok === false ? <AdminAlert tone="error" message={escrowReports.message} /> : null}
+        {escrowReports?.ok && escrowReports.data.length === 0 ? (
+          <AdminState title="No escrow reports returned" detail="The escrow reconciliation list was empty." />
+        ) : null}
+        {escrowReports?.ok ? (
+          <AdminToolbar>
+            {escrowReports.data.map((report) => (
+              <AdminButton
+                key={report.id || report.generatedAt}
+                tone={selectedEscrowId === report.id ? 'selected' : 'default'}
+                disabled={!report.id}
+                onClick={() => void openEscrowReport(report.id || '')}
+              >
+                {report.id || 'Missing id'}
+              </AdminButton>
+            ))}
+          </AdminToolbar>
+        ) : null}
+        {escrowDetailError ? <AdminAlert tone="error" message={escrowDetailError} /> : null}
+        {busy?.startsWith('escrow:') ? (
+          <AdminState title="Loading escrow report" detail="Reading the escrow reconciliation detail endpoint." />
+        ) : null}
+        {escrowDetail ? <ReconciliationDetail report={escrowDetail} /> : null}
+      </AdminPanel>
+    </AdminPage>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <article style={metricStyle}>
-      <div style={metricLabelStyle}>{label}</div>
-      <div style={metricValueStyle}>{value}</div>
-    </article>
+async function capture<T>(work: () => Promise<T>): Promise<SectionResult<T>> {
+  try {
+    return { ok: true, data: await work() };
+  } catch (error) {
+    if (isUnauthorized(error)) {
+      throw error;
+    }
+
+    return { ok: false, message: messageFromUnknown(error, 'Request failed.') };
+  }
+}
+
+function isUnauthorized(error: unknown) {
+  return Boolean(
+    error &&
+      typeof error === 'object' &&
+      'status' in error &&
+      (error as { status?: number }).status === 401,
   );
 }
 
-const pageStyle = {
-  minHeight: '100vh', padding: 32, background: '#F6F7F4', color: '#1F2923',
-  fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-} as const;
-const headerStyle = { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 16, alignItems: 'flex-end', marginBottom: 18 } as const;
-const eyebrowStyle = { margin: '0 0 8px', color: '#647067', fontSize: 13, fontWeight: 800, textTransform: 'uppercase' as const } as const;
-const titleStyle = { margin: 0, color: '#17211B', fontSize: 32, lineHeight: 1.15 } as const;
-const detailStyle = { margin: '10px 0 0', color: '#5D665F', fontSize: 15, lineHeight: 1.5 } as const;
-const linkStyle = { display: 'inline-flex', alignItems: 'center', minHeight: 34, padding: '7px 10px', border: '1px solid #B9C8B8', borderRadius: 6, background: '#FFFFFF', color: '#223027', fontSize: 13, fontWeight: 800, textDecoration: 'none', cursor: 'pointer' } as const;
-const summaryStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 16 } as const;
-const metricStyle = { padding: 16, border: '1px solid #DDE3DA', borderRadius: 8, background: '#FFFFFF' } as const;
-const metricLabelStyle = { color: '#637065', fontSize: 12, fontWeight: 800, textTransform: 'uppercase' as const } as const;
-const metricValueStyle = { marginTop: 6, color: '#17211B', fontSize: 28, fontWeight: 800 } as const;
-const errorStyle = { margin: '12px 0', padding: '12px 16px', border: '1px solid #E2B4B4', borderRadius: 8, background: '#FBEAEA', color: '#7C2D12' } as const;
-const tableStyle = { width: '100%', marginTop: 12, borderCollapse: 'collapse' as const, background: '#FFFFFF', border: '1px solid #DDE3DA', borderRadius: 8 } as const;
-const thStyle = { textAlign: 'left' as const, padding: '10px 12px', borderBottom: '1px solid #DDE3DA', color: '#637065', fontSize: 12, textTransform: 'uppercase' as const } as const;
-const tdStyle = { padding: '10px 12px', borderBottom: '1px solid #EEF1ED', fontSize: 14 } as const;
+const formGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+  gap: 12,
+};
+
+const nestedCardStyle = {
+  marginTop: 12,
+  padding: 12,
+  border: '1px solid #E1E5DD',
+  borderRadius: 8,
+  background: '#FBFCFA',
+};

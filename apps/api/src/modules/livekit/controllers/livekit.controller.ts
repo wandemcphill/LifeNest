@@ -1,25 +1,17 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { LiveKitRoomRole, LiveKitTokenService } from '../services/livekit-token.service';
+import { Controller, Get, NotFoundException, Post } from '@nestjs/common';
+
+const TOKEN_ROUTE_RETIRED =
+  'LiveKit tokens are issued from the room media-token route.';
 
 @Controller('livekit')
 export class LiveKitController {
-  constructor(private readonly liveKitTokens: LiveKitTokenService) {}
-
   @Get('token')
-  generateToken(
-    @Query('channel') channel: string,
-    @Query('uid') uid: string,
-    @Query('role') role: LiveKitRoomRole = 'listener',
-  ) {
-    return this.liveKitTokens.generateRtcToken(channel, uid, role);
+  generateToken() {
+    throw new NotFoundException(TOKEN_ROUTE_RETIRED);
   }
 
   @Post('token')
-  createToken(@Body() body: any) {
-    return this.liveKitTokens.generateRtcToken(
-      body.channel || body.channelName,
-      body.uid || body.userId,
-      body.role || 'listener',
-    );
+  createToken() {
+    throw new NotFoundException(TOKEN_ROUTE_RETIRED);
   }
 }

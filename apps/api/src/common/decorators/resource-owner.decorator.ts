@@ -4,6 +4,7 @@ export interface ResourceOwnerOptions {
   readonly params?: readonly string[];
   readonly body?: readonly string[];
   readonly query?: readonly string[];
+  readonly skip?: boolean;
 }
 
 export const RESOURCE_OWNER_KEY = 'resourceOwner';

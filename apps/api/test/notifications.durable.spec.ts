@@ -1,4 +1,3 @@
-import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
@@ -15,14 +14,6 @@ class TestBadRequestException extends Error {
 }
 
 const nestCommonStub = {
-  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
-  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
-  mixin: <T>(cls: T): T => cls,
-
-  Global: () => () => undefined,
-  Inject: () => () => undefined,
-  Module: () => () => undefined,
-  SetMetadata: () => () => undefined,
   BadRequestException: TestBadRequestException,
   Injectable: () => () => undefined,
   Optional: () => () => undefined,
@@ -32,15 +23,13 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
-const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
-
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStubProxy;
+    return nestCommonStub;
   }
 
   return originalLoad(request, parent, isMain);
@@ -131,52 +120,4 @@ test('mark-all-read and archive preserve multi-device inbox consistency', async 
   const archived = await deviceA.archive(first.id);
   assert.equal(archived.state, 'archived');
   assert.equal((await deviceB.listNotifications('patient-sync', 'archived')).length, 1);
-});
-
-test('durable notification creation enqueues privacy-safe in-app delivery jobs', async () => {
-  const repository = new TestNotificationRepository();
-  const enqueued: any[] = [];
-  const queueRegistry = {
-    async enqueue(
-      queueName: string,
-      jobName: string | undefined,
-      payload: Record<string, unknown>,
-      options: Record<string, unknown>,
-    ) {
-      enqueued.push({ queueName, jobName, payload, options });
-      return { id: options.jobId };
-    },
-  };
-  const notifications = createTestNotificationService(
-    NotificationService,
-    repository,
-    queueRegistry,
-  );
-
-  const created = await notifications.enqueueDurable({
-    userId: 'patient-delivery',
-    type: 'consultation_starting',
-    dedupeKey: 'consultation:start:room-1',
-    payload: {
-      consultationId: 'consult-1',
-      targetRoute: '/consultations/room-1',
-    },
-  });
-
-  assert.equal(enqueued.length, 1);
-  assert.equal(enqueued[0].queueName, 'push-notifications');
-  assert.equal(enqueued[0].jobName, undefined);
-  assert.deepEqual(enqueued[0].options, {
-    jobId: 'notification_consultation_start_room-1',  // dedupeKey colons sanitised to underscores
-    delayMs: undefined,
-  });
-  assert.deepEqual(enqueued[0].payload, {
-    notificationId: created.id,
-    userId: 'patient-delivery',
-    type: 'consultation_starting',
-    dedupeKey: 'consultation:start:room-1',
-    sensitivePreviewPolicy: 'generic',
-    targetRoute: '/consultations/room-1',
-    requestedAt: created.createdAt,
-  });
 });

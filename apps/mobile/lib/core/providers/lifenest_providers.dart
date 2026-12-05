@@ -1,34 +1,28 @@
-import 'package:flutter/widgets.dart';
-
-import '../../features/admin/data/admin_economy_repository.dart';
-import '../../features/profile/data/user_profile_repository.dart';
+import '../../features/analytics/data/analytics_repository.dart';
+import '../../features/auth/data/auth_repository.dart';
+import '../../features/auth/data/auth_session_controller.dart';
 import '../../features/awareness/data/awareness_repository.dart';
-import '../../features/auth/auth.dart';
-import '../services/fcm_notification_service.dart';
-import '../services/feature_flags_repository.dart';
-import '../services/notification_router.dart';
 import '../../features/consultations/consultations.dart';
+import '../../features/creator_studio/data/creator_scheduling_repository.dart';
+import '../../features/creator_studio/data/creator_upload_moderation_repository.dart';
 import '../../features/discovery/data/marketplace_discovery_repository.dart';
+import '../../features/districts/data/district_home_repository.dart';
 import '../../features/health_ai/health_ai.dart';
 import '../../features/health_vault/health_vault.dart';
 import '../../features/live/data/live_room_repository.dart';
 import '../../features/live/data/replay_repository.dart';
 import '../../features/live/data/support_group_repository.dart';
-import '../../features/creator_studio/data/creator_content_repository.dart';
-import '../../features/hospitals/data/hospital_facility_repository.dart';
-import '../../features/moderation/data/moderation_repository.dart';
 import '../../features/medical/medical.dart';
+import '../../features/messages/data/messages_repository.dart';
+import '../../features/moderation/data/member_report_repository.dart';
 import '../../features/notifications/data/notifications_repository.dart';
-import '../../features/feed/data/feed_repository.dart';
+import '../../features/profile/data/member_profile_repository.dart';
+import '../../features/profile/data/profile_storage_repository.dart';
 import '../../features/feed/data/nestreel_repository.dart';
-import '../../features/assistant/data/assistant_repository.dart';
-import '../../features/content_license/data/content_license_repository.dart';
-import '../../features/life_network/data/life_network_repository.dart';
-import '../../features/payments/data/payment_repository.dart';
 import '../../features/protected_transactions/protected_transactions.dart';
 import '../../features/search/data/search_repository.dart';
-import '../../features/storefronts/data/storefront_repository.dart';
-import '../../features/subscriptions/data/subscription_repository.dart';
+import '../../features/Vively/data/vively_repository.dart';
+import '../../features/verification/data/member_verification_repository.dart';
 import '../../features/wallet/data/wallet_repository.dart';
 import '../network/api_client.dart';
 import '../network/lifenest_websocket_client.dart';
@@ -40,11 +34,6 @@ const _lifenestEnvironment = String.fromEnvironment(
 const _lifenestApiBaseUrl = String.fromEnvironment('LIFENEST_API_BASE_URL');
 const _lifenestRealtimeUrl = String.fromEnvironment('LIFENEST_REALTIME_URL');
 const _dartVmProduct = bool.fromEnvironment('dart.vm.product');
-
-/// Deployed backend used when no explicit `--dart-define` URL is provided for a
-/// release/staging build. Prevents the app from hard-crashing on launch when it
-/// is packaged without build-time overrides.
-const _lifenestDefaultRemoteUrl = 'https://lifenest-api.onrender.com';
 
 class LifeNestServiceConfig {
   final Uri restBaseUri;
@@ -66,16 +55,9 @@ class LifeNestServiceConfig {
 
     if (restBase.isEmpty || realtime.isEmpty) {
       if (requiresExplicitConfig) {
-        // Release/staging builds packaged without explicit `--dart-define`
-        // overrides fall back to the deployed backend instead of throwing,
-        // which would crash the app before the first frame renders.
-        final defaultUri = _parseRemoteUri(
-          'LIFENEST_API_BASE_URL',
-          _lifenestDefaultRemoteUrl,
-        );
-        return LifeNestServiceConfig(
-          restBaseUri: _withApiPath(defaultUri),
-          realtimeUri: defaultUri,
+        throw StateError(
+          'LIFENEST_API_BASE_URL and LIFENEST_REALTIME_URL are required for '
+          'LifeNest $_lifenestEnvironment runtime.',
         );
       }
 
@@ -145,54 +127,19 @@ class LifeNestProvider<T> {
 class LifeNestProviders {
   final LifeNestServiceConfig config;
 
-  /// The signed-in user's id, kept in sync by the startup gate on
-  /// restore/login/sign-out. Route building is synchronous and can't await
-  /// the auth session store, so this is the single mutable source of truth
-  /// screens reached via named routes (no explicit dependencies) resolve
-  /// their "current user" against.
-  String? currentUserId;
-
-  late final LifeNestProvider<LifeNestAuthSessionStore> authSessionStore =
-      LifeNestProvider<LifeNestAuthSessionStore>(
-        MemoryLifeNestAuthSessionStore.new,
-      );
-
   late final LifeNestProvider<ApiClient> apiClient =
       LifeNestProvider<ApiClient>(
         () => ApiClient(
           baseUri: config.restBaseUri,
           defaultHeaders: config.defaultHeaders,
-          accessTokenProvider: () async {
-            final session = await authSessionStore.read().read();
-            return session?.accessToken;
-          },
-          sessionRefreshHandler: _refreshSession,
         ),
       );
-
-  late final LifeNestProvider<LifeNestAuthRepository> authRepository =
-      LifeNestProvider<LifeNestAuthRepository>(
-        () => LifeNestAuthRepository(apiClient.read()),
-      );
-
-  late final LifeNestProvider<LifeNestAuthSessionController>
-  authSessionController = LifeNestProvider<LifeNestAuthSessionController>(
-    () => LifeNestAuthSessionController(
-      repository: authRepository.read(),
-      sessionStore: authSessionStore.read(),
-      fcmService: fcmNotificationService.read(),
-    ),
-  );
 
   late final LifeNestProvider<LifeNestWebSocketClient> websocketClient =
       LifeNestProvider<LifeNestWebSocketClient>(
         () => LifeNestWebSocketClient(
           uri: config.realtimeUri,
           socketPath: config.realtimePath,
-          accessTokenProvider: () async {
-            final session = await authSessionStore.read().read();
-            return session?.accessToken;
-          },
         ),
       );
 
@@ -206,15 +153,15 @@ class LifeNestProviders {
         () => SearchRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<AnalyticsRepository> analyticsRepository =
+      LifeNestProvider<AnalyticsRepository>(
+        () => AnalyticsRepository(apiClient.read()),
+      );
+
   late final LifeNestProvider<MarketplaceDiscoveryRepository>
   marketplaceDiscoveryRepository =
       LifeNestProvider<MarketplaceDiscoveryRepository>(
         () => MarketplaceDiscoveryRepository(apiClient.read()),
-      );
-
-  late final LifeNestProvider<UserProfileRepository> userProfileRepository =
-      LifeNestProvider<UserProfileRepository>(
-        () => UserProfileRepository(apiClient.read()),
       );
 
   late final LifeNestProvider<LiveRoomRepository> liveRoomRepository =
@@ -232,49 +179,9 @@ class LifeNestProviders {
         () => ReplayRepository(apiClient.read()),
       );
 
-  late final LifeNestProvider<ModerationRepository> moderationRepository =
-      LifeNestProvider<ModerationRepository>(
-        () => ModerationRepository(apiClient.read()),
-      );
-
-  late final LifeNestProvider<AdminEconomyRepository> adminEconomyRepository =
-      LifeNestProvider<AdminEconomyRepository>(
-        () => AdminEconomyRepository(apiClient.read()),
-      );
-
-  late final LifeNestProvider<CreatorContentRepository>
-  creatorContentRepository = LifeNestProvider<CreatorContentRepository>(
-    () => CreatorContentRepository(apiClient.read()),
-  );
-
-  late final LifeNestProvider<HospitalFacilityRepository>
-  hospitalFacilityRepository = LifeNestProvider<HospitalFacilityRepository>(
-    () => HospitalFacilityRepository(apiClient.read()),
-  );
-
   late final LifeNestProvider<NestReelRepository> nestReelRepository =
       LifeNestProvider<NestReelRepository>(
         () => NestReelRepository(apiClient.read()),
-      );
-
-  late final LifeNestProvider<LifeNetworkRepository> lifeNetworkRepository =
-      LifeNestProvider<LifeNetworkRepository>(
-        () => LifeNetworkRepository(apiClient.read()),
-      );
-
-  late final LifeNestProvider<AssistantRepository> assistantRepository =
-      LifeNestProvider<AssistantRepository>(
-        () => AssistantRepository(apiClient.read()),
-      );
-
-  late final LifeNestProvider<FeatureFlagsRepository> featureFlagsRepository =
-      LifeNestProvider<FeatureFlagsRepository>(
-        () => FeatureFlagsRepository(apiClient.read()),
-      );
-
-  late final LifeNestProvider<ContentLicenseRepository> contentLicenseRepository =
-      LifeNestProvider<ContentLicenseRepository>(
-        () => ContentLicenseRepository(apiClient.read()),
       );
 
   late final LifeNestProvider<HealthVaultRepository> healthVaultRepository =
@@ -316,83 +223,93 @@ class LifeNestProviders {
         () => NotificationsRepository(apiClient.read()),
       );
 
+  late final LifeNestProvider<MessagesRepository> messagesRepository =
+      LifeNestProvider<MessagesRepository>(
+        () => MessagesRepository(apiClient.read()),
+      );
+
   late final LifeNestProvider<ProtectedTransactionsRepository>
   protectedTransactionsRepository =
       LifeNestProvider<ProtectedTransactionsRepository>(
         () => ProtectedTransactionsRepository(apiClient.read()),
       );
 
-  late final LifeNestProvider<PaymentRepository> paymentRepository =
-      LifeNestProvider<PaymentRepository>(
-        () => PaymentRepository(apiClient.read()),
+  late final LifeNestProvider<HospitalReviewQueueRepository>
+  hospitalReviewQueueRepository =
+      LifeNestProvider<HospitalReviewQueueRepository>(
+        () => HospitalReviewQueueRepository(apiClient.read()),
       );
 
-  late final LifeNestProvider<FeedRepository> feedRepository =
-      LifeNestProvider<FeedRepository>(
-        () => FeedRepository(apiClient.read()),
+  late final LifeNestProvider<VivelyRepository> vivelyRepository =
+      LifeNestProvider<VivelyRepository>(
+        () => VivelyRepository(apiClient.read()),
       );
 
-  late final LifeNestProvider<SubscriptionRepository>
-  subscriptionRepository = LifeNestProvider<SubscriptionRepository>(
-    () => SubscriptionRepository(apiClient.read()),
+  late final LifeNestProvider<DistrictHomeRepository> thrivemenHomeRepository =
+      LifeNestProvider<DistrictHomeRepository>(
+        () => DistrictHomeRepository(
+          apiClient.read(),
+          homePath: DistrictHomeRepository.thriveMenHomePath,
+        ),
+      );
+
+  late final LifeNestProvider<DistrictHomeRepository> fitCircleHomeRepository =
+      LifeNestProvider<DistrictHomeRepository>(
+        () => DistrictHomeRepository(
+          apiClient.read(),
+          homePath: DistrictHomeRepository.fitCircleHomePath,
+        ),
+      );
+
+  late final LifeNestProvider<CreatorUploadModerationRepository>
+  creatorUploadModerationRepository =
+      LifeNestProvider<CreatorUploadModerationRepository>(
+        () => CreatorUploadModerationRepository(apiClient.read()),
+      );
+
+  late final LifeNestProvider<CreatorSchedulingRepository>
+  creatorSchedulingRepository = LifeNestProvider<CreatorSchedulingRepository>(
+    () => CreatorSchedulingRepository(apiClient.read()),
   );
 
-  late final LifeNestProvider<StorefrontRepository> storefrontRepository =
-      LifeNestProvider<StorefrontRepository>(
-        () => StorefrontRepository(apiClient.read()),
+  late final LifeNestProvider<MemoryLifeNestAuthSessionStore> authSessionStore =
+      LifeNestProvider<MemoryLifeNestAuthSessionStore>(
+        MemoryLifeNestAuthSessionStore.new,
       );
 
-  late final LifeNestProvider<ConsultationBookingRepository>
-  consultationBookingRepository =
-      LifeNestProvider<ConsultationBookingRepository>(
-        () => ConsultationBookingRepository(apiClient.read()),
+  late final LifeNestProvider<LifeNestAuthRepository> authRepository =
+      LifeNestProvider<LifeNestAuthRepository>(
+        () => LifeNestAuthRepository(apiClient.read()),
       );
 
-  late final LifeNestProvider<PrescriptionRoutingRepository>
-  prescriptionRoutingRepository =
-      LifeNestProvider<PrescriptionRoutingRepository>(
-        () => PrescriptionRoutingRepository(apiClient.read()),
+  late final LifeNestProvider<ProfileStorageRepository>
+  profileStorageRepository = LifeNestProvider<ProfileStorageRepository>(
+    () => ProfileStorageRepository(apiClient.read()),
+  );
+
+  late final LifeNestProvider<MemberProfileRepository> memberProfileRepository =
+      LifeNestProvider<MemberProfileRepository>(
+        () => MemberProfileRepository(apiClient.read()),
       );
 
-  late final LifeNestProvider<ClinicalDataGovernanceRepository>
-  dataGovernanceRepository =
-      LifeNestProvider<ClinicalDataGovernanceRepository>(
-        () => ClinicalDataGovernanceRepository(apiClient.read()),
+  late final LifeNestProvider<MemberReportRepository> memberReportRepository =
+      LifeNestProvider<MemberReportRepository>(
+        () => MemberReportRepository(apiClient.read()),
       );
 
-  final GlobalKey<NavigatorState>? navigatorKey;
+  late final LifeNestProvider<MemberVerificationRepository>
+  memberVerificationRepository = LifeNestProvider<MemberVerificationRepository>(
+    () => MemberVerificationRepository(apiClient.read()),
+  );
 
-  late final LifeNestProvider<NotificationRouter> notificationRouter =
-      LifeNestProvider<NotificationRouter>(
-        () => NotificationRouter(
-          navigatorKey: navigatorKey ?? GlobalKey<NavigatorState>(),
-        ),
-      );
+  LifeNestProviders({required this.config});
 
-  late final LifeNestProvider<FcmNotificationService> fcmNotificationService =
-      LifeNestProvider<FcmNotificationService>(
-        () => FcmNotificationService(
-          apiClient: apiClient.read(),
-          router: notificationRouter.read(),
-        ),
-      );
-
-  LifeNestProviders({required this.config, this.navigatorKey});
-
-  factory LifeNestProviders.fromEnvironment({
-    GlobalKey<NavigatorState>? navigatorKey,
-  }) {
-    return LifeNestProviders(
-      config: LifeNestServiceConfig.fromEnvironment(),
-      navigatorKey: navigatorKey,
-    );
+  factory LifeNestProviders.fromEnvironment() {
+    return LifeNestProviders(config: LifeNestServiceConfig.fromEnvironment());
   }
 
-  factory LifeNestProviders.local({GlobalKey<NavigatorState>? navigatorKey}) {
-    return LifeNestProviders(
-      config: LifeNestServiceConfig.local(),
-      navigatorKey: navigatorKey,
-    );
+  factory LifeNestProviders.local() {
+    return LifeNestProviders(config: LifeNestServiceConfig.local());
   }
 
   T read<T>(LifeNestProvider<T> provider) {
@@ -400,27 +317,16 @@ class LifeNestProviders {
   }
 
   void reset() {
-    authSessionStore.reset();
     apiClient.reset();
-    authRepository.reset();
-    authSessionController.reset();
     websocketClient.reset();
     walletRepository.reset();
     searchRepository.reset();
+    analyticsRepository.reset();
     marketplaceDiscoveryRepository.reset();
     liveRoomRepository.reset();
     supportGroupRepository.reset();
     replayRepository.reset();
-    moderationRepository.reset();
-    adminEconomyRepository.reset();
-    userProfileRepository.reset();
-    creatorContentRepository.reset();
-    hospitalFacilityRepository.reset();
     nestReelRepository.reset();
-    lifeNetworkRepository.reset();
-    assistantRepository.reset();
-    featureFlagsRepository.reset();
-    contentLicenseRepository.reset();
     healthVaultRepository.reset();
     awarenessRepository.reset();
     medicalProviderDiscoveryRepository.reset();
@@ -428,46 +334,20 @@ class LifeNestProviders {
     professionalReviewTriageRepository.reset();
     reportInterpretationRepository.reset();
     notificationsRepository.reset();
+    messagesRepository.reset();
     protectedTransactionsRepository.reset();
-    paymentRepository.reset();
-    feedRepository.reset();
-    subscriptionRepository.reset();
-    storefrontRepository.reset();
-    consultationBookingRepository.reset();
-    prescriptionRoutingRepository.reset();
-    dataGovernanceRepository.reset();
-    notificationRouter.reset();
-    fcmNotificationService.reset();
-  }
-
-  Future<void> connectRealtimeSession() async {
-    await websocketClient.read().connect();
-  }
-
-  Future<void> clearRealtimeSession() async {
-    await websocketClient.read().close();
-  }
-
-  Future<bool> _refreshSession() async {
-    final store = authSessionStore.read();
-    final current = await store.read();
-    if (current == null || current.refreshToken.isEmpty) {
-      return false;
-    }
-
-    final refreshClient = ApiClient(
-      baseUri: config.restBaseUri,
-      defaultHeaders: config.defaultHeaders,
-    );
-    try {
-      final refreshed = await LifeNestAuthRepository(
-        refreshClient,
-      ).refresh(refreshToken: current.refreshToken);
-      await store.write(refreshed);
-      return true;
-    } finally {
-      refreshClient.close();
-    }
+    hospitalReviewQueueRepository.reset();
+    vivelyRepository.reset();
+    thrivemenHomeRepository.reset();
+    fitCircleHomeRepository.reset();
+    creatorUploadModerationRepository.reset();
+    creatorSchedulingRepository.reset();
+    authSessionStore.reset();
+    authRepository.reset();
+    profileStorageRepository.reset();
+    memberProfileRepository.reset();
+    memberReportRepository.reset();
+    memberVerificationRepository.reset();
   }
 }
 

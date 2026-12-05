@@ -1,4 +1,3 @@
-import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from "node:assert/strict";
 import Module = require("node:module");
 import test from "node:test";
@@ -9,14 +8,6 @@ class TestNotFoundException extends Error {}
 const noopDecorator = () => undefined;
 const decoratorFactory = () => noopDecorator;
 const nestCommonStub = {
-  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
-  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
-  mixin: <T>(cls: T): T => cls,
-
-  Global: () => () => undefined,
-  Inject: () => () => undefined,
-  Module: () => () => undefined,
-  SetMetadata: () => () => undefined,
   BadRequestException: TestBadRequestException,
   Injectable: decoratorFactory,
   NotFoundException: TestNotFoundException,
@@ -27,15 +18,13 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
-const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
-
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === "@nestjs/common") {
-    return nestCommonStubProxy;
+    return nestCommonStub;
   }
 
   return originalLoad(request, parent, isMain);
@@ -400,7 +389,7 @@ test("slot holds block concurrent consultation booking until confirmed or releas
   assert.equal(consultations.listSlotHolds("patient-1")[0].status, "booked");
 });
 
-test("credential upload intents remain private and approvals produce trust badges", async () => {
+test("credential upload intents remain private and approvals produce trust badges", () => {
   const verification = new VerificationService();
   const intent = verification.createCredentialUploadIntent({
     ownerId: "provider-1",
@@ -422,15 +411,13 @@ test("credential upload intents remain private and approvals produce trust badge
     submittedBy: "provider-1",
     credentialType: "professional_license",
     documentIds: [intent.document.id],
-    // Relative future expiry (within the listExpiring(90) window) so the test
-    // does not rot once this calendar date elapses.
-    expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
+    expiresAt: "2027-02-15T00:00:00.000Z",
   });
   verification.updateCredentialDocumentStatus(intent.document.id, {
     scanStatus: "passed",
     moderationStatus: "approved",
   });
-  const approved = await verification.approve(
+  const approved = verification.approve(
     verification.beginReview(request.id).id,
   );
   const trust = verification.subjectTrust("professional", "professional-1");

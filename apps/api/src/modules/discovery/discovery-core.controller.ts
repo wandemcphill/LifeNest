@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 import {
   DiscoveryCoreQuery,
   DiscoveryCoreService,
@@ -13,14 +13,5 @@ export class DiscoveryCoreController {
   @PilotFreezeCheck('disable_discovery')
   marketplace(@Query() query: DiscoveryCoreQuery) {
     return this.discoveryCore.discoverMarketplace(query);
-  }
-
-  @Get('topics/:topicId')
-  @PilotFreezeCheck('disable_discovery')
-  topicDetail(
-    @Param('topicId') topicId: string,
-    @Query() query: DiscoveryCoreQuery,
-  ) {
-    return this.discoveryCore.getTopicDetail(topicId, query);
   }
 }

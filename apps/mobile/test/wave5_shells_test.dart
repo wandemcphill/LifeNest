@@ -14,7 +14,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: const Wave5HealthcareShell(),
       ),
     );
@@ -43,21 +43,21 @@ void main() {
     expect(find.text('Consultation Booking'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('Prescription Lifecycle'),
+      find.text('Prescriptions Placeholder'),
       500,
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Consultation Room'), findsOneWidget);
-    expect(find.text('Clinician review required'), findsOneWidget);
+    expect(find.text('Prescription workflow locked'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('Operational States'),
+      find.text('Preview States'),
       700,
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Tests and Labs'), findsOneWidget);
     expect(find.text('Hospitals and Pharmacies'), findsOneWidget);
-    expect(find.text('Minor-care guardian access'), findsOneWidget);
+    expect(find.text('Minor-care intake locked'), findsOneWidget);
     expect(find.text('Urgent safety copy'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

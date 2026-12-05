@@ -1,4 +1,3 @@
-import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from "node:assert/strict";
 import Module = require("node:module");
 import test from "node:test";
@@ -6,14 +5,6 @@ import test from "node:test";
 const noopDecorator = () => undefined;
 const decoratorFactory = () => noopDecorator;
 const nestCommonStub = {
-  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
-  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
-  mixin: <T>(cls: T): T => cls,
-
-  Global: () => () => undefined,
-  Inject: () => () => undefined,
-  Module: () => () => undefined,
-  SetMetadata: () => () => undefined,
   Injectable: decoratorFactory,
   Optional: decoratorFactory,
 };
@@ -22,15 +13,13 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
-const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
-
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === "@nestjs/common") {
-    return nestCommonStubProxy;
+    return nestCommonStub;
   }
 
   return originalLoad(request, parent, isMain);
@@ -38,8 +27,6 @@ moduleWithLoad._load = function loadWithNestCommonStub(
 
 const { ConsultationService } =
   require("../src/modules/consultations/consultation.service") as typeof import("../src/modules/consultations/consultation.service");
-const { LabDirectoryService } =
-  require("../src/modules/lab-directory/lab-directory.service") as typeof import("../src/modules/lab-directory/lab-directory.service");
 const { HealthcareMarketplacePersistenceService } =
   require("../src/modules/healthcare-marketplace/healthcare-marketplace-persistence.service") as typeof import("../src/modules/healthcare-marketplace/healthcare-marketplace-persistence.service");
 
@@ -57,7 +44,6 @@ class MemoryClinicalPersistence {
   readonly attachmentAccessGrants = new Map<string, any>();
   readonly timelineEvents = new Map<string, any>();
   readonly auditEvents = new Map<string, any>();
-  readonly pharmacyLegitimacyRecords = new Map<string, any>();
   readonly bundleWrites: any[] = [];
 
   async persistSlotHold(hold: any) {
@@ -187,12 +173,6 @@ class MemoryClinicalPersistence {
     };
   }
 
-  async listPharmacyLegitimacyRecords() {
-    return Array.from(this.pharmacyLegitimacyRecords.values()).map((item) =>
-      this.clone(item),
-    );
-  }
-
   private clone<T>(value: T): T {
     return JSON.parse(JSON.stringify(value));
   }
@@ -246,17 +226,9 @@ test("consultation intake, prescription lineage, and timeline hydrate after rest
     duration: "5 days",
     refillPolicy: { allowed: false },
     precautions: { avoid: "missed doses" },
+    pharmacyFulfillment: { pharmacyId: "pharmacy-1", status: "pending" },
     idempotencyKey: "rx-once",
   });
-  await assert.rejects(
-    () =>
-      consultations.issuePrescriptionDurable(booking.id, {
-        items: [{ medicineName: "Amoxicillin" }],
-        pharmacyFulfillment: { pharmacyId: "pharmacy-1", status: "pending" },
-        idempotencyKey: "rx-pharmacy-gated",
-      }),
-    /Prescription pharmacy fulfillment requires approved pharmacy legitimacy validation/,
-  );
   const duplicatePrescription = await consultations.issuePrescriptionDurable(booking.id, {
     items: [{ medicineName: "Replay" }],
     idempotencyKey: "rx-once",
@@ -395,133 +367,6 @@ test("consultation intake, prescription lineage, and timeline hydrate after rest
           (event: any) => event.action === "clinical_attachment_attached",
         ),
     ),
-  );
-});
-
-test("prescription lifecycle requires clinician review and validated pharmacy assignment", async () => {
-  const persistence = new MemoryClinicalPersistence();
-  const consultations = new ConsultationService(undefined, persistence as any);
-  const booking = consultations.bookConsultation({
-    patientId: "patient-rx-lifecycle",
-    professionalId: "provider-rx-lifecycle",
-    scheduledFor: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-  });
-  const draft = await consultations.issuePrescriptionDurable(booking.id, {
-    status: "draft",
-    items: [{ medicineName: "Cetirizine", dosage: "10mg" }],
-    idempotencyKey: "rx-lifecycle-draft",
-  });
-
-  const requested = await consultations.requestPrescriptionReviewDurable(draft.id, {
-    actorId: "provider-rx-lifecycle",
-    actorRole: "doctor",
-    idempotencyKey: "rx-review-once",
-  });
-  const requestedReplay = await consultations.requestPrescriptionReviewDurable(draft.id, {
-    actorId: "provider-rx-lifecycle",
-    idempotencyKey: "rx-review-once",
-  });
-  const inReview = await consultations.beginPrescriptionClinicianReviewDurable(draft.id, {
-    actorId: "provider-rx-lifecycle",
-    actorRole: "doctor",
-    idempotencyKey: "rx-clinician-review-once",
-  });
-  const approved = await consultations.approvePrescriptionDurable(draft.id, {
-    actorId: "provider-rx-lifecycle",
-    actorRole: "doctor",
-    reviewNotes: "Dose and duration reviewed",
-    idempotencyKey: "rx-approve-once",
-  });
-  const issued = await consultations.issueApprovedPrescriptionDurable(draft.id, {
-    actorId: "provider-rx-lifecycle",
-    actorRole: "doctor",
-    idempotencyKey: "rx-issue-approved-once",
-  });
-
-  await assert.rejects(
-    () =>
-      consultations.sendPrescriptionToPharmacyDurable(draft.id, {
-        pharmacyId: "pharmacy-missing",
-        actorId: "provider-rx-lifecycle",
-        idempotencyKey: "rx-send-missing",
-      }),
-    /Prescription pharmacy fulfillment requires approved pharmacy legitimacy validation/,
-  );
-
-  persistence.pharmacyLegitimacyRecords.set("pharmacy-invalid", {
-    id: "pharmacy-invalid",
-    pharmacyId: "pharmacy-invalid",
-    status: "suspended",
-    verificationStatus: "suspended",
-    fulfillmentStatus: "suspended",
-    suspendedAt: new Date().toISOString(),
-  });
-  await assert.rejects(
-    () =>
-      consultations.sendPrescriptionToPharmacyDurable(draft.id, {
-        pharmacyId: "pharmacy-invalid",
-        actorId: "provider-rx-lifecycle",
-        idempotencyKey: "rx-send-invalid",
-      }),
-    /failed closed/,
-  );
-
-  persistence.pharmacyLegitimacyRecords.set("pharmacy-approved-record", {
-    id: "pharmacy-approved-record",
-    pharmacyId: "pharmacy-approved",
-    status: "approved",
-    verificationStatus: "approved",
-    fulfillmentStatus: "review_verified",
-    approvedAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-  });
-  const sent = await consultations.sendPrescriptionToPharmacyDurable(draft.id, {
-    pharmacyId: "pharmacy-approved",
-    actorId: "provider-rx-lifecycle",
-    actorRole: "doctor",
-    idempotencyKey: "rx-send-approved-once",
-  });
-  const sentReplay = await consultations.sendPrescriptionToPharmacyDurable(draft.id, {
-    pharmacyId: "pharmacy-approved",
-    actorId: "provider-rx-lifecycle",
-    idempotencyKey: "rx-send-approved-once",
-  });
-  const dispensed = await consultations.markPrescriptionDispensedDurable(draft.id, {
-    actorId: "provider-rx-lifecycle",
-    actorRole: "doctor",
-    idempotencyKey: "rx-dispense-once",
-  });
-
-  assert.equal(draft.status, "draft");
-  assert.equal(requested.status, "review_requested");
-  assert.equal(requestedReplay.status, "review_requested");
-  assert.equal(inReview.status, "clinician_review");
-  assert.equal(approved.status, "approved");
-  assert.equal((approved.reviewLineage as any)?.reviewStatus, "approved");
-  assert.equal(issued.status, "issued");
-  assert.equal(sent.status, "sent_to_pharmacy");
-  assert.equal(sentReplay.status, "sent_to_pharmacy");
-  assert.equal(sent.pharmacyId, "pharmacy-approved");
-  assert.equal(
-    (sent.pharmacyValidationLineage as any)?.mode,
-    "approved_pharmacy_legitimacy",
-  );
-  assert.equal(dispensed.status, "dispensed");
-  assert.ok(dispensed.dispensedAt);
-  assert.deepEqual(
-    consultations
-      .listClinicalTimeline(booking.id)
-      .filter((event: any) => event.entityType === "prescription")
-      .map((event: any) => event.eventType),
-    [
-      "prescription_issued",
-      "prescription_review_requested",
-      "prescription_clinician_review_started",
-      "prescription_approved",
-      "prescription_issued_after_approval",
-      "prescription_sent_to_pharmacy",
-      "prescription_dispensed",
-    ],
   );
 });
 
@@ -751,83 +596,23 @@ test("clinical attachment retention expiry and orphan tracking survive hydration
 
 test("durable clinical wrappers persist lab rows and timeline rows in one bundle", async () => {
   const persistence = new MemoryClinicalPersistence();
-  const labs = new LabDirectoryService();
-  const lab = labs.registerLab({
-    name: "Approved diagnostics",
-    tests: ["Full blood count", "Malaria smear"],
-  });
-  labs.beginLabReview(lab.id);
-  labs.approveLab(lab.id);
-  const consultations = new ConsultationService(
-    undefined,
-    persistence as any,
-    undefined,
-    undefined,
-    labs,
-  );
+  const consultations = new ConsultationService(undefined, persistence as any);
   const booking = consultations.bookConsultation({
     patientId: "patient-bundle",
     professionalId: "provider-bundle",
     scheduledFor: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
   });
 
-  await assert.rejects(
-    () =>
-      consultations.orderLabTestsDurable(booking.id, {
-        tests: ["Full blood count"],
-        labId: "lab-unapproved",
-      }),
-    /Lab assignment requires an approved lab directory record/,
-  );
   const order = await consultations.orderLabTestsDurable(booking.id, {
     tests: ["Full blood count", "Malaria smear"],
-    labId: lab.id,
+    labId: "lab-bundle",
   });
-  assert.equal(order.status, "assigned");
   await consultations.updateLabTestOrderStatusDurable(
     order.id,
     "sample_collected",
   );
-  await consultations.updateLabTestOrderStatusDurable(order.id, "processing");
-  const ingested = await consultations.updateLabTestOrderStatusDurable(order.id, {
-    status: "result_ingested",
-    resultMetadata: { accessionNumber: "ACC-42", panel: "cbc_malaria" },
-    resultSummary: "Result payload ingested for clinician review.",
-  });
-  assert.equal(ingested.status, "result_ingested");
-  await assert.rejects(
-    () =>
-      consultations.updateLabTestOrderStatusDurable(
-        order.id,
-        "released_to_patient",
-      ),
-    /clinician review approval/,
-  );
-  const pendingReview = await consultations.updateLabTestOrderStatusDurable(order.id, {
-    status: "clinician_review",
-    reviewedById: "provider-bundle",
-    reviewNotes: "Clinician review started.",
-  });
-  assert.equal(pendingReview.reviewLineage?.reviewStatus, "pending");
-  await assert.rejects(
-    () =>
-      consultations.updateLabTestOrderStatusDurable(
-        order.id,
-        "released_to_patient",
-      ),
-    /clinician review approval/,
-  );
-  const released = await consultations.updateLabTestOrderStatusDurable(order.id, {
-    status: "released_to_patient",
-    reviewStatus: "approved",
-    reviewedById: "provider-bundle",
-    reviewNotes: "Reviewed and approved for release.",
-  });
-  assert.equal(released.status, "released_to_patient");
-  assert.equal(released.reviewLineage?.reviewStatus, "approved");
-  assert.equal(released.resultMetadata?.accessionNumber, "ACC-42");
 
-  assert.equal(persistence.bundleWrites.length, 6);
+  assert.equal(persistence.bundleWrites.length, 2);
   assert.equal(persistence.bundleWrites[0].labTestOrders.length, 1);
   assert.equal(persistence.bundleWrites[0].timelineEvents[0].eventType, "lab_test_ordered");
   assert.equal(persistence.bundleWrites[0].auditEvents[0].action, "lab_test_ordered");
@@ -835,58 +620,7 @@ test("durable clinical wrappers persist lab rows and timeline rows in one bundle
     persistence.bundleWrites[1].timelineEvents[0].eventType,
     "lab_test_order_status_updated",
   );
-  assert.equal(persistence.labTestOrders.get(order.id).status, "released_to_patient");
-});
-
-test("lab abnormal results escalate with durable lineage before release", async () => {
-  const persistence = new MemoryClinicalPersistence();
-  const labs = new LabDirectoryService();
-  const lab = labs.registerLab({
-    name: "Escalation diagnostics",
-    tests: ["Electrolytes"],
-  });
-  labs.beginLabReview(lab.id);
-  labs.approveLab(lab.id);
-  const consultations = new ConsultationService(
-    undefined,
-    persistence as any,
-    undefined,
-    undefined,
-    labs,
-  );
-  const booking = consultations.bookConsultation({
-    patientId: "patient-abnormal-lab",
-    professionalId: "provider-abnormal-lab",
-    scheduledFor: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
-  });
-  const order = await consultations.orderLabTestsDurable(booking.id, {
-    tests: ["Electrolytes"],
-    labId: lab.id,
-  });
-
-  await consultations.updateLabTestOrderStatusDurable(order.id, "sample_collected");
-  await consultations.updateLabTestOrderStatusDurable(order.id, "processing");
-  await consultations.updateLabTestOrderStatusDurable(order.id, {
-    status: "result_ingested",
-    resultMetadata: { potassium: "critical_high" },
-    abnormalResult: true,
-  });
-  const escalated = await consultations.updateLabTestOrderStatusDurable(order.id, {
-    status: "abnormal_escalated",
-    abnormalResult: true,
-    escalationReason: "Critical potassium result requires same-day clinician review.",
-  });
-
-  assert.equal(escalated.status, "abnormal_escalated");
-  assert.equal(escalated.reviewLineage?.abnormalResult, true);
-  assert.equal(
-    persistence.bundleWrites.at(-1)?.timelineEvents[1]?.eventType,
-    "lab_result_abnormal_escalated",
-  );
-  assert.match(
-    `${(escalated.metadata?.abnormalEscalation as any)?.reason}`,
-    /Critical potassium/,
-  );
+  assert.equal(persistence.labTestOrders.get(order.id).status, "sample_collected");
 });
 
 test("clinical attachment governance blocks quarantined object access and preserves expired grants", async () => {

@@ -22,7 +22,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: wrapInScaffold ? Scaffold(body: child) : child,
       ),
     );
@@ -62,28 +62,28 @@ void main() {
       );
 
       expect(find.byType(Wave3CommunityLearningShell), findsOneWidget);
-      expect(find.text('Rooms & community'), findsOneWidget);
+      expect(find.text('Community learning shells'), findsOneWidget);
       expect(
         find.text('Offline preview - community learning actions are paused.'),
         findsOneWidget,
       );
 
-      await scrollUntilText(tester, 'Room replays');
-      expect(find.text('Rooms'), findsWidgets);
-      expect(find.text('Room replays'), findsOneWidget);
+      await scrollUntilText(tester, 'Room player');
+      expect(find.text('Rooms discovery'), findsOneWidget);
+      expect(find.text('Room player'), findsOneWidget);
 
       await scrollUntilText(tester, 'Support post detail');
-      expect(find.text('Support groups'), findsWidgets);
+      expect(find.text('Support group discovery'), findsOneWidget);
       expect(find.text('Support post detail'), findsOneWidget);
 
       await scrollUntilText(tester, 'Course completion');
-      expect(find.text('Courses'), findsWidgets);
+      expect(find.text('Course discovery'), findsOneWidget);
       expect(find.text('Course completion'), findsOneWidget);
 
       await scrollUntilText(tester, 'Shared states');
       expect(find.text('Could not load courses'), findsOneWidget);
       expect(find.text('Offline mode'), findsOneWidget);
-      expect(find.text('Coming soon'), findsWidgets);
+      expect(find.text('Review-gated placeholder'), findsWidgets);
     },
   );
 
@@ -128,15 +128,15 @@ void main() {
       expect(find.byType(Wave5HealthcareShell), findsOneWidget);
       expect(find.text('Wave 5 Healthcare'), findsOneWidget);
       expect(find.text('Healthcare Search'), findsOneWidget);
-      expect(find.text('Clinical lifecycle contracts active'), findsOneWidget);
+      expect(find.text('Regulatory and clinical review gate'), findsOneWidget);
 
-      await scrollUntilText(tester, 'Prescription Lifecycle');
-      expect(find.text('Clinician review required'), findsOneWidget);
+      await scrollUntilText(tester, 'Prescriptions Placeholder');
+      expect(find.text('Prescription workflow locked'), findsOneWidget);
 
-      await scrollUntilText(tester, 'Operational States', delta: 820);
+      await scrollUntilText(tester, 'Preview States', delta: 820);
       expect(find.text('Directory unavailable'), findsOneWidget);
-      expect(find.text('Offline snapshot'), findsOneWidget);
-      expect(find.text('Minor-care guardian access'), findsOneWidget);
+      expect(find.text('Offline preview'), findsOneWidget);
+      expect(find.text('Minor-care intake locked'), findsOneWidget);
 
       await scrollUntilText(tester, 'Urgent safety copy', delta: 540);
       expect(find.text('Urgent safety copy'), findsOneWidget);

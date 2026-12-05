@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
 
 import '../../../core/layout/lifenest_breakpoints.dart';
@@ -104,13 +105,13 @@ class Wave6OperationsProfileShell extends StatelessWidget {
     _Wave6Feature(
       title: 'Parent account placeholder',
       subtitle:
-          'NextGen parent and guardian flows remain locked until child-safety review is complete.',
-      status: 'Locked',
+          'Optional NextGen parent or guardian review. It does not lock the district or record legal consent.',
+      status: 'Optional',
       icon: Icons.family_restroom_outlined,
       district: DistrictRegistry.nextGen,
-      details: ['NextGen gate', 'Guardian shell', 'No minor data'],
-      locked: true,
-      reviewRequired: true,
+      details: ['NextGen open', 'Guardian review', 'No minor data'],
+      locked: false,
+      reviewRequired: false,
     ),
   ];
 
@@ -368,52 +369,24 @@ class _Wave6Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final districtColor = Color(activeDistrict.primaryColorValue);
 
-    return LifeNestSurfaceCard(
-      backgroundColor: Color(activeDistrict.softColorValue),
-      borderColor: districtColor.withValues(alpha: 0.28),
-      child: Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: districtColor,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(Icons.workspaces_outline, color: Colors.white),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Expanded(
+          child: LifeNestPageHeader(
+            title: 'Wave 6 Operations',
+            line:
+                'Static UI shell for profile tools, moderation, creator commerce, and review-gated surfaces.',
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Wave 6 Operations',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Static UI shell for profile tools, moderation, creator commerce, and review-gated surfaces.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          LifeNestStatusBadge(
-            label: activeDistrict.label,
-            icon: Icons.circle,
-            color: districtColor,
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 12),
+        LifeNestStatusBadge(
+          label: activeDistrict.label,
+          color: districtColor,
+        ),
+      ],
     );
   }
 }
@@ -454,7 +427,7 @@ class _Wave6StatePreview extends StatelessWidget {
           icon: Icons.rule_outlined,
           title: 'Review required',
           body:
-              'Sensitive safety and parent surfaces remain placeholders until review is approved.',
+              'Sensitive safety tools stay on their own review path. Parent or guardian review is optional and does not close NextGen.',
         ),
     };
   }
@@ -534,12 +507,12 @@ class _SensitiveReviewBand extends StatelessWidget {
     final theme = Theme.of(context);
 
     return LifeNestSurfaceCard(
-      backgroundColor: const Color(0xFFFFFBEB),
-      borderColor: const Color(0xFFF59E0B).withValues(alpha: 0.34),
+      backgroundColor: const Color(0xFFFDFCFA),
+      borderColor: const Color(0xFF18181B).withValues(alpha: 0.34),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.rule_folder_outlined, color: Color(0xFFB45309)),
+          const Icon(Icons.rule_folder_outlined, color: Color(0xFF18181B)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -553,7 +526,7 @@ class _SensitiveReviewBand extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Safety and parent/NextGen features are placeholders only. They do not include clinical advice, urgent-safety instructions, or minor account setup flows.',
+                  'Parent or guardian review is optional and does not close NextGen. This preview does not give clinical advice, urgent-safety instructions, or minor account setup.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -565,7 +538,7 @@ class _SensitiveReviewBand extends StatelessWidget {
           const LifeNestStatusBadge(
             label: 'Review required',
             icon: Icons.lock_outline_rounded,
-            color: Color(0xFFB45309),
+            color: Color(0xFF18181B),
           ),
         ],
       ),
@@ -616,13 +589,13 @@ class _Wave6FeatureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final districtColor = Color(feature.district.primaryColorValue);
-    final softColor = Color(feature.district.softColorValue);
+    final softColor = const Color(0xFFF6F4F0);
     final tone = feature.locked ? const Color(0xFF71717A) : districtColor;
 
     return LifeNestSurfaceCard(
       backgroundColor: feature.locked ? const Color(0xFFF4F4F5) : null,
       borderColor: feature.reviewRequired
-          ? const Color(0xFFB45309).withValues(alpha: 0.36)
+          ? const Color(0xFF18181B).withValues(alpha: 0.36)
           : null,
       onTap: feature.locked ? null : () {},
       child: Column(
@@ -660,13 +633,13 @@ class _Wave6FeatureCard extends StatelessWidget {
                       const LifeNestStatusBadge(
                         label: 'Review required',
                         icon: Icons.rule_outlined,
-                        color: Color(0xFFB45309),
+                        color: Color(0xFF18181B),
                       ),
                     if (feature.tipsReview)
                       const LifeNestStatusBadge(
                         label: 'Appreciation review',
                         icon: Icons.payments_outlined,
-                        color: Color(0xFF7C3AED),
+                        color: Color(0xFF18181B),
                       ),
                   ],
                 ),
@@ -786,48 +759,10 @@ class _Wave6ListRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final districtColor = Color(item.district.primaryColorValue);
-
-    return Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: Color(item.district.softColorValue),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(item.icon, color: districtColor, size: 20),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                item.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                item.subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        LifeNestStatusBadge(label: item.meta, color: districtColor),
-      ],
+    return LifeNestRecordCard(
+      title: item.title,
+      kicker: item.meta,
+      detail: item.subtitle,
     );
   }
 }
@@ -876,7 +811,7 @@ class _StateCoverageGrid extends StatelessWidget {
               icon: Icons.rule_outlined,
               title: 'Review required',
               body:
-                  'Safety and parent placeholders stay disabled until approved.',
+                  'Parent or guardian review is optional. This preview does not close NextGen or approve a minor account.',
             ),
           ],
         ),

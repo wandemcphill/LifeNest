@@ -126,6 +126,29 @@ enum CreatorUploadHealthClaimReviewStatus {
   }
 }
 
+class CreatorUploadCaseSummary {
+  const CreatorUploadCaseSummary({
+    required this.id,
+    required this.status,
+    required this.content,
+    required this.source,
+  });
+
+  final String id;
+  final String status;
+  final String content;
+  final String source;
+
+  factory CreatorUploadCaseSummary.fromJson(Map<String, Object?> json) {
+    return CreatorUploadCaseSummary(
+      id: ApiJson.stringValue(json['id']).trim(),
+      status: ApiJson.stringValue(json['status']).trim(),
+      content: ApiJson.stringValue(json['content']).trim(),
+      source: ApiJson.stringValue(json['source']).trim(),
+    );
+  }
+}
+
 class CreatorUploadMetadataSubmissionRequest {
   final String? uploadId;
   final String? creatorId;

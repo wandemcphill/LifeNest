@@ -236,23 +236,17 @@ export class RoomsGateway {
   }
 
   private async join(data: any, client: Socket) {
-    const roomId = this.requireRoomId(data);
-    const result = await this.rooms.joinRoom(
-      roomId,
+    return this.rooms.joinRoom(
+      this.requireRoomId(data),
       await this.withSocketUser(data, client),
     );
-    client.join?.(this.roomSocketRoom(roomId));
-    return result;
   }
 
   private async leave(data: any, client: Socket) {
-    const roomId = this.requireRoomId(data);
-    const result = await this.rooms.leaveRoom(
-      roomId,
+    return this.rooms.leaveRoom(
+      this.requireRoomId(data),
       await this.withSocketUser(data, client),
     );
-    client.leave?.(this.roomSocketRoom(roomId));
-    return result;
   }
 
   private async threadMessage(data: any, client: Socket) {
@@ -284,17 +278,8 @@ export class RoomsGateway {
 
   private async resolveSocketUser(client: Socket): Promise<RequestUser> {
     const cachedUser = client?.data?.currentUser as RequestUser | undefined;
-    if (cachedUser?.id && cachedUser.sessionId) {
-      const currentUser = await this.loadActiveSocketUser(
-        cachedUser.id,
-        cachedUser.sessionId,
-        cachedUser.deviceId,
-      );
-      client.data = {
-        ...(client.data || {}),
-        currentUser,
-      };
-      return currentUser;
+    if (cachedUser?.id) {
+      return cachedUser;
     }
 
     const token = this.socketToken(client);
@@ -313,26 +298,9 @@ export class RoomsGateway {
       throw new UnauthorizedException('Room websocket session is missing.');
     }
 
-    const currentUser = await this.loadActiveSocketUser(
-      payload.sub,
-      payload.sid,
-      payload.did,
-    );
-    client.data = {
-      ...(client.data || {}),
-      currentUser,
-    };
-    return currentUser;
-  }
-
-  private async loadActiveSocketUser(
-    userId: string,
-    sessionId: string,
-    deviceId?: string,
-  ): Promise<RequestUser> {
     const [user, session] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: userId } }),
-      this.prisma.refreshToken.findUnique({ where: { id: sessionId } }),
+      this.prisma.user.findUnique({ where: { id: payload.sub } }),
+      this.prisma.refreshToken.findUnique({ where: { id: payload.sid } }),
     ]);
 
     if (
@@ -345,12 +313,12 @@ export class RoomsGateway {
       throw new UnauthorizedException('Room websocket session is no longer active.');
     }
 
-    if (deviceId) {
+    if (payload.did) {
       const deviceSession = await this.prisma.deviceSession.findUnique({
         where: {
           userId_deviceId: {
             userId: user.id,
-            deviceId,
+            deviceId: payload.did,
           },
         },
       });
@@ -360,14 +328,19 @@ export class RoomsGateway {
       }
     }
 
-    return {
+    const currentUser: RequestUser = {
       id: user.id,
       email: user.email,
       role: (normalizeAuthRole(user.role) ?? 'user') as AuthRole,
       verified: Boolean(user.isVerified),
-      sessionId,
-      deviceId,
+      sessionId: payload.sid,
+      deviceId: payload.did,
     };
+    client.data = {
+      ...(client.data || {}),
+      currentUser,
+    };
+    return currentUser;
   }
 
   private socketToken(client: Socket) {
@@ -387,9 +360,5 @@ export class RoomsGateway {
     }
 
     return token.toLowerCase().startsWith('bearer ') ? token.slice(7).trim() : token;
-  }
-
-  private roomSocketRoom(roomId: string) {
-    return `room:${roomId}`;
   }
 }

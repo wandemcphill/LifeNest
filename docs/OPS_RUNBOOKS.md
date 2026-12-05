@@ -69,22 +69,6 @@ Use this when a worker crash, interrupted dispatch, or settlement failure leaves
 - Run the protected-transaction timeout sweep through the approved worker/scheduler path, then confirm the escrow leaves `release_pending`.
 - Close only after reconciliation shows no duplicate principal settlement and no missing escrow fee record.
 
-## Stranded Creator Earnings And Maintenance Chain Stall
-
-Use this when creator appreciation earnings are not being paid out — i.e. `CreatorEarningsEntry` rows remain `pending`/`releasing` past their `holdUntil`. The R4/R5 maintenance tick is a self-rescheduling BullMQ job; `/api/ready` only proves a worker is attached to the queue, not that the tick is firing, so a dead-lettered or wedged chain can strand funds behind a green health state. This detector closes that gap.
-
-Triggers:
-- Active page: `creator_earnings_maintenance_stranded` (severity `warning`) emitted by the maintenance tick to `ALERT_WEBHOOK_URL` (throttled per process by `STRANDED_EARNINGS_ALERT_INTERVAL_MS`, default hourly).
-- Pull surface: `GET /api/ops/observability/incidents/stranded_creator_earnings` (admin/moderator).
-
-Steps:
-- Read the incident: `strandedCount`, `thresholdMinutes` (`OBSERVABILITY_STRANDED_EARNINGS_MINUTES`, default 30), and the sampled `earningsId`/`tipId`/`recipientId`/`releaseAttempts`/`releaseLeaseOwner` evidence.
-- Confirm the chain is alive: check worker logs for `creator_earnings_maintenance_runtime_asserted` at boot and recurring `job.completed` events for queue `creator-earnings-maintenance`. Absence means the self-rescheduling chain stopped — restart the worker, which re-arms the chain via `onModuleInit` enqueue.
-- Verify the worker/scheduler service is up and `/readyz` (worker health port) returns ready; verify Redis is reachable.
-- Inspect the dead-letter queue for `creator-earnings-maintenance` exhausted jobs.
-- Once the chain is firing again, the release saga drains the backlog idempotently (deterministic `earnings:<id>:release` business key credits each creator at most once). Confirm `strandedCount` returns to 0 on the next incident read.
-- If entries are stuck in `releasing` with a stale `releaseLeaseUntil`, the next tick reclaims the expired lease automatically; do not hand-edit balances.
-
 ## Payment Mismatch Recovery
 
 Use this when provider records, wallet ledger, escrow totals, or reconciliation reports disagree.
@@ -156,18 +140,6 @@ Use this checklist for `no_checkout`, `suspicious`, or `escalated` visit-safety 
 - Escalate immediately when a session is `escalated`, repeats `no_checkout`, or has conflicting check-in/check-out evidence.
 - Close the operational alert only after an admin note records outcome, actor, timestamp, and whether follow-up is required.
 - Keep visit-safety review separate from clinical, emergency-service, or legal claims unless those policies have explicit approval.
-
-## Admin Observability Launch Checks
-
-Use this before launch cutover or incident drills for admin protected-transaction and moderation surfaces.
-
-- Treat the admin dashboard readiness chips as navigation/readiness hints only; static modules are not launch evidence.
-- Protected Transactions must show live protected transaction and dispute reads before operator action. If optional reconciliation or visit-safety chips show `error`, keep release/visit-safety decisions in manual review until the source is recovered or the incident is accepted by ops.
-- A `derived` reconciliation chip means the page derived reconciliation rows from live escrow rows because no reconciliation report rows were returned. Confirm `GET /api/ops/observability/metrics` before using derived rows for finance closeout.
-- Do not act from synthetic protected-transaction rows. A failed live read should show empty panels and a retry path, not fallback escrow data.
-- Moderation Queue actions must include the case version and an idempotency key. If the API reports a stale version, refresh the queue and re-review the updated case before acting.
-- If a moderation filter read fails, do not use rows from a different filter as current queue state. Retry the live read and compare with `GET /api/ops/observability/incidents/moderation_backlog` for critical cases.
-- Record source chip states, last successful live-read time, operator, action ID, and incident snapshot ID when closing launch-readiness findings.
 
 ## Migration And Application Checklist
 

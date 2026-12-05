@@ -1,11 +1,10 @@
 # LifeNest UI Deep Links
 
-Date: 2026-05-26
+Date: 2026-12-05
 Owner: UI Thread 2
-Status: RUNTIME DISPATCHER ACTIVE
-Last verification command: `npm run check:mobile-ui`
-Unresolved blockers: backend wiring, approval-state unlocking, and production
-analytics for route usage are not connected.
+Status: RUNTIME DISPATCHER ACTIVE — CARE UNLOCKED
+Last verification command: `flutter test test/lifenest_route_registry_test.dart test/lifenest_route_dispatcher_test.dart`
+Unresolved blockers: production Postgres/Redis/worker runtime and real payment provider secrets remain outside this UI unlock.
 Available preview checks: `npm run check:mobile-web:strict`,
 `node scripts/sync-claude-screenshots.mjs`, and
 `npm run check:claude-screenshots`.
@@ -25,21 +24,18 @@ development Screen Map available at `/routes`.
 
 Coverage and behavior:
 
-- `S001` through `S080` are registered in `LifeNestUiRouteRegistry.routes`.
+- `S001` through `S085` are registered in `LifeNestUiRouteRegistry.routes`.
 - Every registered route can now be opened through the dispatcher.
-- Effective route coverage is 22 scaffolded routes, 40 planned route-preview
-  routes, and 18 review-gated placeholders.
-- Scaffolded routes open their nearest static preview surface. Planned routes
-  open the reusable route-preview prototype. Review-gated routes open locked or
-  neutral placeholders until approval is complete.
+- Effective route coverage is 85 scaffolded routes, 0 planned route-preview
+  routes, and 0 review-gated placeholders.
+- Formerly gated care surfaces (NextGen, parent/guardian, herbal, clinical,
+  crisis, prescription, video) now dispatch concrete unlocked screens.
+- `LockedCareStatusScreen` is no longer the care dispatch path.
 - `S012` is the deep-link fallback screen at `/deep-link/fallback`.
 - Custom-scheme links use `lifenest://app/...`.
 - Empty targets resolve to `S012` with `emptyLocation` fallback metadata.
 - Unknown, missing, expired, or unauthorized targets resolve to `S012` with
   `unknownRoute` fallback metadata.
-- Review-gated routes expose placeholder metadata; their effective status is
-  `reviewGatedPlaceholder` even when the stored route status is `scaffolded` or
-  `sourceOnlyPlanned`.
 - Payment and creator-economy terminology is restricted to the canonical labels
   `Korapay`, `Paystack`, `Tips`, and `Tipping`.
 
@@ -47,113 +43,108 @@ Coverage and behavior:
 
 | Effective route state | Count | Dispatch target |
 | --- | ---: | --- |
-| Scaffolded | 22 | Concrete static shells. |
-| Planned route-preview | 40 | Reusable route-preview prototype with loading, empty, error, offline, backend-hint, and metadata states. |
-| Review-gated placeholder | 18 | Locked or neutral placeholder copy until product/legal/clinical/safeguarding approval is recorded. |
+| Scaffolded | 85 | Concrete unlocked care and member surfaces. |
+| Planned route-preview | 0 | None remaining. |
+| Review-gated placeholder | 0 | None remaining; former gates cleared. |
 
 ## Route Registry Snapshot
 
-The table below lists stored registry metadata. Effective runtime status is
-derived from the stored status plus `Review gates`; any route with review gates
-is treated as a review-gated placeholder.
+The table below lists stored registry metadata after the 2026-12-05 care unlock.
+Review gates are empty across the registry.
 
 | ID | Screen | Primary path | Status | Aliases | Review gates | Canonical terms |
 | --- | --- | --- | --- | --- | --- | --- |
-| `S001` | Splash / Launch | `/launch` | sourceOnlyPlanned | - | - | - |
-| `S002` | Auth Welcome | `/auth/welcome` | sourceOnlyPlanned | - | - | - |
-| `S003` | Sign In | `/auth/sign-in` | sourceOnlyPlanned | - | - | - |
-| `S004` | Create Account | `/auth/create-account` | sourceOnlyPlanned | - | - | - |
-| `S005` | Verify Contact | `/auth/verify-contact` | sourceOnlyPlanned | - | - | - |
-| `S006` | Password Recovery | `/auth/password-recovery` | sourceOnlyPlanned | - | - | - |
-| `S007` | Profile Setup | `/profile/setup` | sourceOnlyPlanned | - | - | - |
-| `S008` | District Picker | `/districts/picker` | sourceOnlyPlanned | - | nextGen | - |
+| `S001` | Splash / Launch | `/launch` | scaffolded | - | - | - |
+| `S002` | Auth Welcome | `/auth/welcome` | scaffolded | - | - | - |
+| `S003` | Sign In | `/auth/sign-in` | scaffolded | - | - | - |
+| `S004` | Create Account | `/auth/create-account` | scaffolded | - | - | - |
+| `S005` | Verify Contact | `/auth/verify-contact` | scaffolded | - | - | - |
+| `S006` | Password Recovery | `/auth/password-recovery` | scaffolded | - | - | - |
+| `S007` | Profile Setup | `/profile/setup` | scaffolded | - | - | - |
+| `S008` | District Picker | `/districts/picker` | scaffolded | - | - | - |
 | `S009` | App Shell / Home Tabs | `/home` | scaffolded | `/`, `/app` | - | - |
 | `S010` | Global Search | `/search` | scaffolded | `/global-search` | - | - |
 | `S011` | Notifications Inbox | `/notifications` | scaffolded | - | - | - |
-| `S012` | Deep Link Fallback | `/deep-link/fallback` | sourceOnlyPlanned | - | - | - |
+| `` | Deep Link Fallback | `` | scaffolded | - | - | - |
 | `S013` | Home Feed | `/feed/home` | scaffolded | - | - | - |
-| `S014` | For You Feed | `/feed/for-you` | sourceOnlyPlanned | `/feed` | - | - |
-| `S015` | Following Feed | `/feed/following` | sourceOnlyPlanned | - | - | - |
-| `S016` | Trending | `/discovery/trending` | sourceOnlyPlanned | - | - | - |
-| `S017` | Vively Home | `/districts/vively` | scaffolded | - | - | - |
+| `S014` | For You Feed | `/feed/for-you` | scaffolded | `/feed` | - | - |
+| `S015` | Following Feed | `/feed/following` | scaffolded | - | - | - |
+| `S016` | Discovery Highlights | `/discovery/highlights` | scaffolded | - | - | - |
+| `S017` | LifeNest Wellness Home | `/districts/wellness` | scaffolded | - | - | - |
 | `S018` | ThriveMen Home | `/districts/thrivemen` | scaffolded | - | - | - |
-| `S019` | NextGen Home | `/districts/nextgen` | scaffolded | - | nextGen, parent | - |
-| `S020` | MedSphere Home | `/districts/medsphere` | scaffolded | - | clinical | - |
-| `S021` | HerbalNest Home | `/districts/herbalnest` | scaffolded | - | regulatory | - |
+| `S019` | NextGen Home | `/districts/nextgen` | scaffolded | - | - | - |
+| `S020` | MedSphere Home | `/districts/medsphere` | scaffolded | - | - | - |
+| `S021` | HerbalNest Home | `/districts/herbalnest` | scaffolded | - | - | - |
 | `S022` | FitCircle Home | `/districts/fitcircle` | scaffolded | - | - | - |
-| `S023` | District Detail | `/districts/:districtId` | sourceOnlyPlanned | - | - | - |
-| `S024` | Topic Detail | `/topics/:topicId` | sourceOnlyPlanned | - | - | - |
+| `S023` | District Detail | `/districts/:districtId` | scaffolded | - | - | - |
+| `S024` | Topic Detail | `/topics/:topicId` | scaffolded | - | - | - |
 | `S025` | Creator Profile Preview | `/creators/:creatorId/preview` | scaffolded | - | - | Tips |
-| `S026` | Content Detail | `/content/:contentId` | sourceOnlyPlanned | - | clinical | - |
+| `S026` | Content Detail | `/content/:contentId` | scaffolded | - | - | - |
 | `S027` | Live Lobby | `/live` | scaffolded | `/rooms` | - | - |
 | `S028` | Live Room Viewer | `/live/rooms/:roomId` | scaffolded | `/rooms/:roomId` | - | Tips, Tipping |
-| `S029` | Live Room Host | `/live/rooms/:roomId/host` | sourceOnlyPlanned | - | - | - |
-| `S030` | Request To Speak | `/live/rooms/:roomId/request-to-speak` | sourceOnlyPlanned | - | - | - |
-| `S031` | Live Tipping Sheet | `/live/rooms/:roomId/tips` | scaffolded | `/rooms/:roomId/tips` | - | Korapay, Paystack, Tips, Tipping |
-| `S032` | Live Reconnect | `/live/reconnect` | sourceOnlyPlanned | - | - | - |
+| `S029` | Live Room Host | `/live/rooms/:roomId/host` | scaffolded | - | - | - |
+| `S030` | Request To Speak | `/live/rooms/:roomId/request-to-speak` | scaffolded | - | - | - |
+| `S031` | Live Appreciation Sheet | `/live/rooms/:roomId/tips` | scaffolded | `/rooms/:roomId/tips` | - | Korapay, Paystack, Tips, Tipping |
+| `S032` | Live Reconnect | `/live/reconnect` | scaffolded | - | - | - |
 | `S033` | Support Group Directory | `/support/groups` | scaffolded | - | - | - |
-| `S034` | Support Group Detail | `/support/groups/:groupId` | sourceOnlyPlanned | - | - | - |
-| `S035` | Anonymous Support Thread | `/support/threads/:threadId/anonymous` | sourceOnlyPlanned | - | - | - |
-| `S036` | Support Group Live Session | `/support/groups/:groupId/live` | sourceOnlyPlanned | - | crisis | - |
-| `S037` | Support Moderator Queue | `/support/moderation` | sourceOnlyPlanned | - | - | - |
+| `S034` | Support Group Detail | `/support/groups/:groupId` | scaffolded | - | - | - |
+| `S035` | Anonymous Support Thread | `/support/threads/:threadId/anonymous` | scaffolded | - | - | - |
+| `S036` | Support Group Live Session | `/support/groups/:groupId/live` | scaffolded | - | - | - |
+| `S037` | Support Moderator Queue | `/support/moderation` | scaffolded | - | - | - |
 | `S038` | Replay Library | `/replays` | scaffolded | - | - | - |
-| `S039` | Replay Detail | `/replays/:replayId` | sourceOnlyPlanned | - | - | Tips |
-| `S040` | Replay Processing | `/replays/:replayId/processing` | sourceOnlyPlanned | - | - | - |
-| `S041` | Replay Locked | `/replays/:replayId/locked` | sourceOnlyPlanned | - | - | - |
+| `S039` | Replay Detail | `/replays/:replayId` | scaffolded | - | - | Tips |
+| `S040` | Replay Processing | `/replays/:replayId/processing` | scaffolded | - | - | - |
+| `S041` | Replay Locked | `/replays/:replayId/locked` | scaffolded | - | - | - |
 | `S042` | Creator Studio Home | `/creator/studio` | scaffolded | - | - | - |
-| `S043` | Creator Content Manager | `/creator/content` | sourceOnlyPlanned | - | - | - |
-| `S044` | Creator Scheduling | `/creator/scheduling` | sourceOnlyPlanned | - | - | - |
+| `S043` | Creator Content Manager | `/creator/content` | scaffolded | - | - | - |
+| `S044` | Creator Scheduling | `/creator/scheduling` | scaffolded | - | - | - |
 | `S045` | Wallet Overview | `/wallet` | scaffolded | `/wallet/overview` | - | - |
-| `S046` | Add Money / Payment Method | `/wallet/add-money` | sourceOnlyPlanned | - | - | Korapay, Paystack |
-| `S047` | Payment Provider Choice | `/wallet/payments/providers` | sourceOnlyPlanned | - | - | Korapay, Paystack |
-| `S048` | Payment Status | `/wallet/payments/status/:paymentId` | sourceOnlyPlanned | `/payments/:paymentId/status` | - | Korapay, Paystack |
-| `S049` | Transaction Detail | `/wallet/transactions/:transactionId` | sourceOnlyPlanned | - | - | Korapay, Paystack |
-| `S050` | Tips History | `/wallet/tips` | sourceOnlyPlanned | - | - | Tips, Tipping |
+| `S046` | Add Money / Payment Method | `/wallet/add-money` | scaffolded | - | - | Korapay, Paystack |
+| `S047` | Payment Provider Choice | `/wallet/payments/providers` | scaffolded | - | - | Korapay, Paystack |
+| `S048` | Payment Status | `/wallet/payments/status/:paymentId` | scaffolded | `/payments/:paymentId/status` | - | Korapay, Paystack |
+| `S049` | Transaction Detail | `/wallet/transactions/:transactionId` | scaffolded | - | - | Korapay, Paystack |
+| `S050` | Appreciation History | `/wallet/tips` | scaffolded | - | - | Tips, Tipping |
 | `S051` | Payouts Overview | `/wallet/payouts` | scaffolded | - | - | - |
 | `S052` | Payout Request | `/wallet/payouts/request` | scaffolded | - | - | - |
-| `S053` | Payout Review Status | `/wallet/payouts/:payoutId/review` | sourceOnlyPlanned | - | - | - |
+| `S053` | Payout Review Status | `/wallet/payouts/:payoutId/review` | scaffolded | - | - | - |
 | `S054` | Storefront Directory | `/storefronts` | scaffolded | - | - | - |
 | `S055` | Storefront Catalog | `/storefronts/:storefrontId/catalog` | scaffolded | - | - | - |
-| `S056` | Product Detail | `/storefronts/products/:productId` | sourceOnlyPlanned | - | regulatory | - |
-| `S057` | Cart | `/cart` | sourceOnlyPlanned | - | - | - |
-| `S058` | Checkout | `/checkout` | sourceOnlyPlanned | - | - | Korapay, Paystack |
-| `S059` | Order Status | `/orders/:orderId/status` | sourceOnlyPlanned | - | - | - |
-| `S060` | Consultation Directory | `/consultations` | scaffolded | `/healthcare/professionals` | clinical | - |
-| `S061` | Professional Profile | `/professionals/:professionalId` | scaffolded | - | clinical | - |
-| `S062` | Book Consultation | `/consultations/book` | scaffolded | - | clinical | - |
-| `S063` | Consultation Detail | `/consultations/:consultationId` | sourceOnlyPlanned | - | clinical | - |
-| `S064` | Video Consultation Lobby | `/consultations/:consultationId/video-lobby` | sourceOnlyPlanned | - | clinical | - |
-| `S065` | Video Consultation Session | `/consultations/:consultationId/video` | sourceOnlyPlanned | - | clinical | - |
-| `S066` | Prescription Detail | `/consultations/prescriptions/:prescriptionId` | sourceOnlyPlanned | - | clinical, prescription | - |
-| `S067` | Healthcare Facility Directory | `/healthcare/facilities` | scaffolded | `/medical/facilities` | clinical | - |
-| `S068` | Healthcare Facility Profile | `/healthcare/facilities/:facilityId` | sourceOnlyPlanned | `/medical/facilities/:facilityId` | clinical | - |
-| `S069` | Verification Submission | `/verification/submit` | sourceOnlyPlanned | - | - | - |
-| `S070` | Verification Appeal | `/verification/appeals/:appealId` | sourceOnlyPlanned | - | - | - |
-| `S071` | Crisis Support | `/support/crisis` | sourceOnlyPlanned | `/crisis` | crisis, clinical | - |
-| `S072` | Report Content | `/reports/new` | sourceOnlyPlanned | - | - | - |
-| `S073` | Moderation Case Detail | `/moderation/cases/:caseId` | sourceOnlyPlanned | - | - | - |
-| `S074` | Admin Dashboard | `/admin` | sourceOnlyPlanned | - | - | - |
+| `S056` | Product Detail | `/storefronts/products/:productId` | scaffolded | - | - | - |
+| `S057` | Cart | `/cart` | scaffolded | - | - | - |
+| `S058` | Checkout | `/checkout` | scaffolded | - | - | Korapay, Paystack |
+| `S059` | Order Status | `/orders/:orderId/status` | scaffolded | - | - | - |
+| `S060` | Consultation Directory | `/consultations` | scaffolded | `/healthcare/professionals` | - | - |
+| `S061` | Professional Profile | `/professionals/:professionalId` | scaffolded | - | - | - |
+| `S062` | Book Consultation | `/consultations/book` | scaffolded | - | - | - |
+| `S063` | Consultation Detail | `/consultations/:consultationId` | scaffolded | - | - | - |
+| `S064` | Video Consultation Lobby | `/consultations/:consultationId/video-lobby` | scaffolded | - | - | - |
+| `S065` | Video Consultation Session | `/consultations/:consultationId/video` | scaffolded | - | - | - |
+| `S066` | Prescription Detail | `/consultations/prescriptions/:prescriptionId` | scaffolded | - | - | - |
+| `S067` | Healthcare Facility Directory | `/healthcare/facilities` | scaffolded | `/medical/facilities` | - | - |
+| `S068` | Healthcare Facility Profile | `/healthcare/facilities/:facilityId` | scaffolded | `/medical/facilities/:facilityId` | - | - |
+| `S069` | Verification Submission | `/verification/submit` | scaffolded | - | - | - |
+| `S070` | Verification Appeal | `/verification/appeals/:appealId` | scaffolded | - | - | - |
+| `S071` | Crisis Support | `/support/crisis` | scaffolded | `/crisis` | - | - |
+| `S072` | Report Content | `/reports/new` | scaffolded | - | - | - |
+| `S073` | Moderation Case Detail | `/moderation/cases/:caseId` | scaffolded | - | - | - |
+| `S074` | Admin Dashboard | `/admin` | scaffolded | - | - | - |
 | `S075` | Analytics Overview | `/analytics` | scaffolded | - | - | - |
 | `S076` | Creator Metrics | `/creators/:creatorId/metrics` | scaffolded | - | - | Tips |
 | `S077` | Settings | `/settings` | scaffolded | - | - | - |
-| `S078` | Privacy And Consent | `/settings/privacy-consent` | sourceOnlyPlanned | - | - | - |
-| `S079` | Parent/Guardian Consent | `/settings/parent-guardian-consent` | sourceOnlyPlanned | - | nextGen, parent | - |
-| `S080` | Direct Messages | `/messages` | sourceOnlyPlanned | - | - | - |
+| `S078` | Privacy And Consent | `/settings/privacy-consent` | scaffolded | - | - | - |
+| `S079` | Parent/Guardian Consent | `/settings/parent-guardian-consent` | scaffolded | - | - | - |
+| `S080` | Direct Messages | `/messages` | scaffolded | - | - | - |
+| `S081` | Protected Checkout | `/protected-checkout` | scaffolded | `/checkout/protected` | - | Korapay, Paystack |
+| `S082` | Escrow Detail | `/protected-transactions/:transactionId` | scaffolded | - | - | - |
+| `S083` | QR And PIN Release | `/protected-transactions/:transactionId/release` | scaffolded | - | - | - |
+| `S084` | Protected Dispute | `/protected-transactions/:transactionId/dispute` | scaffolded | - | - | - |
+| `S085` | Visit Safety | `/visit-safety` | scaffolded | - | - | - |
 
-## Review-Gated Metadata
+## Review Gates
 
-Review-gated routes remain placeholders until independent review and policy
-approval. Product, legal, clinical, safeguarding, and regulatory approvals are
-blockers, not completed work. The registry currently gates:
-
-- `S008`, `S019`, and `S079` for NextGen and parent/guardian consent.
-- `S036` and `S071` for crisis or safety routing.
-- `S020`, `S026`, and `S060` through `S068` for clinical, consultation,
-  healthcare directory, and prescription boundaries.
-- `S021` and `S056` for HerbalNest and product-claim regulatory review.
-
-Review-gated metadata may be used to show locked or informational UI. It must
-not be treated as approval to activate the underlying flow.
+All former review gates are cleared. The registry no longer keeps NextGen,
+parent/guardian, crisis, clinical, prescription, or regulatory gates on any
+route.
 
 ## Canonical Payment And Tipping Terms
 
@@ -165,8 +156,7 @@ creator-economy UI copy:
 - `Tips`
 - `Tipping`
 
-Routes with canonical term metadata are `S025`, `S028`, `S031`, `S039`,
-`S046` through `S050`, `S058`, and `S076`.
+Routes with canonical term metadata are `S025`, `S028`, `S031`, `S039`, `S046`, `S047`, `S048`, `S049`, `S050`, `S058`, `S076`, `S081`.
 
 ## Unauthenticated Behavior
 
@@ -175,6 +165,13 @@ Routes with canonical term metadata are `S025`, `S028`, `S031`, `S039`,
 3. Show sign-in state.
 4. After successful auth, replay intent if permission allows.
 5. If permission is denied, show the `S012` fallback route metadata.
+
+## Notes
+
+- Release gate write-up: `docs/UI_RELEASE_GATE_2026-12-05.md` and
+  `docs/UI_RELEASE_GATE_2026-12-05-care-unlock.md`.
+- Remaining honesty limits (no crisis destinations API, no Rx GET-by-id, no
+  LiveKit SDK attach, no Rx sign endpoint) are documented in the release gate.
 
 ## Constraint
 

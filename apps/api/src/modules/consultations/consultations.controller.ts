@@ -1,17 +1,14 @@
-import { Body, Controller, ForbiddenException, Get, Optional, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
-import { canManageSecurity } from '../../common/auth/roles';
+import { canAdministerPlatform } from '../../common/auth/roles';
 import { ProtectedAction } from '../../common/decorators/protected-action.decorator';
-import { OrganizationService } from '../organizations/organization.service';
 import { PilotFreezeCheck } from '../healthcare-marketplace-ops/healthcare-pilot-freeze.decorator';
-import { isGuardianAccessStatus } from './clinical-lifecycle';
 import { ConsultationService } from './consultation.service';
+import { BookConsultationDto } from './dto/book-consultation.dto';
 import type {
   ConsultationBooking,
   ConsultationClinicalAttachmentRecord,
-  ConsultationCrisisHandoffRecord,
   ConsultationLabTestOrder,
-  LabTestOrderLifecycleUpdateInput,
   ConsultationPrescription,
 } from './consultation.service';
 
@@ -23,32 +20,29 @@ interface ClinicalAccessRequestContext {
 
 @Controller('consultations')
 export class ConsultationsController {
-  constructor(
-    private readonly consultations: ConsultationService,
-    @Optional() private readonly organizations?: OrganizationService,
-  ) {}
+  constructor(private readonly consultations: ConsultationService) {}
 
   @Post()
   @PilotFreezeCheck('disable_consultations')
-  async book(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const booking = this.consultations.bookConsultation({
+  book(@Body() body: BookConsultationDto, @CurrentUser() currentUser?: RequestUser) {
+    return this.consultations.bookConsultation({
       ...body,
       patientId: this.patientIdForWrite(body?.patientId, currentUser),
-    });
-    // Booking persistence is fire-and-forget; await it here so the Consultation
-    // row is committed before any immediately-following clinical write (e.g. a
-    // prescription) races its foreign key.
-    await this.consultations.flushClinicalPersistence();
-    return booking;
+    } as any);
   }
 
   @Get()
-  list(
-    @Query('patientId') patientId?: string,
-    @Query('professionalId') professionalId?: string,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    return this.listConsultationsForActor(patientId, professionalId, currentUser);
+  list(@Query('patientId') patientId: string | undefined, @CurrentUser() currentUser?: RequestUser) {
+    this.assertSignedInConsultationActor(currentUser);
+    if (canAdministerPlatform(currentUser.role)) {
+      return patientId
+        ? this.consultations.listConsultations(patientId)
+        : this.consultations.listConsultations();
+    }
+    if (patientId && patientId !== currentUser.id) {
+      throw new ForbiddenException('You do not have access to this clinical consultation.');
+    }
+    return this.consultations.listConsultationsForActor(currentUser.id);
   }
 
   @Get('availability')
@@ -76,11 +70,7 @@ export class ConsultationsController {
 
   @Get('holds')
   listSlotHolds(@Query('patientId') patientId?: string, @CurrentUser() currentUser?: RequestUser) {
-    const scopedPatientId = this.patientIdForRead(patientId, currentUser);
-    if (!currentUser && !scopedPatientId) {
-      throw new ForbiddenException('Consultation hold access requires a patient scope.');
-    }
-    return this.consultations.listSlotHolds(scopedPatientId);
+    return this.consultations.listSlotHolds(this.patientIdForRead(patientId, currentUser));
   }
 
   @Post('holds/:holdId/release')
@@ -118,14 +108,7 @@ export class ConsultationsController {
       patientId,
       professionalId,
     });
-    return {
-      ...continuity,
-      labTestOrders: this.labOrdersForActor(
-        continuity.labTestOrders,
-        currentUser,
-        context,
-      ),
-    };
+    return continuity;
   }
 
   @Post(':id/intake')
@@ -185,83 +168,6 @@ export class ConsultationsController {
       booking,
     });
     return timeline;
-  }
-
-  @Get(':id/crisis-handoffs')
-  async listCrisisHandoffs(
-    @Param('id') id: string,
-    @CurrentUser() currentUser?: RequestUser,
-    @Query() query: any = {},
-  ) {
-    const context = this.accessContext('GET /consultations/:id/crisis-handoffs', query);
-    const booking = await this.assertCanAccessClinicalConsultation(id, currentUser, context);
-    const handoffs = this.consultations.listCrisisHandoffs(booking.patientId, id);
-    await this.recordAccessLineage({
-      currentUser,
-      action: 'crisis_handoff_read',
-      context,
-      booking,
-    });
-    return handoffs;
-  }
-
-  @Post(':id/crisis-handoffs')
-  @ProtectedAction({ purpose: 'crisis_handoff_create' })
-  async createCrisisHandoff(
-    @Param('id') id: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    const context = this.accessContext('POST /consultations/:id/crisis-handoffs', body);
-    const booking = await this.assertCanAccessClinicalConsultation(id, currentUser, context);
-    const handoff = await this.consultations.createCrisisHandoffDurable({
-      ...body,
-      consultationId: id,
-      patientId: booking.patientId,
-      professionalId: booking.professionalId,
-      actorId: body?.actorId || currentUser?.id,
-      actorRole: body?.actorRole || currentUser?.role,
-      sourceType: body?.sourceType || 'manual',
-      severity: body?.severity || 'review_required',
-    });
-    await this.recordAccessLineage({
-      currentUser,
-      action: 'crisis_handoff_create',
-      context,
-      booking,
-      metadata: { handoffId: handoff.id, status: handoff.status },
-    });
-    return handoff;
-  }
-
-  @Post('crisis-handoffs/:handoffId/status')
-  @ProtectedAction({ purpose: 'crisis_handoff_status' })
-  async updateCrisisHandoffStatus(
-    @Param('handoffId') handoffId: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    const context = this.accessContext('POST /consultations/crisis-handoffs/:handoffId/status', body);
-    const handoff = this.requireCrisisHandoff(handoffId);
-    await this.assertCanManageCrisisHandoff(handoff, currentUser, context);
-    const updated = await this.consultations.updateCrisisHandoffStatusDurable(
-      handoffId,
-      {
-        ...body,
-        actorId: body?.actorId || currentUser?.id,
-        actorRole: body?.actorRole || currentUser?.role,
-      },
-    );
-    await this.recordAccessLineage({
-      currentUser,
-      action: 'crisis_handoff_status_write',
-      context,
-      consultationId: updated.consultationId,
-      patientId: updated.patientId,
-      professionalId: updated.professionalId,
-      metadata: { handoffId: updated.id, status: updated.status },
-    });
-    return updated;
   }
 
   @Post(':id/notes')
@@ -423,19 +329,6 @@ export class ConsultationsController {
     });
   }
 
-  // Same gap as the governance-requests list below: the service always
-  // supported listing grants, nothing exposed it, so an operator could grant
-  // break-glass access but never see the audit trail of grants afterward.
-  @Get('governance/emergency-access')
-  async listEmergencyClinicalAccess(
-    @CurrentUser() currentUser?: RequestUser,
-    @Query() query: any = {},
-  ) {
-    const context = this.accessContext('GET /consultations/governance/emergency-access', query);
-    await this.assertOperationalClinicalAccess(currentUser, context);
-    return this.consultations.listEmergencyClinicalAccessGrants(query?.patientId);
-  }
-
   @Post('patients/:patientId/export-requests')
   @ProtectedAction({ purpose: 'clinical_export_request' })
   async requestPatientContinuityExport(
@@ -474,122 +367,55 @@ export class ConsultationsController {
     });
   }
 
-  // The export/deletion POST endpoints above had no way to check the
-  // resulting request's status afterward — the service always supported
-  // listing them, nothing exposed it. Same authorization as filing one: the
-  // patient themselves, a guardian acting for them, or operational access.
-  @Get('patients/:patientId/governance-requests')
-  async listPatientContinuityGovernanceRequests(
-    @Param('patientId') patientId: string,
-    @CurrentUser() currentUser?: RequestUser,
-    @Query() query: any = {},
-  ) {
-    const context = this.accessContext(
-      'GET /consultations/patients/:patientId/governance-requests',
-      query,
-    );
-    await this.assertCanGovernPatientData(patientId, currentUser, context);
-    return this.consultations.listClinicalDataGovernanceRequests(patientId);
-  }
-
   @Get(':id')
-  async get(
-    @Param('id') id: string,
-    @CurrentUser() currentUser?: RequestUser,
-    @Query() query: any = {},
-  ) {
-    return this.assertCanAccessLegacyConsultation(
-      id,
-      currentUser,
-      this.accessContext('GET /consultations/:id', query),
-    );
+  get(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    return this.requireParticipantBooking(id, currentUser);
   }
 
   @Post(':id/confirm')
-  async confirm(
-    @Param('id') id: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    await this.assertCanManageLegacyConsultationLifecycle(
-      id,
-      currentUser,
-      this.accessContext('POST /consultations/:id/confirm', body),
-    );
+  confirm(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    this.requireParticipantBooking(id, currentUser);
     return this.consultations.confirmConsultation(id);
   }
 
   @Post(':id/pay')
-  async markPaid(
-    @Param('id') id: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    await this.assertCanAccessLegacyConsultation(
-      id,
-      currentUser,
-      this.accessContext('POST /consultations/:id/pay', body),
+  markPaid(@Param('id') _id: string) {
+    throw new ForbiddenException(
+      'Consultation payment is recorded only by the payment settlement path.',
     );
-    return this.consultations.markConsultationPaid(id);
   }
 
   @Post(':id/start')
   @ProtectedAction({ purpose: 'consultation_start' })
-  async start(
-    @Param('id') id: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    await this.assertCanManageLegacyConsultationLifecycle(
-      id,
-      currentUser,
-      this.accessContext('POST /consultations/:id/start', body),
-    );
+  start(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    this.requireProfessionalBooking(id, currentUser);
     return this.consultations.startConsultation(id);
   }
 
   @Post(':id/complete')
   @ProtectedAction({ purpose: 'consultation_complete' })
-  async complete(
-    @Param('id') id: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    await this.assertCanManageLegacyConsultationLifecycle(
-      id,
-      currentUser,
-      this.accessContext('POST /consultations/:id/complete', body),
-    );
+  complete(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    this.requireProfessionalBooking(id, currentUser);
     return this.consultations.completeConsultation(id);
   }
 
   @Post(':id/cancel')
-  async cancel(
+  cancel(
     @Param('id') id: string,
-    @Body() body: any = {},
+    @Body('reason') reason?: string,
     @CurrentUser() currentUser?: RequestUser,
   ) {
-    await this.assertCanAccessLegacyConsultation(
-      id,
-      currentUser,
-      this.accessContext('POST /consultations/:id/cancel', body),
-    );
-    const reason = typeof body === 'string' ? body : body?.reason;
+    this.requireParticipantBooking(id, currentUser);
     return this.consultations.cancelConsultation(id, reason);
   }
 
   @Post(':id/reschedule')
-  async reschedule(
+  reschedule(
     @Param('id') id: string,
-    @Body() body: any = {},
+    @Body('scheduledFor') scheduledFor: string,
     @CurrentUser() currentUser?: RequestUser,
   ) {
-    await this.assertCanAccessLegacyConsultation(
-      id,
-      currentUser,
-      this.accessContext('POST /consultations/:id/reschedule', body),
-    );
-    const scheduledFor = typeof body === 'string' ? body : body?.scheduledFor;
+    this.requireParticipantBooking(id, currentUser);
     return this.consultations.rescheduleConsultation(id, scheduledFor);
   }
 
@@ -617,37 +443,6 @@ export class ConsultationsController {
       booking,
     });
     return prescription;
-  }
-
-  // Pharmacy-side queue: every prescription sent to this organization, for a
-  // pharmacist to review and dispense. Distinct from the per-consultation
-  // listing below (that one is patient/clinician-scoped).
-  @Get('prescriptions/pharmacy')
-  listPrescriptionsForPharmacy(
-    @Query('organizationId') organizationId: string,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    this.assertPharmacyOrgAccess(organizationId, currentUser);
-    return this.consultations.listPrescriptions(undefined, undefined, organizationId);
-  }
-
-  // Clinic-side routing queue: prescriptions written by clinicians who belong to
-  // this organization and are ready to be sent to a pharmacy (approved/issued,
-  // not yet routed or dispensed). This is the upstream half of the dispensing
-  // flow — a clinic routes here, the pharmacy dispenses from the queue above.
-  @Get('prescriptions/clinic')
-  listPrescriptionsForClinic(
-    @Query('organizationId') organizationId: string,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    this.assertClinicOrgAccess(organizationId, currentUser);
-    const memberIds = this.clinicPrescriberIds(organizationId);
-    return this.consultations
-      .listPrescriptions()
-      .filter((p) => {
-        const prescriber = p.prescribingProviderId || p.professionalId;
-        return Boolean(prescriber && memberIds.has(prescriber));
-      });
   }
 
   @Get(':id/prescriptions')
@@ -696,230 +491,6 @@ export class ConsultationsController {
     return updated;
   }
 
-  @Post('prescriptions/:prescriptionId/review-request')
-  @ProtectedAction({ purpose: 'prescription_review_request' })
-  async requestPrescriptionReview(
-    @Param('prescriptionId') prescriptionId: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    const context = this.accessContext(
-      'POST /consultations/prescriptions/:prescriptionId/review-request',
-      body,
-    );
-    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
-    const updated = await this.consultations.requestPrescriptionReviewDurable(prescriptionId, {
-      ...body,
-      actorId: body?.actorId || currentUser?.id,
-      actorRole: body?.actorRole || currentUser?.role,
-    });
-    await this.recordPrescriptionLifecycleAccess(
-      currentUser,
-      context,
-      prescription,
-      'prescription_review_request',
-    );
-    return updated;
-  }
-
-  @Post('prescriptions/:prescriptionId/clinician-review')
-  @ProtectedAction({ purpose: 'prescription_clinician_review' })
-  async beginPrescriptionClinicianReview(
-    @Param('prescriptionId') prescriptionId: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    const context = this.accessContext(
-      'POST /consultations/prescriptions/:prescriptionId/clinician-review',
-      body,
-    );
-    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
-    const updated = await this.consultations.beginPrescriptionClinicianReviewDurable(prescriptionId, {
-      ...body,
-      actorId: body?.actorId || currentUser?.id,
-      actorRole: body?.actorRole || currentUser?.role,
-      reviewerId: body?.reviewerId || currentUser?.id,
-      reviewerRole: body?.reviewerRole || currentUser?.role,
-    });
-    await this.recordPrescriptionLifecycleAccess(
-      currentUser,
-      context,
-      prescription,
-      'prescription_clinician_review',
-    );
-    return updated;
-  }
-
-  @Post('prescriptions/:prescriptionId/approve')
-  @ProtectedAction({ purpose: 'prescription_approve' })
-  async approvePrescription(
-    @Param('prescriptionId') prescriptionId: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    const context = this.accessContext(
-      'POST /consultations/prescriptions/:prescriptionId/approve',
-      body,
-    );
-    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
-    const updated = await this.consultations.approvePrescriptionDurable(prescriptionId, {
-      ...body,
-      actorId: body?.actorId || currentUser?.id,
-      actorRole: body?.actorRole || currentUser?.role,
-      reviewerId: body?.reviewerId || currentUser?.id,
-      reviewerRole: body?.reviewerRole || currentUser?.role,
-    });
-    await this.recordPrescriptionLifecycleAccess(
-      currentUser,
-      context,
-      prescription,
-      'prescription_approve',
-    );
-    return updated;
-  }
-
-  @Post('prescriptions/:prescriptionId/reject')
-  @ProtectedAction({ purpose: 'prescription_reject' })
-  async rejectPrescription(
-    @Param('prescriptionId') prescriptionId: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    const context = this.accessContext(
-      'POST /consultations/prescriptions/:prescriptionId/reject',
-      body,
-    );
-    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
-    const updated = await this.consultations.rejectPrescriptionDurable(prescriptionId, {
-      ...body,
-      actorId: body?.actorId || currentUser?.id,
-      actorRole: body?.actorRole || currentUser?.role,
-      reviewerId: body?.reviewerId || currentUser?.id,
-      reviewerRole: body?.reviewerRole || currentUser?.role,
-    });
-    await this.recordPrescriptionLifecycleAccess(
-      currentUser,
-      context,
-      prescription,
-      'prescription_reject',
-    );
-    return updated;
-  }
-
-  @Post('prescriptions/:prescriptionId/request-revision')
-  @ProtectedAction({ purpose: 'prescription_revision_request' })
-  async requestPrescriptionRevision(
-    @Param('prescriptionId') prescriptionId: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    const context = this.accessContext(
-      'POST /consultations/prescriptions/:prescriptionId/request-revision',
-      body,
-    );
-    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
-    const updated = await this.consultations.requestPrescriptionRevisionDurable(prescriptionId, {
-      ...body,
-      actorId: body?.actorId || currentUser?.id,
-      actorRole: body?.actorRole || currentUser?.role,
-      reviewerId: body?.reviewerId || currentUser?.id,
-      reviewerRole: body?.reviewerRole || currentUser?.role,
-    });
-    await this.recordPrescriptionLifecycleAccess(
-      currentUser,
-      context,
-      prescription,
-      'prescription_revision_request',
-    );
-    return updated;
-  }
-
-  @Post('prescriptions/:prescriptionId/issue')
-  @ProtectedAction({ purpose: 'prescription_issue_approved' })
-  async issueApprovedPrescription(
-    @Param('prescriptionId') prescriptionId: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    const context = this.accessContext(
-      'POST /consultations/prescriptions/:prescriptionId/issue',
-      body,
-    );
-    const prescription = await this.assertCanManagePrescription(prescriptionId, currentUser, context);
-    const updated = await this.consultations.issueApprovedPrescriptionDurable(prescriptionId, {
-      ...body,
-      actorId: body?.actorId || currentUser?.id,
-      actorRole: body?.actorRole || currentUser?.role,
-    });
-    await this.recordPrescriptionLifecycleAccess(
-      currentUser,
-      context,
-      prescription,
-      'prescription_issue_approved',
-    );
-    return updated;
-  }
-
-  @Post('prescriptions/:prescriptionId/send-to-pharmacy')
-  @ProtectedAction({ purpose: 'prescription_send_to_pharmacy' })
-  async sendPrescriptionToPharmacy(
-    @Param('prescriptionId') prescriptionId: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    const context = this.accessContext(
-      'POST /consultations/prescriptions/:prescriptionId/send-to-pharmacy',
-      body,
-    );
-    const prescription = await this.assertCanRoutePrescriptionToPharmacy(
-      prescriptionId,
-      currentUser,
-      context,
-      body?.providerOrganizationId,
-    );
-    const updated = await this.consultations.sendPrescriptionToPharmacyDurable(prescriptionId, {
-      ...body,
-      actorId: body?.actorId || currentUser?.id,
-      actorRole: body?.actorRole || currentUser?.role,
-      reviewerId: body?.reviewerId || currentUser?.id,
-      reviewerRole: body?.reviewerRole || currentUser?.role,
-      accessReason: body?.accessReason || context.accessReason,
-    });
-    await this.recordPrescriptionLifecycleAccess(
-      currentUser,
-      context,
-      prescription,
-      'prescription_send_to_pharmacy',
-    );
-    return updated;
-  }
-
-  @Post('prescriptions/:prescriptionId/dispense')
-  @ProtectedAction({ purpose: 'prescription_dispense' })
-  async markPrescriptionDispensed(
-    @Param('prescriptionId') prescriptionId: string,
-    @Body() body: any = {},
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    const context = this.accessContext(
-      'POST /consultations/prescriptions/:prescriptionId/dispense',
-      body,
-    );
-    const prescription = await this.assertCanDispensePrescription(prescriptionId, currentUser, context);
-    const updated = await this.consultations.markPrescriptionDispensedDurable(prescriptionId, {
-      ...body,
-      actorId: body?.actorId || currentUser?.id,
-      actorRole: body?.actorRole || currentUser?.role,
-    });
-    await this.recordPrescriptionLifecycleAccess(
-      currentUser,
-      context,
-      prescription,
-      'prescription_dispense',
-    );
-    return updated;
-  }
-
   @Post(':id/tests')
   @ProtectedAction({ purpose: 'lab_test_order' })
   async orderLabTests(
@@ -929,11 +500,7 @@ export class ConsultationsController {
   ) {
     const context = this.accessContext('POST /consultations/:id/tests', body);
     const booking = await this.assertCanWriteClinicalProviderAction(id, currentUser, context);
-    const order = await this.consultations.orderLabTestsDurable(id, {
-      ...body,
-      actorId: body?.actorId || currentUser?.id,
-      actorRole: body?.actorRole || currentUser?.role,
-    });
+    const order = await this.consultations.orderLabTestsDurable(id, body);
     await this.recordAccessLineage({
       currentUser,
       action: 'lab_order_write',
@@ -958,7 +525,7 @@ export class ConsultationsController {
       context,
       booking,
     });
-    return this.labOrdersForActor(orders, currentUser, context);
+    return orders;
   }
 
   @Post('tests/:orderId/status')
@@ -969,20 +536,7 @@ export class ConsultationsController {
   ) {
     const context = this.accessContext('POST /consultations/tests/:orderId/status', body);
     const order = await this.assertCanManageLabTestOrder(orderId, currentUser, context);
-    const update: LabTestOrderLifecycleUpdateInput =
-      typeof body === 'string'
-        ? { status: body as LabTestOrderLifecycleUpdateInput['status'] }
-        : {
-            ...body,
-            actorId: body?.actorId || currentUser?.id,
-            actorRole: body?.actorRole || currentUser?.role,
-            reviewedById: body?.reviewedById || currentUser?.id,
-            reviewedByRole: body?.reviewedByRole || currentUser?.role,
-          };
-    const updated = await this.consultations.updateLabTestOrderStatusDurable(
-      orderId,
-      update,
-    );
+    const updated = await this.consultations.updateLabTestOrderStatusDurable(orderId, body.status, body.reason);
     await this.recordAccessLineage({
       currentUser,
       action: 'lab_order_status_write',
@@ -1008,23 +562,7 @@ export class ConsultationsController {
       return patientId;
     }
 
-    if (canManageSecurity(currentUser.role)) {
-      return patientId || currentUser.id;
-    }
-
-    if (patientId && patientId !== currentUser.id) {
-      if (this.canActForDependent(currentUser, patientId)) {
-        return patientId;
-      }
-      if (this.hasGuardianScope(currentUser)) {
-        throw new ForbiddenException('Guardian access is limited to active dependent grants.');
-      }
-      this.assertMinorHasGuardianForSensitiveHealthcare(currentUser);
-      return currentUser.id;
-    }
-
-    this.assertMinorHasGuardianForSensitiveHealthcare(currentUser);
-    return currentUser.id;
+    return canAdministerPlatform(currentUser.role) ? patientId || currentUser.id : currentUser.id;
   }
 
   private patientIdForRead(patientId?: string, currentUser?: RequestUser) {
@@ -1032,68 +570,48 @@ export class ConsultationsController {
       return patientId;
     }
 
-    if (canManageSecurity(currentUser.role)) {
-      return patientId;
-    }
-    if (!patientId || patientId === currentUser.id) {
-      return currentUser.id;
-    }
-    if (this.canActForDependent(currentUser, patientId)) {
-      return patientId;
-    }
-    if (this.hasGuardianScope(currentUser)) {
-      throw new ForbiddenException('Guardian access is limited to active dependent grants.');
-    }
-    return currentUser.id;
+    return canAdministerPlatform(currentUser.role) ? patientId : currentUser.id;
   }
 
-  private listConsultationsForActor(
-    patientId?: string,
-    professionalId?: string,
+  private assertSignedInConsultationActor(
     currentUser?: RequestUser,
-  ) {
-    if (!currentUser) {
-      throw new ForbiddenException('Consultation access requires a signed-in participant.');
+  ): asserts currentUser is RequestUser {
+    if (!currentUser?.id) {
+      throw new ForbiddenException('Clinical consultation access requires a signed-in user.');
     }
+  }
 
-    const isAdmin = canManageSecurity(currentUser.role);
+  private requireParticipantBooking(id: string, currentUser?: RequestUser): ConsultationBooking {
+    this.assertSignedInConsultationActor(currentUser);
+    const booking = this.consultations.getConsultation(id);
+    if (!booking) {
+      throw new NotFoundException('Consultation was not found.');
+    }
     if (
-      patientId &&
-      !isAdmin &&
-      patientId !== currentUser.id &&
-      this.hasGuardianScope(currentUser) &&
-      !this.canActForDependent(currentUser, patientId)
+      currentUser.id !== booking.patientId &&
+      currentUser.id !== booking.professionalId &&
+      !canAdministerPlatform(currentUser.role)
     ) {
-      throw new ForbiddenException('Guardian access is limited to active dependent grants.');
+      throw new ForbiddenException('You do not have access to this clinical consultation.');
     }
-    const bookings = this.consultations.listConsultations(isAdmin ? patientId : undefined);
+    return booking;
+  }
 
-    return bookings.filter((booking) => {
-      if (patientId && booking.patientId !== patientId) {
-        return false;
-      }
-      if (professionalId && booking.professionalId !== professionalId) {
-        return false;
-      }
-      return (
-        isAdmin ||
-        booking.patientId === currentUser.id ||
-        booking.professionalId === currentUser.id ||
-        this.canActForDependent(currentUser, booking.patientId)
-      );
-    });
+  private requireProfessionalBooking(id: string, currentUser?: RequestUser): ConsultationBooking {
+    const booking = this.requireParticipantBooking(id, currentUser);
+    if (currentUser?.id !== booking.professionalId) {
+      throw new ForbiddenException('Only the consultation provider can perform this clinical action.');
+    }
+    return booking;
   }
 
   private assertCanManageHold(holdId: string, currentUser?: RequestUser) {
-    if (!currentUser || canManageSecurity(currentUser.role)) {
+    if (!currentUser || canAdministerPlatform(currentUser.role)) {
       return;
     }
 
     const hold = this.consultations.getSlotHold(holdId);
-    if (
-      hold.patientId !== currentUser.id &&
-      !this.canActForDependent(currentUser, hold.patientId)
-    ) {
+    if (hold.patientId !== currentUser.id) {
       throw new ForbiddenException('You do not have access to this consultation hold.');
     }
   }
@@ -1115,7 +633,6 @@ export class ConsultationsController {
     }
     if (
       currentUser.id === patientId ||
-      this.canActForDependent(currentUser, patientId) ||
       (professionalId && currentUser.id === professionalId) ||
       this.hasOperationalClinicalAccess(currentUser, context) ||
       (context.emergencyOverride &&
@@ -1137,38 +654,6 @@ export class ConsultationsController {
     });
   }
 
-  private labOrdersForActor(
-    orders: ReadonlyArray<ConsultationLabTestOrder>,
-    currentUser?: RequestUser,
-    context: ClinicalAccessRequestContext = { source: 'unknown' },
-  ): ReadonlyArray<ConsultationLabTestOrder> {
-    return orders.map((order) => {
-      if (
-        currentUser &&
-        (currentUser.id === order.professionalId ||
-          this.hasOperationalClinicalAccess(currentUser, context) ||
-          order.status === 'released_to_patient')
-      ) {
-        return order;
-      }
-
-      const {
-        resultMetadata,
-        resultSummary,
-        reviewLineage,
-        statusHistory,
-        metadata,
-        ...safeOrder
-      } = order;
-      void resultMetadata;
-      void resultSummary;
-      void reviewLineage;
-      void statusHistory;
-      void metadata;
-      return safeOrder;
-    });
-  }
-
   private async assertCanAccessClinicalConsultation(
     consultationId: string,
     currentUser?: RequestUser,
@@ -1185,7 +670,6 @@ export class ConsultationsController {
     }
     if (
       currentUser.id === booking.patientId ||
-      this.canActForDependent(currentUser, booking.patientId) ||
       currentUser.id === booking.professionalId ||
       this.hasOperationalClinicalAccess(currentUser, context) ||
       (context.emergencyOverride &&
@@ -1207,80 +691,12 @@ export class ConsultationsController {
     });
   }
 
-  private async assertCanAccessLegacyConsultation(
-    consultationId: string,
-    currentUser?: RequestUser,
-    context: ClinicalAccessRequestContext = { source: 'unknown' },
-  ): Promise<ConsultationBooking> {
-    const booking = this.requireClinicalConsultation(consultationId);
-    if (!currentUser) {
-      return this.denyClinicalAccess('Consultation access requires a signed-in participant.', {
-        currentUser,
-        action: 'legacy_consultation_access',
-        context,
-        booking,
-      });
-    }
-    if (
-      currentUser.id === booking.patientId ||
-      this.canActForDependent(currentUser, booking.patientId) ||
-      currentUser.id === booking.professionalId ||
-      canManageSecurity(currentUser.role) ||
-      (context.emergencyOverride &&
-        this.consultations.hasActiveEmergencyClinicalAccess({
-          actorId: currentUser.id,
-          consultationId,
-          patientId: booking.patientId,
-          professionalId: booking.professionalId,
-        }))
-    ) {
-      return booking;
-    }
-
-    return this.denyClinicalAccess('You do not have access to this consultation.', {
-      currentUser,
-      action: 'legacy_consultation_access',
-      context,
-      booking,
-    });
-  }
-
-  private async assertCanManageLegacyConsultationLifecycle(
-    consultationId: string,
-    currentUser?: RequestUser,
-    context: ClinicalAccessRequestContext = { source: 'unknown' },
-  ): Promise<ConsultationBooking> {
-    const booking = this.requireClinicalConsultation(consultationId);
-    if (!currentUser) {
-      return this.denyClinicalAccess('Consultation lifecycle access requires a signed-in provider.', {
-        currentUser,
-        action: 'legacy_consultation_lifecycle',
-        context,
-        booking,
-      });
-    }
-    if (currentUser.id === booking.professionalId || canManageSecurity(currentUser.role)) {
-      return booking;
-    }
-
-    return this.denyClinicalAccess('Only the consultation provider can change this consultation lifecycle.', {
-      currentUser,
-      action: 'legacy_consultation_lifecycle',
-      context,
-      booking,
-    });
-  }
-
   private async assertCanWriteClinicalIntake(
     consultationId: string,
     currentUser?: RequestUser,
     context: ClinicalAccessRequestContext = { source: 'unknown' },
   ): Promise<ConsultationBooking> {
-    const booking = await this.assertCanAccessClinicalConsultation(consultationId, currentUser, context);
-    if (currentUser?.id === booking.patientId) {
-      this.assertMinorHasGuardianForSensitiveHealthcare(currentUser);
-    }
-    return booking;
+    return this.assertCanAccessClinicalConsultation(consultationId, currentUser, context);
   }
 
   private async assertCanWriteClinicalProviderAction(
@@ -1378,181 +794,6 @@ export class ConsultationsController {
     });
   }
 
-  // Dispense is the one prescription action a PHARMACY (not the prescribing
-  // clinician) performs. Falls back to the same clinician/operational checks as
-  // assertCanManagePrescription, then additionally allows a member of the
-  // organization the prescription was sent to (prescription.pharmacyId), gated
-  // on that org holding the `prescriptions` capability.
-  private async assertCanDispensePrescription(
-    prescriptionId: string,
-    currentUser?: RequestUser,
-    context: ClinicalAccessRequestContext = { source: 'unknown' },
-  ): Promise<ConsultationPrescription> {
-    const prescription = this.consultations
-      .listPrescriptions()
-      .find((item) => item.id === prescriptionId);
-    if (!currentUser) {
-      return this.denyClinicalAccess('Clinical continuity access requires a signed-in user.', {
-        currentUser,
-        action: 'prescription_dispense',
-        context,
-        patientId: prescription?.patientId,
-        professionalId: prescription?.professionalId,
-        consultationId: prescription?.consultationId,
-      });
-    }
-    const clinicianOrOperational =
-      prescription &&
-      (currentUser.id === prescription.professionalId ||
-        this.hasOperationalClinicalAccess(currentUser, context) ||
-        currentUser.id === prescription.prescribingProviderId);
-    const pharmacyStaff =
-      prescription?.pharmacyId &&
-      this.isMemberOfPharmacyOrg(prescription.pharmacyId, currentUser.id);
-    if (clinicianOrOperational || pharmacyStaff) {
-      return prescription!;
-    }
-
-    return this.denyClinicalAccess('You do not have access to dispense this prescription.', {
-      currentUser,
-      action: 'prescription_dispense',
-      context,
-      patientId: prescription?.patientId,
-      professionalId: prescription?.professionalId,
-      consultationId: prescription?.consultationId,
-    });
-  }
-
-  // `prescription.pharmacyId` is the target organization's id (the org the
-  // prescription was sent to). hasCapability safely returns false — never
-  // throws — for an id that isn't a real organization, so this is safe to call
-  // with an arbitrary/legacy string.
-  private isMemberOfPharmacyOrg(pharmacyId: string, userId: string): boolean {
-    if (!this.organizations || !this.organizations.hasCapability(pharmacyId, 'prescriptions')) {
-      return false;
-    }
-    const org = this.organizations.getOrganization(pharmacyId);
-    return (
-      org.ownerUserId === userId ||
-      this.organizations.listMembers(pharmacyId).some((m) => m.userId === userId)
-    );
-  }
-
-  // Institution-side check for the pharmacy prescriptions list: signed-in,
-  // a member of the org, and the org holds the `prescriptions` capability.
-  private assertPharmacyOrgAccess(organizationId: string, currentUser?: RequestUser): void {
-    if (!currentUser?.id) {
-      throw new ForbiddenException('Sign-in is required.');
-    }
-    if (!organizationId) {
-      throw new ForbiddenException('An organization is required.');
-    }
-    if (!this.organizations) {
-      throw new ForbiddenException('Pharmacy prescriptions are not available.');
-    }
-    if (canManageSecurity(currentUser.role)) {
-      return;
-    }
-    this.organizations.assertCapability(organizationId, 'prescriptions');
-    const org = this.organizations.getOrganization(organizationId);
-    const isMember =
-      org.ownerUserId === currentUser.id ||
-      this.organizations.listMembers(organizationId).some((m) => m.userId === currentUser.id);
-    if (!isMember) {
-      throw new ForbiddenException('You are not a member of this organization.');
-    }
-  }
-
-  // Clinic-side check for the routing queue: signed-in, a member of the org, and
-  // the org holds the `telemedicine` capability (a clinic/hospital that runs
-  // consultations). Symmetric to assertPharmacyOrgAccess, but for the upstream
-  // (routing) half rather than the downstream (dispensing) half.
-  private assertClinicOrgAccess(organizationId: string, currentUser?: RequestUser): void {
-    if (!currentUser?.id) {
-      throw new ForbiddenException('Sign-in is required.');
-    }
-    if (!organizationId) {
-      throw new ForbiddenException('An organization is required.');
-    }
-    if (!this.organizations) {
-      throw new ForbiddenException('Clinic prescriptions are not available.');
-    }
-    if (canManageSecurity(currentUser.role)) {
-      return;
-    }
-    this.organizations.assertCapability(organizationId, 'telemedicine');
-    const org = this.organizations.getOrganization(organizationId);
-    const isMember =
-      org.ownerUserId === currentUser.id ||
-      this.organizations.listMembers(organizationId).some((m) => m.userId === currentUser.id);
-    if (!isMember) {
-      throw new ForbiddenException('You are not a member of this organization.');
-    }
-  }
-
-  // The user ids that count as prescribers for a clinic org: the owner plus all
-  // members. A prescription belongs on this clinic's routing queue when the
-  // clinician who wrote it is one of these.
-  private clinicPrescriberIds(organizationId: string): Set<string> {
-    const ids = new Set<string>();
-    if (!this.organizations) {
-      return ids;
-    }
-    const org = this.organizations.getOrganization(organizationId);
-    if (org.ownerUserId) {
-      ids.add(org.ownerUserId);
-    }
-    for (const member of this.organizations.listMembers(organizationId)) {
-      if (member.userId) {
-        ids.add(member.userId);
-      }
-    }
-    return ids;
-  }
-
-  // Routing authorization: the prescribing clinician (or a security operator)
-  // may always route. Additionally, a member of a `telemedicine` org may route a
-  // prescription written by one of that org's own clinicians — this is what
-  // lets a clinic route from the web Console. `providerOrganizationId` names the
-  // clinic acting on the clinician's behalf.
-  private async assertCanRoutePrescriptionToPharmacy(
-    prescriptionId: string,
-    currentUser?: RequestUser,
-    context: ClinicalAccessRequestContext = { source: 'unknown' },
-    providerOrganizationId?: string,
-  ): Promise<ConsultationPrescription> {
-    const prescription = this.consultations
-      .listPrescriptions()
-      .find((item) => item.id === prescriptionId);
-    const clinicianOrOperational =
-      currentUser &&
-      prescription &&
-      (currentUser.id === prescription.professionalId ||
-        this.hasOperationalClinicalAccess(currentUser, context) ||
-        currentUser.id === prescription.prescribingProviderId);
-    if (clinicianOrOperational) {
-      return prescription!;
-    }
-    if (currentUser?.id && prescription && providerOrganizationId) {
-      this.assertClinicOrgAccess(providerOrganizationId, currentUser);
-      const prescriber = prescription.prescribingProviderId || prescription.professionalId;
-      if (prescriber && this.clinicPrescriberIds(providerOrganizationId).has(prescriber)) {
-        return prescription;
-      }
-      throw new ForbiddenException(
-        'This prescription was not written by a clinician in this organization.',
-      );
-    }
-    return this.denyClinicalAccess('You do not have access to this prescription action.', {
-      currentUser,
-      action: 'prescription_action',
-      context,
-      patientId: prescription?.patientId,
-      professionalId: prescription?.professionalId,
-      consultationId: prescription?.consultationId,
-    });
-  }
-
   private async assertCanManageLabTestOrder(
     orderId: string,
     currentUser?: RequestUser,
@@ -1607,50 +848,6 @@ export class ConsultationsController {
     return attachment;
   }
 
-  private requireCrisisHandoff(
-    handoffId: string,
-  ): ConsultationCrisisHandoffRecord {
-    const handoff = this.consultations.getCrisisHandoff(handoffId);
-    if (!handoff) {
-      throw new ForbiddenException('Crisis handoff is not available.');
-    }
-    return handoff;
-  }
-
-  private async assertCanManageCrisisHandoff(
-    handoff: ConsultationCrisisHandoffRecord,
-    currentUser?: RequestUser,
-    context: ClinicalAccessRequestContext = { source: 'unknown' },
-  ): Promise<void> {
-    if (!currentUser) {
-      await this.denyClinicalAccess('Crisis handoff access requires a signed-in clinical responder.', {
-        currentUser,
-        action: 'crisis_handoff_status_write',
-        context,
-        consultationId: handoff.consultationId,
-        patientId: handoff.patientId,
-        professionalId: handoff.professionalId,
-      });
-    }
-
-    if (
-      currentUser.id === handoff.professionalId ||
-      currentUser.id === handoff.assignedToId ||
-      this.hasOperationalClinicalAccess(currentUser, context)
-    ) {
-      return;
-    }
-
-    await this.denyClinicalAccess('Only the assigned responder, consultation provider, or operational clinical reviewer can update crisis handoffs.', {
-      currentUser,
-      action: 'crisis_handoff_status_write',
-      context,
-      consultationId: handoff.consultationId,
-      patientId: handoff.patientId,
-      professionalId: handoff.professionalId,
-    });
-  }
-
   private async assertCanAccessClinicalAttachmentObject(
     attachmentId: string,
     currentUser?: RequestUser,
@@ -1700,11 +897,7 @@ export class ConsultationsController {
         patientId,
       });
     }
-    if (
-      currentUser.id === patientId ||
-      this.canActForDependent(currentUser, patientId) ||
-      this.hasOperationalClinicalAccess(currentUser, context)
-    ) {
+    if (currentUser.id === patientId || this.hasOperationalClinicalAccess(currentUser, context)) {
       return;
     }
 
@@ -1744,59 +937,9 @@ export class ConsultationsController {
   ): boolean {
     return Boolean(
       currentUser &&
-        canManageSecurity(currentUser.role) &&
+        canAdministerPlatform(currentUser.role) &&
         context.accessReason,
     );
-  }
-
-  private async recordPrescriptionLifecycleAccess(
-    currentUser: RequestUser | undefined,
-    context: ClinicalAccessRequestContext,
-    prescription: ConsultationPrescription,
-    action: string,
-  ) {
-    await this.recordAccessLineage({
-      currentUser,
-      action,
-      context,
-      patientId: prescription.patientId,
-      professionalId: prescription.professionalId,
-      consultationId: prescription.consultationId,
-      metadata: { prescriptionId: prescription.id },
-    });
-  }
-
-  private canActForDependent(
-    currentUser: RequestUser | undefined,
-    patientId: string | undefined,
-  ): boolean {
-    if (!currentUser || !patientId) {
-      return false;
-    }
-
-    const status = currentUser.guardianAccessStatus;
-    return Boolean(
-      isGuardianAccessStatus(status) &&
-        status === 'active' &&
-        currentUser.dependentIds?.includes(patientId),
-    );
-  }
-
-  private hasGuardianScope(currentUser: RequestUser | undefined): boolean {
-    return Boolean(
-      currentUser &&
-        (currentUser.guardianAccessStatus ||
-          currentUser.dependentIds?.length ||
-          currentUser.guardianId),
-    );
-  }
-
-  private assertMinorHasGuardianForSensitiveHealthcare(
-    currentUser: RequestUser,
-  ): void {
-    if (currentUser.isMinor && !currentUser.guardianId) {
-      throw new ForbiddenException('Minor healthcare actions require an active guardian linkage.');
-    }
   }
 
   private async recordAccessLineage(input: {

@@ -127,11 +127,13 @@ void main() {
   testWidgets('NestReel care feed exposes accessible media controls and variants', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: FypReelsShell()));
+    await tester.pumpWidget(
+      const MaterialApp(home: FypReelsShell(allowCatalogPreview: true)),
+    );
 
     expect(
       semanticsLabel(
-        'Small habits for a calmer morning, Adaeze Wellness, Wellness, muted by default, captions on, reduced-motion static preview',
+        'Daily hydration check-in, Adaeze Wellness, Wellness preview, muted by default, captions on, reduced-motion static preview',
       ),
       findsOneWidget,
     );
@@ -147,16 +149,42 @@ void main() {
   });
 
   testWidgets(
+    'NestReel keeps loading, error, offline, and unavailable previews calm',
+    (tester) async {
+      await tester.pumpWidget(
+      const MaterialApp(home: FypReelsShell(allowCatalogPreview: true)),
+    );
+
+      await tester.drag(mainScroll(), const Offset(0, -1600));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        semanticsLabel(
+          'Care feed state previews: loading, error, offline, unavailable',
+        ),
+        findsOneWidget,
+      );
+      expect(semanticsLabel('Care feed loading preview'), findsOneWidget);
+      expect(find.text('Your care feed is getting ready.'), findsOneWidget);
+      expect(find.text('We could not load your feed.'), findsOneWidget);
+      expect(find.text("You're offline."), findsOneWidget);
+      expect(find.text('Guest preview unavailable'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'NestReel reels keep muted captions and static affordances labeled',
     (tester) async {
-      await tester.pumpWidget(const MaterialApp(home: FypReelsShell()));
+      await tester.pumpWidget(
+      const MaterialApp(home: FypReelsShell(allowCatalogPreview: true)),
+    );
 
       await tester.drag(mainScroll(), const Offset(0, -520));
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(
         semanticsLabel(
-          '30-second reset for stress, Vively · Wellness Studio, Trending reel, muted preview, captions on, reduced-motion static preview',
+          '30 sec reset, Wellness Studio, Static preview, muted preview, captions on, reduced-motion static preview',
         ),
         findsOneWidget,
       );
@@ -165,7 +193,9 @@ void main() {
   );
 
   testWidgets('NestReel exposes bounded gesture spine preview', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: FypReelsShell()));
+    await tester.pumpWidget(
+      const MaterialApp(home: FypReelsShell(allowCatalogPreview: true)),
+    );
 
     expect(find.text('NestReel spine'), findsOneWidget);
     expect(find.text('Wellness reel 1 of 3'), findsOneWidget);
@@ -215,25 +245,10 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('Low-bandwidth fallback active'), findsOneWidget);
-    expect(find.text('MedSphere continuity check-in'), findsWidgets);
-    expect(
-      find.text(
-        'Vertical stays in MedSphere. Horizontal moves to HerbalNest by wellness adjacency. Videos cap at 180s. 2 fallback items loaded.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Same-category fallback'), findsOneWidget);
-    expect(find.text('Adjacent: HerbalNest'), findsOneWidget);
-    expect(
-      semanticsLabelContaining(
-        'vertical swipe stays in MedSphere, horizontal swipe moves to adjacent HerbalNest',
-      ),
-      findsOneWidget,
-    );
-
-    final saveButton = tester.widget<OutlinedButton>(actionButton('Save'));
-    expect(saveButton.onPressed, isNull);
+    expect(find.text('Feed unavailable'), findsOneWidget);
+    expect(find.text('The feed could not be loaded.'), findsOneWidget);
+    expect(find.text('MedSphere continuity check-in'), findsNothing);
+    expect(find.text('Low-bandwidth fallback active'), findsNothing);
   });
 
   testWidgets('NestReel records accepted action rail taps', (tester) async {

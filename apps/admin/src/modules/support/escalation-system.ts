@@ -1,85 +1,69 @@
-export type EscalationLevel = 'low' | 'medium' | 'high' | 'critical';
-export type EscalationStatus = 'open' | 'assigned' | 'resolved';
+import { requireAdminApiList } from '../../lib/admin-api';
+import type {
+  AdminModerationCaseDto,
+  AdminVisitSafetyNoteInputDto,
+  VisitSafetyLogDto,
+  VisitSafetySessionDto,
+  VisitSafetySessionStatus,
+} from '../../types/admin-api';
+import { callAdminApi } from '../auth/admin-api-session';
 
-export type EscalationCase = {
-  id: string;
-  title: string;
-  level: EscalationLevel;
-  status: EscalationStatus;
-  owner: string;
-  note: string;
-  summary: string;
-};
+export type EscalationCaseRecord = AdminModerationCaseDto;
+export type VisitSafetySessionRecord = VisitSafetySessionDto;
+export type VisitSafetyLogRecord = VisitSafetyLogDto;
 
-export class EscalationSystem {
-  readonly queue: EscalationCase[] = [
-    {
-      id: 'esc-001',
-      title: 'Misrouted payout follow-up',
-      level: 'medium',
-      status: 'open',
-      owner: 'Unassigned',
-      note: 'Needs trust review and a clear owner before user update.',
-      summary: 'Payout was delayed after a release gate check.',
-    },
-    {
-      id: 'esc-002',
-      title: 'Crisis handoff acknowledgement',
-      level: 'critical',
-      status: 'assigned',
-      owner: 'Ops lead',
-      note: 'Acknowledged but not yet closed. Keep response visible to staff.',
-      summary: 'Safety escalation needs closeout confirmation.',
-    },
-    {
-      id: 'esc-003',
-      title: 'Support reply backlog',
-      level: 'low',
-      status: 'open',
-      owner: 'Support queue',
-      note: 'Low urgency but should not sit unassigned for too long.',
-      summary: 'Queue item waiting on first response.',
-    },
-  ];
-
-  escalateRiskLevel(level: string) {
-    return {
-      escalationLevel: level,
-      notifyModerators: true,
-      routingTeam: routingTeamForLevel(level),
-      nextStep: nextStepForLevel(level),
-    };
-  }
+export function listEscalationCases(token: string) {
+  return callAdminApi(token, async (api) => {
+    const cases = await api.escalations.listModerationCases();
+    return requireAdminApiList<AdminModerationCaseDto>(cases, 'Moderation case list');
+  });
 }
 
-function routingTeamForLevel(level: string) {
-  if (level === 'critical') {
-    return 'incident response';
-  }
-
-  if (level === 'high') {
-    return 'trust and safety';
-  }
-
-  if (level === 'medium') {
-    return 'support operations';
-  }
-
-  return 'frontline support';
+export function listVisitSafetySessions(token: string, status?: VisitSafetySessionStatus) {
+  return callAdminApi(token, async (api) => {
+    const sessions = await api.escalations.listVisitSessions(status ? { status } : {});
+    return requireAdminApiList<VisitSafetySessionDto>(sessions, 'Visit safety session list');
+  });
 }
 
-function nextStepForLevel(level: string) {
-  if (level === 'critical') {
-    return 'Assign immediately and keep the case visible until closeout is confirmed.';
+export function listVisitSafetyLogs(token: string, sessionId?: string) {
+  return callAdminApi(token, async (api) => {
+    const logs = await api.escalations.listVisitLogs(sessionId ? { sessionId } : {});
+    return requireAdminApiList<VisitSafetyLogDto>(logs, 'Visit safety log list');
+  });
+}
+
+export function addVisitSafetyAdminNote(
+  token: string,
+  sessionId: string,
+  input: AdminVisitSafetyNoteInputDto,
+) {
+  return callAdminApi(token, async (api) => {
+    const result = await api.escalations.addVisitAdminNote(sessionId, input);
+
+    if (!result?.session?.id || !result.log?.id) {
+      throw new Error('Visit safety admin note response did not include a session and log.');
+    }
+
+    return result;
+  });
+}
+
+export function caseHasEscalationSignal(caseRecord: AdminModerationCaseDto) {
+  if (caseRecord.escalationRequired) {
+    return true;
   }
 
-  if (level === 'high') {
-    return 'Review the case, assign an owner, and record the response path.';
+  if (typeof caseRecord.status === 'string' && caseRecord.status.includes('escalated')) {
+    return true;
   }
 
-  if (level === 'medium') {
-    return 'Route to support operations and give it a named owner.';
+  if (caseRecord.escalationStatus && caseRecord.escalationStatus !== 'none') {
+    return true;
   }
 
-  return 'Review in the regular support queue and resolve when possible.';
+  return (caseRecord.signals ?? []).some((signal) => {
+    const severity = signal.severity;
+    return severity === 'high' || severity === 'critical';
+  });
 }

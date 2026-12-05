@@ -126,7 +126,6 @@ export class TestNotificationRepository implements NotificationRepositoryLike {
 export function createTestNotificationService(
   NotificationService: new (...args: any[]) => any,
   repository = new TestNotificationRepository(),
-  queueRegistry?: any,
 ) {
-  return new NotificationService(undefined, repository, undefined, queueRegistry);
+  return new NotificationService(undefined, repository);
 }

@@ -1,5 +1,7 @@
 import { API_ENDPOINTS } from '@lifenest/contracts';
 import type {
+  ActiveEntityDto,
+  AdminActiveEntityQuery,
   AdminApiAuthProvider,
   AdminApiClientConfig,
   AdminApiErrorKind,
@@ -14,6 +16,20 @@ import type {
   AdminAuthTokens,
   AdminBackendErrorPayload,
   AdminConfigureFeeTiersDto,
+  AdminHospitalListQuery,
+  AdminReplayListQuery,
+  AdminVisitSafetyLogQuery,
+  AdminVisitSafetyNoteInputDto,
+  AdminVisitSafetyNoteResultDto,
+  AdminVisitSafetySessionListQuery,
+  AdminWalletLedgerIntegrityDto,
+  AdminWalletLedgerReconciliationDto,
+  AdminWalletLedgerReconciliationQuery,
+  AdminWalletPayoutDto,
+  AdminWalletPayoutListQuery,
+  AdminWalletPayoutTransitionInputDto,
+  AdminWalletSettlementInputDto,
+  AdminWalletSettlementResultDto,
   AdminCredentialDocumentStatusInputDto,
   AdminCredentialUploadIntentDto,
   AdminCredentialUploadIntentInputDto,
@@ -59,11 +75,15 @@ import type {
   EscrowReconciliationReportDto,
   EscrowReleaseAttemptDto,
   EscrowReleaseChallengeDto,
+  HealthcareRoomModerationReportDto,
+  HospitalDirectoryDto,
   HospitalRegistrationVerificationDto,
   LoginDto,
   ModerationCaseAction,
   ModerationCaseDto,
   ModerationCaseStatus,
+  PaymentReconciliationInputDto,
+  PaymentReconciliationReportDto,
   ProfessionalLicenseVerificationDto,
   ProtectedCheckoutInputDto,
   ProtectedTransactionDto,
@@ -71,13 +91,21 @@ import type {
   ProtectedTransactionQuoteDto,
   RefreshSessionDto,
   RefreshTokenDto,
+  ReplayDto,
+  RoomAnalyticsDto,
+  RoomDto,
   TransactionProtectionPolicyDto,
   TrustSignalSnapshotDto,
   VerificationEvidenceDto,
   VerificationStatus,
   VerificationTransitionDto,
+  VisitSafetyLogDto,
+  VisitSafetySessionDto,
 } from '../types/admin-api';
 import { resolveAdminApiBaseUrl } from './admin-runtime-config';
+
+const escrowReconciliationReportPath = `${API_ENDPOINTS.protectedTransactions.reconciliation}/:reportId`;
+const roomReportsPath = `${API_ENDPOINTS.rooms.detail}/reports`;
 
 export const DEFAULT_ADMIN_API_TIMEOUT_MS = 15000;
 
@@ -373,7 +401,23 @@ export function createAdminApi(client = defaultAdminApiClient) {
     moderation: createAdminModerationApi(client),
     verification: createAdminVerificationApi(client),
     protectedTransactions: createAdminProtectedTransactionsApi(client),
+    hospitals: createAdminHospitalsApi(client),
+    finance: createAdminFinanceApi(client),
+    rooms: createAdminRoomsApi(client),
+    escalations: createAdminEscalationsApi(client),
+    reports: createAdminReportsApi(client),
   } as const;
+}
+
+export function adminApiForToken(token: string) {
+  return createAdminApi(
+    createAdminApiClient({
+      autoRefresh: false,
+      auth: {
+        getAccessToken: () => token,
+      },
+    }),
+  );
 }
 
 export const adminApi = createAdminApi(defaultAdminApiClient);
@@ -833,6 +877,27 @@ export function createAdminProtectedTransactionsApi(client = defaultAdminApiClie
       );
     },
 
+    listReconciliationReports() {
+      return client.request<ReadonlyArray<AdminReconciliationReportDto>>(
+        API_ENDPOINTS.protectedTransactions.reconciliation,
+        {
+          method: 'GET',
+          retry: true,
+          timeoutMs: 30000,
+        },
+      );
+    },
+
+    getReconciliationReport(reportId: string) {
+      return client.request<AdminReconciliationReportDto | undefined>(
+        pathWithParams(escrowReconciliationReportPath, { reportId }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+
     listDisputes(status?: EscrowDisputeStatus) {
       return client.request<ReadonlyArray<EscrowDisputeDto>>(
         API_ENDPOINTS.protectedTransactions.disputes,
@@ -913,6 +978,361 @@ export function createAdminProtectedTransactionsApi(client = defaultAdminApiClie
       });
     },
   } as const;
+}
+
+export function createAdminHospitalsApi(client = defaultAdminApiClient) {
+  return {
+    list(query: AdminHospitalListQuery = {}) {
+      return client.request<ReadonlyArray<HospitalDirectoryDto>>(API_ENDPOINTS.medical.hospitals, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+
+    get(id: string) {
+      return client.request<HospitalDirectoryDto | undefined>(
+        pathWithParams(API_ENDPOINTS.medical.hospital, { id }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+
+    beginReview(id: string) {
+      return client.request<HospitalDirectoryDto>(
+        pathWithParams(API_ENDPOINTS.medical.hospitalReview, { id }),
+        {
+          method: 'POST',
+        },
+      );
+    },
+
+    approve(id: string) {
+      return client.request<HospitalDirectoryDto>(
+        pathWithParams(API_ENDPOINTS.medical.hospitalApprove, { id }),
+        {
+          method: 'POST',
+        },
+      );
+    },
+
+    reject(id: string) {
+      return client.request<HospitalDirectoryDto>(
+        pathWithParams(API_ENDPOINTS.medical.hospitalReject, { id }),
+        {
+          method: 'POST',
+        },
+      );
+    },
+
+    suspend(id: string) {
+      return client.request<HospitalDirectoryDto>(
+        pathWithParams(API_ENDPOINTS.medical.hospitalSuspend, { id }),
+        {
+          method: 'POST',
+        },
+      );
+    },
+  } as const;
+}
+
+export function createAdminFinanceApi(client = defaultAdminApiClient) {
+  return {
+    ledgerIntegrity() {
+      return client.request<AdminWalletLedgerIntegrityDto>(API_ENDPOINTS.wallets.ledgerIntegrity, {
+        method: 'GET',
+        retry: true,
+      });
+    },
+
+    ledgerReconciliation(query: AdminWalletLedgerReconciliationQuery = {}) {
+      return client.request<AdminWalletLedgerReconciliationDto>(
+        API_ENDPOINTS.wallets.ledgerReconciliation,
+        {
+          method: 'GET',
+          query,
+          retry: true,
+        },
+      );
+    },
+
+    settlePayment(input: AdminWalletSettlementInputDto) {
+      return client.request<AdminWalletSettlementResultDto, AdminWalletSettlementInputDto>(
+        API_ENDPOINTS.wallets.settlements,
+        {
+          method: 'POST',
+          body: input,
+        },
+      );
+    },
+
+    settleSubscription(input: AdminWalletSettlementInputDto) {
+      return client.request<AdminWalletSettlementResultDto, AdminWalletSettlementInputDto>(
+        API_ENDPOINTS.wallets.subscriptionSettlements,
+        {
+          method: 'POST',
+          body: input,
+        },
+      );
+    },
+
+    settleRoomRental(input: AdminWalletSettlementInputDto) {
+      return client.request<AdminWalletSettlementResultDto, AdminWalletSettlementInputDto>(
+        API_ENDPOINTS.wallets.roomRentalSettlements,
+        {
+          method: 'POST',
+          body: input,
+        },
+      );
+    },
+
+    listPayouts(query: AdminWalletPayoutListQuery = {}) {
+      return client.request<ReadonlyArray<AdminWalletPayoutDto>>(API_ENDPOINTS.wallets.payouts, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+
+    getPayout(payoutId: string) {
+      return client.request<AdminWalletPayoutDto | undefined>(
+        pathWithParams(API_ENDPOINTS.wallets.payout, { payoutId }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+
+    transitionPayout(payoutId: string, input: AdminWalletPayoutTransitionInputDto) {
+      return client.request<AdminWalletPayoutDto, AdminWalletPayoutTransitionInputDto>(
+        pathWithParams(API_ENDPOINTS.wallets.payoutTransitions, { payoutId }),
+        {
+          method: 'POST',
+          body: input,
+        },
+      );
+    },
+
+    listPaymentReconciliationReports() {
+      return client.request<ReadonlyArray<PaymentReconciliationReportDto>>(
+        API_ENDPOINTS.payments.reconciliationReports,
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+
+    getPaymentReconciliationReport(reportId: string) {
+      return client.request<PaymentReconciliationReportDto | undefined>(
+        pathWithParams(API_ENDPOINTS.payments.reconciliationReport, { reportId }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+
+    createPaymentReconciliationReport(input: PaymentReconciliationInputDto = {}) {
+      return client.request<PaymentReconciliationReportDto, PaymentReconciliationInputDto>(
+        API_ENDPOINTS.payments.reconciliationReports,
+        {
+          method: 'POST',
+          body: input,
+          timeoutMs: 30000,
+        },
+      );
+    },
+  } as const;
+}
+
+export function createAdminRoomsApi(client = defaultAdminApiClient) {
+  return {
+    listActiveRooms(query: AdminActiveEntityQuery = {}) {
+      return client.request<ReadonlyArray<ActiveEntityDto>>(API_ENDPOINTS.analytics.activeRooms, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+
+    listActiveReplays(query: AdminActiveEntityQuery = {}) {
+      return client.request<ReadonlyArray<ActiveEntityDto>>(API_ENDPOINTS.analytics.activeReplays, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+
+    roomAnalytics(roomId: string) {
+      return client.request<RoomAnalyticsDto>(
+        pathWithParams(API_ENDPOINTS.analytics.room, { roomId }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+
+    listRooms() {
+      return client.request<ReadonlyArray<RoomDto>>(API_ENDPOINTS.rooms.list, {
+        method: 'GET',
+        retry: true,
+      });
+    },
+
+    getRoom(id: string) {
+      return client.request<RoomDto | undefined>(pathWithParams(API_ENDPOINTS.rooms.detail, { id }), {
+        method: 'GET',
+        retry: true,
+      });
+    },
+
+    listReplays(query: AdminReplayListQuery = {}) {
+      return client.request<ReadonlyArray<ReplayDto>>(API_ENDPOINTS.replays.list, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+
+    listRoomReplays(id: string) {
+      return client.request<ReadonlyArray<ReplayDto>>(pathWithParams(API_ENDPOINTS.rooms.replays, { id }), {
+        method: 'GET',
+        retry: true,
+      });
+    },
+
+    processRoomReplay(id: string, replayId: string) {
+      return client.request<ReplayDto>(
+        pathWithParams(API_ENDPOINTS.rooms.processReplay, { id, replayId }),
+        {
+          method: 'POST',
+        },
+      );
+    },
+
+    archiveRoomReplay(id: string, replayId: string) {
+      return client.request<ReplayDto>(
+        pathWithParams(API_ENDPOINTS.rooms.archiveReplay, { id, replayId }),
+        {
+          method: 'POST',
+        },
+      );
+    },
+
+    processReplay(id: string) {
+      return client.request<ReplayDto>(pathWithParams(API_ENDPOINTS.replays.process, { id }), {
+        method: 'POST',
+      });
+    },
+
+    archiveReplay(id: string) {
+      return client.request<ReplayDto>(pathWithParams(API_ENDPOINTS.replays.archive, { id }), {
+        method: 'POST',
+      });
+    },
+  } as const;
+}
+
+export function createAdminEscalationsApi(client = defaultAdminApiClient) {
+  return {
+    listModerationCases(query: AdminModerationCaseListQuery = {}) {
+      return client.request<ReadonlyArray<AdminModerationCaseDto>>(API_ENDPOINTS.moderation.cases, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+
+    listVisitSessions(query: AdminVisitSafetySessionListQuery = {}) {
+      return client.request<ReadonlyArray<VisitSafetySessionDto>>(API_ENDPOINTS.visitSafety.sessions, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+
+    listVisitLogs(query: AdminVisitSafetyLogQuery = {}) {
+      return client.request<ReadonlyArray<VisitSafetyLogDto>>(API_ENDPOINTS.visitSafety.logs, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+
+    addVisitAdminNote(id: string, input: AdminVisitSafetyNoteInputDto) {
+      return client.request<AdminVisitSafetyNoteResultDto, AdminVisitSafetyNoteInputDto>(
+        pathWithParams(API_ENDPOINTS.visitSafety.adminNotes, { id }),
+        {
+          method: 'POST',
+          body: input,
+        },
+      );
+    },
+  } as const;
+}
+
+export function createAdminReportsApi(client = defaultAdminApiClient) {
+  return {
+    listModerationCases(query: AdminModerationCaseListQuery = {}) {
+      return client.request<ReadonlyArray<AdminModerationCaseDto>>(API_ENDPOINTS.moderation.cases, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+
+    listRoomReports(id: string) {
+      return client.request<ReadonlyArray<HealthcareRoomModerationReportDto>>(
+        pathWithParams(roomReportsPath, { id }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+
+    listPaymentReconciliationReports() {
+      return createAdminFinanceApi(client).listPaymentReconciliationReports();
+    },
+
+    getPaymentReconciliationReport(reportId: string) {
+      return createAdminFinanceApi(client).getPaymentReconciliationReport(reportId);
+    },
+
+    createPaymentReconciliationReport(input: PaymentReconciliationInputDto = {}) {
+      return createAdminFinanceApi(client).createPaymentReconciliationReport(input);
+    },
+
+    listEscrowReconciliationReports() {
+      return createAdminProtectedTransactionsApi(client).listReconciliationReports();
+    },
+
+    getEscrowReconciliationReport(reportId: string) {
+      return createAdminProtectedTransactionsApi(client).getReconciliationReport(reportId);
+    },
+
+    createEscrowReconciliationReport(input: AdminReconciliationReportInputDto = {}) {
+      return createAdminProtectedTransactionsApi(client).createReconciliationReport(input);
+    },
+  } as const;
+}
+
+export function requireAdminApiList<T>(value: unknown, label: string): T[] {
+  if (!Array.isArray(value)) {
+    throw new AdminApiError({
+      kind: 'parse',
+      message: `${label} response was not a list.`,
+      details: value,
+      retryable: false,
+    });
+  }
+
+  return value as T[];
 }
 
 export function getStoredAdminAuthTokens(): AdminAuthTokens | undefined {
@@ -1046,20 +1466,6 @@ export function fetchVerificationRecords(token: string, status?: string) {
   });
 }
 
-export function approveVerification(token: string, id: string, notes?: string) {
-  return adminApiRequest<AdminVerificationRecordDto>(
-    pathWithParams(API_ENDPOINTS.verification.approve, { id }),
-    { method: 'POST', token, body: notes ? { notes } : {}, retries: 0 },
-  );
-}
-
-export function rejectVerification(token: string, id: string, notes?: string) {
-  return adminApiRequest<AdminVerificationRecordDto>(
-    pathWithParams(API_ENDPOINTS.verification.reject, { id }),
-    { method: 'POST', token, body: notes ? { notes } : {}, retries: 0 },
-  );
-}
-
 export function fetchProtectedTransactions(token: string, status?: string) {
   return adminApiRequest<ProtectedTransactionDto[]>(
     API_ENDPOINTS.protectedTransactions.list,
@@ -1087,650 +1493,6 @@ export function createEscrowReconciliationReport(token: string) {
       retries: 0,
     },
   );
-}
-
-export function fetchEscrowReconciliationReports(token: string) {
-  return adminApiRequest<EscrowReconciliationReportDto[]>(
-    API_ENDPOINTS.protectedTransactions.reconciliation,
-    {
-      token,
-    },
-  );
-}
-
-export function fetchVisitSafetySessions(token: string, status?: string) {
-  return adminApiRequest<unknown[]>(API_ENDPOINTS.visitSafety.sessions, {
-    token,
-    query: { status },
-  });
-}
-
-export function fetchVisitSafetyLogs(token: string, sessionId?: string) {
-  return adminApiRequest<unknown[]>(
-    sessionId
-      ? pathWithParams(API_ENDPOINTS.visitSafety.sessionLogs, { id: sessionId })
-      : API_ENDPOINTS.visitSafety.logs,
-    {
-      token,
-    },
-  );
-}
-
-export interface TreasurySnapshotDto {
-  totalTreasury: number;
-  creatorLiabilities: number;
-  pendingPayouts: number;
-  availableBalance: number;
-  withdrawnBalance: number;
-  currency: string;
-  generatedAt: string;
-}
-
-export interface PlatformPayoutDto {
-  id: string;
-  amount: number;
-  currency: string;
-  provider: string;
-  reference: string;
-  status: string;
-  sourceAccount?: string;
-  initiatedBy?: string;
-  providerReference?: string | null;
-  destination?: Record<string, unknown> | null;
-  metadata?: Record<string, unknown> | null;
-  createdAt: string;
-  updatedAt?: string;
-}
-
-export function fetchTreasurySnapshot(token: string, currency = 'NGN') {
-  return adminApiRequest<TreasurySnapshotDto>(API_ENDPOINTS.treasury.snapshot, {
-    token,
-    query: { currency },
-  });
-}
-
-export function fetchPlatformPayouts(token: string) {
-  return adminApiRequest<PlatformPayoutDto[]>(API_ENDPOINTS.payments.platformPayouts, {
-    token,
-  });
-}
-
-export function executePlatformPayout(
-  token: string,
-  body: {
-    amount: number;
-    currency: string;
-    provider: string;
-    reference?: string;
-    destination?: Record<string, unknown>;
-  },
-) {
-  return adminApiRequest<{ platformPayout: PlatformPayoutDto }>(
-    API_ENDPOINTS.payments.platformPayouts,
-    {
-      method: 'POST',
-      token,
-      body,
-      retries: 0,
-    },
-  );
-}
-
-export function retryPlatformPayout(token: string, payoutId: string) {
-  return adminApiRequest<PlatformPayoutDto>(
-    pathWithParams(API_ENDPOINTS.payments.payoutRetry, { payoutId }),
-    {
-      method: 'POST',
-      token,
-      body: {},
-      retries: 0,
-    },
-  );
-}
-
-export interface CreatorEconomyEventDto {
-  creatorId?: string;
-  type?: string;
-  amount?: number;
-  creatorAmount?: number;
-  platformAmount?: number;
-  metadata?: Record<string, unknown>;
-  [key: string]: unknown;
-}
-
-export interface CreatorEconomyMetricsDto {
-  creatorId?: string;
-  subscribers: number;
-  roomRentals: number;
-  replayPurchases: number;
-  tips: number;
-  monthlyRevenue: number;
-  platformRevenue: number;
-  split: string;
-  events: CreatorEconomyEventDto[];
-}
-
-export function fetchCreatorEconomyMetrics(token: string, creatorId?: string) {
-  return adminApiRequest<CreatorEconomyMetricsDto>(API_ENDPOINTS.creatorEconomy.metrics, {
-    token,
-    query: creatorId ? { creatorId } : undefined,
-  });
-}
-
-// --- Monetization configuration (revenue levers) ---
-
-export interface PostingFeeMapDto {
-  PHOTO: number;
-  VIDEO: number;
-  FEATURED: number;
-}
-
-export function fetchPostingFees(token: string) {
-  return adminApiRequest<PostingFeeMapDto>(API_ENDPOINTS.postingFees.list, { token });
-}
-
-export function updatePostingFees(token: string, patch: Partial<PostingFeeMapDto>) {
-  return adminApiRequest<PostingFeeMapDto>(API_ENDPOINTS.postingFees.update, {
-    method: 'POST',
-    token,
-    body: patch,
-    retries: 0,
-  });
-}
-
-export interface TippingCommissionDto {
-  tipCommissionPercent: number;
-}
-
-export function fetchTippingCommission(token: string) {
-  return adminApiRequest<TippingCommissionDto>(API_ENDPOINTS.tipping.commission, { token });
-}
-
-export function updateTippingCommission(token: string, percent: number) {
-  return adminApiRequest<TippingCommissionDto>(API_ENDPOINTS.tipping.commission, {
-    method: 'POST',
-    token,
-    body: { percent },
-    retries: 0,
-  });
-}
-
-// Aggregate admin economy settings (single read/write surface). Used here for
-// the org-commerce booking commission lever, which has no dedicated endpoint.
-export type CommissionPolicyDto =
-  | { kind: 'percent'; pct: number }
-  | { kind: 'flat'; amount: number }
-  | { kind: 'percent_capped'; pct: number; floor: number; cap: number }
-  | { kind: 'none' };
-
-export interface EconomySettingsDto {
-  tipCommissionPercent: number;
-  orgCommerceCommissionPercent: number;
-  coinConversionRate: number;
-  coinConversionFeePercent: number;
-  postingFees: { PHOTO: number; VIDEO: number; FEATURED: number };
-  commissionPolicies: Record<string, CommissionPolicyDto>;
-  providers: {
-    defaultProvider: 'paystack' | 'korapay';
-    autoFailover: boolean;
-    paystackEnabled: boolean;
-    korapayEnabled: boolean;
-  };
-}
-
-export function fetchEconomySettings(token: string) {
-  return adminApiRequest<EconomySettingsDto>(API_ENDPOINTS.adminEconomy.settings, { token });
-}
-
-export function updateOrgCommerceCommission(token: string, percent: number) {
-  return adminApiRequest<EconomySettingsDto>(API_ENDPOINTS.adminEconomy.settings, {
-    method: 'POST',
-    token,
-    body: { orgCommerceCommissionPercent: percent },
-    retries: 0,
-  });
-}
-
-// Re-price a single commission category (percent categories only from the UI;
-// capped/flat/none are shown read-only). Persisted to the shared policy singleton.
-export function updateCommissionCategory(token: string, category: string, pct: number) {
-  return adminApiRequest<EconomySettingsDto>(API_ENDPOINTS.adminEconomy.settings, {
-    method: 'POST',
-    token,
-    body: { commissionPolicies: { [category]: { kind: 'percent', pct } } },
-    retries: 0,
-  });
-}
-
-export interface CoinConversionConfigDto {
-  rate: number;
-  feePercent: number;
-}
-
-export function fetchCoinConversionConfig(token: string) {
-  return adminApiRequest<CoinConversionConfigDto>(API_ENDPOINTS.coins.conversionConfig, {
-    token,
-  });
-}
-
-export function updateCoinConversionConfig(
-  token: string,
-  patch: Partial<CoinConversionConfigDto>,
-) {
-  return adminApiRequest<CoinConversionConfigDto>(API_ENDPOINTS.coins.conversionConfig, {
-    method: 'POST',
-    token,
-    body: patch,
-    retries: 0,
-  });
-}
-
-export function fetchEscrowFeeTiers(token: string) {
-  return adminApiRequest<EscrowFeeTierDto[]>(
-    API_ENDPOINTS.protectedTransactions.feeTiers,
-    { token },
-  );
-}
-
-export function configureEscrowFeeTiers(token: string, tiers: EscrowFeeTierDto[]) {
-  return adminApiRequest<EscrowFeeTierDto[]>(
-    API_ENDPOINTS.protectedTransactions.feeTiers,
-    {
-      method: 'POST',
-      token,
-      body: { tiers },
-      retries: 0,
-    },
-  );
-}
-
-// --- Payments operations ---
-
-export interface PaymentProviderConfigDto {
-  paystackEnabled: boolean;
-  korapayEnabled: boolean;
-  defaultProvider: string;
-  autoFailover: boolean;
-}
-
-export interface PaymentProviderHealthDto {
-  provider: string;
-  enabled: boolean;
-  healthy: boolean;
-  [key: string]: unknown;
-}
-
-export function fetchPaymentProviderStatus(token: string) {
-  return adminApiRequest<PaymentProviderHealthDto[] | Record<string, unknown>>(
-    API_ENDPOINTS.payments.providersStatus,
-    { token },
-  );
-}
-
-export function fetchPaymentProviderConfig(token: string) {
-  return adminApiRequest<PaymentProviderConfigDto>(API_ENDPOINTS.payments.providersConfig, {
-    token,
-  });
-}
-
-export function updatePaymentProviderConfig(
-  token: string,
-  patch: Partial<PaymentProviderConfigDto>,
-) {
-  return adminApiRequest<PaymentProviderConfigDto>(API_ENDPOINTS.payments.providersConfig, {
-    method: 'POST',
-    token,
-    body: patch,
-    retries: 0,
-  });
-}
-
-export interface WebhookReceiptDto {
-  key: string;
-  provider: string;
-  eventId: string;
-  processingStatus: string;
-  duplicate: boolean;
-  receivedCount: number;
-  duplicateCount: number;
-  signatureVerified: boolean;
-  receivedAt: string;
-  lastReceivedAt: string;
-  transactionReference?: string;
-  lastError?: string;
-}
-
-export interface WebhookReceiptSummaryDto {
-  generatedAt: string;
-  provider?: string;
-  receiptCount: number;
-  duplicateCount: number;
-  verifiedSignatureCount: number;
-  unverifiedSignatureCount: number;
-  retryableCount: number;
-  failedCount: number;
-  byProvider: Record<string, Record<string, number>>;
-}
-
-export function fetchWebhookReceipts(token: string, provider?: string) {
-  return adminApiRequest<WebhookReceiptDto[]>(API_ENDPOINTS.payments.webhookReceipts, {
-    token,
-    query: provider ? { provider } : undefined,
-  });
-}
-
-export function fetchWebhookReceiptSummary(token: string, provider?: string) {
-  return adminApiRequest<WebhookReceiptSummaryDto>(
-    API_ENDPOINTS.payments.webhookReceiptSummary,
-    { token, query: provider ? { provider } : undefined },
-  );
-}
-
-export interface ReconciliationReportDto {
-  id: string;
-  generatedAt: string;
-  transactionCount: number;
-  providerRecordCount: number;
-  totals: { grossAmount: number; platformAmount: number; recipientAmount: number };
-  byStatus?: Record<string, number>;
-  byProvider?: Record<string, unknown>;
-  mismatches?: unknown[];
-}
-
-export function fetchReconciliationReports(token: string) {
-  return adminApiRequest<ReconciliationReportDto[]>(
-    API_ENDPOINTS.payments.reconciliationReports,
-    { token },
-  );
-}
-
-export function createPaymentReconciliationReport(token: string) {
-  return adminApiRequest<ReconciliationReportDto>(
-    API_ENDPOINTS.payments.reconciliationReports,
-    { method: 'POST', token, body: {}, retries: 0, timeoutMs: 30000 },
-  );
-}
-
-export interface PaymentSplitDto {
-  grossAmount: number;
-  platformAmount: number;
-  recipientAmount: number;
-  platformPercentage: number;
-  recipientPercentage: number;
-}
-
-export function previewPaymentSplit(token: string, amount: number) {
-  return adminApiRequest<PaymentSplitDto>(API_ENDPOINTS.payments.splitPreview, {
-    method: 'POST',
-    token,
-    body: { amount },
-    retries: 0,
-  });
-}
-
-// --- Audit log ---
-
-export interface AuditEventDto {
-  id: string;
-  actorId?: string;
-  action: string;
-  entityType?: string;
-  entityId?: string;
-  metadata?: Record<string, unknown>;
-  createdAt: string;
-}
-
-export function fetchAuditEvents(
-  token: string,
-  filters: { actorId?: string; entityType?: string; action?: string; limit?: number } = {},
-) {
-  return adminApiRequest<AuditEventDto[]>(API_ENDPOINTS.audit.list, {
-    token,
-    query: {
-      actorId: filters.actorId,
-      entityType: filters.entityType,
-      action: filters.action,
-      limit: filters.limit,
-    },
-  });
-}
-
-// --- Security signals ---
-
-export interface SecuritySignalDto {
-  subjectId: string;
-  signals: string[];
-  signalCount: number;
-}
-
-export interface SecurityRateLimitDto {
-  key: string;
-  count: number;
-  resetAt: string;
-  expired: boolean;
-  retryAfterMs: number;
-}
-
-export function fetchSecuritySignals(token: string, subjectId?: string) {
-  return adminApiRequest<SecuritySignalDto[]>(API_ENDPOINTS.security.signals, {
-    token,
-    query: subjectId ? { subjectId } : undefined,
-  });
-}
-
-export function fetchSecurityRateLimits(token: string, key?: string) {
-  return adminApiRequest<SecurityRateLimitDto[]>(API_ENDPOINTS.security.rateLimits, {
-    token,
-    query: key ? { key } : undefined,
-  });
-}
-
-// --- Clinical emergency access (break-glass) ---
-//
-// Grants an operator time-boxed access to a patient's clinical continuity
-// timeline outside the normal patient/prescriber relationship — e.g. a
-// clinician covering for someone unavailable during an active emergency.
-// Every grant is reviewRequired: true and audit-logged (clinical access
-// lineage); this is the operator-facing audit trail for that log.
-
-export interface EmergencyClinicalAccessGrantDto {
-  id: string;
-  actorId: string;
-  actorRole?: string;
-  patientId?: string;
-  consultationId?: string;
-  professionalId?: string;
-  reason: string;
-  grantedById?: string;
-  grantedByRole?: string;
-  startsAt: string;
-  expiresAt: string;
-  status: string;
-  reviewRequired: boolean;
-  reviewedAt?: string;
-  reviewNotes?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export function fetchEmergencyClinicalAccessGrants(
-  token: string,
-  accessReason: string,
-  patientId?: string,
-) {
-  return adminApiRequest<EmergencyClinicalAccessGrantDto[]>(API_ENDPOINTS.consultations.emergencyAccess, {
-    token,
-    query: patientId ? { accessReason, patientId } : { accessReason },
-  });
-}
-
-export function grantEmergencyClinicalAccess(
-  token: string,
-  input: {
-    actorId: string;
-    actorRole?: string;
-    patientId?: string;
-    consultationId?: string;
-    professionalId?: string;
-    reason: string;
-  },
-) {
-  return adminApiRequest<EmergencyClinicalAccessGrantDto>(API_ENDPOINTS.consultations.emergencyAccess, {
-    method: 'POST',
-    body: { ...input, accessReason: input.reason },
-    token,
-  });
-}
-
-// --- Platform analytics ---
-
-export interface AnalyticsReportDto {
-  generatedAt: string;
-  totals: { events: number; users: number; creators: number; rooms: number; replays: number };
-  engagement: {
-    roomJoins: number;
-    replayViews: number;
-    replayCompletions: number;
-    recommendationClicks: number;
-    averageWatchTimeMinutes: number;
-  };
-  retention: { totalUsers: number; returningUsers: number; retentionRate: number; cohorts?: unknown[] };
-  pipeline: { totalEvents: number; uniqueUsers: number; eventCounts?: Record<string, number> };
-  [key: string]: unknown;
-}
-
-export function fetchAnalyticsReport(
-  token: string,
-  filters: { district?: string; creatorId?: string; since?: string; until?: string } = {},
-) {
-  return adminApiRequest<AnalyticsReportDto>(API_ENDPOINTS.analytics.report, {
-    token,
-    query: filters,
-  });
-}
-
-export function fetchCreatorInsights(token: string, creatorId: string) {
-  return adminApiRequest<Record<string, unknown>>(
-    pathWithParams(API_ENDPOINTS.analytics.creator, { creatorId }),
-    { token },
-  );
-}
-
-export function fetchRoomAnalytics(token: string, roomId: string) {
-  return adminApiRequest<Record<string, unknown>>(
-    pathWithParams(API_ENDPOINTS.analytics.room, { roomId }),
-    { token },
-  );
-}
-
-export interface WebhookIdempotencyStatusDto {
-  provider: string;
-  eventId: string;
-  key: string;
-  processed: boolean;
-  duplicateWouldBeIgnored: boolean;
-  receipt?: WebhookReceiptDto;
-}
-
-export function fetchWebhookIdempotencyStatus(
-  token: string,
-  provider: string,
-  eventId: string,
-) {
-  return adminApiRequest<WebhookIdempotencyStatusDto>(
-    pathWithParams(API_ENDPOINTS.payments.webhookReceiptIdempotency, { provider, eventId }),
-    { token },
-  );
-}
-
-export interface HospitalRecordDto {
-  id: string;
-  name: string;
-  address?: string;
-  services: string[];
-  verificationStatus: string;
-  status: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export function fetchHospitals(token: string, status?: string) {
-  return adminApiRequest<HospitalRecordDto[]>(API_ENDPOINTS.hospitals.list, {
-    token,
-    query: status ? { status } : undefined,
-  });
-}
-
-export function registerHospital(
-  token: string,
-  body: { name: string; address?: string; services?: string[] },
-) {
-  return adminApiRequest<HospitalRecordDto>(API_ENDPOINTS.hospitals.register, {
-    method: 'POST',
-    token,
-    body,
-    retries: 0,
-  });
-}
-
-export function transitionHospital(
-  token: string,
-  id: string,
-  action: 'review' | 'approve' | 'reject' | 'suspend',
-) {
-  return adminApiRequest<HospitalRecordDto>(
-    pathWithParams(API_ENDPOINTS.hospitals[action], { id }),
-    { method: 'POST', token, body: {}, retries: 0 },
-  );
-}
-
-export interface SupportEscalationDto {
-  id: string;
-  subject: string;
-  category: string;
-  priority: string;
-  status: string;
-  requesterId?: string | null;
-  assignedTo?: string | null;
-  detail?: string | null;
-  resolutionNote?: string | null;
-  createdAt: string;
-  updatedAt: string;
-  resolvedAt?: string | null;
-}
-
-export function fetchSupportEscalations(token: string, status?: string) {
-  return adminApiRequest<SupportEscalationDto[]>(API_ENDPOINTS.supportEscalations.list, {
-    token,
-    query: status ? { status } : undefined,
-  });
-}
-
-export function assignSupportEscalation(token: string, id: string, staffId?: string) {
-  return adminApiRequest<SupportEscalationDto>(
-    pathWithParams(API_ENDPOINTS.supportEscalations.assign, { id }),
-    { method: 'POST', token, body: staffId ? { staffId } : {}, retries: 0 },
-  );
-}
-
-export function resolveSupportEscalation(token: string, id: string, resolutionNote?: string) {
-  return adminApiRequest<SupportEscalationDto>(
-    pathWithParams(API_ENDPOINTS.supportEscalations.resolve, { id }),
-    { method: 'POST', token, body: resolutionNote ? { resolutionNote } : {}, retries: 0 },
-  );
-}
-
-export interface AdminRoomDto {
-  id: string;
-  title?: string;
-  status?: string;
-  hostId?: string;
-  participantCount?: number;
-  [key: string]: unknown;
-}
-
-export function fetchRooms(token: string) {
-  return adminApiRequest<AdminRoomDto[]>(API_ENDPOINTS.rooms.list, { token });
 }
 
 export function pathWithParams(template: string, params: AdminApiPathParams): string {

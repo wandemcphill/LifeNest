@@ -1,4 +1,4 @@
--- CreateEnum
+﻿-- CreateEnum
 CREATE TYPE "DistrictCode" AS ENUM ('vively', 'thrivemen', 'nextgen', 'medsphere', 'herbalnest', 'fitcircle');
 
 -- CreateEnum

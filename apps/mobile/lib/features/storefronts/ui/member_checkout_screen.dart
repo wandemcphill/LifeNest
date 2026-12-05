@@ -1,0 +1,366 @@
+import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../wallet/data/payment_intent_repository.dart';
+import '../data/storefront_cart_repository.dart';
+
+const _paper = Color(0xFFF6F4F0);
+const _ink = Color(0xFF18181B);
+
+class MemberCheckoutScreen extends StatefulWidget {
+  const MemberCheckoutScreen({
+    super.key,
+    this.repository,
+    this.payments,
+    this.customerId,
+  });
+
+  final StorefrontCartRepository? repository;
+  final PaymentIntentRepository? payments;
+  final String? customerId;
+
+  @override
+  State<MemberCheckoutScreen> createState() => _MemberCheckoutScreenState();
+}
+
+class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
+  late Future<_CheckoutBoard> _board = _load();
+  String? _submittingStoreId;
+  String? _checkoutNote;
+  String? _checkoutTitle;
+  String? _authorizationUrl;
+  List<StorefrontOrderSnapshot> _placedOrders = const [];
+
+  Future<_CheckoutBoard> _load() async {
+    final repository = widget.repository;
+    final customerId = widget.customerId?.trim() ?? '';
+    if (repository == null) {
+      return const _CheckoutBoard(
+        error: 'Checkout has no storefront repository.',
+      );
+    }
+    if (customerId.isEmpty) {
+      return const _CheckoutBoard(
+        error: 'Checkout opens after an account id is present.',
+      );
+    }
+    try {
+      final stores = await repository.listStorefronts();
+      final carts = <StorefrontCartSnapshot>[];
+      for (final store in stores) {
+        carts.add(
+          await repository.getCart(
+            storefrontId: store.id,
+            customerId: customerId,
+            storeName: store.name,
+          ),
+        );
+      }
+      return _CheckoutBoard(carts: carts);
+    } catch (_) {
+      return const _CheckoutBoard(error: 'Checkout could not be loaded.');
+    }
+  }
+
+  Future<void> _checkout(StorefrontCartSnapshot cart) async {
+    final repository = widget.repository;
+    final customerId = widget.customerId?.trim() ?? '';
+    if (repository == null ||
+        customerId.isEmpty ||
+        cart.items.isEmpty ||
+        _submittingStoreId != null) {
+      return;
+    }
+
+    final payments = widget.payments;
+    if (payments == null) {
+      setState(() {
+        _checkoutTitle = 'Payment unavailable';
+        _checkoutNote =
+            'No payment service is connected. The order was not placed and nothing was charged.';
+      });
+      return;
+    }
+
+    setState(() {
+      _submittingStoreId = cart.storefrontId;
+      _checkoutNote = null;
+      _checkoutTitle = null;
+      _authorizationUrl = null;
+    });
+
+    final intent = await payments.createIntent(
+      amount: cart.subtotalAmount,
+      provider: 'paystack',
+      purpose: 'order',
+      currency: cart.currency,
+      recipientType: 'store',
+      recipientId: cart.storefrontId,
+      metadata: {
+        'storefrontId': cart.storefrontId,
+        'customerId': customerId,
+        'purpose': 'order',
+      },
+    );
+    if (!mounted) {
+      return;
+    }
+    if (intent.isUnavailable || intent.reference.trim().isEmpty) {
+      setState(() {
+        _checkoutTitle = 'Payment unavailable';
+        _checkoutNote = intent.message.trim().isEmpty
+            ? 'The payment intent was not created. The order was not placed and nothing was charged.'
+            : '${intent.message} The order was not placed.';
+        _submittingStoreId = null;
+      });
+      return;
+    }
+
+    final checkoutUrl = intent.authorizationUrl.trim();
+    try {
+      final order = await repository.checkout(
+        storefrontId: cart.storefrontId,
+        customerId: customerId,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _placedOrders = [..._placedOrders, order];
+        _authorizationUrl = checkoutUrl.isEmpty ? null : checkoutUrl;
+        _checkoutTitle = intent.isPaid
+            ? 'Payment paid'
+            : 'Payment not completed';
+        _checkoutNote = intent.isPaid
+            ? 'Nest reported the payment as paid. The order stays at the status Nest returned.'
+            : 'Payment status is ${intent.status}. The order was not marked paid.';
+        _board = _load();
+      });
+    } on ApiRequestException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _checkoutNote = _checkoutFailure(error);
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _checkoutNote =
+            'Checkout could not be completed. Payment was not taken.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _submittingStoreId = null;
+        });
+      }
+    }
+  }
+
+  void _openOrderStatus(StorefrontOrderSnapshot order) {
+    if (!order.hasOrderId) {
+      return;
+    }
+    Navigator.of(context).pushNamed(
+      '/orders/${Uri.encodeComponent(order.id)}/status',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _paper,
+      body: DefaultTextStyle.merge(
+        style: const TextStyle(color: _ink),
+        child: FutureBuilder<_CheckoutBoard>(
+          future: _board,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final board = snapshot.data!;
+            if (board.error != null) {
+              return LifeNestStatusMessage(
+                title: 'Checkout unavailable',
+                body: board.error!,
+              );
+            }
+
+            final carts = board.carts;
+            final hasItems = carts.any((cart) => cart.items.isNotEmpty);
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+              children: [
+                const LifeNestPageHeader(
+                  title: 'Checkout',
+                  line:
+                      'A payment intent is created before the order. The order stays unpaid unless Nest reports the payment as paid.',
+                ),
+                if (widget.payments == null) ...[
+                  const SizedBox(height: 12),
+                  const LifeNestStatusMessage(
+                    title: 'Payment unavailable',
+                    body:
+                        'No payment service is connected. Placing an order is blocked so nothing is marked paid.',
+                  ),
+                ],
+                if (carts.isNotEmpty && !hasItems) ...[
+                  const SizedBox(height: 12),
+                  const LifeNestStatusMessage(
+                    title: 'Empty cart',
+                    body: 'Add storefront items before placing an order.',
+                  ),
+                ],
+                if (_checkoutNote != null) ...[
+                  const SizedBox(height: 12),
+                  LifeNestStatusMessage(
+                    title: _checkoutTitle ?? 'Checkout was not completed',
+                    body: _checkoutNote!,
+                  ),
+                  if ((_authorizationUrl ?? '').isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => openExternalPaymentUrl(
+                          _authorizationUrl!,
+                        ),
+                        child: const Text('Open checkout'),
+                      ),
+                    ),
+                ],
+                for (final order in _placedOrders) ...[
+                  const SizedBox(height: 12),
+                  LifeNestRecordCard(
+                    title: order.hasOrderId
+                        ? 'Order ${order.id}'
+                        : 'Checkout response',
+                    detail: _placedOrderDetail(order),
+                    onTap: order.hasOrderId
+                        ? () => _openOrderStatus(order)
+                        : null,
+                  ),
+                ],
+                if (carts.isEmpty)
+                  const LifeNestStatusMessage(
+                    title: 'No storefronts',
+                    body: 'No storefront is open, so there is nothing to check out.',
+                  )
+                else
+                  for (final cart in carts) ...[
+                    const SizedBox(height: 16),
+                    LifeNestSection(
+                      title: cart.storeName,
+                      child: _CartSummary(
+                        cart: cart,
+                        submitting: _submittingStoreId == cart.storefrontId,
+                        onCheckout: cart.items.isEmpty
+                            ? null
+                            : () => _checkout(cart),
+                      ),
+                    ),
+                  ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _CartSummary extends StatelessWidget {
+  const _CartSummary({
+    required this.cart,
+    required this.submitting,
+    required this.onCheckout,
+  });
+
+  final StorefrontCartSnapshot cart;
+  final bool submitting;
+  final VoidCallback? onCheckout;
+
+  @override
+  Widget build(BuildContext context) {
+    if (cart.items.isEmpty) {
+      return const LifeNestStatusMessage(
+        title: 'Empty cart',
+        body: 'This storefront cart has no items.',
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final item in cart.items)
+          LifeNestRecordCard(
+            title: item.name,
+            detail: '${item.quantity} × ${item.unitPrice} ${cart.currency}',
+            trailing: Text(
+              '${item.lineTotal} ${cart.currency}',
+              style: const TextStyle(color: _ink),
+            ),
+          ),
+        LifeNestRecordCard(
+          title: 'Subtotal',
+          detail: '${cart.subtotalAmount} ${cart.currency}',
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(foregroundColor: _ink),
+          onPressed: submitting ? null : onCheckout,
+          child: Text(submitting ? 'Placing order' : 'Place order'),
+        ),
+      ],
+    );
+  }
+}
+
+class _CheckoutBoard {
+  const _CheckoutBoard({this.carts = const [], this.error});
+
+  final List<StorefrontCartSnapshot> carts;
+  final String? error;
+}
+
+String _placedOrderDetail(StorefrontOrderSnapshot order) {
+  final status = order.status.trim().isEmpty ? 'unspecified' : order.status;
+  if (!order.hasOrderId) {
+    return 'No order id was returned, so order status cannot be opened. Status $status. Payment was not completed.';
+  }
+  if (order.status == 'paid') {
+    return 'The order record reports paid. Open order status to reload it.';
+  }
+  return 'Order status $status. This is not a paid confirmation unless Nest reported the payment as paid.';
+}
+
+String _checkoutFailure(ApiRequestException error) {
+  final detail = _apiMessage(error.response.body);
+  final statusCode = error.response.statusCode;
+  if (detail == null) {
+    return 'Checkout could not be completed ($statusCode). Payment was not taken.';
+  }
+  return 'Checkout could not be completed ($statusCode): $detail Payment was not taken.';
+}
+
+String? _apiMessage(Object? body) {
+  if (body is! Map) {
+    return null;
+  }
+  final error = body['error'];
+  if (error is Map && error['message'] != null) {
+    final text = error['message'].toString().trim();
+    if (text.isNotEmpty) {
+      return text;
+    }
+  }
+  final message = body['message'];
+  if (message == null) {
+    return null;
+  }
+  final text = message.toString().trim();
+  return text.isEmpty ? null : text;
+}

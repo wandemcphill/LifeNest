@@ -90,26 +90,6 @@ export class LabDirectoryService {
     return lab ? this.cloneLab(lab) : undefined;
   }
 
-  requireApprovedLabForTests(
-    labId: string,
-    tests: ReadonlyArray<string> = [],
-  ): LabDirectoryRecord {
-    const lab = this.requireLab(labId);
-    if (lab.verificationStatus !== 'approved') {
-      throw new Error('Lab assignment requires an approved lab directory record');
-    }
-
-    const offeredTests = new Set(lab.tests.map((test) => test.toLowerCase()));
-    const unsupported = tests.filter(
-      (test) => !offeredTests.has(test.toLowerCase()),
-    );
-    if (unsupported.length > 0) {
-      throw new Error('Approved lab does not support every ordered test');
-    }
-
-    return this.cloneLab(lab);
-  }
-
   transitionVerification(labId: string, nextStatus: LabVerificationState): LabDirectoryRecord {
     const lab = this.requireLab(labId);
     const allowed = LAB_ALLOWED_TRANSITIONS[lab.verificationStatus];

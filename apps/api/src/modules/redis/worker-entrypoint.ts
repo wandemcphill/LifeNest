@@ -19,7 +19,6 @@ import {
   runtimeDependencySummary,
   validateRuntimeEnvironment,
 } from '../../common/runtime/runtime-env';
-import { emitFatalAlert, installGlobalCrashHandlers } from '../../common/observability/alerting';
 
 export interface LifeNestWorkerRuntime {
   queues: string[];
@@ -316,8 +315,6 @@ async function closeReadinessServer(server: Server) {
 }
 
 if (require.main === module) {
-  installGlobalCrashHandlers('lifenest-worker');
-
   const runtime = createLifeNestWorkerRuntime();
   const readinessServer = startWorkerReadinessServer(runtime);
 
@@ -334,19 +331,14 @@ if (require.main === module) {
     process.exit(0);
   };
 
-  // Fail fast: a worker/scheduler that cannot reach ready state must page and
-  // exit non-zero so Render restarts it, instead of lingering alive-but-idle
-  // while money-movement jobs (settlement, payout, escrow) silently stall.
   runtime.waitUntilReady().catch((error) => {
-    void emitFatalAlert({
-      service: 'lifenest-worker',
-      event: 'worker.not_ready',
-      error,
-      context: { runtimeRoles: runtime.runtimeRoles },
-    }).finally(() => {
-      void closeReadinessServer(readinessServer).catch(() => undefined);
-      process.exit(1);
-    });
+    console.error(
+      JSON.stringify({
+        service: 'lifenest-worker',
+        event: 'worker.not_ready',
+        error: error.message,
+      }),
+    );
   });
 
   process.once('SIGINT', shutdown);

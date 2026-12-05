@@ -1,41 +1,78 @@
-import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { fetchRooms, type AdminRoomDto } from '../../lib/admin-api';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
+import {
+  archiveRoomReplay,
+  fetchRoomAnalytics,
+  listActiveReplays,
+  listActiveRooms,
+  listDirectoryRooms,
+  listRoomReplays,
+  processRoomReplay,
+  type ActiveRoomRecord,
+  type RoomAnalyticsRecord,
+  type RoomReplayRecord,
+  type LiveRoomRecord,
+} from '../../modules/rooms/live-rooms';
+import {
+  AdminAlert,
+  AdminButton,
+  AdminFacts,
+  AdminField,
+  AdminPage,
+  AdminPanel,
+  AdminState,
+  AdminToolbar,
+  adminInputStyle,
+  formatWhen,
+  messageFromUnknown,
+  returnedLabel,
+  textOrMissing,
+} from '../../modules/ui/admin-console';
 
-type LoadState = 'loading' | 'ready' | 'error';
-
-function pick(room: AdminRoomDto, keys: string[]): string {
-  for (const k of keys) {
-    const v = room[k];
-    if (typeof v === 'string' && v.trim()) return v;
-    if (typeof v === 'number') return String(v);
-  }
-  return '—';
-}
-
-function participantCount(room: AdminRoomDto): number {
-  if (typeof room.participantCount === 'number') return room.participantCount;
-  const candidates = [room['participants'], room['healthcareParticipants'], room['members']];
-  for (const c of candidates) if (Array.isArray(c)) return c.length;
-  return 0;
-}
+type SectionResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
 export default function RoomsPage() {
   const { authorizedRequest } = useAdminAuth();
-  const [state, setState] = useState<LoadState>('loading');
-  const [message, setMessage] = useState('Loading rooms…');
-  const [rooms, setRooms] = useState<AdminRoomDto[]>([]);
+  const [district, setDistrict] = useState('');
+  const districtRef = useRef(district);
+  districtRef.current = district;
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string>();
+  const [activeRooms, setActiveRooms] = useState<SectionResult<ActiveRoomRecord[]>>();
+  const [activeReplays, setActiveReplays] = useState<SectionResult<ActiveRoomRecord[]>>();
+  const [directory, setDirectory] = useState<SectionResult<LiveRoomRecord[]>>();
+  const [selectedRoomId, setSelectedRoomId] = useState<string>();
+  const [roomReplays, setRoomReplays] = useState<SectionResult<RoomReplayRecord[]>>();
+  const [analytics, setAnalytics] = useState<SectionResult<RoomAnalyticsRecord>>();
+  const [roomLoading, setRoomLoading] = useState(false);
+  const [actionError, setActionError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const [busyReplay, setBusyReplay] = useState<string>();
 
   const load = useCallback(async () => {
-    setState('loading');
+    setLoading(true);
+    setLoadError(undefined);
+    const scopedDistrict = districtRef.current.trim() || undefined;
+
     try {
-      const rows = await authorizedRequest((token) => fetchRooms(token));
-      setRooms(Array.isArray(rows) ? rows : []);
-      setState('ready');
+      const next = await authorizedRequest(async (token) => {
+        const [rooms, replays, listedRooms] = await Promise.all([
+          capture(() => listActiveRooms(token, scopedDistrict)),
+          capture(() => listActiveReplays(token, scopedDistrict)),
+          capture(() => listDirectoryRooms(token)),
+        ]);
+        return { rooms, replays, listedRooms };
+      });
+      setActiveRooms(next.rooms);
+      setActiveReplays(next.replays);
+      setDirectory(next.listedRooms);
     } catch (error) {
-      setState('error');
-      setMessage(error instanceof Error ? error.message : 'Failed to load rooms.');
+      setActiveRooms(undefined);
+      setActiveReplays(undefined);
+      setDirectory(undefined);
+      setLoadError(messageFromUnknown(error, 'Room data could not be loaded.'));
+    } finally {
+      setLoading(false);
     }
   }, [authorizedRequest]);
 
@@ -43,91 +80,307 @@ export default function RoomsPage() {
     void load();
   }, [load]);
 
-  const totals = useMemo(() => {
-    const live = rooms.filter((r) => String(r.status).toLowerCase().includes('live') || String(r.status).toLowerCase() === 'active').length;
-    const participants = rooms.reduce((sum, r) => sum + participantCount(r), 0);
-    return { live, participants };
-  }, [rooms]);
+  const loadRoom = useCallback(
+    async (roomId: string) => {
+      setSelectedRoomId(roomId);
+      setRoomLoading(true);
+      setRoomReplays(undefined);
+      setAnalytics(undefined);
+
+      try {
+        const next = await authorizedRequest(async (token) => {
+          const [replays, roomAnalytics] = await Promise.all([
+            capture(() => listRoomReplays(token, roomId)),
+            capture(() => fetchRoomAnalytics(token, roomId)),
+          ]);
+          return { replays, roomAnalytics };
+        });
+        setRoomReplays(next.replays);
+        setAnalytics(next.roomAnalytics);
+      } catch (error) {
+        setRoomReplays({ ok: false, message: messageFromUnknown(error, 'Room replay data could not be loaded.') });
+      } finally {
+        setRoomLoading(false);
+      }
+    },
+    [authorizedRequest],
+  );
+
+  async function runReplayAction(replayId: string, action: 'process' | 'archive') {
+    if (!selectedRoomId) {
+      setActionError('Select a room before running a replay action.');
+      return;
+    }
+
+    setBusyReplay(`${action}:${replayId}`);
+    setActionError(undefined);
+    setNotice(undefined);
+
+    try {
+      const updated = await authorizedRequest((token) =>
+        action === 'process'
+          ? processRoomReplay(token, selectedRoomId, replayId)
+          : archiveRoomReplay(token, selectedRoomId, replayId),
+      );
+
+      if (!updated?.id) {
+        throw new Error('Replay action response did not include a replay.');
+      }
+
+      setRoomReplays((current) => {
+        if (!current?.ok) {
+          return current;
+        }
+
+        const exists = current.data.some((replay) => replay.id === updated.id);
+        return {
+          ok: true,
+          data: exists
+            ? current.data.map((replay) => (replay.id === updated.id ? updated : replay))
+            : [updated, ...current.data],
+        };
+      });
+      setNotice(`Replay ${updated.id} is ${updated.status}.`);
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Replay action failed.'));
+    } finally {
+      setBusyReplay(undefined);
+    }
+  }
 
   return (
-    <main style={pageStyle}>
-      <header style={headerStyle}>
-        <div>
-          <p style={eyebrowStyle}>Community</p>
-          <h1 style={titleStyle}>Active Rooms</h1>
-          <p style={detailStyle}>Live room telemetry from the rooms backend.</p>
+    <AdminPage
+      eyebrow="Rooms"
+      title="Active rooms"
+      description="Active rankings come from analytics. Replay actions use the rooms replay endpoints for the selected room. Empty sections mean the API returned no rows."
+      actions={
+        <AdminButton disabled={loading} onClick={() => void load()}>
+          {loading ? 'Refreshing...' : 'Refresh'}
+        </AdminButton>
+      }
+    >
+      <AdminPanel title="District filter">
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 320px) auto', gap: 12, alignItems: 'end' }}>
+          <AdminField label="District">
+            <input
+              value={district}
+              onChange={(event) => setDistrict(event.target.value)}
+              placeholder="Leave blank for the API default scope"
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminButton disabled={loading} onClick={() => void load()}>
+            Apply
+          </AdminButton>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={() => void load()} style={linkStyle}>Refresh</button>
-          <Link href="/" style={linkStyle}>Dashboard</Link>
-        </div>
-      </header>
+      </AdminPanel>
 
-      {state === 'loading' && <p style={detailStyle}>{message}</p>}
-      {state === 'error' && (
-        <div style={errorStyle} role="alert">{message} <button onClick={() => void load()} style={linkStyle}>Retry</button></div>
-      )}
+      {loadError ? <AdminAlert tone="error" message={loadError} /> : null}
+      {actionError ? <AdminAlert tone="error" message={actionError} /> : null}
+      {notice ? <AdminAlert tone="success" message={notice} /> : null}
 
-      {state === 'ready' && (
-        <>
-          <section style={summaryStyle}>
-            <Metric label="Rooms" value={String(rooms.length)} />
-            <Metric label="Live / active" value={String(totals.live)} />
-            <Metric label="Participants" value={String(totals.participants)} />
-          </section>
-          {rooms.length === 0 ? (
-            <p style={detailStyle}>No rooms returned.</p>
-          ) : (
-            <table style={tableStyle}>
-              <thead>
-                <tr>
-                  <th style={thStyle}>Room</th>
-                  <th style={thStyle}>Title</th>
-                  <th style={thStyle}>Status</th>
-                  <th style={thStyle}>Participants</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rooms.map((r, i) => (
-                  <tr key={pick(r, ['id']) + i}>
-                    <td style={tdStyle}>{pick(r, ['id'])}</td>
-                    <td style={tdStyle}>{pick(r, ['title', 'name', 'topic'])}</td>
-                    <td style={tdStyle}>{pick(r, ['status'])}</td>
-                    <td style={tdStyle}>{participantCount(r)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </>
-      )}
-    </main>
+      <EntitySection
+        title="Active rooms"
+        meta="GET /analytics/active/rooms"
+        loading={loading}
+        result={activeRooms}
+        emptyTitle="No active rooms returned"
+        emptyDetail="The analytics active-rooms endpoint returned an empty list."
+      />
+      <EntitySection
+        title="Active replays"
+        meta="GET /analytics/active/replays"
+        loading={loading}
+        result={activeReplays}
+        emptyTitle="No active replays returned"
+        emptyDetail="The analytics active-replays endpoint returned an empty list."
+      />
+
+      <AdminPanel
+        title="Room directory"
+        meta={directory?.ok ? returnedLabel(directory.data.length, 'rooms') : 'GET /rooms'}
+      >
+        {loading && !directory ? <AdminState title="Loading rooms" detail="Reading the rooms API." /> : null}
+        {directory && directory.ok === false ? <AdminAlert tone="error" message={directory.message} /> : null}
+        {directory?.ok && directory.data.length === 0 ? (
+          <AdminState title="No rooms returned" detail="The rooms list endpoint returned an empty list." />
+        ) : null}
+        {directory?.ok ? (
+          <div style={{ display: 'grid', gap: 10 }}>
+            {directory.data.map((room) => (
+              <div key={room.id} style={nestedCardStyle}>
+                <AdminFacts
+                  items={[
+                    { label: 'Room', value: textOrMissing(room.title) },
+                    { label: 'Id', value: textOrMissing(room.id) },
+                    { label: 'District', value: textOrMissing(room.district) },
+                    { label: 'Type', value: textOrMissing(room.type) },
+                    { label: 'Host', value: textOrMissing(room.hostId) },
+                    {
+                      label: 'Participants',
+                      value:
+                        typeof room.participantCount === 'number'
+                          ? String(room.participantCount)
+                          : typeof room.presence?.visibleCount === 'number'
+                            ? String(room.presence.visibleCount)
+                            : 'Not provided',
+                    },
+                  ]}
+                />
+                <div style={{ marginTop: 10 }}>
+                  <AdminButton tone={selectedRoomId === room.id ? 'selected' : 'default'} onClick={() => void loadRoom(room.id)}>
+                    {selectedRoomId === room.id ? 'Selected' : 'Open replay ops'}
+                  </AdminButton>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </AdminPanel>
+
+      <AdminPanel title="Replay operations" meta={selectedRoomId ? `Room ${selectedRoomId}` : 'Select a room'}>
+        {!selectedRoomId ? (
+          <AdminState title="No room selected" detail="Choose a room from the directory to load its replays." />
+        ) : null}
+        {roomLoading ? <AdminState title="Loading room replays" detail="Reading room replay and analytics endpoints." /> : null}
+        {analytics && analytics.ok === false ? <AdminAlert tone="error" message={analytics.message} /> : null}
+        {analytics?.ok ? (
+          <AdminFacts
+            items={[
+              { label: 'Title', value: textOrMissing(analytics.data.title) },
+              { label: 'Peak participants', value: textOrMissing(analytics.data.peakParticipants) },
+              { label: 'Unique participants', value: textOrMissing(analytics.data.uniqueParticipants) },
+              { label: 'Replay views', value: textOrMissing(analytics.data.replayViews) },
+              { label: 'Tracked events', value: textOrMissing(analytics.data.trackedEvents) },
+              { label: 'Average watch minutes', value: textOrMissing(analytics.data.averageWatchTimeMinutes) },
+            ]}
+          />
+        ) : null}
+        {roomReplays && roomReplays.ok === false ? <AdminAlert tone="error" message={roomReplays.message} /> : null}
+        {roomReplays?.ok && roomReplays.data.length === 0 ? (
+          <AdminState title="No replays returned" detail="This room's replay endpoint returned an empty list." />
+        ) : null}
+        {roomReplays?.ok
+          ? roomReplays.data.map((replay) => (
+              <div key={replay.id} style={nestedCardStyle}>
+                <AdminFacts
+                  items={[
+                    { label: 'Replay', value: textOrMissing(replay.title) },
+                    { label: 'Id', value: textOrMissing(replay.id) },
+                    { label: 'Status', value: textOrMissing(replay.status) },
+                    { label: 'Room', value: textOrMissing(replay.roomId) },
+                    { label: 'Creator', value: textOrMissing(replay.creatorId) },
+                    { label: 'Updated', value: formatWhen(replay.updatedAt) },
+                  ]}
+                />
+                <AdminToolbar>
+                  <AdminButton
+                    disabled={Boolean(busyReplay)}
+                    onClick={() => void runReplayAction(replay.id, 'process')}
+                  >
+                    {busyReplay === `process:${replay.id}` ? 'Processing...' : 'Process'}
+                  </AdminButton>
+                  <AdminButton
+                    disabled={Boolean(busyReplay)}
+                    onClick={() => void runReplayAction(replay.id, 'archive')}
+                  >
+                    {busyReplay === `archive:${replay.id}` ? 'Archiving...' : 'Archive'}
+                  </AdminButton>
+                </AdminToolbar>
+              </div>
+            ))
+          : null}
+      </AdminPanel>
+    </AdminPage>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function EntitySection({
+  title,
+  meta,
+  loading,
+  result,
+  emptyTitle,
+  emptyDetail,
+}: {
+  title: string;
+  meta: string;
+  loading: boolean;
+  result?: SectionResult<ActiveRoomRecord[]>;
+  emptyTitle: string;
+  emptyDetail: string;
+}) {
   return (
-    <article style={metricStyle}>
-      <div style={metricLabelStyle}>{label}</div>
-      <div style={metricValueStyle}>{value}</div>
-    </article>
+    <AdminPanel title={title} meta={result?.ok ? returnedLabel(result.data.length, 'rows') : meta}>
+      {loading && !result ? <AdminState title={`Loading ${title.toLowerCase()}`} detail="Waiting for analytics." /> : null}
+      {result && result.ok === false ? <AdminAlert tone="error" message={result.message} /> : null}
+      {result?.ok && result.data.length === 0 ? <AdminState title={emptyTitle} detail={emptyDetail} /> : null}
+      {result?.ok
+        ? result.data.map((entity) => (
+            <div key={entity.id} style={nestedCardStyle}>
+              <AdminFacts
+                items={[
+                  { label: 'Title', value: textOrMissing(entity.title) },
+                  { label: 'Id', value: textOrMissing(entity.id) },
+                  { label: 'Type', value: textOrMissing(entity.type) },
+                  { label: 'District', value: textOrMissing(entity.district) },
+                  { label: 'Creator', value: textOrMissing(entity.creatorId) },
+                  { label: 'Score', value: textOrMissing(entity.score) },
+                  { label: 'Last activity', value: formatWhen(entity.lastActivityAt) },
+                ]}
+              />
+              <MetricList metrics={entity.metrics} />
+              {entity.rankReasons?.length ? (
+                <p style={{ margin: '10px 0 0', color: '#5D665F', fontSize: 13, lineHeight: 1.45 }}>
+                  {entity.rankReasons.join(' · ')}
+                </p>
+              ) : null}
+            </div>
+          ))
+        : null}
+    </AdminPanel>
   );
 }
 
-const pageStyle = {
-  minHeight: '100vh', padding: 32, background: '#F6F7F4', color: '#1F2923',
-  fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-} as const;
-const headerStyle = { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 16, alignItems: 'flex-end', marginBottom: 18 } as const;
-const eyebrowStyle = { margin: '0 0 8px', color: '#647067', fontSize: 13, fontWeight: 800, textTransform: 'uppercase' as const } as const;
-const titleStyle = { margin: 0, color: '#17211B', fontSize: 32, lineHeight: 1.15 } as const;
-const detailStyle = { margin: '10px 0 0', color: '#5D665F', fontSize: 15, lineHeight: 1.5 } as const;
-const linkStyle = { display: 'inline-flex', alignItems: 'center', minHeight: 34, padding: '7px 10px', border: '1px solid #B9C8B8', borderRadius: 6, background: '#FFFFFF', color: '#223027', fontSize: 13, fontWeight: 800, textDecoration: 'none', cursor: 'pointer' } as const;
-const summaryStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 16 } as const;
-const metricStyle = { padding: 16, border: '1px solid #DDE3DA', borderRadius: 8, background: '#FFFFFF' } as const;
-const metricLabelStyle = { color: '#637065', fontSize: 12, fontWeight: 800, textTransform: 'uppercase' as const } as const;
-const metricValueStyle = { marginTop: 6, color: '#17211B', fontSize: 28, fontWeight: 800 } as const;
-const errorStyle = { margin: '12px 0', padding: '12px 16px', border: '1px solid #E2B4B4', borderRadius: 8, background: '#FBEAEA', color: '#7C2D12' } as const;
-const tableStyle = { width: '100%', marginTop: 12, borderCollapse: 'collapse' as const, background: '#FFFFFF', border: '1px solid #DDE3DA', borderRadius: 8 } as const;
-const thStyle = { textAlign: 'left' as const, padding: '10px 12px', borderBottom: '1px solid #DDE3DA', color: '#637065', fontSize: 12, textTransform: 'uppercase' as const } as const;
-const tdStyle = { padding: '10px 12px', borderBottom: '1px solid #EEF1ED', fontSize: 14 } as const;
+function MetricList({ metrics }: { metrics?: Record<string, number> }) {
+  const entries = Object.entries(metrics ?? {}).filter(([, value]) => typeof value === 'number' && Number.isFinite(value));
+
+  if (entries.length === 0) {
+    return <p style={{ margin: '10px 0 0', color: '#647067', fontSize: 13 }}>No metrics were returned.</p>;
+  }
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      <AdminFacts items={entries.map(([key, value]) => ({ label: key, value: String(value) }))} />
+    </div>
+  );
+}
+
+async function capture<T>(work: () => Promise<T>): Promise<SectionResult<T>> {
+  try {
+    return { ok: true, data: await work() };
+  } catch (error) {
+    if (isUnauthorized(error)) {
+      throw error;
+    }
+
+    return { ok: false, message: messageFromUnknown(error, 'Request failed.') };
+  }
+}
+
+function isUnauthorized(error: unknown) {
+  return Boolean(
+    error &&
+      typeof error === 'object' &&
+      'status' in error &&
+      (error as { status?: number }).status === 401,
+  );
+}
+
+const nestedCardStyle = {
+  marginTop: 12,
+  padding: 12,
+  border: '1px solid #E1E5DD',
+  borderRadius: 8,
+  background: '#FBFCFA',
+};

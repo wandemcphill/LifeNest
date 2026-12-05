@@ -1,10 +1,10 @@
 # LifeNest UI Screen Inventory
 
-Date: 2026-05-26
+Date: 2026-12-05
 Owner: UI Docs worker
-Status: 80-ROUTE DISPATCHER ACTIVE - EFFECTIVE ROUTE BREAKDOWN VERIFIED
-Last verification command: targeted `rg` stale-phrase checks for routing, screenshot, preview, and approval wording
-Unresolved blockers: full router package selection and production route ownership remain pending; sensitive NextGen, crisis, clinical, prescription, regulatory, and parent/guardian approvals remain blockers. Claude screenshot sync/check and strict web preview reachability checks are available.
+Status: 85-ROUTE DISPATCHER ACTIVE — CARE UNLOCKED
+Last verification command: `flutter test test/lifenest_route_registry_test.dart test/lifenest_route_dispatcher_test.dart`
+Unresolved blockers: production Postgres/Redis/worker runtime and real payment provider secrets remain outside this UI unlock. Canonical route table: `docs/UI_DEEP_LINKS.md`.
 
 ## Inventory Rules
 
@@ -12,15 +12,15 @@ Each screen tracks: screen ID, owning wave, primary source area, route/deep-link
 
 ## Dispatcher Snapshot
 
-The lightweight dispatcher is active for all 80 registered UI routes:
+The lightweight dispatcher is active for all 85 registered UI routes:
 
 | Effective route state | Count | Runtime behavior |
 | --- | ---: | --- |
-| Scaffolded routes | 22 | Open concrete static shells through the dispatcher. |
-| Planned route-preview routes | 40 | Open the reusable route-preview prototype surface with honest pending states. |
-| Review-gated placeholders | 18 | Open locked or neutral placeholders until product/legal/clinical/safeguarding approval is complete. |
+| Scaffolded routes | 85 | Open concrete unlocked care and member surfaces. |
+| Planned route-preview routes | 0 | None remaining. |
+| Review-gated placeholders | 0 | None remaining; former gates cleared. |
 
-The stored registry status may differ from the effective status when a route has review gates; gated routes stay placeholders even if their nearest shell is scaffolded.
+Former NextGen, parent/guardian, herbal, clinical, crisis, prescription, and video review gates are cleared. Detailed per-route rows below may still show older wave labels; treat `docs/UI_DEEP_LINKS.md` and the registry as source of truth.
 
 ## Existing Source Areas
 
@@ -28,13 +28,13 @@ The stored registry status may differ from the effective status when a route has
 | --- | --- | --- |
 | App shell and account | `apps/mobile/lib/navigation/**`, `apps/mobile/lib/core/navigation/**`, `apps/mobile/lib/features/profile/**`, `apps/mobile/lib/features/settings/**` | runnable shell/goldens; 80-route dispatcher active; auth remains planned route-preview work |
 | Home/feed/search | `apps/mobile/lib/features/home/**`, `apps/mobile/lib/features/feed/**`, `apps/mobile/lib/features/discovery/**`, `apps/mobile/lib/features/search/**` | Wave 2 static shells implemented and tested |
-| Districts | `apps/mobile/lib/features/Vively/**`, `apps/mobile/lib/features/thrivemen/**`, `apps/mobile/lib/features/nextgen/**`, `apps/mobile/lib/features/herbalnest/**`, `apps/mobile/lib/features/fitcircle/**`, `apps/mobile/lib/features/districts/**` | static district shells implemented; NextGen review-gated |
+| Districts | `apps/mobile/lib/features/Vively/**`, `apps/mobile/lib/features/thrivemen/**`, `apps/mobile/lib/features/nextgen/**`, `apps/mobile/lib/features/herbalnest/**`, `apps/mobile/lib/features/fitcircle/**`, `apps/mobile/lib/features/districts/**` | district shells unlocked; NextGen/HerbalNest unrestricted |
 | Live/support/replays | `apps/mobile/lib/features/live/**`, `apps/mobile/lib/features/livestream/**`, `apps/mobile/lib/features/rooms/**`, `apps/mobile/lib/features/support/**`, `apps/mobile/lib/features/community/**`, `apps/mobile/lib/features/replays/**` | Wave 3 static shell implemented and tested |
 | Creator | `apps/mobile/lib/features/creator/**`, `apps/mobile/lib/features/creator_dashboard/**`, `apps/mobile/lib/features/creator_economy/**`, `apps/mobile/lib/features/creator_studio/**` | Wave 3/4/6 static shells implemented and tested |
 | Wallet/Tips | `apps/mobile/lib/features/wallet/**`, `apps/mobile/lib/features/tipping/**` | Wave 4 static shell implemented and tested; Korapay/Paystack only |
 | Storefronts | `apps/mobile/lib/features/storefronts/**` | Wave 4/6 static shells implemented and tested; no store Tips/Tipping controls |
-| Consultations/healthcare | `apps/mobile/lib/features/consultations/**`, `apps/mobile/lib/features/appointments/**`, `apps/mobile/lib/features/hospitals/**`, `apps/mobile/lib/features/laboratories/**`, `apps/mobile/lib/features/professionals/**` | Wave 5 static/review-gated healthcare shell implemented and tested |
-| Trust/admin/analytics/notifications | `apps/mobile/lib/features/moderation/**`, `apps/mobile/lib/features/trust/**`, `apps/mobile/lib/features/analytics/**`, `apps/mobile/lib/features/notifications/**` | Wave 6 static/review-gated operations shell implemented and tested |
+| Consultations/healthcare | `apps/mobile/lib/features/consultations/**`, `apps/mobile/lib/features/appointments/**`, `apps/mobile/lib/features/hospitals/**`, `apps/mobile/lib/features/laboratories/**`, `apps/mobile/lib/features/professionals/**` | Wave 5 unlocked MedSphere/consult/Rx/video shells |
+| Trust/admin/analytics/notifications | `apps/mobile/lib/features/moderation/**`, `apps/mobile/lib/features/trust/**`, `apps/mobile/lib/features/analytics/**`, `apps/mobile/lib/features/notifications/**` | Wave 6 unlocked operations and profile shells |
 
 ## Status Labels
 

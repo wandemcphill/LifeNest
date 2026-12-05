@@ -4,12 +4,6 @@ Date: 2026-06-04
 
 Scope: THREAD O audit of LifeNest upload, media, avatar, video, image, audio, attachment, creator media, consultation attachment, and chat attachment readiness from Flutter through API and persistence. This is a production-readiness validation only. No storage implementation or feature work was added.
 
-## Superseded Stage 6 Update
-
-This report is retained as the historical pre-implementation audit. Current source state has moved past the stub-only verdict: `StorageService` now exposes local, R2, and S3-compatible providers; local storage supports HMAC upload/download plus direct byte writes; R2/S3 providers support SigV4 signed URL intents and server-side SigV4 object PUT/GET/DELETE for worker media execution; media scan/transcode/manifest/quarantine/delete gates are wired at source level. Use `docs/MEDIA_STORAGE_HARDENING.md` and `docs/nestreel/media-upload-readiness.md` for the current readiness map.
-
-Remaining storage launch blockers are no longer "no signer/no writer"; they are live credential/bucket/CDN certification, production scanner/codec validation, provider object verification drills, mobile upload UX, and feed-publication transaction evidence.
-
 ## Executive Verdict
 
 Production storage readiness: FAIL.

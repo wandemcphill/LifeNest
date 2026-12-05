@@ -3,9 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 enum DistrictCode {
@@ -262,28 +261,6 @@ enum RoomMode {
   replay
 }
 
-enum RoomAccessType {
-  FREE
-  SUBSCRIPTION
-  ONE_TIME
-  INVITE_ONLY
-}
-
-enum RoomAccessGrantType {
-  purchase
-  invite
-}
-
-enum RoomModerationActionType {
-  ban
-  unban
-  kick
-  mute
-  unmute
-  deafen
-  undeafen
-}
-
 enum RoomStatus {
   draft
   scheduled
@@ -374,6 +351,13 @@ enum TipRecipientType {
   creator
   professional
   user
+}
+
+enum SubscriptionTargetType {
+  creator
+  replay_course
+  storefront
+  district
 }
 
 enum ConsultationStatus {
@@ -543,25 +527,6 @@ enum CoinReason {
   admin_deduction
   reversal
   expiry
-  purchase
-  purchase_reversal
-  conversion
-  tip_sent
-  tip_received
-}
-
-enum CoinPurchaseStatus {
-  pending
-  processing
-  succeeded
-  failed
-  reversed
-}
-
-enum CoinConversionStatus {
-  pending
-  succeeded
-  failed
 }
 
 enum NestReelTrustTier {
@@ -632,73 +597,71 @@ model User {
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
 
-  refreshTokens                  RefreshToken[]
-  otpChallenges                  OtpChallenge[]
-  deviceSessions                 DeviceSession[]
-  trustedDevices                 TrustedDevice[]
-  recoveryQuestions              RecoveryQuestion[]
-  loginAttempts                  LoginAttempt[]
-  securityEvents                 SecurityEvent[]
-  creatorProfile                 CreatorProfile?
-  professionalProfile            ProfessionalProfile?
-  hostedRooms                    Room[]                           @relation("RoomHost")
-  roomAccessGrants               RoomAccessGrant[]
-  supportParticipants            SupportParticipant[]
-  supportMessages                SupportThreadMessage[]
-  stageRequests                  StageRequest[]
-  wallets                        Wallet[]
-  sentTips                       Tip[]                            @relation("TipsSent")
-  receivedTips                   Tip[]                            @relation("TipsReceived")
-  paymentTransactions            PaymentTransaction[]
-  payouts                        Payout[]
-  subscriptions                  Subscription[]
-  replayCourses                  ReplayCourse[]
-  consultationsAsPatient         Consultation[]                   @relation("PatientConsultations")
-  consultationsAsProfessional    Consultation[]                   @relation("ProfessionalConsultations")
-  prescriptionsAsPatient         Prescription[]                   @relation("PatientPrescriptions")
-  prescriptionsAsProfessional    Prescription[]                   @relation("ProfessionalPrescriptions")
-  orderedMedicalTests            MedicalTest[]                    @relation("OrderedMedicalTests")
-  patientMedicalTests            MedicalTest[]                    @relation("PatientMedicalTests")
-  crisisHandoffsAsPatient        CrisisHandoff[]                  @relation("CrisisHandoffPatient")
-  crisisHandoffsAsResponder      CrisisHandoff[]                  @relation("CrisisHandoffResponder")
-  guardianAccessAsGuardian       GuardianAccessGrant[]            @relation("GuardianAccessGuardian")
-  guardianAccessAsDependent      GuardianAccessGrant[]            @relation("GuardianAccessDependent")
-  medicalEntities                MedicalEntity[]
-  submittedVerifications         VerificationRequest[]            @relation("SubmittedVerifications")
-  reviewedVerifications          VerificationRequest[]            @relation("ReviewedVerifications")
-  assignedModerationCases        ModerationCase[]                 @relation("AssignedModerationCases")
-  analyticsEvents                AnalyticsEvent[]
-  auditLogs                      AuditLog[]
-  consentGrants                  ConsentGrant[]
-  sensitiveHealthRecords         SensitiveHealthRecord[]
-  coinWallet                     CoinWallet?
-  coinPurchases                  CoinPurchase[]
-  coinConversions                CoinConversion[]
-  healthcareRoomParticipants     HealthcareRoomParticipant[]      @relation("HealthcareRoomParticipantUser")
-  healthcareRoomConsentRecords   HealthcareRoomConsentRecord[]    @relation("HealthcareRoomConsentUser")
-  healthcareRoomConsentActors    HealthcareRoomConsentRecord[]    @relation("HealthcareRoomConsentActor")
+  refreshTokens               RefreshToken[]
+  otpChallenges               OtpChallenge[]
+  deviceSessions              DeviceSession[]
+  trustedDevices              TrustedDevice[]
+  recoveryQuestions           RecoveryQuestion[]
+  loginAttempts               LoginAttempt[]
+  securityEvents              SecurityEvent[]
+  creatorProfile              CreatorProfile?
+  professionalProfile         ProfessionalProfile?
+  hostedRooms                 Room[]                  @relation("RoomHost")
+  supportParticipants         SupportParticipant[]
+  supportMessages             SupportThreadMessage[]
+  stageRequests               StageRequest[]
+  wallets                     Wallet[]
+  sentTips                    Tip[]                   @relation("TipsSent")
+  receivedTips                Tip[]                   @relation("TipsReceived")
+  paymentTransactions         PaymentTransaction[]
+  payouts                     Payout[]
+  subscriptions               Subscription[]
+  replayCourses               ReplayCourse[]
+  consultationsAsPatient      Consultation[]          @relation("PatientConsultations")
+  consultationsAsProfessional Consultation[]          @relation("ProfessionalConsultations")
+  prescriptionsAsPatient      Prescription[]          @relation("PatientPrescriptions")
+  prescriptionsAsProfessional Prescription[]          @relation("ProfessionalPrescriptions")
+  orderedMedicalTests         MedicalTest[]           @relation("OrderedMedicalTests")
+  patientMedicalTests         MedicalTest[]           @relation("PatientMedicalTests")
+  medicalEntities             MedicalEntity[]
+  submittedVerifications      VerificationRequest[]   @relation("SubmittedVerifications")
+  reviewedVerifications       VerificationRequest[]   @relation("ReviewedVerifications")
+  storefronts                 Storefront[]
+  storeFollows                StoreFollower[]
+  storeRatings                StoreRating[]           @relation("UserStoreRatings")
+  ownerRatings                StoreRating[]           @relation("OwnerStoreRatings")
+  orders                      Order[]
+  assignedModerationCases     ModerationCase[]        @relation("AssignedModerationCases")
+  analyticsEvents             AnalyticsEvent[]
+  auditLogs                   AuditLog[]
+  consentGrants               ConsentGrant[]
+  sensitiveHealthRecords      SensitiveHealthRecord[]
+  coinWallet                  CoinWallet?
+  healthcareRoomParticipants  HealthcareRoomParticipant[] @relation("HealthcareRoomParticipantUser")
+  healthcareRoomConsentRecords HealthcareRoomConsentRecord[] @relation("HealthcareRoomConsentUser")
+  healthcareRoomConsentActors HealthcareRoomConsentRecord[] @relation("HealthcareRoomConsentActor")
   healthcareRoomReportsSubmitted HealthcareRoomModerationReport[] @relation("HealthcareRoomReportReporter")
-  healthcareRoomReportsSubject   HealthcareRoomModerationReport[] @relation("HealthcareRoomReportSubject")
+  healthcareRoomReportsSubject HealthcareRoomModerationReport[] @relation("HealthcareRoomReportSubject")
 
   @@index([role])
   @@index([guardianId])
 }
 
 model RefreshToken {
-  id               String    @id @default(uuid())
-  userId           String
-  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash        String    @unique
-  deviceId         String?
-  expiresAt        DateTime
-  revokedAt        DateTime?
-  rotatedTo        String?
-  trusted          Boolean   @default(false)
-  biometricEnabled Boolean   @default(false)
-  suspiciousScore  Int       @default(0)
-  pinVerifiedAt    DateTime?
-  lastUsedAt       DateTime?
-  createdAt        DateTime  @default(now())
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  deviceId  String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  rotatedTo String?
+  trusted   Boolean   @default(false)
+  biometricEnabled Boolean @default(false)
+  suspiciousScore Int @default(0)
+  pinVerifiedAt DateTime?
+  lastUsedAt DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([userId])
   @@index([userId, deviceId])
@@ -834,70 +797,43 @@ model CreatorProfile {
 }
 
 model Room {
-  id                     String                  @id @default(uuid())
+  id                     String       @id @default(uuid())
   title                  String
   description            String?
   district               DistrictCode
   hostId                 String
-  host                   User                    @relation("RoomHost", fields: [hostId], references: [id], onDelete: Restrict)
+  host                   User         @relation("RoomHost", fields: [hostId], references: [id], onDelete: Restrict)
   roomType               RoomType
-  mode                   RoomMode                @default(live)
-  status                 RoomStatus              @default(draft)
+  mode                   RoomMode     @default(live)
+  status                 RoomStatus   @default(draft)
   healthcareType         HealthcareRoomType?
   healthcareLifecycle    HealthcareRoomLifecycle @default(scheduled)
-  creatorLiveEnabled     Boolean                 @default(false)
-  isAnonymousDefault     Boolean                 @default(false)
-  participantNamesHidden Boolean                 @default(false)
-  creatorOwnsStage       Boolean                 @default(true)
-  recordingEnabled       Boolean                 @default(false)
-  replayAccess           String                  @default("free")
-  accessType             RoomAccessType          @default(FREE)
-  accessPriceNgn         Decimal?                @db.Decimal(20, 2)
+  creatorLiveEnabled     Boolean      @default(false)
+  isAnonymousDefault     Boolean      @default(false)
+  participantNamesHidden Boolean      @default(false)
+  creatorOwnsStage       Boolean      @default(true)
+  recordingEnabled       Boolean      @default(false)
+  replayAccess           String       @default("free")
   scheduledAt            DateTime?
   startedAt              DateTime?
   endedAt                DateTime?
-  createdAt              DateTime                @default(now())
-  updatedAt              DateTime                @updatedAt
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
 
-  participants                SupportParticipant[]
-  messages                    SupportThreadMessage[]
-  stageRequests               StageRequest[]
-  replayAssets                ReplayAsset[]
-  tips                        Tip[]
-  healthcareParticipants      HealthcareRoomParticipant[]
-  healthcareConsentRecords    HealthcareRoomConsentRecord[]
-  healthcareLifecycleEvents   HealthcareRoomLifecycleEvent[]
+  participants  SupportParticipant[]
+  messages      SupportThreadMessage[]
+  stageRequests StageRequest[]
+  replayAssets  ReplayAsset[]
+  tips          Tip[]
+  healthcareParticipants HealthcareRoomParticipant[]
+  healthcareConsentRecords HealthcareRoomConsentRecord[]
+  healthcareLifecycleEvents HealthcareRoomLifecycleEvent[]
   healthcareModerationReports HealthcareRoomModerationReport[]
-  accessGrants                RoomAccessGrant[]
 
   @@index([district])
   @@index([hostId])
   @@index([roomType, status])
   @@index([healthcareType, healthcareLifecycle])
-}
-
-// Phase 8: per-user entitlement to a non-FREE room. Covers ONE_TIME purchases
-// and INVITE_ONLY invites. SUBSCRIPTION access is resolved via the Subscription
-// model (Phase 9). One active grant per (room, user, type).
-model RoomAccessGrant {
-  id        String              @id @default(uuid())
-  roomId    String
-  room      Room                @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  grantType RoomAccessGrantType
-  reference String?             @unique
-  amountNgn Decimal?            @db.Decimal(20, 2)
-  invitedBy String?
-  revokedAt DateTime?
-  expiresAt DateTime?
-  metadata  Json?
-  createdAt DateTime            @default(now())
-  updatedAt DateTime            @updatedAt
-
-  @@unique([roomId, userId, grantType])
-  @@index([userId])
-  @@index([roomId])
 }
 
 model HealthcareRoomParticipant {
@@ -921,13 +857,13 @@ model HealthcareRoomParticipant {
 }
 
 model HealthcareRoomConsentRecord {
-  id            String                        @id @default(uuid())
+  id            String                         @id @default(uuid())
   roomId        String
-  room          Room                          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  room          Room                           @relation(fields: [roomId], references: [id], onDelete: Cascade)
   userId        String
-  user          User                          @relation("HealthcareRoomConsentUser", fields: [userId], references: [id], onDelete: Cascade)
+  user          User                           @relation("HealthcareRoomConsentUser", fields: [userId], references: [id], onDelete: Cascade)
   actorId       String?
-  actor         User?                         @relation("HealthcareRoomConsentActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actor         User?                          @relation("HealthcareRoomConsentActor", fields: [actorId], references: [id], onDelete: SetNull)
   consentKind   HealthcareRoomConsentKind
   decision      HealthcareRoomConsentDecision
   policyVersion String
@@ -936,7 +872,7 @@ model HealthcareRoomConsentRecord {
   ipAddress     String?
   deviceId      String?
   metadata      Json?
-  createdAt     DateTime                      @default(now())
+  createdAt     DateTime                       @default(now())
 
   @@index([roomId, userId, consentKind, createdAt])
   @@index([userId, consentKind, decision])
@@ -1047,9 +983,6 @@ model Wallet {
   availableBalance Decimal  @default(0) @db.Decimal(20, 2)
   pendingBalance   Decimal  @default(0) @db.Decimal(20, 2)
   heldBalance      Decimal  @default(0) @db.Decimal(20, 2)
-  // Optimistic-concurrency token for the durable balance authority
-  // (PrismaWalletDurableBalanceStore). Incremented on every committed mutation.
-  balanceVersion   Int      @default(0)
   lastEntryHash    String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -1060,21 +993,6 @@ model Wallet {
 
   @@unique([userId, accountType, currency])
   @@index([userId])
-}
-
-// Idempotency marker for durable wallet balance mutations. One row per applied
-// businessKey; replays return the recorded result instead of re-applying.
-model WalletBalanceMutation {
-  id           String   @id @default(uuid())
-  businessKey  String   @unique
-  walletKey    String
-  direction    String
-  amount       Decimal  @db.Decimal(20, 2)
-  balanceAfter Decimal  @db.Decimal(20, 2)
-  version      Int
-  createdAt    DateTime @default(now())
-
-  @@index([walletKey, createdAt])
 }
 
 model LedgerEntry {
@@ -1099,34 +1017,34 @@ model LedgerEntry {
 }
 
 model Tip {
-  id                   String           @id @default(uuid())
-  senderId             String
-  sender               User             @relation("TipsSent", fields: [senderId], references: [id], onDelete: Restrict)
-  recipientId          String
-  recipient            User?            @relation("TipsReceived", fields: [recipientId], references: [id], onDelete: Restrict)
-  recipientType        TipRecipientType
-  roomId               String?
-  room                 Room?            @relation(fields: [roomId], references: [id], onDelete: SetNull)
-  amount               Decimal          @db.Decimal(20, 2)
-  currency             String           @default("NGN")
-  platformFee          Decimal          @db.Decimal(20, 2)
-  creatorAmount        Decimal          @db.Decimal(20, 2)
-  reference            String           @unique
-  idempotencyKey       String?          @unique
-  requestHash          String?
-  status               String           @default("accepted")
-  contextType          String           @default("nestreel")
-  contentType          String?
-  contentId            String?
-  note                 String?
-  senderReceipt        Json?
-  creatorReceipt       Json?
-  safetySnapshot       Json?
-  walletLedgerEntryIds String[]         @default([])
-  auditEventId         String?
-  metadata             Json?
-  createdAt            DateTime         @default(now())
-  updatedAt            DateTime         @updatedAt
+  id            String           @id @default(uuid())
+  senderId      String
+  sender        User             @relation("TipsSent", fields: [senderId], references: [id], onDelete: Restrict)
+  recipientId   String
+  recipient     User?            @relation("TipsReceived", fields: [recipientId], references: [id], onDelete: Restrict)
+  recipientType TipRecipientType
+  roomId        String?
+  room          Room?            @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  amount        Decimal          @db.Decimal(20, 2)
+  currency      String           @default("NGN")
+  platformFee   Decimal          @db.Decimal(20, 2)
+  creatorAmount Decimal          @db.Decimal(20, 2)
+  reference     String           @unique
+  idempotencyKey String?          @unique
+  requestHash   String?
+  status        String           @default("accepted")
+  contextType   String           @default("nestreel")
+  contentType   String?
+  contentId     String?
+  note          String?
+  senderReceipt Json?
+  creatorReceipt Json?
+  safetySnapshot Json?
+  walletLedgerEntryIds String[]   @default([])
+  auditEventId  String?
+  metadata      Json?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 
   creatorEarnings CreatorEarningsEntry?
 
@@ -1138,80 +1056,39 @@ model Tip {
 }
 
 model AppreciationIdempotencyRecord {
-  id          String   @id @default(uuid())
-  key         String   @unique
-  senderId    String
-  requestHash String
-  status      String   @default("accepted")
-  tipId       String?  @unique
-  response    Json
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String   @id @default(uuid())
+  key            String   @unique
+  senderId       String
+  requestHash    String
+  status         String   @default("accepted")
+  tipId          String?  @unique
+  response       Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([senderId, createdAt])
 }
 
 model CreatorEarningsEntry {
-  id            String           @id @default(uuid())
-  tipId         String           @unique
-  tip           Tip              @relation(fields: [tipId], references: [id], onDelete: Restrict)
-  recipientId   String
-  recipientType TipRecipientType
-  grossAmount   Decimal          @db.Decimal(20, 2)
-  platformFee   Decimal          @db.Decimal(20, 2)
-  creatorAmount Decimal          @db.Decimal(20, 2)
-  currency      String           @default("NGN")
-  // pending -> releasing (claimed by one worker via CAS) -> released.
-  status        String           @default("pending")
-  holdUntil     DateTime
-  availableAt   DateTime?
-  receipt       Json
-  metadata      Json?
-  // R5 release saga: the deterministic wallet business key that credits the
-  // creator exactly once, and the resulting durable ledger entry id. The wallet
-  // durable store dedupes by this reference, so re-running the release job (after
-  // a crash, retry, or concurrent worker) credits the creator at most once.
-  releaseReference    String?    @unique
-  releaseLedgerEntryId String?
-  releaseLeaseOwner   String?
-  releaseLeaseUntil   DateTime?
-  releasedAt          DateTime?
-  releaseAttempts     Int        @default(0)
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  id             String   @id @default(uuid())
+  tipId          String   @unique
+  tip            Tip      @relation(fields: [tipId], references: [id], onDelete: Restrict)
+  recipientId    String
+  recipientType  TipRecipientType
+  grossAmount    Decimal  @db.Decimal(20, 2)
+  platformFee    Decimal  @db.Decimal(20, 2)
+  creatorAmount  Decimal  @db.Decimal(20, 2)
+  currency       String   @default("NGN")
+  status         String   @default("pending")
+  holdUntil      DateTime
+  availableAt    DateTime?
+  receipt        Json
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([recipientId, status, createdAt])
   @@index([holdUntil, status])
-  @@index([status, releaseLeaseUntil])
-}
-
-// R4 — Tipping reconciliation marker. When a crash lands between the wallet
-// debit/credit and the Tip+CreatorEarningsEntry transaction, the sweeper finds an
-// orphaned `tip:<idempotencyKey>:sender_debit` ledger entry with no Tip row and
-// REVERSES the money (safest option: no fabricated domain state, exact balance
-// conservation). One row per appreciation idempotencyKey makes the reversal claim
-// atomic and crash-/multi-instance-safe; the actual money movement is additionally
-// idempotent via the wallet store's deterministic reversal business keys.
-model TipReconciliation {
-  id                        String    @id @default(uuid())
-  businessKey               String    @unique // appreciation idempotencyKey
-  senderId                  String
-  reference                 String // the orphaned sender_debit reference
-  grossAmount               Decimal   @db.Decimal(20, 2)
-  platformFee               Decimal   @db.Decimal(20, 2)
-  currency                  String    @default("NGN")
-  // reversing -> reversed (money unwound) | resolved (a Tip turned up; no-op).
-  status                    String    @default("reversing")
-  senderReversalReference   String?
-  platformReversalReference String?
-  leaseOwner                String?
-  leaseUntil                DateTime?
-  detectedAt                DateTime  @default(now())
-  reversedAt                DateTime?
-  createdAt                 DateTime  @default(now())
-  updatedAt                 DateTime  @updatedAt
-
-  @@index([status, detectedAt])
 }
 
 model PaymentTransaction {
@@ -1238,26 +1115,26 @@ model PaymentTransaction {
 }
 
 model PaymentWebhookReceipt {
-  id                   String                  @id @default(uuid())
-  provider             PaymentProvider
-  eventId              String
-  key                  String                  @unique
-  processingStatus     WebhookProcessingStatus @default(received)
+  id                String          @id @default(uuid())
+  provider          PaymentProvider
+  eventId           String
+  key               String          @unique
+  processingStatus  WebhookProcessingStatus @default(received)
   transactionReference String?
-  providerEvent        String?
-  providerStatus       String?
-  receivedCount        Int                     @default(1)
-  duplicateCount       Int                     @default(0)
-  processingAttempts   Int                     @default(0)
-  signatureVerified    Boolean                 @default(false)
-  payload              Json?
-  lastError            String?
-  claimedAt            DateTime?
-  leaseUntil           DateTime?
-  appliedAt            DateTime?
-  failedAt             DateTime?
-  firstReceivedAt      DateTime                @default(now())
-  lastReceivedAt       DateTime                @default(now())
+  providerEvent     String?
+  providerStatus    String?
+  receivedCount     Int             @default(1)
+  duplicateCount    Int             @default(0)
+  processingAttempts Int            @default(0)
+  signatureVerified Boolean         @default(false)
+  payload           Json?
+  lastError         String?
+  claimedAt         DateTime?
+  leaseUntil        DateTime?
+  appliedAt         DateTime?
+  failedAt          DateTime?
+  firstReceivedAt   DateTime        @default(now())
+  lastReceivedAt    DateTime        @default(now())
 
   @@unique([provider, eventId])
   @@index([processingStatus, leaseUntil])
@@ -1265,51 +1142,28 @@ model PaymentWebhookReceipt {
   @@index([provider, lastReceivedAt])
 }
 
-// Durable payout/transfer webhook inbox. Mirrors PaymentWebhookReceipt so that
-// payout finalization is deduplicated across restarts and multiple instances
-// (the previous in-memory Set lost all dedup state on restart and was not
-// shared between workers, allowing a provider retry storm to double-finalize).
-model PayoutWebhookInbox {
-  id              String          @id @default(uuid())
-  provider        PaymentProvider
-  providerEventId String
-  key             String          @unique
-  status          String          @default("processing") // processing | processed
-  reference       String?
-  providerStatus  String?
-  leaseOwner      String?
-  leaseUntil      DateTime?
-  receivedCount   Int             @default(1)
-  receivedAt      DateTime        @default(now())
-  processedAt     DateTime?
-
-  @@unique([provider, providerEventId])
-  @@index([status, leaseUntil])
-  @@index([provider, receivedAt])
-}
-
 model OperationalOutboxEvent {
-  id             String    @id @default(uuid())
-  aggregateType  String
-  aggregateId    String
-  eventType      String
-  idempotencyKey String    @unique
-  payload        Json
-  status         String    @default("pending")
-  attempts       Int       @default(0)
-  lastError      String?
-  availableAt    DateTime  @default(now())
-  processedAt    DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id              String   @id @default(uuid())
+  aggregateType   String
+  aggregateId     String
+  eventType       String
+  idempotencyKey  String   @unique
+  payload         Json
+  status          String   @default("pending")
+  attempts        Int      @default(0)
+  lastError       String?
+  availableAt     DateTime @default(now())
+  processedAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@index([status, availableAt])
   @@index([aggregateType, aggregateId])
 }
 
 model InAppNotification {
-  id             String    @id
-  dedupeKey      String?   @unique
+  id             String   @id
+  dedupeKey      String?  @unique
   userId         String
   type           String
   title          String
@@ -1317,20 +1171,20 @@ model InAppNotification {
   payload        Json
   metadata       Json?
   channels       Json
-  priority       String    @default("normal")
+  priority       String   @default("normal")
   tags           Json
-  safetyCritical Boolean   @default(false)
+  safetyCritical Boolean  @default(false)
   pacing         Json
-  state          String    @default("unread")
-  status         String    @default("queued")
+  state          String   @default("unread")
+  status         String   @default("queued")
   scheduledFor   DateTime?
   deliveredAt    DateTime?
   readAt         DateTime?
   archivedAt     DateTime?
   deletedAt      DateTime?
   failureReason  String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([userId, state, createdAt])
   @@index([userId, readAt])
@@ -1339,13 +1193,13 @@ model InAppNotification {
 }
 
 model DistributedLease {
-  id         String   @id @default(uuid())
-  resource   String   @unique
-  ownerId    String
-  leaseUntil DateTime
-  metadata   Json?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id          String   @id @default(uuid())
+  resource    String   @unique
+  ownerId     String
+  leaseUntil  DateTime
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([leaseUntil])
 }
@@ -1387,28 +1241,28 @@ model EscrowFeeTier {
 }
 
 model EscrowTransaction {
-  id                 String                         @id @default(uuid())
-  protectedReference String                         @unique
-  paymentReference   String?                        @unique
-  buyerId            String
-  recipientId        String
-  recipientType      String
-  entityType         ProtectedTransactionEntityType
-  entityId           String
-  status             EscrowTransactionStatus        @default(awaiting_payment)
-  protectionMode     TransactionProtectionMode
-  principalAmount    Decimal                        @db.Decimal(20, 2)
-  escrowFeeAmount    Decimal                        @default(0) @db.Decimal(20, 2)
-  totalPaymentAmount Decimal                        @db.Decimal(20, 2)
-  currency           String                         @default("NGN")
-  autoReleaseAt      DateTime?
-  paymentExpiresAt   DateTime?
-  fundedAt           DateTime?
-  releasedAt         DateTime?
-  disputedAt         DateTime?
-  metadata           Json?
-  createdAt          DateTime                       @default(now())
-  updatedAt          DateTime                       @updatedAt
+  id                    String                         @id @default(uuid())
+  protectedReference    String                         @unique
+  paymentReference      String?                        @unique
+  buyerId               String
+  recipientId           String
+  recipientType         String
+  entityType            ProtectedTransactionEntityType
+  entityId              String
+  status                EscrowTransactionStatus        @default(awaiting_payment)
+  protectionMode        TransactionProtectionMode
+  principalAmount       Decimal                        @db.Decimal(20, 2)
+  escrowFeeAmount       Decimal                        @default(0) @db.Decimal(20, 2)
+  totalPaymentAmount    Decimal                        @db.Decimal(20, 2)
+  currency              String                         @default("NGN")
+  autoReleaseAt         DateTime?
+  paymentExpiresAt      DateTime?
+  fundedAt              DateTime?
+  releasedAt            DateTime?
+  disputedAt            DateTime?
+  metadata              Json?
+  createdAt             DateTime                       @default(now())
+  updatedAt             DateTime                       @updatedAt
 
   transitions       EscrowTransition[]
   releaseChallenges EscrowReleaseChallenge[]
@@ -1423,16 +1277,16 @@ model EscrowTransaction {
 }
 
 model EscrowTransition {
-  id             String                   @id @default(uuid())
-  escrowId       String
-  escrow         EscrowTransaction        @relation(fields: [escrowId], references: [id], onDelete: Cascade)
-  fromStatus     EscrowTransactionStatus?
-  toStatus       EscrowTransactionStatus
-  actorId        String?
-  reason         String
-  idempotencyKey String?                  @unique
-  metadata       Json?
-  createdAt      DateTime                 @default(now())
+  id              String                  @id @default(uuid())
+  escrowId        String
+  escrow          EscrowTransaction       @relation(fields: [escrowId], references: [id], onDelete: Cascade)
+  fromStatus      EscrowTransactionStatus?
+  toStatus        EscrowTransactionStatus
+  actorId         String?
+  reason          String
+  idempotencyKey  String?                 @unique
+  metadata        Json?
+  createdAt       DateTime                @default(now())
 
   @@index([escrowId, createdAt])
 }
@@ -1494,14 +1348,14 @@ model EscrowDispute {
 }
 
 model EscrowDisputeEvidence {
-  id               String        @id @default(uuid())
-  disputeId        String
-  dispute          EscrowDispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
-  submittedById    String
-  evidenceType     String
+  id              String        @id @default(uuid())
+  disputeId       String
+  dispute         EscrowDispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  submittedById   String
+  evidenceType    String
   storageObjectKey String?
-  metadata         Json?
-  createdAt        DateTime      @default(now())
+  metadata        Json?
+  createdAt       DateTime      @default(now())
 
   @@index([disputeId, createdAt])
 }
@@ -1516,15 +1370,15 @@ model EscrowReconciliationReport {
 }
 
 model TrustSignalSnapshot {
-  id         String                         @id @default(uuid())
-  escrowId   String?
-  escrow     EscrowTransaction?             @relation(fields: [escrowId], references: [id], onDelete: SetNull)
+  id        String                @id @default(uuid())
+  escrowId  String?
+  escrow    EscrowTransaction?    @relation(fields: [escrowId], references: [id], onDelete: SetNull)
   entityType ProtectedTransactionEntityType
   entityId   String
-  signal     TrustSignalCode
-  active     Boolean                        @default(true)
-  metadata   Json?
-  createdAt  DateTime                       @default(now())
+  signal    TrustSignalCode
+  active    Boolean               @default(true)
+  metadata  Json?
+  createdAt DateTime              @default(now())
 
   @@index([entityType, entityId])
   @@index([signal, active])
@@ -1549,92 +1403,20 @@ model Payout {
   @@index([walletId])
 }
 
-// Admin-initiated withdrawals of accumulated platform fees (platform:fees wallet)
-// to a bank account. No User relation — platform funds are not user-owned.
-model PlatformPayout {
-  id                String          @id @default(uuid())
-  amount            Decimal         @db.Decimal(20, 2)
-  currency          String          @default("NGN")
-  provider          PaymentProvider
-  reference         String          @unique
-  status            PaymentStatus   @default(pending)
-  sourceAccount     String          @default("platform:fees")
-  initiatedBy       String
-  providerReference String?
-  walletPayoutId    String?
-  destination       Json?
-  metadata          Json?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-
-  @@index([status])
-  @@index([initiatedBy])
-}
-
-// Phase 10: durable room moderation. One row per moderation action; `active`
-// marks the current state (a ban/mute that hasn't been lifted). No relations —
-// roomId/userId are plain ids so this works for any room concept.
-model RoomModerationAction {
-  id           String                   @id @default(uuid())
-  roomId       String
-  targetUserId String
-  action       RoomModerationActionType
-  performedBy  String
-  reason       String?
-  active       Boolean                  @default(true)
-  metadata     Json?
-  createdAt    DateTime                 @default(now())
-  updatedAt    DateTime                 @updatedAt
-
-  @@index([roomId, targetUserId])
-  @@index([roomId, action, active])
-}
-
-// Phase 12: boosts sent during a livestream. Currency is 'NGN' or 'COINS';
-// amounts are stored uniformly (coins are whole numbers). The creator share and
-// platform commission are recorded for analytics, wallet history, and receipts.
-model LivestreamBoost {
-  id            String   @id @default(uuid())
-  roomId        String
-  senderId      String
-  recipientId   String
-  currency      String
-  amount        Decimal  @db.Decimal(20, 2)
-  creatorShare  Decimal  @db.Decimal(20, 2)
-  platformShare Decimal  @db.Decimal(20, 2)
-  boostType     String?
-  reference     String   @unique
-  metadata      Json?
-  createdAt     DateTime @default(now())
-
-  @@index([recipientId, createdAt])
-  @@index([roomId, createdAt])
-  @@index([senderId, createdAt])
-}
-
 model Subscription {
-  id                 String    @id @default(uuid())
-  userId             String
-  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  creatorId          String?
-  storefrontId       String?
-  replayCourseId     String?
-  planType           String    @default("creator_membership")
-  tier               String    @default("monthly")
-  amount             Decimal   @db.Decimal(20, 2)
-  currency           String    @default("NGN")
-  status             String    @default("active")
-  accessGranted      Boolean   @default(true)
-  platformAmount     Decimal   @default(0) @db.Decimal(20, 2)
-  creatorAmount      Decimal   @default(0) @db.Decimal(20, 2)
-  platformPercentage Int       @default(40)
-  creatorPercentage  Int       @default(60)
-  startedAt          DateTime  @default(now())
-  renewsAt           DateTime?
-  cancelledAt        DateTime?
+  id          String                 @id @default(uuid())
+  userId      String
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetId    String
+  targetType  SubscriptionTargetType
+  amount      Decimal                @db.Decimal(20, 2)
+  currency    String                 @default("NGN")
+  active      Boolean                @default(true)
+  startsAt    DateTime               @default(now())
+  renewsAt    DateTime?
+  cancelledAt DateTime?
 
-  @@index([userId, status])
-  @@index([creatorId, status])
+  @@index([userId, targetType])
 }
 
 model ReplayAsset {
@@ -1654,46 +1436,30 @@ model ReplayAsset {
 }
 
 model StorageAsset {
-  id                   String    @id @default(uuid())
-  assetType            String
-  ownerId              String
-  provider             String
-  bucket               String
-  objectKey            String
-  visibility           String    @default("private")
-  sha256               String
-  mimeType             String
-  sizeBytes            Int?
-  filename             String?
-  status               String    @default("uploaded")
-  scanStatus           String    @default("required")
-  moderationStatus     String    @default("pending")
-  pipelineStatus       String    @default("uploaded")
-  objectWrittenAt      DateTime?
-  scanStartedAt        DateTime?
-  scanCompletedAt      DateTime?
-  scanProvider         String?
-  transcodeStartedAt   DateTime?
-  transcodeCompletedAt DateTime?
-  playbackManifest     Json?
-  playbackPolicy       Json?
-  cdnUrl               String?
-  quarantinedAt        DateTime?
-  deletedAt            DateTime?
-  deleteConfirmedAt    DateTime?
-  metadata             Json?
-  completedAt          DateTime?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  id               String   @id @default(uuid())
+  assetType        String
+  ownerId          String
+  provider         String
+  bucket           String
+  objectKey        String
+  visibility       String   @default("private")
+  sha256           String
+  mimeType         String
+  sizeBytes        Int?
+  filename         String?
+  status           String   @default("uploaded")
+  scanStatus       String   @default("required")
+  moderationStatus String   @default("pending")
+  metadata         Json?
+  completedAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@unique([bucket, objectKey])
   @@index([ownerId, assetType, createdAt])
   @@index([sha256])
   @@index([status, updatedAt])
   @@index([scanStatus, moderationStatus])
-  @@index([pipelineStatus, updatedAt])
-  @@index([quarantinedAt])
-  @@index([deletedAt])
 }
 
 model ReplayCourse {
@@ -1711,9 +1477,9 @@ model ReplayCourse {
 }
 
 model ProfessionalProfile {
-  id                       String                       @id @default(uuid())
-  userId                   String                       @unique
-  user                     User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                       String                         @id @default(uuid())
+  userId                   String                         @unique
+  user                     User                           @relation(fields: [userId], references: [id], onDelete: Cascade)
   role                     String
   displayName              String?
   headline                 String?
@@ -1723,34 +1489,34 @@ model ProfessionalProfile {
   providerCategories       HealthcareProviderCategory[]
   dynamicCategoryLabels    String[]
   patientGroups            PatientGroupSpecialization[]
-  yearsOfExperience        Int                          @default(0)
+  yearsOfExperience        Int                            @default(0)
   languages                String[]
   workPreferences          ProviderWorkPreference[]
   shiftPreferences         String[]
   serviceRadiusKm          Int?
-  homeVisits               Boolean                      @default(false)
-  remoteConsultations      Boolean                      @default(true)
-  soloTeamPreference       String                       @default("either")
-  emergencyAvailability    Boolean                      @default(false)
-  escrowPreference         String                       @default("not_configured")
-  allowUnscheduledBookings Boolean                      @default(false)
-  profileVisibility        String                       @default("draft")
-  verificationStatus       VerificationStatus           @default(submitted)
-  moderationStatus         String                       @default("pending")
-  tippingEnabled           Boolean                      @default(false)
+  homeVisits               Boolean                        @default(false)
+  remoteConsultations      Boolean                        @default(true)
+  soloTeamPreference       String                         @default("either")
+  emergencyAvailability    Boolean                        @default(false)
+  escrowPreference         String                         @default("not_configured")
+  allowUnscheduledBookings Boolean                        @default(false)
+  profileVisibility        String                         @default("draft")
+  verificationStatus       VerificationStatus             @default(submitted)
+  moderationStatus         String                         @default("pending")
+  tippingEnabled           Boolean                        @default(false)
   safetyReview             Json?
   qualifications           Json?
-  createdAt                DateTime                     @default(now())
-  updatedAt                DateTime                     @updatedAt
+  createdAt                DateTime                       @default(now())
+  updatedAt                DateTime                       @updatedAt
 
-  credentials  ProfessionalCredential[]
-  equipment    ProfessionalEquipmentFamiliarity[]
-  serviceAreas ProviderServiceArea[]
-  offerings    ProfessionalServiceOffering[]
-  workHistory  ProfessionalWorkHistory[]
-  badges       ProviderTrustBadge[]
-  availability ProviderAvailabilityRule[]
-  slotHolds    SlotHold[]
+  credentials   ProfessionalCredential[]
+  equipment     ProfessionalEquipmentFamiliarity[]
+  serviceAreas  ProviderServiceArea[]
+  offerings     ProfessionalServiceOffering[]
+  workHistory   ProfessionalWorkHistory[]
+  badges        ProviderTrustBadge[]
+  availability  ProviderAvailabilityRule[]
+  slotHolds     SlotHold[]
 
   @@index([primaryCategory, verificationStatus])
   @@index([emergencyAvailability])
@@ -1768,10 +1534,10 @@ model ProfessionalCredential {
   licenseNumberLast4 String?
   issuedAt           DateTime?
   expiresAt          DateTime?
-  verificationStatus VerificationStatus       @default(submitted)
-  publicDisplayMode  String                   @default("badge_only")
-  createdAt          DateTime                 @default(now())
-  updatedAt          DateTime                 @updatedAt
+  verificationStatus VerificationStatus        @default(submitted)
+  publicDisplayMode  String                    @default("badge_only")
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
 
   documents CredentialDocument[]
 
@@ -1780,21 +1546,21 @@ model ProfessionalCredential {
 }
 
 model CredentialDocument {
-  id                    String                             @id @default(uuid())
+  id                    String                              @id @default(uuid())
   credentialId          String?
-  credential            ProfessionalCredential?            @relation(fields: [credentialId], references: [id], onDelete: SetNull)
+  credential            ProfessionalCredential?             @relation(fields: [credentialId], references: [id], onDelete: SetNull)
   verificationRequestId String?
-  verificationRequest   VerificationRequest?               @relation(fields: [verificationRequestId], references: [id], onDelete: SetNull)
+  verificationRequest   VerificationRequest?                @relation(fields: [verificationRequestId], references: [id], onDelete: SetNull)
   ownerId               String
   objectKey             String
   sha256                String
   mimeType              String
   sizeBytes             Int?
   filename              String?
-  scanStatus            CredentialDocumentScanStatus       @default(required)
-  moderationStatus      CredentialDocumentModerationStatus @default(pending)
-  private               Boolean                            @default(true)
-  createdAt             DateTime                           @default(now())
+  scanStatus            CredentialDocumentScanStatus        @default(required)
+  moderationStatus      CredentialDocumentModerationStatus  @default(pending)
+  private               Boolean                             @default(true)
+  createdAt             DateTime                            @default(now())
 
   @@index([credentialId])
   @@index([verificationRequestId])
@@ -1802,14 +1568,14 @@ model CredentialDocument {
 }
 
 model VerificationReviewEvent {
-  id             String              @id @default(uuid())
-  requestId      String
+  id            String             @id @default(uuid())
+  requestId     String
   previousStatus VerificationStatus?
-  nextStatus     VerificationStatus
-  actorId        String?
-  reasonCode     String?
-  noteMetadata   Json?
-  createdAt      DateTime            @default(now())
+  nextStatus    VerificationStatus
+  actorId       String?
+  reasonCode    String?
+  noteMetadata  Json?
+  createdAt     DateTime           @default(now())
 
   @@index([requestId, createdAt])
   @@index([actorId])
@@ -1853,7 +1619,7 @@ model ProfessionalWorkHistory {
   current            Boolean             @default(false)
   location           String?
   description        String?
-  verificationStatus VerificationStatus  @default(submitted)
+  verificationStatus VerificationStatus   @default(submitted)
 
   @@index([profileId])
 }
@@ -1923,15 +1689,15 @@ model ProviderAvailabilityRule {
 }
 
 model ProviderAvailabilityException {
-  id            String                    @id @default(uuid())
-  ruleId        String?
-  rule          ProviderAvailabilityRule? @relation(fields: [ruleId], references: [id], onDelete: Cascade)
-  profileId     String
-  startsAt      DateTime
-  endsAt        DateTime
+  id          String                   @id @default(uuid())
+  ruleId      String?
+  rule        ProviderAvailabilityRule? @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  profileId   String
+  startsAt    DateTime
+  endsAt      DateTime
   exceptionType String
-  reason        String?
-  createdAt     DateTime                  @default(now())
+  reason      String?
+  createdAt   DateTime                 @default(now())
 
   @@index([profileId, startsAt, endsAt])
 }
@@ -1962,37 +1728,37 @@ model SlotHold {
 }
 
 model Consultation {
-  id                        String                @id @default(uuid())
-  patientId                 String
-  patient                   User                  @relation("PatientConsultations", fields: [patientId], references: [id], onDelete: Restrict)
-  professionalId            String
-  professional              User                  @relation("ProfessionalConsultations", fields: [professionalId], references: [id], onDelete: Restrict)
-  district                  DistrictCode?
-  status                    ConsultationStatus    @default(requested)
-  scheduledAt               DateTime
-  endsAt                    DateTime?
-  durationMinutes           Int?
-  mode                      String?
-  deliveryType              ProviderDeliveryType?
-  urgency                   ProviderUrgencyType?
-  serviceOfferingId         String?
-  slotHoldId                String?
-  paymentReference          String?
-  paymentStatus             String?               @default("pending")
+  id             String             @id @default(uuid())
+  patientId      String
+  patient        User               @relation("PatientConsultations", fields: [patientId], references: [id], onDelete: Restrict)
+  professionalId String
+  professional   User               @relation("ProfessionalConsultations", fields: [professionalId], references: [id], onDelete: Restrict)
+  district       DistrictCode?
+  status         ConsultationStatus @default(requested)
+  scheduledAt    DateTime
+  endsAt         DateTime?
+  durationMinutes Int?
+  mode           String?
+  deliveryType   ProviderDeliveryType?
+  urgency        ProviderUrgencyType?
+  serviceOfferingId String?
+  slotHoldId     String?
+  paymentReference String?
+  paymentStatus String?           @default("pending")
   protectedCheckoutMetadata Json?
-  homeVisitMetadata         Json?
-  cancelledReason           String?
-  startedAt                 DateTime?
-  endedAt                   DateTime?
-  notes                     String?
-  createdAt                 DateTime              @default(now())
-  updatedAt                 DateTime              @updatedAt
+  homeVisitMetadata Json?
+  cancelledReason String?
+  startedAt      DateTime?
+  endedAt        DateTime?
+  notes          String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 
-  prescriptions          Prescription[]
-  medicalTests           MedicalTest[]
-  clinicalIntakes        ConsultationClinicalIntake[]
-  clinicalNotes          ConsultationClinicalNote[]
-  clinicalAttachments    ConsultationClinicalAttachment[]
+  prescriptions Prescription[]
+  medicalTests  MedicalTest[]
+  clinicalIntakes ConsultationClinicalIntake[]
+  clinicalNotes ConsultationClinicalNote[]
+  clinicalAttachments ConsultationClinicalAttachment[]
   clinicalTimelineEvents ConsultationClinicalTimelineEvent[]
 
   @@index([professionalId, scheduledAt])
@@ -2000,141 +1766,68 @@ model Consultation {
 }
 
 model Prescription {
-  id                    String       @id @default(uuid())
-  consultationId        String
-  consultation          Consultation @relation(fields: [consultationId], references: [id], onDelete: Restrict)
-  professionalId        String
-  professional          User         @relation("ProfessionalPrescriptions", fields: [professionalId], references: [id], onDelete: Restrict)
-  patientId             String
-  patient               User         @relation("PatientPrescriptions", fields: [patientId], references: [id], onDelete: Restrict)
+  id             String       @id @default(uuid())
+  consultationId String
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Restrict)
+  professionalId String
+  professional   User         @relation("ProfessionalPrescriptions", fields: [professionalId], references: [id], onDelete: Restrict)
+  patientId      String
+  patient        User         @relation("PatientPrescriptions", fields: [patientId], references: [id], onDelete: Restrict)
   prescribingProviderId String?
-  instructions          String
-  status                String       @default("issued")
-  diagnosis             String?
-  notes                 String?
-  pharmacyId            String?
-  medicationDetails     Json?
-  dosage                String?
-  route                 String?
-  duration              String?
-  precautions           Json?
-  refillPolicy          Json?
-  pharmacyFulfillment   Json?
-  reviewStatus          String       @default("pending")
-  reviewMetadata        Json?
-  reviewedById          String?
-  reviewedAt            DateTime?
-  approvedAt            DateTime?
-  sentToPharmacyAt      DateTime?
-  dispensedAt           DateTime?
-  rejectedReason        String?
-  parentPrescriptionId  String?
-  revision              Int          @default(1)
-  cancelledReason       String?
-  issuedAt              DateTime?
-  cancelledAt           DateTime?
-  idempotencyKey        String?
-  actorId               String?
-  actorRole             String?
-  createdAt             DateTime     @default(now())
-  updatedAt             DateTime     @updatedAt
+  instructions   String
+  status         String       @default("issued")
+  diagnosis      String?
+  notes          String?
+  pharmacyId     String?
+  medicationDetails Json?
+  dosage         String?
+  route          String?
+  duration       String?
+  precautions    Json?
+  refillPolicy   Json?
+  pharmacyFulfillment Json?
+  parentPrescriptionId String?
+  revision       Int          @default(1)
+  cancelledReason String?
+  issuedAt       DateTime?
+  cancelledAt    DateTime?
+  idempotencyKey String?
+  actorId        String?
+  actorRole      String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@index([consultationId])
   @@index([patientId])
   @@index([professionalId, createdAt])
-  @@index([status, reviewStatus])
-  @@index([pharmacyId, status])
   @@index([parentPrescriptionId])
   @@index([consultationId, idempotencyKey])
 }
 
 model MedicalTest {
-  id              String         @id @default(uuid())
-  consultationId  String?
-  consultation    Consultation?  @relation(fields: [consultationId], references: [id], onDelete: SetNull)
-  patientId       String
-  patient         User           @relation("PatientMedicalTests", fields: [patientId], references: [id], onDelete: Restrict)
-  orderedById     String
-  orderedBy       User           @relation("OrderedMedicalTests", fields: [orderedById], references: [id], onDelete: Restrict)
-  labId           String?
-  lab             MedicalEntity? @relation(fields: [labId], references: [id], onDelete: SetNull)
-  testName        String
-  status          String         @default("ordered")
-  orderGroupId    String?
-  diagnosis       String?
-  notes           String?
+  id             String         @id @default(uuid())
+  consultationId String?
+  consultation   Consultation?  @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  patientId      String
+  patient        User           @relation("PatientMedicalTests", fields: [patientId], references: [id], onDelete: Restrict)
+  orderedById    String
+  orderedBy      User           @relation("OrderedMedicalTests", fields: [orderedById], references: [id], onDelete: Restrict)
+  labId          String?
+  lab            MedicalEntity? @relation(fields: [labId], references: [id], onDelete: SetNull)
+  testName       String
+  status         String         @default("ordered")
+  orderGroupId   String?
+  diagnosis      String?
+  notes          String?
   cancelledReason String?
-  resultMetadata  Json?
-  reviewStatus    String         @default("pending")
-  reviewedById    String?
-  reviewedAt      DateTime?
-  releasedAt      DateTime?
-  abnormalFlag    Boolean        @default(false)
-  escalationState String?
-  metadata        Json?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  metadata       Json?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   @@index([consultationId])
   @@index([patientId])
   @@index([labId])
-  @@index([status, reviewStatus])
-  @@index([abnormalFlag, escalationState])
   @@index([orderGroupId])
-}
-
-model CrisisHandoff {
-  id              String    @id @default(uuid())
-  patientId       String
-  patient         User      @relation("CrisisHandoffPatient", fields: [patientId], references: [id], onDelete: Restrict)
-  consultationId  String?
-  sourceType      String
-  sourceId        String?
-  status          String    @default("detected")
-  severity        String    @default("review_required")
-  detectedSignals Json?
-  handoffMetadata Json?
-  assignedToId    String?
-  assignedTo      User?     @relation("CrisisHandoffResponder", fields: [assignedToId], references: [id], onDelete: SetNull)
-  assignedAt      DateTime?
-  acknowledgedAt  DateTime?
-  escalatedAt     DateTime?
-  resolvedAt      DateTime?
-  dismissedAt     DateTime?
-  createdById     String?
-  createdByRole   String?
-  resolutionNotes String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  @@index([patientId, status])
-  @@index([consultationId])
-  @@index([assignedToId, status])
-  @@index([status, severity, createdAt])
-}
-
-model GuardianAccessGrant {
-  id              String    @id @default(uuid())
-  guardianId      String
-  guardian        User      @relation("GuardianAccessGuardian", fields: [guardianId], references: [id], onDelete: Cascade)
-  dependentId     String
-  dependent       User      @relation("GuardianAccessDependent", fields: [dependentId], references: [id], onDelete: Cascade)
-  status          String    @default("pending")
-  scope           String    @default("sensitive_healthcare")
-  consentMetadata Json?
-  requestedById   String?
-  approvedById    String?
-  startsAt        DateTime  @default(now())
-  expiresAt       DateTime?
-  revokedAt       DateTime?
-  reason          String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  @@unique([guardianId, dependentId, scope])
-  @@index([dependentId, status])
-  @@index([guardianId, status])
-  @@index([status, expiresAt])
 }
 
 model ConsultationClinicalIntake {
@@ -2155,10 +1848,10 @@ model ConsultationClinicalIntake {
   createdAt                DateTime     @default(now())
   updatedAt                DateTime     @updatedAt
 
-  @@unique([consultationId, idempotencyKey])
   @@index([consultationId, createdAt])
   @@index([patientId, createdAt])
   @@index([professionalId, createdAt])
+  @@unique([consultationId, idempotencyKey])
 }
 
 model ConsultationClinicalNote {
@@ -2176,10 +1869,10 @@ model ConsultationClinicalNote {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  @@unique([consultationId, idempotencyKey])
   @@index([consultationId, createdAt])
   @@index([patientId, createdAt])
   @@index([professionalId, createdAt])
+  @@unique([consultationId, idempotencyKey])
 }
 
 model ConsultationClinicalAttachment {
@@ -2235,7 +1928,6 @@ model ConsultationClinicalAttachment {
   createdAt                   DateTime     @default(now())
   updatedAt                   DateTime     @updatedAt
 
-  @@unique([consultationId, idempotencyKey])
   @@index([consultationId, createdAt])
   @@index([patientId, createdAt])
   @@index([professionalId, createdAt])
@@ -2247,6 +1939,7 @@ model ConsultationClinicalAttachment {
   @@index([legalHold])
   @@index([softDeletedAt])
   @@index([lifecycleState, updatedAt])
+  @@unique([consultationId, idempotencyKey])
 }
 
 model ConsultationClinicalAccessEvent {
@@ -2267,15 +1960,15 @@ model ConsultationClinicalAccessEvent {
   idempotencyKey    String?
   createdAt         DateTime @default(now())
 
-  @@unique([actorId, source, idempotencyKey])
   @@index([patientId, createdAt])
   @@index([consultationId, createdAt])
   @@index([actorId, createdAt])
   @@index([attachmentId, createdAt])
+  @@unique([actorId, source, idempotencyKey])
 }
 
 model ConsultationClinicalEmergencyAccessGrant {
-  id             String    @id @default(uuid())
+  id             String   @id @default(uuid())
   actorId        String
   actorRole      String?
   patientId      String?
@@ -2286,42 +1979,42 @@ model ConsultationClinicalEmergencyAccessGrant {
   grantedByRole  String?
   startsAt       DateTime
   expiresAt      DateTime
-  status         String    @default("active")
-  reviewRequired Boolean   @default(true)
+  status         String   @default("active")
+  reviewRequired Boolean  @default(true)
   reviewedAt     DateTime?
   reviewNotes    String?
   idempotencyKey String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  @@unique([actorId, idempotencyKey])
   @@index([actorId, status, expiresAt])
   @@index([patientId, status])
   @@index([consultationId, status])
+  @@unique([actorId, idempotencyKey])
 }
 
 model ConsultationClinicalDataGovernanceRequest {
-  id                     String    @id @default(uuid())
+  id                     String   @id @default(uuid())
   requestType            String
   patientId              String
   actorId                String
   actorRole              String?
   reason                 String
-  status                 String    @default("pending_review")
-  legalRetentionOverride Boolean   @default(false)
-  softDeleteEligible     Boolean   @default(false)
+  status                 String   @default("pending_review")
+  legalRetentionOverride Boolean  @default(false)
+  softDeleteEligible     Boolean  @default(false)
   retentionPolicy        Json?
-  reviewRequired         Boolean   @default(true)
+  reviewRequired         Boolean  @default(true)
   reviewedById           String?
   reviewedAt             DateTime?
   reviewNotes            String?
   idempotencyKey         String?
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
-  @@unique([patientId, requestType, idempotencyKey], map: "ClinDataGovReq_patientId_reqType_idempotencyKey_key")
-  @@index([patientId, requestType, createdAt], map: "ClinDataGovReq_patientId_reqType_createdAt_idx")
+  @@index([patientId, requestType, createdAt])
   @@index([actorId, createdAt])
+  @@unique([patientId, requestType, idempotencyKey])
 }
 
 model ConsultationClinicalAttachmentAccessGrant {
@@ -2342,10 +2035,10 @@ model ConsultationClinicalAttachmentAccessGrant {
   idempotencyKey     String?
   createdAt          DateTime @default(now())
 
-  @@unique([attachmentId, actorId, idempotencyKey], map: "ClinAttachAccessGrant_attachmentId_actorId_idempotencyKey_key")
-  @@index([attachmentId, actorId, createdAt], map: "ClinAttachAccessGrant_attachmentId_actorId_createdAt_idx")
+  @@index([attachmentId, actorId, createdAt])
   @@index([patientId, createdAt])
   @@index([signedUrlExpiresAt])
+  @@unique([attachmentId, actorId, idempotencyKey])
 }
 
 model ConsultationClinicalTimelineEvent {
@@ -2363,10 +2056,10 @@ model ConsultationClinicalTimelineEvent {
   idempotencyKey String?
   createdAt      DateTime     @default(now())
 
-  @@unique([consultationId, idempotencyKey])
   @@index([consultationId, createdAt])
   @@index([patientId, createdAt])
   @@index([professionalId, createdAt])
+  @@unique([consultationId, idempotencyKey])
 }
 
 model MedicalEntity {
@@ -2390,22 +2083,22 @@ model MedicalEntity {
 }
 
 model VerificationRequest {
-  id               String                    @id @default(uuid())
-  subjectId        String
-  subjectType      VerificationSubjectType
-  credentialType   HealthcareCredentialType?
-  submittedById    String
-  submittedBy      User                      @relation("SubmittedVerifications", fields: [submittedById], references: [id], onDelete: Cascade)
-  status           VerificationStatus        @default(submitted)
-  evidenceUrls     String[]
+  id            String                  @id @default(uuid())
+  subjectId     String
+  subjectType   VerificationSubjectType
+  credentialType HealthcareCredentialType?
+  submittedById String
+  submittedBy   User                    @relation("SubmittedVerifications", fields: [submittedById], references: [id], onDelete: Cascade)
+  status        VerificationStatus      @default(submitted)
+  evidenceUrls  String[]
   evidenceMetadata Json?
-  expiresAt        DateTime?
-  trustBadge       Json?
-  reviewerId       String?
-  reviewer         User?                     @relation("ReviewedVerifications", fields: [reviewerId], references: [id], onDelete: SetNull)
-  reviewNotes      String?
-  submittedAt      DateTime                  @default(now())
-  reviewedAt       DateTime?
+  expiresAt     DateTime?
+  trustBadge    Json?
+  reviewerId    String?
+  reviewer      User?                   @relation("ReviewedVerifications", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewNotes   String?
+  submittedAt   DateTime                @default(now())
+  reviewedAt    DateTime?
 
   credentialDocuments CredentialDocument[]
 
@@ -2416,36 +2109,36 @@ model VerificationRequest {
 }
 
 model PharmacyLegitimacyRecord {
-  id                              String             @id
-  pharmacyId                      String
-  submittedById                   String?
-  status                          VerificationStatus @default(submitted)
-  verificationStatus              VerificationStatus @default(submitted)
-  nafdacRequired                  Boolean            @default(true)
-  premisesLicense                 String?
-  superintendentPharmacistLicense String?
-  nafdacRegistrationNumbers       String[]
-  jurisdiction                    String?
-  regulatorEvidence               Json?
-  verificationEvidence            Json?
-  fulfillmentStatus               String             @default("not_verified")
-  verifiedBy                      String?
-  approvedAt                      DateTime?
-  expiresAt                       DateTime?
-  suspendedAt                     DateTime?
-  suspendedBy                     String?
-  suspensionReason                String?
-  revokedAt                       DateTime?
-  revokedBy                       String?
-  revocationReason                String?
-  invalidatedAt                   DateTime?
-  appealState                     String             @default("none")
-  reviewHistory                   Json?
-  escalationHistory               Json?
-  notes                           String[]
-  discoveryEligible               Boolean            @default(false)
-  createdAt                       DateTime           @default(now())
-  updatedAt                       DateTime           @updatedAt
+  id                                String             @id
+  pharmacyId                        String
+  submittedById                     String?
+  status                            VerificationStatus @default(submitted)
+  verificationStatus                VerificationStatus @default(submitted)
+  nafdacRequired                    Boolean            @default(true)
+  premisesLicense                   String?
+  superintendentPharmacistLicense   String?
+  nafdacRegistrationNumbers         String[]
+  jurisdiction                      String?
+  regulatorEvidence                 Json?
+  verificationEvidence              Json?
+  fulfillmentStatus                 String             @default("not_verified")
+  verifiedBy                        String?
+  approvedAt                        DateTime?
+  expiresAt                         DateTime?
+  suspendedAt                       DateTime?
+  suspendedBy                       String?
+  suspensionReason                  String?
+  revokedAt                         DateTime?
+  revokedBy                         String?
+  revocationReason                  String?
+  invalidatedAt                     DateTime?
+  appealState                       String             @default("none")
+  reviewHistory                     Json?
+  escalationHistory                 Json?
+  notes                             String[]
+  discoveryEligible                 Boolean            @default(false)
+  createdAt                         DateTime           @default(now())
+  updatedAt                         DateTime           @updatedAt
 
   @@index([pharmacyId, status])
   @@index([status, expiresAt])
@@ -2515,25 +2208,25 @@ model HealthcareOperationalReview {
 }
 
 model HealthcareOperationalSuspension {
-  id                      String    @id @default(uuid())
-  subjectType             String
-  subjectId               String
-  suspensionType          String
-  status                  String
-  actorId                 String
-  actorRole               String?
-  reason                  String
-  evidence                Json?
-  discoveryState          String
-  activeFrom              DateTime
-  activeUntil             DateTime?
-  reinstatementReviewedAt DateTime?
-  reinstatedBy            String?
-  appealState             String    @default("none")
-  lineage                 Json?
-  idempotencyKey          String?   @unique
-  createdAt               DateTime  @default(now())
-  updatedAt               DateTime  @updatedAt
+  id                       String   @id @default(uuid())
+  subjectType              String
+  subjectId                String
+  suspensionType           String
+  status                   String
+  actorId                  String
+  actorRole                String?
+  reason                   String
+  evidence                 Json?
+  discoveryState           String
+  activeFrom               DateTime
+  activeUntil              DateTime?
+  reinstatementReviewedAt  DateTime?
+  reinstatedBy             String?
+  appealState              String   @default("none")
+  lineage                  Json?
+  idempotencyKey           String?  @unique
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 
   @@index([subjectType, subjectId, status])
   @@index([suspensionType, status])
@@ -2567,7 +2260,7 @@ model HealthcareOperationalEscalation {
 }
 
 model HealthcareOperationalIncident {
-  id               String    @id @default(uuid())
+  id               String   @id @default(uuid())
   incidentType     String
   severity         String
   status           String
@@ -2585,10 +2278,10 @@ model HealthcareOperationalIncident {
   providerId       String?
   postmortem       Json?
   lineage          Json?
-  idempotencyKey   String?   @unique
+  idempotencyKey   String?  @unique
   closedAt         DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@index([incidentType, status])
   @@index([severity, status])
@@ -2600,7 +2293,7 @@ model HealthcareOperationalIncident {
 }
 
 model HealthcareDiscoveryGovernance {
-  id              String    @id @default(uuid())
+  id              String   @id @default(uuid())
   subjectType     String
   subjectId       String
   visibilityState String
@@ -2612,9 +2305,9 @@ model HealthcareDiscoveryGovernance {
   policy          Json?
   source          String
   lineage         Json?
-  idempotencyKey  String?   @unique
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  idempotencyKey  String?  @unique
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@unique([subjectType, subjectId])
   @@index([visibilityState, updatedAt])
@@ -2623,9 +2316,9 @@ model HealthcareDiscoveryGovernance {
 }
 
 model HealthcarePilotConfiguration {
-  id                    String    @id @default(uuid())
-  key                   String    @unique
-  pilotEnabled          Boolean   @default(false)
+  id                    String   @id @default(uuid())
+  key                   String   @unique
+  pilotEnabled          Boolean  @default(false)
   allowedRegions        String[]
   providerCap           Int?
   consultationCap       Int?
@@ -2638,9 +2331,9 @@ model HealthcarePilotConfiguration {
   reason                String
   reviewDueAt           DateTime?
   lineage               Json?
-  idempotencyKey        String?   @unique
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  idempotencyKey        String?  @unique
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   @@index([pilotEnabled, updatedAt])
   @@index([actorId, createdAt])
@@ -2648,9 +2341,9 @@ model HealthcarePilotConfiguration {
 }
 
 model HealthcarePilotFreezeControl {
-  id             String    @id @default(uuid())
+  id             String   @id @default(uuid())
   controlType    String
-  active         Boolean   @default(true)
+  active         Boolean  @default(true)
   actorId        String
   actorRole      String?
   reason         String
@@ -2658,9 +2351,9 @@ model HealthcarePilotFreezeControl {
   expiresAt      DateTime?
   reviewDueAt    DateTime?
   lineage        Json?
-  idempotencyKey String?   @unique
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([controlType, active])
   @@index([active, expiresAt])
@@ -2669,22 +2362,22 @@ model HealthcarePilotFreezeControl {
 }
 
 model HealthcarePilotProviderOnboarding {
-  id                  String   @id @default(uuid())
-  providerId          String
-  inviteCode          String   @unique
-  invitedBy           String
-  reviewerId          String?
-  status              String
-  activationStage     String
+  id                 String   @id @default(uuid())
+  providerId         String
+  inviteCode         String   @unique
+  invitedBy          String
+  reviewerId         String?
+  status             String
+  activationStage    String
   probationVisibility String
-  allowedRegions      String[]
-  allowedSpecialties  String[]
-  operationalNotes    Json?
-  discoveryRollout    Json?
-  lineage             Json?
-  idempotencyKey      String?  @unique
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  allowedRegions     String[]
+  allowedSpecialties String[]
+  operationalNotes   Json?
+  discoveryRollout   Json?
+  lineage            Json?
+  idempotencyKey     String?  @unique
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   @@index([providerId, status])
   @@index([status, updatedAt])
@@ -2693,25 +2386,25 @@ model HealthcarePilotProviderOnboarding {
 }
 
 model HealthcarePilotMonitoringSnapshot {
-  id                        String   @id @default(uuid())
-  checkedAt                 DateTime
-  status                    String
-  unresolvedIncidents       Int      @default(0)
-  staleReleasePendingEscrow Int      @default(0)
-  trustEscalations          Int      @default(0)
-  suspendedProviders        Int      @default(0)
-  webhookFailures           Int      @default(0)
-  dlqBacklog                Int      @default(0)
-  reconciliationMismatches  Int      @default(0)
-  metadata                  Json?
-  createdAt                 DateTime @default(now())
+  id                       String   @id @default(uuid())
+  checkedAt                DateTime
+  status                   String
+  unresolvedIncidents      Int      @default(0)
+  staleReleasePendingEscrow Int     @default(0)
+  trustEscalations         Int      @default(0)
+  suspendedProviders       Int      @default(0)
+  webhookFailures          Int      @default(0)
+  dlqBacklog               Int      @default(0)
+  reconciliationMismatches Int      @default(0)
+  metadata                 Json?
+  createdAt                DateTime @default(now())
 
   @@index([checkedAt])
   @@index([status, checkedAt])
 }
 
 model HealthcarePilotReviewQueueItem {
-  id             String    @id @default(uuid())
+  id             String   @id @default(uuid())
   queueType      String
   subjectType    String
   subjectId      String
@@ -2724,9 +2417,9 @@ model HealthcarePilotReviewQueueItem {
   evidence       Json?
   dueAt          DateTime?
   lineage        Json?
-  idempotencyKey String?   @unique
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([queueType, status])
   @@index([priority, status])
@@ -2735,153 +2428,130 @@ model HealthcarePilotReviewQueueItem {
   @@index([dueAt])
 }
 
-// Storefront marketplace durability (CONFIRMED BLOCKER 1): these tables are the
-// shared, restart-safe backing store for `StorefrontService`, which keeps a
-// hydrated in-memory projection but write-throughs every mutation here and
-// reloads on boot. Key columns are FK-free TEXT (matching the SlotHold pattern)
-// so synthetic/demo identities persist without User-row foreign keys; nested
-// structures (order logistics/settlement/items, cart items) live in JSON to
-// preserve the rich service record without loss.
 model Storefront {
-  id                 String   @id
-  ownerId            String
-  name               String
-  type               String   @default("pharmacy")
-  verified           Boolean  @default(false)
-  followerCount      Int      @default(0)
-  ratingAverage      Decimal  @default(0) @db.Decimal(4, 2)
-  ratingCount        Int      @default(0)
-  storeRatingAverage Decimal  @default(0) @db.Decimal(4, 2)
-  storeRatingCount   Int      @default(0)
-  ownerRatingAverage Decimal  @default(0) @db.Decimal(4, 2)
-  ownerRatingCount   Int      @default(0)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id             String             @id @default(uuid())
+  ownerId        String
+  owner          User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  name           String
+  district       DistrictCode
+  verifiedStatus VerificationStatus @default(submitted)
+  followersCount Int                @default(0)
+  storeRating    Decimal            @default(0) @db.Decimal(3, 2)
+  ownerRating    Decimal            @default(0) @db.Decimal(3, 2)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 
+  products  Product[]
+  followers StoreFollower[]
+  ratings   StoreRating[]
+  orders    Order[]
+
+  @@index([district, verifiedStatus])
   @@index([ownerId])
 }
 
 model Product {
-  id                         String    @id
-  storefrontId               String
-  name                       String
-  description                String?
-  price                      Decimal   @db.Decimal(20, 2)
-  currency                   String    @default("NGN")
-  stock                      Int       @default(0)
-  reservedStock              Int       @default(0)
-  availableStock             Int       @default(0)
-  lowStockThreshold          Int       @default(5)
-  active                     Boolean   @default(true)
-  approvalStatus             String    @default("pending")
-  approvedForSale            Boolean   @default(false)
-  approvalRequestedAt        DateTime  @default(now())
-  approvedAt                 DateTime?
-  approvedBy                 String?
-  rejectedAt                 DateTime?
-  rejectedBy                 String?
-  rejectionReason            String?
-  requiresNafdacVerification Boolean   @default(false)
-  aiRecognitionEnabled       Boolean   @default(false)
-  ratingAverage              Decimal   @default(0) @db.Decimal(4, 2)
-  ratingCount                Int       @default(0)
-  createdAt                  DateTime  @default(now())
-  updatedAt                  DateTime  @updatedAt
+  id           String     @id @default(uuid())
+  storefrontId String
+  storefront   Storefront @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
+  name         String
+  description  String?
+  price        Decimal    @db.Decimal(20, 2)
+  currency     String     @default("NGN")
+  stock        Int        @default(0)
+  approved     Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  ratings    StoreRating[]
+  orderItems OrderItem[]
 
   @@index([storefrontId])
 }
 
 model StoreFollower {
-  id           String   @id
+  id           String     @id @default(uuid())
   storefrontId String
+  storefront   Storefront @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
   userId       String
-  followedAt   DateTime @default(now())
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
 
   @@unique([storefrontId, userId])
   @@index([userId])
 }
 
 model StoreRating {
-  id           String   @id
+  id           String          @id @default(uuid())
   storefrontId String
-  targetType   String
-  targetId     String
+  storefront   Storefront      @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
+  productId    String?
+  product      Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  ownerId      String?
+  owner        User?           @relation("OwnerStoreRatings", fields: [ownerId], references: [id], onDelete: SetNull)
   userId       String
-  score        Decimal  @db.Decimal(4, 2)
+  user         User            @relation("UserStoreRatings", fields: [userId], references: [id], onDelete: Cascade)
+  ratingType   StoreRatingType
+  value        Int
   comment      String?
-  createdAt    DateTime @default(now())
+  createdAt    DateTime        @default(now())
 
-  @@unique([targetType, targetId, userId])
-  @@index([storefrontId, targetType])
+  @@index([storefrontId, ratingType])
+  @@index([userId])
 }
 
 model Order {
-  id                         String   @id
-  storefrontId               String
-  customerId                 String
-  status                     String   @default("pending_payment")
-  subtotalAmount             Decimal  @db.Decimal(20, 2)
-  logisticsFee               Decimal  @default(0) @db.Decimal(20, 2)
-  totalAmount                Decimal  @db.Decimal(20, 2)
-  currency                   String   @default("NGN")
-  paymentPurpose             String   @default("order")
-  recipientType              String   @default("store")
-  inventoryReservationStatus String   @default("reserved")
-  logistics                  Json
-  settlement                 Json
-  protectedCheckout          Json?
-  createdAt                  DateTime @default(now())
-  updatedAt                  DateTime @updatedAt
+  id           String      @id @default(uuid())
+  storefrontId String
+  storefront   Storefront  @relation(fields: [storefrontId], references: [id], onDelete: Restrict)
+  buyerId      String
+  buyer        User        @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  status       OrderStatus @default(draft)
+  subtotal     Decimal     @db.Decimal(20, 2)
+  deliveryFee  Decimal     @default(0) @db.Decimal(20, 2)
+  total        Decimal     @db.Decimal(20, 2)
+  currency     String      @default("NGN")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 
   items OrderItem[]
 
+  @@index([buyerId])
   @@index([storefrontId])
-  @@index([customerId])
 }
 
 model OrderItem {
-  id        String  @id
+  id        String  @id @default(uuid())
   orderId   String
   order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
   quantity  Int
   unitPrice Decimal @db.Decimal(20, 2)
-  lineTotal Decimal @db.Decimal(20, 2)
+  total     Decimal @db.Decimal(20, 2)
 
   @@index([orderId])
   @@index([productId])
 }
 
-model StorefrontCart {
-  id             String   @id
-  storefrontId   String
-  customerId     String
-  items          Json
-  subtotalAmount Decimal  @db.Decimal(20, 2)
-  currency       String   @default("NGN")
-  updatedAt      DateTime @updatedAt
-
-  @@unique([storefrontId, customerId])
-}
-
 model ModerationCase {
-  id             String             @id @default(uuid())
-  subjectId      String
-  subjectType    String
-  severity       ModerationSeverity
-  status         ModerationStatus   @default(open)
-  reason         String
-  metadata       Json?
-  assignedTo     String?
-  assignee       User?              @relation("AssignedModerationCases", fields: [assignedTo], references: [id], onDelete: SetNull)
-  version        Int                @default(0)
-  idempotencyKey String?            @unique
-  lastActionKey  String?            @unique
-  resolvedAt     DateTime?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  id          String             @id @default(uuid())
+  subjectId   String
+  subjectType String
+  severity    ModerationSeverity
+  status      ModerationStatus   @default(open)
+  reason      String
+  metadata    Json?
+  assignedTo  String?
+  assignee    User?              @relation("AssignedModerationCases", fields: [assignedTo], references: [id], onDelete: SetNull)
+  version     Int                @default(0)
+  idempotencyKey String?         @unique
+  lastActionKey String?          @unique
+  resolvedAt  DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
 
-  events                ModerationCaseEvent[]
+  events ModerationCaseEvent[]
   healthcareRoomReports HealthcareRoomModerationReport[]
 
   @@index([severity, status])
@@ -2891,19 +2561,19 @@ model ModerationCase {
 }
 
 model ModerationCaseEvent {
-  id                  String            @id @default(uuid())
-  caseId              String
-  case                ModerationCase    @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  action              String
-  fromStatus          ModerationStatus?
-  toStatus            ModerationStatus
-  actorId             String?
-  actorRole           String?
-  note                String?
-  idempotencyKey      String?           @unique
-  amplificationLocked Boolean?
-  metadata            Json?
-  createdAt           DateTime          @default(now())
+  id                    String           @id @default(uuid())
+  caseId                String
+  case                  ModerationCase   @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  action                String
+  fromStatus            ModerationStatus?
+  toStatus              ModerationStatus
+  actorId               String?
+  actorRole             String?
+  note                  String?
+  idempotencyKey        String?          @unique
+  amplificationLocked   Boolean?
+  metadata              Json?
+  createdAt             DateTime         @default(now())
 
   @@index([caseId, createdAt])
   @@index([actorId, createdAt])
@@ -2955,23 +2625,23 @@ model AuditLog {
 }
 
 model VisitSafetySession {
-  id                      String                          @id @default(uuid())
+  id                      String                   @id @default(uuid())
   participantId           String
   providerId              String?
   entityType              ProtectedTransactionEntityType?
   entityId                String?
-  status                  VisitSafetySessionStatus        @default(scheduled)
+  status                  VisitSafetySessionStatus @default(scheduled)
   expectedStartedAt       DateTime?
   expectedDurationMinutes Int?
   checkedInAt             DateTime?
   checkedOutAt            DateTime?
   durationSeconds         Int?
-  suspicious              Boolean                         @default(false)
+  suspicious              Boolean                  @default(false)
   suspiciousReasons       String[]
   noCheckoutDetectedAt    DateTime?
   metadata                Json?
-  createdAt               DateTime                        @default(now())
-  updatedAt               DateTime                        @updatedAt
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
 
   logs VisitSafetyLog[]
 
@@ -3033,29 +2703,10 @@ model CoinWallet {
   balance        Int      @default(0)
   lifetimeEarned Int      @default(0)
   lifetimeSpent  Int      @default(0)
-  // Optimistic-concurrency token for the durable coin balance authority
-  // (PrismaCoinDurableBalanceStore). Incremented on every committed mutation.
-  balanceVersion Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   entries CoinLedgerEntry[]
-}
-
-// Idempotency marker for durable coin balance mutations. One row per applied
-// idempotencyKey; replays return the recorded result instead of re-applying.
-// Mirrors WalletBalanceMutation for the coin economy.
-model CoinBalanceMutation {
-  id           String   @id @default(uuid())
-  businessKey  String   @unique
-  userId       String
-  direction    String
-  amount       Int
-  balanceAfter Int
-  version      Int
-  createdAt    DateTime @default(now())
-
-  @@index([userId, createdAt])
 }
 
 model CoinLedgerEntry {
@@ -3074,76 +2725,6 @@ model CoinLedgerEntry {
   @@index([walletId, createdAt])
 }
 
-// Phase 4: Coin economy. A user's purchase of a coin package, paid in NGN via
-// Paystack/Korapay. Fulfillment (crediting the CoinWallet) happens only after a
-// verified payment webhook, keyed by paymentReference so it credits exactly once.
-model CoinPurchase {
-  id                String             @id @default(uuid())
-  userId            String
-  user              User               @relation(fields: [userId], references: [id], onDelete: Restrict)
-  coins             Int
-  amount            Decimal            @db.Decimal(20, 2)
-  currency          String             @default("NGN")
-  provider          PaymentProvider
-  packageId         String
-  reference         String             @unique
-  paymentReference  String             @unique
-  status            CoinPurchaseStatus @default(pending)
-  providerReference String?
-  coinLedgerEntryId String?
-  metadata          Json?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-
-  ledgerEntries CoinPurchaseLedger[]
-
-  @@index([userId, createdAt])
-  @@index([status])
-}
-
-// Durable audit row for each fulfillment/reversal applied to a CoinPurchase. One
-// row per applied coin movement, linked to the hash-chained CoinLedgerEntry.
-model CoinPurchaseLedger {
-  id                String          @id @default(uuid())
-  coinPurchaseId    String
-  coinPurchase      CoinPurchase    @relation(fields: [coinPurchaseId], references: [id], onDelete: Restrict)
-  direction         LedgerDirection
-  coins             Int
-  reason            CoinReason
-  coinLedgerEntryId String?
-  idempotencyKey    String          @unique
-  createdAt         DateTime        @default(now())
-
-  @@index([coinPurchaseId, createdAt])
-}
-
-// Phase 5: Coin -> Money conversion. A creator burns coins for withdrawable NGN.
-// gross = coins * rate; fee = gross * feePercent; net = gross - fee is credited to
-// the creator wallet and paid out of the platform float. Synchronous + idempotent
-// (one row per reference) so coins are never double-converted.
-model CoinConversion {
-  id                  String               @id @default(uuid())
-  userId              String
-  user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
-  coins               Int
-  rate                Decimal              @db.Decimal(20, 6)
-  feePercent          Decimal              @db.Decimal(7, 4)
-  grossAmount         Decimal              @db.Decimal(20, 2)
-  feeAmount           Decimal              @db.Decimal(20, 2)
-  netAmount           Decimal              @db.Decimal(20, 2)
-  currency            String               @default("NGN")
-  status              CoinConversionStatus @default(succeeded)
-  reference           String               @unique
-  coinLedgerEntryId   String?
-  walletLedgerEntryId String?
-  metadata            Json?
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
-
-  @@index([userId, createdAt])
-  @@index([status])
-}
-
 model NestReel {
   id                              String                   @id
   title                           String
@@ -3157,14 +2738,6 @@ model NestReel {
   tags                            String[]
   thumbnailTone                   String
   mediaUrl                        String?
-  mediaAssetId                    String?
-  mediaManifestObjectKey          String?
-  mediaPipelineStatus             String?
-  mediaScanStatus                 String?
-  mediaModerationStatus           String?
-  mediaManifestReady              Boolean                  @default(false)
-  mediaObjectsWritten             Boolean                  @default(false)
-  mediaPublishedAt                DateTime?
   aiConfidence                    Float                    @default(0)
   professionalEscalationAvailable Boolean                  @default(true)
   trustScore                      Float                    @default(0)
@@ -3186,7 +2759,6 @@ model NestReel {
 
   @@index([category, moderationStatus])
   @@index([creatorId])
-  @@index([mediaAssetId])
   @@index([alternativeFor])
   @@index([depthParentId])
 }
@@ -3299,468 +2871,35 @@ model NestPulseVisibilityState {
   @@index([lastActionAt])
 }
 
-model UserDevice {
-  id           String    @id @default(uuid())
-  userId       String
-  deviceToken  String    @unique
-  platform     String
-  appVersion   String?
-  lastSeenAt   DateTime  @default(now())
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+model DirectMessageThread {
+  id             String                     @id @default(uuid())
+  participantKey String                     @unique
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+  participants   DirectMessageParticipant[]
+  messages       DirectMessage[]
 
-  @@index([userId])
-  @@index([userId, platform])
+  @@index([updatedAt])
 }
 
-/// Durable audit of an actual push-notification delivery attempt through FCM.
-/// One row per worker delivery attempt (BullMQ may produce several on retry).
-model NotificationDelivery {
-  id                   String    @id @default(uuid())
-  notificationId       String
-  userId               String
-  type                 String
-  channel              String    @default("push")
-  provider             String    @default("fcm")
-  status               String
-  attemptedTokenCount  Int       @default(0)
-  successCount         Int       @default(0)
-  failureCount         Int       @default(0)
-  invalidTokensRemoved Int       @default(0)
-  providerMessageIds   String[]  @default([])
-  error                String?
-  deliveredAt          DateTime?
-  createdAt            DateTime  @default(now())
+model DirectMessageParticipant {
+  threadId String
+  userId   String
+  joinedAt DateTime            @default(now())
+  thread   DirectMessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@index([notificationId])
-  @@index([userId, createdAt])
-  @@index([status, createdAt])
-}
-
-/// Durable audit of transactional email delivery through the configured provider
-/// (Resend → SES → Postmark). One row per send attempt.
-model EmailDelivery {
-  id                String    @id @default(uuid())
-  to                String
-  template          String
-  subject           String
-  html              String
-  text              String
-  provider          String
-  providerMessageId String?
-  status            String    @default("queued")
-  error             String?
-  attempts          Int       @default(0)
-  userId            String?
-  dedupeKey         String?   @unique
-  sentAt            DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-
-  @@index([to, createdAt])
-  @@index([template, createdAt])
-  @@index([status, createdAt])
-}
-
-/// Single-use email verification token.
-model EmailVerificationToken {
-  id        String    @id @default(uuid())
-  userId    String
-  tokenHash String    @unique
-  email     String
-  expiresAt DateTime
-  consumedAt DateTime?
-  createdAt DateTime  @default(now())
-
-  @@index([userId])
-  @@index([expiresAt])
-}
-
-/// Operational support escalation requiring staff review before a user-facing
-/// update. Durable so operators can list, assign, and resolve from the admin UI.
-model SupportEscalation {
-  id             String    @id @default(uuid())
-  subject        String
-  category       String    @default("general")
-  priority       String    @default("normal")
-  status         String    @default("open")
-  requesterId    String?
-  assignedTo     String?
-  detail         String?
-  resolutionNote String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  resolvedAt     DateTime?
-
-  @@index([status, priority, createdAt])
-  @@index([assignedTo])
-}
-
-/// Single-use password reset token.
-model PasswordResetToken {
-  id        String    @id @default(uuid())
-  userId    String
-  tokenHash String    @unique
-  expiresAt DateTime
-  consumedAt DateTime?
-  createdAt DateTime  @default(now())
-
-  @@index([userId])
-  @@index([expiresAt])
-}
-
-/// Hospital directory entry with a durable registration/verification lifecycle.
-/// Durable so operators can register, review, approve, reject, and suspend
-/// partner hospitals from the admin UI. `verificationStatus` and `status` are
-/// kept in lockstep to preserve the existing controller/admin-UI contract.
-model HospitalDirectoryEntry {
-  id                 String   @id @default(uuid())
-  name               String
-  address            String?
-  services           String[]
-  verificationStatus String   @default("submitted")
-  status             String   @default("submitted")
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
-
-  @@index([verificationStatus, createdAt])
-}
-
-// ---------------------------------------------------------------------------
-// Institution OS — one verified Organization, capability-gated.
-// See platform-docs/LIFE_NETWORK_AND_INSTITUTION_OS.md and packages/contracts.
-// ---------------------------------------------------------------------------
-
-enum InstitutionKind {
-  hospital
-  clinic
-  pharmacy
-  laboratory
-  blood_bank
-  fertility_clinic
-  ngo
-  government_health
-  red_cross
-}
-
-enum OrgVerificationTier {
-  self_declared
-  document_verified
-  partnered
-}
-
-enum InstitutionPlanTier {
-  free
-  starter
-  professional
-  enterprise
-}
-
-enum OrgMemberRole {
-  owner
-  admin
-  ops
-  clinician
-  front_desk
-  pharmacist
-  lab_tech
-}
-
-enum OrgMembershipStatus {
-  invited
-  active
-  suspended
-  removed
-}
-
-enum OrgVerificationReviewStatus {
-  pending
-  approved
-  rejected
-}
-
-model Organization {
-  id               String              @id @default(uuid())
-  name             String
-  kind             InstitutionKind
-  verificationTier OrgVerificationTier @default(self_declared)
-  planTier         InstitutionPlanTier @default(free)
-  districtCode     DistrictCode?
-  ownerUserId      String
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
-
-  branches         OrganizationBranch[]
-  memberships      OrgMembership[]
-  capabilityGrants OrgCapabilityGrant[]
-  verifications    OrgVerificationSubmission[]
-
-  @@index([kind])
-  @@index([ownerUserId])
-}
-
-model OrganizationBranch {
-  id             String        @id @default(uuid())
-  organizationId String
-  name           String
-  isPrimary      Boolean       @default(false)
-  districtCode   DistrictCode?
-  address        String?
-  phone          String?
-  createdAt      DateTime      @default(now())
-
-  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-
-  @@index([organizationId])
-}
-
-model OrgMembership {
-  id             String              @id @default(uuid())
-  organizationId String
-  branchId       String?
-  userId         String?
-  email          String
-  role           OrgMemberRole
-  status         OrgMembershipStatus @default(invited)
-  invitedAt      DateTime            @default(now())
-  joinedAt       DateTime?
-
-  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-
-  @@unique([organizationId, email])
-  @@index([organizationId])
+  @@id([threadId, userId])
   @@index([userId])
 }
 
-model OrgCapabilityGrant {
-  id             String       @id @default(uuid())
-  organizationId String
-  capability     String
-  grantedByPlan  Boolean      @default(true)
-  grantedAt      DateTime     @default(now())
+model DirectMessage {
+  id        String              @id @default(uuid())
+  threadId  String
+  thread    DirectMessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId  String
+  body      String
+  createdAt DateTime            @default(now())
 
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-
-  @@unique([organizationId, capability])
-  @@index([organizationId])
-}
-
-model OrgVerificationSubmission {
-  id             String                      @id @default(uuid())
-  organizationId String
-  requestedTier  OrgVerificationTier
-  documentUrl    String?
-  licenseNumber  String?
-  status         OrgVerificationReviewStatus @default(pending)
-  reviewerId     String?
-  reviewNote     String?
-  createdAt      DateTime                    @default(now())
-  reviewedAt     DateTime?
-
-  organization   Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-
-  @@index([organizationId])
-  @@index([status])
-}
-
-// ---------------------------------------------------------------------------
-// Life Credits — NON-CASHABLE ledger. Earned on health behaviours, redeemed for
-// discounts only. Deliberately isolated from the coin/NGN wallet; there is no
-// convert-to-cash path. See platform-docs/LIFE_NETWORK_AND_INSTITUTION_OS.md.
-// ---------------------------------------------------------------------------
-
-enum LifeCreditDirection {
-  earn
-  redeem
-}
-
-model LifeCreditEntry {
-  id           String              @id @default(uuid())
-  userId       String
-  direction    LifeCreditDirection
-  amount       Int
-  reason       String?
-  redemption   String?
-  reference    String
-  balanceAfter Int
-  createdAt    DateTime            @default(now())
-
-  @@unique([userId, reference])
-  @@index([userId])
-}
-
-// ---------------------------------------------------------------------------
-// Donor foundation — blood type, emergency-responder opt-in, coarse location,
-// and donation history. Location is a COARSE bucket; exact coordinates never
-// leave the device. See platform-docs/LIFE_NETWORK_AND_INSTITUTION_OS.md.
-// ---------------------------------------------------------------------------
-
-model DonorProfile {
-  userId                     String    @id
-  bloodType                  String?
-  isEmergencyResponder       Boolean   @default(false)
-  locationBucket             String?
-  lastDonationAt             DateTime?
-  lifetimeDonations          Int       @default(0)
-  consentedEmergencyMatching Boolean   @default(false)
-  createdAt                  DateTime  @default(now())
-  updatedAt                  DateTime  @updatedAt
-
-  @@index([bloodType])
-  @@index([isEmergencyResponder])
-}
-
-// ---------------------------------------------------------------------------
-// Inventory as an append-only MOVEMENT LEDGER (not a mutable count). onHand is
-// the sum of movement deltas, so concurrent/offline edits merge naturally.
-// Movements are idempotent per (itemId, reference).
-// ---------------------------------------------------------------------------
-
-enum InventoryMovementKind {
-  restock
-  sale
-  dispense
-  adjustment
-  expiry
-  transfer
-}
-
-model InventoryItem {
-  id                   String    @id @default(uuid())
-  organizationId       String
-  branchId             String?
-  name                 String
-  sku                  String?
-  unitPriceNgn         Int       @default(0)
-  prescriptionRequired Boolean   @default(false)
-  lowStockThreshold    Int       @default(5)
-  expiresAt            DateTime?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
-
-  movements            InventoryMovement[]
-
-  @@index([organizationId])
-}
-
-model InventoryMovement {
-  id             String                @id @default(uuid())
-  itemId         String
-  organizationId String
-  kind           InventoryMovementKind
-  quantityDelta  Int
-  reference      String
-  balanceAfter   Int
-  actorId        String?
-  createdAt      DateTime              @default(now())
-
-  item           InventoryItem         @relation(fields: [itemId], references: [id], onDelete: Cascade)
-
-  @@unique([itemId, reference])
-  @@index([itemId])
-  @@index([organizationId])
-}
-
-// ---------------------------------------------------------------------------
-// Institution commerce — service catalog + bookings. Payments reuse the escrow/
-// protected-transactions rails (no new money path). Bookings are idempotent per
-// (organizationId, reference). Revenue is recognized on paid/completed bookings.
-// ---------------------------------------------------------------------------
-
-enum OrgBookingStatus {
-  requested
-  confirmed
-  paid
-  completed
-  cancelled
-  no_show
-}
-
-model ServiceListing {
-  id              String   @id @default(uuid())
-  organizationId  String
-  branchId        String?
-  name            String
-  description     String?
-  priceNgn        Int      @default(0)
-  durationMinutes Int?
-  category        String   @default("general")
-  active          Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  bookings        OrgBooking[]
-
-  @@index([organizationId])
-}
-
-model OrgBooking {
-  id               String           @id @default(uuid())
-  organizationId   String
-  branchId         String?
-  serviceListingId String
-  customerId       String
-  scheduledFor     DateTime
-  status               OrgBookingStatus @default(requested)
-  amountNgn            Int              @default(0)
-  reference            String
-  paymentReference     String?
-  protectedTransactionId String?
-  protectedReference   String?
-  escrowFeeAmount      Int?
-  createdAt            DateTime         @default(now())
-  updatedAt            DateTime         @updatedAt
-
-  service          ServiceListing   @relation(fields: [serviceListingId], references: [id], onDelete: Cascade)
-
-  @@unique([organizationId, reference])
-  @@index([organizationId])
-  @@index([serviceListingId])
-}
-
-// Creator→institution content licensing (content-license marketplace).
-model LicenseListing {
-  id            String             @id @default(uuid())
-  assetId       String
-  creatorId     String
-  title         String
-  priceNgn      Int                @default(0)
-  usageScope    String             @default("educational")
-  territory     String             @default("worldwide")
-  termDays      Int                @default(365)
-  exclusivity   String             @default("non_exclusive")
-  rightsCleared Boolean            @default(false)
-  active        Boolean            @default(false)
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
-
-  agreements    LicenseAgreement[]
-
-  @@index([creatorId])
-  @@index([assetId])
-}
-
-model LicenseAgreement {
-  id                     String         @id @default(uuid())
-  listingId              String
-  assetId                String
-  creatorId              String
-  licenseeOrgId          String
-  amountNgn              Int            @default(0)
-  status                 String         @default("requested")
-  grantedRights          Json
-  reference              String
-  startsAt               DateTime
-  expiresAt              DateTime
-  protectedTransactionId String?
-  protectedReference     String?
-  escrowFeeAmount        Int?
-  createdAt              DateTime       @default(now())
-  updatedAt              DateTime       @updatedAt
-
-  listing                LicenseListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
-
-  @@unique([listingId, licenseeOrgId, reference])
-  @@index([licenseeOrgId])
-  @@index([assetId])
+  @@index([threadId, createdAt])
+  @@index([senderId])
 }

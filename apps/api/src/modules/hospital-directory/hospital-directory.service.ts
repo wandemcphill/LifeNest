@@ -1,153 +1,143 @@
-import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
-import { PrismaService } from '../../common/prisma/prisma.service';
-import {
-  HospitalDirectoryRecord,
-  HospitalDirectoryStore,
-  HospitalRow,
-  RegisterHospitalInput,
+
+export type HospitalVerificationState =
+  | 'submitted'
+  | 'in_review'
+  | 'approved'
+  | 'rejected'
+  | 'suspended';
+
+export interface HospitalDirectoryRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly address?: string;
+  readonly services: ReadonlyArray<string>;
+  readonly verificationStatus: HospitalVerificationState;
+  readonly status: HospitalVerificationState;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface RegisterHospitalInput {
+  readonly name?: string;
+  readonly address?: string;
+  readonly services?: ReadonlyArray<string>;
+}
+
+const HOSPITAL_ALLOWED_TRANSITIONS: Record<
   HospitalVerificationState,
-} from './hospital-directory.core';
+  HospitalVerificationState[]
+> = {
+  submitted: ['in_review', 'rejected', 'suspended'],
+  in_review: ['approved', 'rejected', 'suspended'],
+  approved: ['suspended'],
+  rejected: ['submitted'],
+  suspended: ['in_review', 'rejected'],
+};
 
-// Re-export the core's public types so existing importers (controllers,
-// medical-search) keep importing them from the service module unchanged.
-export type {
-  HospitalVerificationState,
-  HospitalDirectoryRecord,
-  RegisterHospitalInput,
-} from './hospital-directory.core';
-
-/**
- * Hospital directory with durable Prisma persistence.
- *
- * Storage model: Prisma's `HospitalDirectoryEntry` table is the system of
- * record. The decorator-free {@link HospitalDirectoryStore} owns the
- * registration/verification state machine plus a synchronous in-memory read
- * model; this service wires it to Prisma. The read model is hydrated from the
- * table on boot and kept in lock-step on every mutation via the store's
- * write-through `persist` hook. The public read API stays synchronous so the
- * existing discovery / medical-search consumers (and their suites) continue to
- * work unchanged; durability comes from the underlying table, so the directory
- * now survives process restarts and redeploys.
- */
-@Injectable()
-export class HospitalDirectoryService implements OnModuleInit {
-  private readonly logger = new Logger(HospitalDirectoryService.name);
-  private readonly pendingWrites = new Set<Promise<unknown>>();
-  private readonly store = new HospitalDirectoryStore({
-    persist: (record) => this.persist(record),
-  });
-
-  constructor(@Optional() private readonly prisma?: PrismaService) {}
-
-  async onModuleInit(): Promise<void> {
-    await this.hydrateFromStore();
-  }
-
-  /** Reload the in-memory read model from the durable store. */
-  async hydrateFromStore(): Promise<void> {
-    if (!this.prisma) {
-      return;
-    }
-
-    try {
-      const rows: HospitalRow[] = await this.prisma.hospitalDirectoryEntry.findMany({
-        orderBy: { createdAt: 'asc' },
-      });
-      this.store.hydrate(rows);
-    } catch (error) {
-      this.logger.error(
-        `Failed to hydrate hospital directory from store: ${(error as Error).message}`,
-      );
-    }
-  }
-
-  /** Await all in-flight persistence writes (used in tests and on shutdown). */
-  async flushPendingWrites(): Promise<void> {
-    await Promise.allSettled(Array.from(this.pendingWrites));
-  }
+export class HospitalDirectoryService {
+  private readonly hospitals = new Map<string, HospitalDirectoryRecord>();
 
   listHospitalServices() {
-    return this.store.listHospitalServices();
+    return Object.freeze([
+      'Caesarian Section',
+      'Malaria Treatment',
+      'Typhoid Treatment',
+      'Ultrasound',
+    ]);
   }
 
   registerHospital(input: RegisterHospitalInput = {}): HospitalDirectoryRecord {
-    return this.store.registerHospital(input);
+    const now = new Date().toISOString();
+    const hospital = Object.freeze({
+      id: this.createId('hospital'),
+      name: input.name || 'LifeNest Partner Hospital',
+      address: input.address,
+      services: Object.freeze([...(input.services || this.listHospitalServices())]),
+      verificationStatus: 'submitted' as const,
+      status: 'submitted' as const,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    this.hospitals.set(hospital.id, hospital);
+
+    return this.cloneHospital(hospital);
   }
 
   beginHospitalReview(hospitalId: string): HospitalDirectoryRecord {
-    return this.store.beginHospitalReview(hospitalId);
+    return this.transitionVerification(hospitalId, 'in_review');
   }
 
   approveHospital(hospitalId: string): HospitalDirectoryRecord {
-    return this.store.approveHospital(hospitalId);
+    return this.transitionVerification(hospitalId, 'approved');
   }
 
   rejectHospital(hospitalId: string): HospitalDirectoryRecord {
-    return this.store.rejectHospital(hospitalId);
+    return this.transitionVerification(hospitalId, 'rejected');
   }
 
   suspendHospital(hospitalId: string): HospitalDirectoryRecord {
-    return this.store.suspendHospital(hospitalId);
+    return this.transitionVerification(hospitalId, 'suspended');
   }
 
-  listHospitals(
-    status?: HospitalVerificationState,
-  ): ReadonlyArray<HospitalDirectoryRecord> {
-    return this.store.listHospitals(status);
+  listHospitals(status?: HospitalVerificationState): ReadonlyArray<HospitalDirectoryRecord> {
+    const hospitals = status
+      ? Array.from(this.hospitals.values()).filter(
+          (hospital) => hospital.verificationStatus === status,
+        )
+      : Array.from(this.hospitals.values());
+
+    return Object.freeze(hospitals.map((hospital) => this.cloneHospital(hospital)));
   }
 
   getHospital(hospitalId: string): HospitalDirectoryRecord | undefined {
-    return this.store.getHospital(hospitalId);
+    const hospital = this.hospitals.get(hospitalId);
+    return hospital ? this.cloneHospital(hospital) : undefined;
   }
 
   transitionVerification(
     hospitalId: string,
     nextStatus: HospitalVerificationState,
   ): HospitalDirectoryRecord {
-    return this.store.transitionVerification(hospitalId, nextStatus);
-  }
+    const hospital = this.requireHospital(hospitalId);
+    const allowed = HOSPITAL_ALLOWED_TRANSITIONS[hospital.verificationStatus];
 
-  // Write-through persistence to the durable store. Failures are logged and do
-  // not break the in-memory read path; the promise is tracked so tests and
-  // graceful shutdown can await completion via flushPendingWrites().
-  private persist(record: HospitalDirectoryRecord): void {
-    if (!this.prisma) {
-      return;
+    if (allowed.indexOf(nextStatus) < 0) {
+      throw new Error(
+        `Cannot move hospital verification from ${hospital.verificationStatus} to ${nextStatus}`,
+      );
     }
 
-    const data = {
-      name: record.name,
-      address: record.address ?? null,
-      services: [...record.services],
-      verificationStatus: record.verificationStatus,
-      status: record.status,
-      createdAt: new Date(record.createdAt),
-      updatedAt: new Date(record.updatedAt),
-    };
+    const updated = Object.freeze({
+      ...hospital,
+      verificationStatus: nextStatus,
+      status: nextStatus,
+      updatedAt: new Date().toISOString(),
+    });
 
-    const write = Promise.resolve()
-      .then(() =>
-        this.prisma!.hospitalDirectoryEntry.upsert({
-          where: { id: record.id },
-          create: { id: record.id, ...data },
-          update: {
-            address: data.address,
-            services: data.services,
-            verificationStatus: data.verificationStatus,
-            status: data.status,
-            updatedAt: data.updatedAt,
-          },
-        }),
-      )
-      .catch((error: unknown) => {
-        this.logger.error(
-          `Failed to persist hospital ${record.id}: ${(error as Error).message}`,
-        );
-      })
-      .finally(() => {
-        this.pendingWrites.delete(write);
-      });
+    this.hospitals.set(hospitalId, updated);
 
-    this.pendingWrites.add(write);
+    return this.cloneHospital(updated);
+  }
+
+  private requireHospital(hospitalId: string): HospitalDirectoryRecord {
+    const hospital = this.hospitals.get(hospitalId);
+
+    if (!hospital) {
+      throw new Error('Hospital not found');
+    }
+
+    return hospital;
+  }
+
+  private cloneHospital(hospital: HospitalDirectoryRecord): HospitalDirectoryRecord {
+    return Object.freeze({
+      ...hospital,
+      services: Object.freeze([...hospital.services]),
+    });
+  }
+
+  private createId(prefix: string): string {
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   }
 }

@@ -31,9 +31,6 @@ export type ModerationCaseRecord = {
   id: string;
   type: string;
   status: ModerationCaseStatus;
-  version?: number;
-  idempotencyKey?: string;
-  lastActionKey?: string;
   source: string;
   severity: ModerationSeverity;
   content: string;
@@ -98,12 +95,6 @@ type FetchModerationCasesOptions = {
   accessToken?: string;
 };
 
-type ApplyModerationCaseActionOptions = {
-  accessToken?: string;
-  expectedVersion?: number;
-  idempotencyKey?: string;
-};
-
 export class ModerationApiError extends Error {
   readonly status: number;
 
@@ -135,7 +126,7 @@ export async function fetchModerationCases(options: FetchModerationCasesOptions 
 export async function applyModerationCaseAction(
   id: string,
   action: ModerationCaseAction,
-  options: ApplyModerationCaseActionOptions = {},
+  options: { accessToken?: string } = {},
 ) {
   try {
     return await moderationRequest<ModerationCaseRecord>(
@@ -146,8 +137,6 @@ export async function applyModerationCaseAction(
         body: JSON.stringify({
           action,
           note: noteForAction(action),
-          expectedVersion: options.expectedVersion,
-          idempotencyKey: options.idempotencyKey,
         }),
       },
     );
@@ -157,7 +146,7 @@ export async function applyModerationCaseAction(
         throw error;
       }
 
-      return transitionModerationCase(id, actionStatusFallback[action], noteForAction(action), options);
+      return transitionModerationCase(id, actionStatusFallback[action], noteForAction(action), options.accessToken);
     }
 
     throw error;
@@ -168,18 +157,16 @@ async function transitionModerationCase(
   id: string,
   status: ModerationCaseStatus,
   note: string,
-  options: ApplyModerationCaseActionOptions = {},
+  accessToken?: string,
 ) {
   return moderationRequest<ModerationCaseRecord>(
     `/moderation/cases/${encodeURIComponent(id)}/status`,
     {
       method: 'POST',
-      accessToken: options.accessToken,
+      accessToken,
       body: JSON.stringify({
         status,
         note,
-        expectedVersion: options.expectedVersion,
-        idempotencyKey: options.idempotencyKey,
       }),
     },
   );

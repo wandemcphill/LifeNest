@@ -91,7 +91,7 @@ KORAPAY_PUBLIC_KEY=<korapay-public-key>
 
 ## Optional Storage Policy Values
 
-These values are not enough to make uploads production-ready by themselves. The storage provider is source-wired for local/R2/S3-compatible signed URLs and server-side object execution, but launch still requires live credential, bucket policy, CORS, CDN, object verification, and upload/delete lifecycle drills.
+These values are not enough to make uploads production-ready. The current storage provider is stub-only and returns `provider_not_configured` until a real R2/S3 adapter is implemented.
 
 ```env
 OBJECT_STORAGE_PROVIDER=cloudflare_r2

@@ -12,10 +12,6 @@ import { AuditService } from '../audit/audit.service';
 import { NotificationService } from '../notifications/notification.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
 import { PaymentRecipientType, PaymentService, PaymentTransaction } from '../payments/payment.service';
-import {
-  ConsultationService,
-  type ConsultationProtectedCheckoutMetadata,
-} from '../consultations/consultation.service';
 import { HealthcarePilotOperationsService } from '../healthcare-marketplace-ops/healthcare-pilot-operations.service';
 import { SecurityService } from '../security/security.service';
 import { StorageService } from '../storage/storage.service';
@@ -36,7 +32,6 @@ export type ProtectedTransactionEntityType =
   | 'healthcare_booking'
   | 'provider_service'
   | 'lab_test_order'
-  | 'content_license'
   | 'product'
   | 'category'
   | 'platform';
@@ -273,7 +268,6 @@ export class ProtectedTransactionsService implements OnModuleInit {
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly outbox?: OperationalOutboxService,
     @Optional() private readonly pilot?: HealthcarePilotOperationsService,
-    @Optional() private readonly consultations?: ConsultationService,
   ) {
     this.policies.set(this.policyKey('platform', 'default'), {
       scope: 'platform',
@@ -368,7 +362,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     });
   }
 
-  async checkout(input: ProtectedCheckoutInput) {
+  checkout(input: ProtectedCheckoutInput) {
     const quote = this.quote(input);
     const buyerId = this.requiredString(input.buyerId, 'buyerId');
     const recipientId = this.requiredString(input.recipientId, 'recipientId');
@@ -449,7 +443,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     });
 
     this.rememberTransaction(transaction);
-    await this.recordTransition(transaction, 'awaiting_payment', 'protected_checkout_created', buyerId);
+    this.recordTransition(transaction, 'awaiting_payment', 'protected_checkout_created', buyerId);
     this.snapshotTrustSignals(transaction, 'awaiting_payment');
 
     const paymentIntent = this.payments?.initializePayment({
@@ -484,8 +478,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     if (stored.paymentReference) {
       this.transactionsByPaymentReference.set(stored.paymentReference, stored.id);
     }
-    this.syncConsultationProtectedCheckout(stored);
-    await this.persistTransaction(stored);
+    void this.persistTransaction(stored).catch(() => undefined);
     void this.emitLifecycle('protected_checkout.created', stored, buyerId);
 
     return Object.freeze({
@@ -586,9 +579,8 @@ export class ProtectedTransactionsService implements OnModuleInit {
       },
     });
     this.snapshotTrustSignals(funded, 'funded');
-    this.syncConsultationPaid(funded);
     await this.emitLifecycle('protected_checkout.funded_held', funded);
-    await this.persistTransaction(funded);
+    void this.persistTransaction(funded).catch(() => undefined);
 
     return undefined;
   }
@@ -702,9 +694,8 @@ export class ProtectedTransactionsService implements OnModuleInit {
       },
     });
     this.snapshotTrustSignals(refunded, 'refunded');
-    this.syncConsultationRefunded(refunded);
     this.emitLifecycle('protected_checkout.refunded', refunded);
-    await this.persistTransaction(refunded);
+    void this.persistTransaction(refunded).catch(() => undefined);
 
     return Object.freeze({
       transaction: refunded,
@@ -1099,7 +1090,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     });
     this.snapshotTrustSignals(released, 'released');
     await this.emitLifecycle('protected_checkout.released', released, input.actorId);
-    await this.persistTransaction(released);
+    void this.persistTransaction(released).catch(() => undefined);
 
     return Object.freeze({
       replayed: false,
@@ -1305,7 +1296,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     });
     this.disputes.set(dispute.id, dispute);
     await this.persistDispute(dispute);
-    await this.persistTransaction(disputed);
+    void this.persistTransaction(disputed).catch(() => undefined);
     await this.emitLifecycle('escrow.dispute.opened', disputed, openedById, {
       disputeId: dispute.id,
       severity: dispute.severity,
@@ -1682,63 +1673,6 @@ export class ProtectedTransactionsService implements OnModuleInit {
     );
   }
 
-  private syncConsultationProtectedCheckout(escrow: ProtectedTransactionRecord): void {
-    if (!this.consultations || !this.isConsultationEscrow(escrow)) {
-      return;
-    }
-
-    this.consultations.attachProtectedCheckoutMetadata(
-      escrow.entityId,
-      this.consultationProtectedCheckoutMetadata(escrow),
-    );
-  }
-
-  private syncConsultationPaid(escrow: ProtectedTransactionRecord): void {
-    if (!this.consultations || !this.isConsultationEscrow(escrow)) {
-      return;
-    }
-
-    this.consultations.attachProtectedCheckoutMetadata(
-      escrow.entityId,
-      this.consultationProtectedCheckoutMetadata(escrow),
-    );
-    this.consultations.markConsultationPaid(escrow.entityId);
-  }
-
-  private syncConsultationRefunded(escrow: ProtectedTransactionRecord): void {
-    if (!this.consultations || !this.isConsultationEscrow(escrow)) {
-      return;
-    }
-
-    this.consultations.attachProtectedCheckoutMetadata(
-      escrow.entityId,
-      this.consultationProtectedCheckoutMetadata(escrow),
-    );
-    this.consultations.markConsultationRefunded(escrow.entityId);
-  }
-
-  private isConsultationEscrow(escrow: ProtectedTransactionRecord): boolean {
-    return escrow.entityType === 'consultation';
-  }
-
-  private consultationProtectedCheckoutMetadata(
-    escrow: ProtectedTransactionRecord,
-  ): ConsultationProtectedCheckoutMetadata {
-    return Object.freeze({
-      protectedTransactionId: escrow.id,
-      protectedReference: escrow.protectedReference,
-      paymentReference: escrow.paymentReference,
-      status: escrow.status,
-      protectionMode: escrow.protectionMode,
-      protectedCheckoutSelected: escrow.protectionMode !== 'direct',
-      escrowFeeAmount: escrow.escrowFeeAmount,
-      totalPaymentAmount: escrow.totalPaymentAmount,
-      entityType: 'consultation' as const,
-      entityId: escrow.entityId,
-      context: escrow.metadata ? Object.freeze({ ...escrow.metadata }) : undefined,
-    });
-  }
-
   private resolveMode(input: ProtectedTransactionQuoteInput): TransactionProtectionMode {
     const candidates: TransactionProtectionMode[] = [
       this.policyFor('platform', 'default')?.mode || 'direct',
@@ -1813,7 +1747,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
       ...(input.patch || {}),
       status: toStatus,
     });
-    await this.recordTransition(updated, toStatus, input.reason, input.actorId, {
+    this.recordTransition(updated, toStatus, input.reason, input.actorId, {
       fromStatus: current.status,
       idempotencyKey: input.idempotencyKey,
       metadata: input.metadata,
@@ -1915,7 +1849,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
     };
   }
 
-  private async recordTransition(
+  private recordTransition(
     escrow: ProtectedTransactionRecord,
     toStatus: EscrowTransactionStatus,
     reason: string,
@@ -1938,7 +1872,7 @@ export class ProtectedTransactionsService implements OnModuleInit {
       createdAt: new Date().toISOString(),
     });
     this.transitions.push(transition);
-    await this.persistTransition(transition);
+    void this.persistTransition(transition).catch(() => undefined);
     this.audit?.log({
       actorId,
       action: `escrow.${reason}`,
@@ -2389,22 +2323,9 @@ export class ProtectedTransactionsService implements OnModuleInit {
     return recipientType;
   }
 
-  // Maps an escrow entity type to the wallet settlement purpose, which the
-  // wallet turns into a commission category. Distinct healthcare purposes let
-  // each be priced independently (e.g. consultations vs. institution bookings)
-  // instead of all falling through to the marketplace 'order' rate.
   private settlementPurposeFor(entityType: ProtectedTransactionEntityType) {
     if (entityType === 'consultation' || entityType === 'provider_service') {
       return 'consultation' as const;
-    }
-    if (entityType === 'healthcare_booking') {
-      return 'healthcare_booking' as const;
-    }
-    if (entityType === 'lab_test_order') {
-      return 'lab_order' as const;
-    }
-    if (entityType === 'content_license') {
-      return 'content_license' as const;
     }
 
     return 'order' as const;

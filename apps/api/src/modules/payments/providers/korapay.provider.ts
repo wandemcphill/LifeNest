@@ -1,10 +1,5 @@
 
 import { createHmac, timingSafeEqual } from 'crypto';
-import type {
-  ProviderDisbursementInput,
-  ProviderDisbursementResult,
-  ProviderDisbursementStatus,
-} from './disbursement.types';
 
 type ProviderFetch = (
   url: string,
@@ -164,63 +159,6 @@ export class KorapayProvider {
       body: JSON.stringify(requestBody),
     });
     return this.parseResponse(response);
-  }
-
-  /**
-   * Korapay single-disbursement. `reference` is the provider idempotency key —
-   * replaying it returns the existing transaction rather than double-sending.
-   */
-  async disburse(input: ProviderDisbursementInput): Promise<ProviderDisbursementResult> {
-    const reference = this.requiredText(input.reference, 'Korapay disbursement reference');
-    const currency = (input.currency || 'NGN').trim().toUpperCase();
-    const response = await this.fetchImpl()(`${this.baseUrl()}/api/v1/transactions/disburse`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.secretKey()}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        reference,
-        destination: {
-          type: 'bank_account',
-          amount: this.toMajorAmount(input.amount),
-          currency,
-          ...(input.narration ? { narration: input.narration.slice(0, 120) } : {}),
-          bank_account: {
-            bank: this.requiredText(input.bankCode, 'Korapay bank code'),
-            account: this.requiredText(input.accountNumber, 'Korapay account number'),
-          },
-          customer: {
-            ...(input.accountName ? { name: input.accountName.slice(0, 120) } : {}),
-            ...(input.email ? { email: input.email } : {}),
-          },
-        },
-      }),
-    });
-    const body = await this.parseResponse(response);
-    const data = this.recordValue(body, 'data');
-    if (!response.ok || !this.booleanValue(body, 'status')) {
-      throw new Error(
-        `Korapay disbursement failed (${response.status}): ${this.stringValue(body, 'message') || 'provider rejected request'}`,
-      );
-    }
-    return Object.freeze({
-      provider: 'korapay' as const,
-      status: this.normalizeTransferStatus(this.stringValue(data, 'status')),
-      providerReference: this.stringValue(data, 'reference') || reference,
-      raw: body,
-    });
-  }
-
-  private normalizeTransferStatus(status?: string): ProviderDisbursementStatus {
-    const value = (status || '').toLowerCase();
-    if (value === 'success' || value === 'completed') {
-      return 'success';
-    }
-    if (value === 'failed' || value === 'reversed' || value === 'expired') {
-      return 'failed';
-    }
-    return 'pending';
   }
 
   createWebhookSignature(payload: KorapayWebhookSignatureInput['payload'], secret: string): string {

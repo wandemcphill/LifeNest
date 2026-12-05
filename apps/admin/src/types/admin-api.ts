@@ -1,4 +1,6 @@
 import type {
+  ActiveEntityDto,
+  AnalyticsReportDto,
   AuthResponseDto as ContractAuthResponseDto,
   AuthUserDto as ContractAuthUserDto,
   CreatorUploadMetadataInputDto,
@@ -12,6 +14,8 @@ import type {
   EscrowReleaseChallengeDto,
   EscrowReleaseMethod,
   EscrowTransactionStatus as ContractEscrowTransactionStatus,
+  HealthcareRoomModerationReportDto,
+  HospitalDirectoryDto,
   HospitalRegistrationVerificationDto,
   JsonObject,
   LoginDto,
@@ -20,6 +24,9 @@ import type {
   PaymentProvider,
   PaymentPurpose,
   PaymentRecipientType,
+  PaymentReconciliationInputDto,
+  PaymentReconciliationReportDto,
+  PaymentStatus,
   ProfessionalLicenseVerificationDto,
   ProtectedCheckoutInputDto,
   ProtectedTransactionDto as ContractProtectedTransactionDto,
@@ -27,6 +34,9 @@ import type {
   ProtectedTransactionQuoteDto,
   RefreshSessionDto,
   RefreshTokenDto,
+  ReplayDto,
+  RoomAnalyticsDto,
+  RoomDto,
   TransactionProtectionMode,
   TransactionProtectionPolicyDto,
   TransactionProtectionPolicyScope,
@@ -41,9 +51,15 @@ import type {
   VerificationSubjectType,
   VerificationSubmissionDto,
   VerificationTransitionDto,
+  VisitSafetyEventType,
+  VisitSafetyLogDto,
+  VisitSafetySessionDto,
+  VisitSafetySessionStatus,
 } from '@lifenest/contracts';
 
 export type {
+  ActiveEntityDto,
+  AnalyticsReportDto,
   CreatorUploadMetadataInputDto,
   CreatorUploadModerationSubmissionDto,
   EscrowDisputeSeverity,
@@ -53,18 +69,26 @@ export type {
   EscrowReleaseAttemptStatus,
   EscrowReleaseChallengeDto,
   EscrowReleaseMethod,
+  HealthcareRoomModerationReportDto,
+  HospitalDirectoryDto,
   HospitalRegistrationVerificationDto,
   JsonObject,
   LoginDto,
   PaymentProvider,
   PaymentPurpose,
   PaymentRecipientType,
+  PaymentReconciliationInputDto,
+  PaymentReconciliationReportDto,
+  PaymentStatus,
   ProfessionalLicenseVerificationDto,
   ProtectedCheckoutInputDto,
   ProtectedTransactionEntityType,
   ProtectedTransactionQuoteDto,
   RefreshSessionDto,
   RefreshTokenDto,
+  ReplayDto,
+  RoomAnalyticsDto,
+  RoomDto,
   TransactionProtectionMode,
   TransactionProtectionPolicyDto,
   TransactionProtectionPolicyScope,
@@ -77,6 +101,10 @@ export type {
   VerificationSubjectType,
   VerificationSubmissionDto,
   VerificationTransitionDto,
+  VisitSafetyEventType,
+  VisitSafetyLogDto,
+  VisitSafetySessionDto,
+  VisitSafetySessionStatus,
 };
 
 export type AuthUserDto = ContractAuthUserDto;
@@ -571,3 +599,155 @@ export type AdminApiLoadable<TData> =
       readonly error: AdminApiErrorShape;
       readonly updatedAt: string;
     };
+
+export type AdminHospitalReviewAction = 'review' | 'approve' | 'reject' | 'suspend';
+
+export interface AdminHospitalListQuery extends AdminQueryParams {
+  readonly status?: VerificationStatus | string;
+}
+
+export type AdminWalletAccountType =
+  | 'customer'
+  | 'creator'
+  | 'professional'
+  | 'store'
+  | 'storefront'
+  | 'platform';
+
+export type AdminWalletPayoutStatus =
+  | 'requested'
+  | 'approved'
+  | 'processing'
+  | 'paid'
+  | 'failed'
+  | 'cancelled';
+
+export type AdminWalletSettlementPurpose =
+  | 'order'
+  | 'consultation'
+  | 'subscription'
+  | 'room_rental'
+  | 'tip'
+  | 'wallet_topup'
+  | 'other';
+
+export type AdminWalletSettlementKind = 'payment' | 'subscription' | 'room_rental';
+
+export interface AdminWalletSettlementInputDto {
+  readonly amount: number;
+  readonly recipientId: string;
+  readonly recipientType: AdminWalletAccountType | string;
+  readonly reference?: string;
+  readonly currency?: string;
+  readonly purpose?: AdminWalletSettlementPurpose | string;
+  readonly subscriptionId?: string;
+  readonly roomRentalId?: string;
+  readonly metadata?: JsonObject;
+}
+
+export interface AdminWalletSettlementResultDto {
+  readonly grossAmount: number;
+  readonly platformFee: number;
+  readonly creatorAmount: number;
+  readonly platformPercentage?: number;
+  readonly recipientPercentage?: number;
+  readonly reference: string;
+  readonly currency: string;
+  readonly platformEntry?: JsonObject;
+  readonly recipientEntry?: JsonObject;
+}
+
+export interface AdminWalletPayoutHistoryEntryDto {
+  readonly status: AdminWalletPayoutStatus | string;
+  readonly at: string;
+  readonly providerReference?: string;
+  readonly failureReason?: string;
+}
+
+export interface AdminWalletPayoutDto {
+  readonly id: string;
+  readonly reference: string;
+  readonly accountId: string;
+  readonly accountType: AdminWalletAccountType | string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly status: AdminWalletPayoutStatus | string;
+  readonly provider?: string;
+  readonly providerReference?: string;
+  readonly requestedAt: string;
+  readonly updatedAt: string;
+  readonly history?: ReadonlyArray<AdminWalletPayoutHistoryEntryDto>;
+}
+
+export interface AdminWalletPayoutTransitionInputDto {
+  readonly status: AdminWalletPayoutStatus;
+  readonly reference?: string;
+  readonly providerReference?: string;
+  readonly failureReason?: string;
+  readonly metadata?: JsonObject;
+}
+
+export interface AdminWalletPayoutListQuery extends AdminQueryParams {
+  readonly accountId?: string;
+}
+
+export interface AdminWalletLedgerIntegrityDto {
+  readonly valid: boolean;
+  readonly checkedAt: string;
+  readonly entryCount: number;
+  readonly lastHash?: string;
+  readonly failures: ReadonlyArray<string>;
+}
+
+export interface AdminWalletLedgerReconciliationAccountDto {
+  readonly accountId: string;
+  readonly accountType: string;
+  readonly currency: string;
+  readonly storedBalance: number;
+  readonly replayedBalance: number;
+  readonly entryCount: number;
+  readonly matches: boolean;
+  readonly updatedAt?: string;
+}
+
+export interface AdminWalletLedgerReconciliationDto {
+  readonly valid: boolean;
+  readonly checkedAt: string;
+  readonly entryCount: number;
+  readonly failureCount: number;
+  readonly failures: ReadonlyArray<string>;
+  readonly accountCount: number;
+  readonly mismatchedAccountCount: number;
+  readonly accounts?: ReadonlyArray<AdminWalletLedgerReconciliationAccountDto>;
+}
+
+export interface AdminWalletLedgerReconciliationQuery extends AdminQueryParams {
+  readonly accountId?: string;
+}
+
+export interface AdminActiveEntityQuery extends AdminQueryParams {
+  readonly district?: string;
+  readonly limit?: number;
+}
+
+export interface AdminReplayListQuery extends AdminQueryParams {
+  readonly roomId?: string;
+}
+
+export interface AdminVisitSafetySessionListQuery extends AdminQueryParams {
+  readonly status?: VisitSafetySessionStatus;
+}
+
+export interface AdminVisitSafetyLogQuery extends AdminQueryParams {
+  readonly sessionId?: string;
+}
+
+export interface AdminVisitSafetyNoteInputDto {
+  readonly note: string;
+  readonly escalate?: boolean;
+}
+
+export interface AdminVisitSafetyNoteResultDto {
+  readonly session: VisitSafetySessionDto;
+  readonly log: VisitSafetyLogDto;
+}

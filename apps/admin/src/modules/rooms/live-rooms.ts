@@ -1,28 +1,56 @@
-export type LiveRoomStatus = 'live' | 'upcoming' | 'review';
+import { requireAdminApiList } from '../../lib/admin-api';
+import type { ActiveEntityDto, ReplayDto, RoomAnalyticsDto, RoomDto } from '../../types/admin-api';
+import { callAdminApi } from '../auth/admin-api-session';
 
-export const liveRooms = [
-  {
-    id: 'room-001',
-    title: 'Live Antenatal',
-    participants: 842,
-    host: 'LifeNest care team',
-    status: 'live' as LiveRoomStatus,
-    note: 'Captions enabled and room moderation active.',
-  },
-  {
-    id: 'room-002',
-    title: 'Men Mental Health',
-    participants: 218,
-    host: 'Community host group',
-    status: 'upcoming' as LiveRoomStatus,
-    note: 'Starts in 15 minutes with a moderator assigned.',
-  },
-  {
-    id: 'room-003',
-    title: 'Clinic Q&A',
-    participants: 76,
-    host: 'Clinical education',
-    status: 'review' as LiveRoomStatus,
-    note: 'Review-gated until host verification is confirmed.',
-  },
-];
+export type LiveRoomRecord = RoomDto;
+export type ActiveRoomRecord = ActiveEntityDto;
+export type RoomReplayRecord = ReplayDto;
+
+export function listActiveRooms(token: string, district?: string) {
+  return callAdminApi(token, async (api) => {
+    const rooms = await api.rooms.listActiveRooms(district ? { district } : {});
+    return requireAdminApiList<ActiveEntityDto>(rooms, 'Active room list');
+  });
+}
+
+export function listActiveReplays(token: string, district?: string) {
+  return callAdminApi(token, async (api) => {
+    const replays = await api.rooms.listActiveReplays(district ? { district } : {});
+    return requireAdminApiList<ActiveEntityDto>(replays, 'Active replay list');
+  });
+}
+
+export function listDirectoryRooms(token: string) {
+  return callAdminApi(token, async (api) => {
+    const rooms = await api.rooms.listRooms();
+    return requireAdminApiList<RoomDto>(rooms, 'Room list');
+  });
+}
+
+export function fetchRoomAnalytics(token: string, roomId: string) {
+  return callAdminApi(token, (api) => api.rooms.roomAnalytics(roomId));
+}
+
+export function listVisibleReplays(token: string, roomId?: string) {
+  return callAdminApi(token, async (api) => {
+    const replays = await api.rooms.listReplays(roomId ? { roomId } : {});
+    return requireAdminApiList<ReplayDto>(replays, 'Replay list');
+  });
+}
+
+export function listRoomReplays(token: string, roomId: string) {
+  return callAdminApi(token, async (api) => {
+    const replays = await api.rooms.listRoomReplays(roomId);
+    return requireAdminApiList<ReplayDto>(replays, 'Room replay list');
+  });
+}
+
+export function processRoomReplay(token: string, roomId: string, replayId: string) {
+  return callAdminApi(token, (api) => api.rooms.processRoomReplay(roomId, replayId));
+}
+
+export function archiveRoomReplay(token: string, roomId: string, replayId: string) {
+  return callAdminApi(token, (api) => api.rooms.archiveRoomReplay(roomId, replayId));
+}
+
+export type RoomAnalyticsRecord = RoomAnalyticsDto;

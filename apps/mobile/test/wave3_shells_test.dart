@@ -23,28 +23,25 @@ void main() {
   testWidgets('renders all Wave 3 static preview sections', (tester) async {
     await pumpWave3Shell(tester, const Wave3CommunityLearningShell());
 
-    expect(find.text('Rooms & community'), findsOneWidget);
-    expect(find.text("What's inside a district"), findsOneWidget);
+    expect(find.text('Community learning shells'), findsOneWidget);
+    expect(find.text('Base district template'), findsOneWidget);
 
     for (final district in DistrictRegistry.districts) {
       expect(find.text('${district.label} district home'), findsOneWidget);
     }
 
-    expect(find.text('Rooms'), findsWidgets);
-    expect(find.text('Find a room'), findsOneWidget);
-    expect(find.text('Before you join'), findsOneWidget);
-    expect(find.text('In the room'), findsOneWidget);
+    expect(find.text('Rooms discovery'), findsOneWidget);
+    expect(find.text('Room detail'), findsOneWidget);
+    expect(find.text('Room player'), findsOneWidget);
     expect(find.text('Host controls'), findsOneWidget);
     expect(find.text('Room setup'), findsOneWidget);
     expect(find.text('Room replays'), findsOneWidget);
 
-    expect(find.text('Support groups'), findsWidgets);
-    expect(find.text('Find your circle'), findsOneWidget);
+    expect(find.text('Support group discovery'), findsOneWidget);
     expect(find.text('Support group home'), findsOneWidget);
     expect(find.text('Support post detail'), findsOneWidget);
 
-    expect(find.text('Courses'), findsWidgets);
-    expect(find.text('Browse courses'), findsWidgets);
+    expect(find.text('Course discovery'), findsOneWidget);
     expect(find.text('Course detail'), findsOneWidget);
     expect(find.text('Course player'), findsOneWidget);
     expect(find.text('Course completion'), findsOneWidget);
@@ -52,7 +49,7 @@ void main() {
     expect(find.text('No rooms yet'), findsOneWidget);
     expect(find.text('Could not load courses'), findsOneWidget);
     expect(find.text('Offline mode'), findsOneWidget);
-    expect(find.text('Coming soon'), findsWidgets);
+    expect(find.text('Review-gated placeholder'), findsWidgets);
   });
 
   testWidgets('supports rendering only room previews and shared states', (
@@ -64,7 +61,7 @@ void main() {
       size: const Size(900, 2200),
     );
 
-    expect(find.text('Rooms'), findsOneWidget);
+    expect(find.text('Rooms discovery'), findsOneWidget);
     expect(find.text('Room replays'), findsOneWidget);
     expect(find.text('Shared states'), findsOneWidget);
     expect(

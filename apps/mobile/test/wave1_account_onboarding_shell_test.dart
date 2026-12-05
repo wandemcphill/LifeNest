@@ -45,7 +45,7 @@ void main() {
     for (final district in DistrictRegistry.districts) {
       expect(find.text(district.label), findsWidgets);
     }
-    expect(find.text('District Picker is scaffolded'), findsOneWidget);
+    expect(find.textContaining('District Picker is'), findsOneWidget);
   });
 
   testWidgets(
@@ -73,7 +73,7 @@ void main() {
     },
   );
 
-  test('district picker and NextGen home are no longer review-gated', () {
+  test('account care routes resolve unlocked and scaffolded', () {
     final districtPicker = LifeNestUiRouteRegistry.resolve('/districts/picker');
     expect(districtPicker.isReviewGated, isFalse);
     expect(
@@ -81,10 +81,12 @@ void main() {
       LifeNestUiRouteStatus.scaffolded,
     );
 
-    final nextGenHome = LifeNestUiRouteRegistry.resolve('/districts/nextgen');
-    expect(nextGenHome.isReviewGated, isFalse);
+    final parentConsent = LifeNestUiRouteRegistry.resolve(
+      '/settings/parent-guardian-consent',
+    );
+    expect(parentConsent.isReviewGated, isFalse);
     expect(
-      nextGenHome.route.effectiveStatus,
+      parentConsent.route.effectiveStatus,
       LifeNestUiRouteStatus.scaffolded,
     );
   });

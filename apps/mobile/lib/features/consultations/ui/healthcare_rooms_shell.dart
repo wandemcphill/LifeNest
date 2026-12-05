@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../../../core/widgets/lifenest_primitives.dart';
 
@@ -30,10 +31,10 @@ extension HealthcareRoomKindUi on HealthcareRoomKind {
   };
 
   Color get color => switch (this) {
-    HealthcareRoomKind.consultation => const Color(0xFF0F766E),
+    HealthcareRoomKind.consultation => const Color(0xFF18181B),
     HealthcareRoomKind.support => const Color(0xFF2563EB),
-    HealthcareRoomKind.live => const Color(0xFF7C3AED),
-    HealthcareRoomKind.waiting => const Color(0xFFB45309),
+    HealthcareRoomKind.live => const Color(0xFF18181B),
+    HealthcareRoomKind.waiting => const Color(0xFF18181B),
   };
 }
 
@@ -60,10 +61,10 @@ extension HealthcareRoomLifecycleUi on HealthcareRoomLifecycle {
 
   Color get color => switch (this) {
     HealthcareRoomLifecycle.scheduled => const Color(0xFF2563EB),
-    HealthcareRoomLifecycle.waiting => const Color(0xFFB45309),
-    HealthcareRoomLifecycle.active => const Color(0xFF0F766E),
-    HealthcareRoomLifecycle.degraded => const Color(0xFFB45309),
-    HealthcareRoomLifecycle.reconnecting => const Color(0xFFB45309),
+    HealthcareRoomLifecycle.waiting => const Color(0xFF18181B),
+    HealthcareRoomLifecycle.active => const Color(0xFF18181B),
+    HealthcareRoomLifecycle.degraded => const Color(0xFF18181B),
+    HealthcareRoomLifecycle.reconnecting => const Color(0xFF18181B),
     HealthcareRoomLifecycle.ended => const Color(0xFF71717A),
     HealthcareRoomLifecycle.failed => const Color(0xFF7C2D12),
   };
@@ -231,7 +232,7 @@ class HealthcareRoomsScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAF7),
+      backgroundColor: const Color(0xFFF6F4F0),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
@@ -272,15 +273,12 @@ class HealthcareRoomLobby extends StatelessWidget {
         .toList();
 
     return LifeNestSurfaceCard(
-      backgroundColor: const Color(0xFFEFF6F3),
-      borderColor: const Color(0xFFCFE7DD),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _RoomSectionHeading(
-            icon: Icons.meeting_room_outlined,
+          const LifeNestPageHeader(
             title: 'Room lobby',
-            subtitle:
+            line:
                 'Healthcare-safe entry for consultations, waiting spaces, and moderated support.',
           ),
           const SizedBox(height: 14),
@@ -326,14 +324,14 @@ class HealthcareWaitingRoom extends StatelessWidget {
             const _InlineNotice(
               icon: Icons.wifi_off_rounded,
               label: 'Connection issue. Trying to reconnect...',
-              tone: Color(0xFFB45309),
+              tone: Color(0xFF18181B),
             ),
             const SizedBox(height: 12),
           ],
           Text(
             'Waiting for your provider...',
             style: theme.textTheme.titleLarge?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -341,7 +339,7 @@ class HealthcareWaitingRoom extends StatelessWidget {
           Text(
             'Your room is ready. Notes from your last session are available below.',
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF4B5F58),
+              color: const Color(0xFF52525B),
               height: 1.35,
             ),
           ),
@@ -350,7 +348,7 @@ class HealthcareWaitingRoom extends StatelessWidget {
             const _InlineNotice(
               icon: Icons.schedule_rounded,
               label: 'Your provider may be running a few minutes late.',
-              tone: Color(0xFFB45309),
+              tone: Color(0xFF18181B),
             ),
           ],
           const SizedBox(height: 16),
@@ -428,7 +426,7 @@ class _HealthcareConsentGateState extends State<HealthcareConsentGate> {
     final theme = Theme.of(context);
 
     return LifeNestSurfaceCard(
-      backgroundColor: const Color(0xFFFFFBEB),
+      backgroundColor: const Color(0xFFFDFCFA),
       borderColor: const Color(0xFFFDE68A),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -459,14 +457,14 @@ class _HealthcareConsentGateState extends State<HealthcareConsentGate> {
             title: Text(
               'Allow research use of de-identified room feedback.',
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: const Color(0xFF31463F),
+                color: const Color(0xFF18181B),
                 fontWeight: FontWeight.w800,
               ),
             ),
             subtitle: Text(
               'Optional and skippable.',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: const Color(0xFF4B5F58),
+                color: const Color(0xFF52525B),
               ),
             ),
           ),
@@ -475,7 +473,7 @@ class _HealthcareConsentGateState extends State<HealthcareConsentGate> {
             const _InlineNotice(
               icon: Icons.info_outline_rounded,
               label: 'Your care is not affected by this choice.',
-              tone: Color(0xFF0F766E),
+              tone: Color(0xFF18181B),
             ),
           ],
           const SizedBox(height: 14),
@@ -544,7 +542,7 @@ class HealthcareConsultationRoom extends StatelessWidget {
               const LifeNestStatusBadge(
                 label: 'Private care room',
                 icon: Icons.lock_outline_rounded,
-                color: Color(0xFF0F766E),
+                color: Color(0xFF18181B),
               ),
               const LifeNestStatusBadge(
                 label: 'Patient-visible notes',
@@ -585,7 +583,7 @@ class HealthcareConsultationRoom extends StatelessWidget {
           Text(
             'End session confirmation: Your notes and chat history will be saved automatically.',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: const Color(0xFF4B5F58),
+              color: const Color(0xFF52525B),
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -619,7 +617,7 @@ class HealthcareRoomEntryLoadingState extends StatelessWidget {
           Text(
             'Connecting to your room...',
             style: theme.textTheme.titleMedium?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -627,7 +625,7 @@ class HealthcareRoomEntryLoadingState extends StatelessWidget {
           Text(
             'Your history and notes are loading with the room.',
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF4B5F58),
+              color: const Color(0xFF52525B),
               height: 1.35,
             ),
           ),
@@ -636,7 +634,7 @@ class HealthcareRoomEntryLoadingState extends StatelessWidget {
             const _InlineNotice(
               icon: Icons.info_outline_rounded,
               label: 'This is taking a bit longer than usual.',
-              tone: Color(0xFFB45309),
+              tone: Color(0xFF18181B),
             ),
           ],
         ],
@@ -731,7 +729,7 @@ class HealthcareReconnectingState extends StatelessWidget {
     if (compact) {
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xFFFFFBEB),
+          color: const Color(0xFFFDFCFA),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: const Color(0xFFFDE68A)),
         ),
@@ -740,7 +738,7 @@ class HealthcareReconnectingState extends StatelessWidget {
     }
 
     return LifeNestSurfaceCard(
-      backgroundColor: const Color(0xFFFFFBEB),
+      backgroundColor: const Color(0xFFFDFCFA),
       borderColor: const Color(0xFFFDE68A),
       child: content,
     );
@@ -755,7 +753,7 @@ class HealthcareFailedSessionState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LifeNestSurfaceCard(
-      backgroundColor: const Color(0xFFF8FAF7),
+      backgroundColor: const Color(0xFFFDFCFA),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -895,7 +893,7 @@ class _RoomListSection extends StatelessWidget {
         Text(
           title,
           style: theme.textTheme.titleMedium?.copyWith(
-            color: const Color(0xFF10201D),
+            color: const Color(0xFF18181B),
             fontWeight: FontWeight.w900,
           ),
         ),
@@ -904,7 +902,7 @@ class _RoomListSection extends StatelessWidget {
           Text(
             'No rooms in this section.',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: const Color(0xFF4B5F58),
+              color: const Color(0xFF52525B),
             ),
           )
         else
@@ -932,7 +930,7 @@ class _HealthcareRoomCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFFE0E7E3)),
+        border: Border.all(color: const Color(0xFFE7E5E4)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -952,7 +950,7 @@ class _HealthcareRoomCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        color: const Color(0xFF10201D),
+                        color: const Color(0xFF18181B),
                         fontWeight: FontWeight.w900,
                       ),
                     ),
@@ -962,7 +960,7 @@ class _HealthcareRoomCard extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF4B5F58),
+                        color: const Color(0xFF52525B),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -992,7 +990,7 @@ class _HealthcareRoomCard extends StatelessWidget {
                 const LifeNestStatusBadge(
                   label: 'Credential check pending',
                   icon: Icons.gpp_maybe_outlined,
-                  color: Color(0xFFB45309),
+                  color: Color(0xFF18181B),
                 ),
               for (final highlight in room.safeHighlights)
                 LifeNestStatusBadge(label: highlight, color: room.kind.color),
@@ -1060,7 +1058,7 @@ class _VideoStage extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 280),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF10201D),
+        color: const Color(0xFF18181B),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -1243,8 +1241,8 @@ class _MessagePanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAF7),
-        border: Border.all(color: const Color(0xFFE0E7E3)),
+        color: const Color(0xFFFDFCFA),
+        border: Border.all(color: const Color(0xFFE7E5E4)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -1253,7 +1251,7 @@ class _MessagePanel extends StatelessWidget {
           Text(
             'Patient-visible chat',
             style: theme.textTheme.titleSmall?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -1331,7 +1329,7 @@ class _ConsentChoiceCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFFE0E7E3)),
+        border: Border.all(color: const Color(0xFFE7E5E4)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -1340,7 +1338,7 @@ class _ConsentChoiceCard extends StatelessWidget {
           Text(
             item.title,
             style: theme.textTheme.titleSmall?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -1348,7 +1346,7 @@ class _ConsentChoiceCard extends StatelessWidget {
           Text(
             item.body,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: const Color(0xFF4B5F58),
+              color: const Color(0xFF52525B),
               height: 1.35,
             ),
           ),
@@ -1376,7 +1374,7 @@ class _ConsentChoiceCard extends StatelessWidget {
             Text(
               'Your care is not affected by this choice.',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: const Color(0xFF0F766E),
+                color: const Color(0xFF18181B),
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -1401,7 +1399,7 @@ class _ConsentChoiceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? const Color(0xFF0F766E) : const Color(0xFF4B5F58);
+    final color = selected ? const Color(0xFF18181B) : const Color(0xFF52525B);
 
     return OutlinedButton.icon(
       onPressed: onPressed,
@@ -1466,7 +1464,7 @@ class _SupportMessage extends StatelessWidget {
           Text(
             body,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF31463F),
+              color: const Color(0xFF18181B),
               height: 1.35,
             ),
           ),
@@ -1500,7 +1498,7 @@ class _ChatBubble extends StatelessWidget {
         decoration: BoxDecoration(
           color: background,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFE0E7E3)),
+          border: Border.all(color: const Color(0xFFE7E5E4)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1508,7 +1506,7 @@ class _ChatBubble extends StatelessWidget {
             Text(
               author,
               style: theme.textTheme.labelSmall?.copyWith(
-                color: const Color(0xFF4B5F58),
+                color: const Color(0xFF52525B),
                 fontWeight: FontWeight.w900,
               ),
             ),
@@ -1516,7 +1514,7 @@ class _ChatBubble extends StatelessWidget {
             Text(
               body,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: const Color(0xFF31463F),
+                color: const Color(0xFF18181B),
                 height: 1.3,
               ),
             ),
@@ -1546,13 +1544,13 @@ class _SummaryRow extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFFE0E7E3)),
+        border: Border.all(color: const Color(0xFFE7E5E4)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: const Color(0xFF0F766E)),
+          Icon(icon, size: 20, color: const Color(0xFF18181B)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -1561,7 +1559,7 @@ class _SummaryRow extends StatelessWidget {
                 Text(
                   label,
                   style: theme.textTheme.labelLarge?.copyWith(
-                    color: const Color(0xFF10201D),
+                    color: const Color(0xFF18181B),
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -1569,7 +1567,7 @@ class _SummaryRow extends StatelessWidget {
                 Text(
                   body,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF4B5F58),
+                    color: const Color(0xFF52525B),
                     height: 1.35,
                   ),
                 ),
@@ -1600,7 +1598,7 @@ class _RoomSectionHeading extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: const Color(0xFF0F766E), size: 24),
+        Icon(icon, color: const Color(0xFF18181B), size: 24),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -1609,7 +1607,7 @@ class _RoomSectionHeading extends StatelessWidget {
               Text(
                 title,
                 style: theme.textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF10201D),
+                  color: const Color(0xFF18181B),
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -1617,7 +1615,7 @@ class _RoomSectionHeading extends StatelessWidget {
               Text(
                 subtitle,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: const Color(0xFF4B5F58),
+                  color: const Color(0xFF52525B),
                   height: 1.35,
                 ),
               ),

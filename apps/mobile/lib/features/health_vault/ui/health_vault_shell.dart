@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../../../core/widgets/lifenest_primitives.dart';
 import '../../health_ai/health_ai.dart';
@@ -31,7 +32,7 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
   void initState() {
     super.initState();
     _view = HealthVaultView.saved;
-    _snapshot = widget.initialSnapshot ?? HealthVaultSnapshot.demo();
+    _snapshot = _startingSnapshot();
     _snapshotFuture = _loadSnapshot();
   }
 
@@ -41,7 +42,7 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
 
     if (oldWidget.repository != widget.repository ||
         oldWidget.initialSnapshot != widget.initialSnapshot) {
-      _snapshot = widget.initialSnapshot ?? HealthVaultSnapshot.demo();
+      _snapshot = _startingSnapshot();
       _snapshotFuture = _loadSnapshot();
     }
   }
@@ -52,7 +53,22 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
       return null;
     }
 
-    return repository.fetchSnapshotWithFallback(fallback: _snapshot);
+    return repository.fetchSnapshotWithFallback(
+      fallback: widget.initialSnapshot ?? HealthVaultSnapshot.empty(),
+    );
+  }
+
+  HealthVaultSnapshot _startingSnapshot() {
+    return widget.initialSnapshot ??
+        (widget.repository == null
+            ? HealthVaultSnapshot.demo()
+            : HealthVaultSnapshot.empty());
+  }
+
+  bool _hideUnavailableSeed(HealthVaultSnapshot snapshot) {
+    return widget.repository != null &&
+        widget.initialSnapshot == null &&
+        snapshot.isOfflineFallback;
   }
 
   @override
@@ -65,16 +81,38 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
     return FutureBuilder<HealthVaultSnapshot>(
       future: snapshotFuture,
       builder: (context, snapshot) {
+        final loaded = snapshot.data ?? _snapshot;
+        if (snapshot.connectionState == ConnectionState.done &&
+            (snapshot.hasError || _hideUnavailableSeed(loaded))) {
+          return _unavailableVault(context);
+        }
         return _buildScaffold(
           context,
-          snapshot: snapshot.data ?? _snapshot,
+          snapshot: loaded,
           loading: snapshot.connectionState != ConnectionState.done,
-          offline:
-              snapshot.hasError ||
-              (snapshot.data?.usesOfflineResilience ?? false),
+          offline: loaded.usesOfflineResilience,
           repositoryBacked: true,
         );
       },
+    );
+  }
+
+  Widget _unavailableVault(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6F4F0),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 20, 18, 32),
+          children: const [
+            _HealthVaultHeader(),
+            SizedBox(height: 16),
+            LifeNestStatusMessage(
+              title: 'Health Vault unavailable',
+              body: 'The vault could not be loaded.',
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -86,7 +124,7 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
     bool repositoryBacked = false,
   }) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAF7),
+      backgroundColor: const Color(0xFFFDFCFA),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -150,7 +188,7 @@ class _VaultDataBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tone = offline ? const Color(0xFFB45309) : const Color(0xFF0F766E);
+    final tone = offline ? const Color(0xFF18181B) : const Color(0xFF18181B);
     final title = snapshot.isCached
         ? 'Cached Health Vault snapshot'
         : snapshot.isOfflineFallback
@@ -172,11 +210,11 @@ class _VaultDataBanner extends StatelessWidget {
       label: title,
       child: LifeNestSurfaceCard(
         backgroundColor: offline
-            ? const Color(0xFFFFFBEB)
-            : const Color(0xFFEFF6F3),
+            ? const Color(0xFFFDFCFA)
+            : const Color(0xFFFDFCFA),
         borderColor: offline
             ? const Color(0xFFFDE68A)
-            : const Color(0xFFCFE7DD),
+            : const Color(0xFFE7E5E4),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -196,7 +234,7 @@ class _VaultDataBanner extends StatelessWidget {
                   Text(
                     title,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      color: const Color(0xFF10201D),
+                      color: const Color(0xFF18181B),
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -204,7 +242,7 @@ class _VaultDataBanner extends StatelessWidget {
                   Text(
                     body,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFF4B5F58),
+                      color: const Color(0xFF52525B),
                       height: 1.35,
                     ),
                   ),
@@ -223,51 +261,20 @@ class _HealthVaultHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Row(
+    return const Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: const Color(0xFF0F766E),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: const Icon(
-            Icons.enhanced_encryption_outlined,
-            color: Colors.white,
-          ),
-        ),
-        const SizedBox(width: 12),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Health Vault',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: const Color(0xFF10201D),
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Private saved health context',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: const Color(0xFF5F6F69),
-                ),
-              ),
-            ],
+          child: LifeNestPageHeader(
+            title: 'Health Vault',
+            line: 'Private saved health context',
           ),
         ),
-        const SizedBox(width: 12),
-        const LifeNestStatusBadge(
+        SizedBox(width: 12),
+        LifeNestStatusBadge(
           label: 'Private',
           icon: Icons.lock_outline_rounded,
-          color: Color(0xFF0F766E),
+          color: Color(0xFF18181B),
         ),
       ],
     );
@@ -284,14 +291,14 @@ class _SafetyBanner extends StatelessWidget {
     final theme = Theme.of(context);
 
     return LifeNestSurfaceCard(
-      backgroundColor: const Color(0xFFFFF7ED),
-      borderColor: const Color(0xFFFED7AA),
+      backgroundColor: const Color(0xFFFDFCFA),
+      borderColor: const Color(0xFFE7E5E4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(
             Icons.health_and_safety_outlined,
-            color: Color(0xFFB45309),
+            color: Color(0xFF18181B),
             size: 26,
           ),
           const SizedBox(width: 12),
@@ -302,15 +309,15 @@ class _SafetyBanner extends StatelessWidget {
                 Text(
                   'Education and records only',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: const Color(0xFF7C2D12),
-                    fontWeight: FontWeight.w900,
+                    color: const Color(0xFF18181B),
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   snapshot.safety.professionalEscalationCopy,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: const Color(0xFF7C2D12),
+                    color: const Color(0xFF52525B),
                   ),
                 ),
               ],
@@ -339,7 +346,7 @@ class _VaultSafeguards extends StatelessWidget {
         body:
             'Health-sensitive saves use ${policy.visibilityLabel} visibility.',
         icon: Icons.lock_outline_rounded,
-        color: const Color(0xFF0F766E),
+        color: const Color(0xFF18181B),
       ),
       _SafeguardData(
         label: policy.sharingRequiresExplicitConsent
@@ -359,7 +366,7 @@ class _VaultSafeguards extends StatelessWidget {
             ? 'Snapshots keep metadata, not full files or extracted values.'
             : 'Some report payload state is marked as stored.',
         icon: Icons.visibility_off_outlined,
-        color: const Color(0xFF7C3AED),
+        color: const Color(0xFF18181B),
       ),
       _SafeguardData(
         label: snapshot.nonDiagnosticUseOnly
@@ -369,7 +376,7 @@ class _VaultSafeguards extends StatelessWidget {
             ? 'AI actions stay educational and never replace clinician care.'
             : 'Review clinical-use controls before using AI actions.',
         icon: Icons.gpp_maybe_outlined,
-        color: const Color(0xFFB45309),
+        color: const Color(0xFF18181B),
       ),
       _SafeguardData(
         label: snapshot.resilienceLabel,
@@ -391,7 +398,7 @@ class _VaultSafeguards extends StatelessWidget {
           Text(
             'Vault safeguards',
             style: theme.textTheme.titleMedium?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -420,7 +427,7 @@ class _VaultSafeguards extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: const Color(0xFF4B5F58),
+              color: const Color(0xFF52525B),
               height: 1.25,
             ),
           ),
@@ -443,7 +450,7 @@ class _VaultSummary extends StatelessWidget {
         label: 'saved reels',
         value: counts.savedReels.toString(),
         icon: Icons.bookmark_added_outlined,
-        color: const Color(0xFF0F766E),
+        color: const Color(0xFF18181B),
       ),
       _VaultMetric(
         label: 'AI saves',
@@ -455,13 +462,13 @@ class _VaultSummary extends StatelessWidget {
         label: 'report metadata',
         value: counts.reportMetadataEntries.toString(),
         icon: Icons.description_outlined,
-        color: const Color(0xFF7C3AED),
+        color: const Color(0xFF18181B),
       ),
       _VaultMetric(
         label: 'milestones',
         value: counts.milestones.toString(),
         icon: Icons.flag_outlined,
-        color: const Color(0xFFB45309),
+        color: const Color(0xFF18181B),
       ),
     ];
 
@@ -580,7 +587,7 @@ class _SavedReelsSection extends StatelessWidget {
         for (final item in items)
           _RecordCard(
             icon: Icons.play_circle_outline_rounded,
-            color: const Color(0xFF0F766E),
+            color: const Color(0xFF18181B),
             title: item.title,
             subtitle: '${item.creatorName} - ${item.district}',
             badges: [
@@ -698,7 +705,7 @@ class _ReportMetadataCard extends StatelessWidget {
           '${item.displayName}, report metadata, ${canInterpret ? 'AI interpretation available' : 'AI interpretation unavailable because report body values or diagnostic use are present'}',
       child: _RecordCard(
         icon: Icons.description_outlined,
-        color: const Color(0xFF7C3AED),
+        color: const Color(0xFF18181B),
         title: item.displayName,
         subtitle: '${item.reportKind} - ${item.file.fileName}',
         badges: [
@@ -758,7 +765,7 @@ class _MilestonesSection extends StatelessWidget {
         for (final item in items)
           _RecordCard(
             icon: Icons.flag_outlined,
-            color: const Color(0xFFB45309),
+            color: const Color(0xFF18181B),
             title: item.title,
             subtitle: '${item.category} - ${item.status}',
             badges: [
@@ -805,13 +812,13 @@ class _VaultSection extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: const Color(0xFF0F766E), size: 24),
+              Icon(icon, color: const Color(0xFF18181B), size: 24),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   title,
                   style: theme.textTheme.titleLarge?.copyWith(
-                    color: const Color(0xFF10201D),
+                    color: const Color(0xFF18181B),
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -863,8 +870,8 @@ class _RecordCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAF7),
-        border: Border.all(color: const Color(0xFFE0E7E3)),
+        color: const Color(0xFFFDFCFA),
+        border: Border.all(color: const Color(0xFFE7E5E4)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -884,7 +891,7 @@ class _RecordCard extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        color: const Color(0xFF10201D),
+                        color: const Color(0xFF18181B),
                         fontWeight: FontWeight.w900,
                       ),
                     ),
@@ -894,7 +901,7 @@ class _RecordCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF5F6F69),
+                        color: const Color(0xFF71717A),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -909,7 +916,7 @@ class _RecordCard extends StatelessWidget {
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF31463F),
+              color: const Color(0xFF18181B),
             ),
           ),
           const SizedBox(height: 12),
@@ -949,8 +956,8 @@ class _ModeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final foreground = selected ? Colors.white : const Color(0xFF31463F);
-    final background = selected ? const Color(0xFF0F766E) : Colors.white;
+    final foreground = selected ? Colors.white : const Color(0xFF18181B);
+    final background = selected ? const Color(0xFF18181B) : Colors.white;
 
     return Semantics(
       button: true,
@@ -964,7 +971,7 @@ class _ModeButton extends StatelessWidget {
           foregroundColor: foreground,
           backgroundColor: background,
           side: BorderSide(
-            color: selected ? const Color(0xFF0F766E) : const Color(0xFFE0E7E3),
+            color: selected ? const Color(0xFF18181B) : const Color(0xFFE7E5E4),
           ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: theme.textTheme.labelLarge?.copyWith(
@@ -989,7 +996,7 @@ class _MetricTile extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFFE0E7E3)),
+        border: Border.all(color: const Color(0xFFE7E5E4)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -1005,7 +1012,7 @@ class _MetricTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF10201D),
+                  color: const Color(0xFF18181B),
                   fontFamily: 'monospace',
                   fontWeight: FontWeight.w900,
                 ),
@@ -1016,7 +1023,7 @@ class _MetricTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: const Color(0xFF5F6F69),
+                  color: const Color(0xFF71717A),
                   fontWeight: FontWeight.w800,
                 ),
               ),

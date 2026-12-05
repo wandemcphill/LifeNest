@@ -303,6 +303,38 @@ class HealthVaultSnapshot {
     );
   }
 
+  factory HealthVaultSnapshot.empty() {
+    return HealthVaultSnapshot(
+      generatedAt: '',
+      policy: const HealthVaultPolicy(
+        classification: 'health_sensitive',
+        persistence: 'in_memory_until_restart',
+        defaultVisibility: 'private',
+        fileBodiesStored: false,
+        extractedReportValuesStored: false,
+        diagnosticUseAllowed: false,
+        sharingRequiresExplicitConsent: true,
+      ),
+      safety: const HealthVaultSafetyNotice(
+        diagnosticLanguageAllowed: false,
+        emergencyUseAllowed: false,
+        aiExplanationsRequireConfidenceLabel: true,
+        professionalEscalationCopy:
+            'Saved context stays private. This vault does not diagnose.',
+      ),
+      counts: const HealthVaultCounts(
+        savedReels: 0,
+        savedAiExplanations: 0,
+        reportMetadataEntries: 0,
+        milestones: 0,
+      ),
+      savedReels: const [],
+      savedAiExplanations: const [],
+      reportMetadataEntries: const [],
+      milestones: const [],
+    );
+  }
+
   bool get isCached => reliability == HealthVaultSnapshotReliability.cached;
 
   bool get isOfflineFallback =>

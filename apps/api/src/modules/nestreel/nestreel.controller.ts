@@ -6,15 +6,8 @@ import {
   Param,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
-import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import {
-  NestReelActionInput,
-  NestReelMediaPublicationInput,
-  NestReelService,
-} from './nestreel.service';
+import { NestReelActionInput, NestReelService } from './nestreel.service';
 
 @Controller('nestreel')
 export class NestReelController {
@@ -55,15 +48,5 @@ export class NestReelController {
       ...(body ?? {}),
       idempotencyKey: headerKey || body?.idempotencyKey,
     });
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Post('reels/:id/media/publish')
-  publishMedia(
-    @Param('id') id: string,
-    @Body() body: NestReelMediaPublicationInput,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    return this.nestReel.publishMediaAsset(id, body ?? {}, currentUser);
   }
 }

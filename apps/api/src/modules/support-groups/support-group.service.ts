@@ -204,7 +204,7 @@ export class SupportGroupService {
       id: 'member-vively-001',
       publicId: 'anonymous-vively-001',
       sourceUserId: 'member-vively-001',
-      alias: 'Anonymous Vively 001',
+      alias: 'Anonymous LifeNest 001',
       name: 'Seed Member',
       anonymous: true,
       threadOnly: true,
@@ -312,10 +312,10 @@ export class SupportGroupService {
     }
 
     if (publicId?.startsWith('anonymous-vively-')) {
-      return `Anonymous Vively ${publicId.replace('anonymous-vively-', '')}`;
+      return `Anonymous LifeNest ${publicId.replace('anonymous-vively-', '')}`;
     }
 
-    return `Anonymous Vively ${pad(group.participants.size + 1)}`;
+    return `Anonymous LifeNest ${pad(group.participants.size + 1)}`;
   }
 
   private assertThreadOnlyParticipation(group: SupportGroup, data: any = {}) {

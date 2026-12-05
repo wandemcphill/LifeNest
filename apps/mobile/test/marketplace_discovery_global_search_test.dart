@@ -15,7 +15,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: GlobalSearchShell(repository: repository),
       ),
     );
@@ -70,7 +70,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: GlobalSearchShell(repository: repository),
       ),
     );
@@ -129,7 +129,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: GlobalSearchShell(
           repository: repository,
           initialQuery: const MarketplaceDiscoveryQuery(
@@ -252,7 +252,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: GlobalSearchShell(repository: repository),
         onGenerateRoute: (settings) {
           openedRoutes.add(settings.name);
@@ -301,7 +301,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: GlobalSearchShell(repository: repository),
       ),
     );
@@ -369,7 +369,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: LifeNestTheme.light(),
+          theme: LifeNestTheme.build(),
           home: GlobalSearchShell(
             repository: repository,
             initialQuery: testCase.query,
@@ -382,21 +382,25 @@ void main() {
     }
   });
 
-  testWidgets('Global Search preserves fallback preview without repository', (
+  testWidgets('Global Search fails closed without repository', (
     tester,
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: const GlobalSearchShell(),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Trust-first marketplace discovery'), findsOneWidget);
-    expect(find.text('Verified physiotherapist nearby'), findsWidgets);
-    expect(find.text('Escrow-enabled pharmacy'), findsWidgets);
-    expect(find.text('Dementia caregiver tonight'), findsWidgets);
+    expect(find.text('Search unavailable'), findsOneWidget);
+    expect(
+      find.textContaining('Fake provider cards stay off this path'),
+      findsOneWidget,
+    );
+    expect(find.text('Escrow-enabled pharmacy'), findsNothing);
+    expect(find.text('Dementia caregiver tonight'), findsNothing);
   });
 
   testWidgets('Global Search renders retryable marketplace error', (
@@ -409,7 +413,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: GlobalSearchShell(repository: repository),
       ),
     );

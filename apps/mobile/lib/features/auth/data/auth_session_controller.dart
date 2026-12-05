@@ -1,4 +1,3 @@
-import '../../../core/services/fcm_notification_service.dart';
 import 'auth_repository.dart';
 
 abstract class LifeNestAuthSessionStore {
@@ -14,6 +13,8 @@ abstract class LifeNestBiometricUnlock {
 
 class MemoryLifeNestAuthSessionStore implements LifeNestAuthSessionStore {
   LifeNestAuthSession? _session;
+
+  LifeNestAuthSession? get current => _session;
 
   @override
   Future<LifeNestAuthSession?> read() async => _session;
@@ -45,14 +46,12 @@ class LifeNestAuthSessionController {
     required this.sessionStore,
     this.biometricUnlock = const DisabledLifeNestBiometricUnlock(),
     this.device,
-    this.fcmService,
   });
 
   final LifeNestAuthRepository repository;
   final LifeNestAuthSessionStore sessionStore;
   final LifeNestBiometricUnlock biometricUnlock;
   final LifeNestDeviceDescriptor? device;
-  final FcmNotificationService? fcmService;
 
   Future<LifeNestAuthSession> register(LifeNestRegisterRequest request) async {
     final session = await repository.register(
@@ -67,7 +66,6 @@ class LifeNestAuthSessionController {
       ),
     );
     await sessionStore.write(session);
-    await _registerFcmToken();
     return session;
   }
 
@@ -80,7 +78,6 @@ class LifeNestAuthSessionController {
       ),
     );
     await sessionStore.write(session);
-    await _registerFcmToken();
     return session;
   }
 
@@ -95,24 +92,17 @@ class LifeNestAuthSessionController {
       device: device,
     );
     await sessionStore.write(refreshed);
-    await _registerFcmToken();
     return refreshed;
   }
 
   Future<bool> enableBiometricQuickUnlock() async {
-    return setBiometricQuickUnlock(enabled: true);
-  }
-
-  Future<bool> setBiometricQuickUnlock({required bool enabled}) async {
-    if (enabled) {
-      final available = await biometricUnlock.isAvailable;
-      if (!available) {
-        return false;
-      }
+    final available = await biometricUnlock.isAvailable;
+    if (!available) {
+      return false;
     }
 
     await repository.updateBiometricPreference(
-      enabled: enabled,
+      enabled: true,
       device: device == null
           ? null
           : LifeNestDeviceDescriptor(
@@ -122,7 +112,7 @@ class LifeNestAuthSessionController {
               os: device!.os,
               appVersion: device!.appVersion,
               ipRegion: device!.ipRegion,
-              biometricEnabled: enabled,
+              biometricEnabled: true,
             ),
     );
     return true;
@@ -168,20 +158,10 @@ class LifeNestAuthSessionController {
   }
 
   Future<void> logout() async {
-    await fcmService?.unregisterTokenFromBackend();
     final current = await sessionStore.read();
     if (current != null) {
       await repository.logout(current.refreshToken);
     }
     await sessionStore.clear();
-  }
-
-  Future<void> _registerFcmToken() async {
-    final svc = fcmService;
-    if (svc == null) return;
-    await svc.registerTokenWithBackend(
-      platform: device?.os ?? 'unknown',
-      appVersion: device?.appVersion,
-    );
   }
 }

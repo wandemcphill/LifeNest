@@ -1,0 +1,205 @@
+import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
+
+import '../data/storefront_cart_repository.dart';
+
+class StorefrontDirectoryScreen extends StatefulWidget {
+  const StorefrontDirectoryScreen({super.key, this.repository});
+
+  final StorefrontCartRepository? repository;
+
+  @override
+  State<StorefrontDirectoryScreen> createState() =>
+      _StorefrontDirectoryScreenState();
+}
+
+class _StorefrontDirectoryScreenState extends State<StorefrontDirectoryScreen> {
+  late Future<List<StorefrontSummary>> _stores = _load();
+
+  Future<List<StorefrontSummary>> _load() async {
+    final repository = widget.repository;
+    if (repository == null) {
+      return const <StorefrontSummary>[];
+    }
+    return repository.listStorefronts();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<StorefrontSummary>>(
+      future: _stores,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return const LifeNestStatusMessage(
+            title: 'Storefronts unavailable',
+            body: 'The storefront directory could not be loaded.',
+          );
+        }
+
+        final stores = snapshot.data ?? const <StorefrontSummary>[];
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+          children: [
+            const LifeNestPageHeader(
+              title: 'Storefronts',
+              line: 'Open stores that already have a real catalog route.',
+            ),
+            const SizedBox(height: 16),
+            if (stores.isEmpty)
+              const LifeNestStatusMessage(
+                title: 'No storefronts',
+                body: 'No storefronts are available right now.',
+              )
+            else
+              for (final store in stores)
+                LifeNestRecordCard(
+                  title: store.name,
+                  detail: store.id,
+                  onTap: () {
+                    Navigator.of(context).pushNamed(
+                      '/storefronts/${Uri.encodeComponent(store.id)}/catalog',
+                    );
+                  },
+                ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class StorefrontCatalogScreen extends StatefulWidget {
+  const StorefrontCatalogScreen({
+    super.key,
+    required this.storefrontId,
+    this.repository,
+    this.customerId,
+  });
+
+  final String storefrontId;
+  final StorefrontCartRepository? repository;
+  final String? customerId;
+
+  @override
+  State<StorefrontCatalogScreen> createState() => _StorefrontCatalogScreenState();
+}
+
+class _StorefrontCatalogScreenState extends State<StorefrontCatalogScreen> {
+  late Future<_CatalogBoard> _board = _load();
+
+  Future<_CatalogBoard> _load() async {
+    final repository = widget.repository;
+    final storefrontId = widget.storefrontId.trim();
+    if (repository == null || storefrontId.isEmpty) {
+      return const _CatalogBoard(error: 'Catalog could not be opened.');
+    }
+
+    try {
+      final stores = await repository.listStorefronts();
+      final store = stores.where((item) => item.id == storefrontId).firstOrNull;
+      final products = await repository.listCatalog(storefrontId);
+      return _CatalogBoard(
+        storeName: store?.name ?? storefrontId,
+        products: products,
+      );
+    } catch (_) {
+      return const _CatalogBoard(error: 'The catalog could not be loaded.');
+    }
+  }
+
+  Future<void> _add(StorefrontCatalogItem item) async {
+    final repository = widget.repository;
+    final customerId = widget.customerId?.trim() ?? '';
+    if (repository == null || customerId.isEmpty) {
+      return;
+    }
+
+    final board = await _board;
+    try {
+      await repository.addItem(
+        storefrontId: widget.storefrontId,
+        customerId: customerId,
+        productId: item.id,
+        storeName: board.storeName,
+      );
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${item.name} added to cart.')),
+      );
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('That item could not be added.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_CatalogBoard>(
+      future: _board,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final board = snapshot.data!;
+        if (board.error != null) {
+          return LifeNestStatusMessage(
+            title: 'Catalog unavailable',
+            body: board.error!,
+          );
+        }
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+          children: [
+            LifeNestPageHeader(
+              title: board.storeName,
+              line: 'Real catalog items available for cart adds.',
+            ),
+            const SizedBox(height: 16),
+            if (board.products.isEmpty)
+              const LifeNestStatusMessage(
+                title: 'No products',
+                body: 'This storefront has no approved products yet.',
+              )
+            else
+              for (final product in board.products)
+                LifeNestRecordCard(
+                  title: product.name,
+                  detail: '${product.price} ${product.currency}',
+                  onTap: widget.customerId?.trim().isNotEmpty == true
+                      ? () => _add(product)
+                      : null,
+                ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CatalogBoard {
+  const _CatalogBoard({
+    this.storeName = 'Storefront',
+    this.products = const <StorefrontCatalogItem>[],
+    this.error,
+  });
+
+  final String storeName;
+  final List<StorefrontCatalogItem> products;
+  final String? error;
+}
+
+extension<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
+}

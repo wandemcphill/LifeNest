@@ -1,49 +1,36 @@
-import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
-import 'package:http/http.dart' as http;
-
-typedef AccessTokenProvider = FutureOr<String?> Function();
-typedef SessionRefreshHandler = FutureOr<bool> Function();
-
-/// HTTP status codes used by the client. Defined locally so the client stays
-/// free of `dart:io` (which is unavailable on Flutter web).
-const int _statusOk = 200;
-const int _statusMultipleChoices = 300;
-const int _statusBadRequest = 400;
-const int _statusUnauthorized = 401;
-
-/// Canonical HTTP header name used to carry the bearer access token.
-const String authorizationHeader = 'Authorization';
+import 'api_transport.dart';
 
 class ApiClient {
   final Uri baseUri;
   final Map<String, String> defaultHeaders;
   final Duration defaultTimeout;
-  final http.Client _httpClient;
-  final AccessTokenProvider? _accessTokenProvider;
-  final SessionRefreshHandler? _sessionRefreshHandler;
+  final HttpClient? _httpClientOverride;
+  HttpClient? _lazyClient;
+
+  HttpClient get _httpClient =>
+      _httpClientOverride ?? (_lazyClient ??= HttpClient());
 
   ApiClient({
     required this.baseUri,
     this.defaultHeaders = const {},
     this.defaultTimeout = const Duration(seconds: 20),
-    http.Client? httpClient,
-    AccessTokenProvider? accessTokenProvider,
-    SessionRefreshHandler? sessionRefreshHandler,
-  }) : _httpClient = httpClient ?? http.Client(),
-       _accessTokenProvider = accessTokenProvider,
-       _sessionRefreshHandler = sessionRefreshHandler;
+    HttpClient? httpClient,
+  }) : _httpClientOverride = httpClient;
 
   factory ApiClient.withBearerToken({
     required Uri baseUri,
     required String accessToken,
     Duration defaultTimeout = const Duration(seconds: 20),
-    http.Client? httpClient,
+    HttpClient? httpClient,
   }) {
     return ApiClient(
       baseUri: baseUri,
-      defaultHeaders: {authorizationHeader: 'Bearer $accessToken'},
+      defaultHeaders: {
+        'authorization': 'Bearer $accessToken',
+      },
       defaultTimeout: defaultTimeout,
       httpClient: httpClient,
     );
@@ -140,94 +127,36 @@ class ApiClient {
     Map<String, String>? headers,
     Duration? timeout,
   }) async {
-    var didRefresh = false;
-
-    while (true) {
-      try {
-        return await _send(
-          method,
-          path,
-          body: body,
-          queryParameters: queryParameters,
-          headers: headers,
-          timeout: timeout,
-        );
-      } on ApiRequestException catch (error) {
-        if (error.response.statusCode != _statusUnauthorized ||
-            didRefresh ||
-            _sessionRefreshHandler == null) {
-          rethrow;
-        }
-
-        didRefresh = true;
-        final refreshed = await Future<bool>.value(_sessionRefreshHandler());
-        if (!refreshed) {
-          rethrow;
-        }
-      }
-    }
-  }
-
-  Future<ApiResponse> _send(
-    String method,
-    String path, {
-    Object? body,
-    Map<String, Object?>? queryParameters,
-    Map<String, String>? headers,
-    Duration? timeout,
-  }) async {
     final effectiveTimeout = timeout ?? defaultTimeout;
     final uri = _buildUri(path, queryParameters);
-
     final mergedHeaders = <String, String>{
       ...defaultHeaders,
       if (headers != null) ...headers,
     };
-    final accessToken = await _currentAccessToken();
-    if (accessToken != null && accessToken.isNotEmpty) {
-      mergedHeaders[authorizationHeader] = 'Bearer $accessToken';
-    }
-
-    final httpRequest = http.Request(method.toUpperCase(), uri);
-    httpRequest.headers.addAll(mergedHeaders);
-    if (body != null) {
-      httpRequest.headers['Content-Type'] = 'application/json';
-      httpRequest.body = jsonEncode(body);
-    }
-
-    final streamed = await _httpClient.send(httpRequest).timeout(
-      effectiveTimeout,
+    final response = await sendApiRequest(
+      method: method,
+      uri: uri,
+      headers: mergedHeaders,
+      body: body,
+      timeout: effectiveTimeout,
     );
-    final response = await http.Response.fromStream(
-      streamed,
-    ).timeout(effectiveTimeout);
-    final rawBody = response.body;
-
     final apiResponse = ApiResponse(
       uri: uri,
       statusCode: response.statusCode,
-      headers: _headersToMap(response.headers),
-      body: _decodeBody(rawBody),
-      rawBody: rawBody,
+      headers: const {},
+      body: _decodeBody(response.rawBody),
+      rawBody: response.rawBody,
     );
 
-    if (response.statusCode >= _statusBadRequest) {
+    if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiRequestException(apiResponse);
     }
 
     return apiResponse;
   }
 
-  Future<String?> _currentAccessToken() async {
-    final provider = _accessTokenProvider;
-    if (provider == null) {
-      return null;
-    }
-    return Future<String?>.value(provider());
-  }
-
   void close({bool force = false}) {
-    _httpClient.close();
+    (_httpClientOverride ?? _lazyClient)?.close(force: force);
   }
 
   Uri _buildUri(String path, Map<String, Object?>? queryParameters) {
@@ -253,14 +182,6 @@ class ApiClient {
     return resolved.replace(
       queryParameters: mergedQuery.isEmpty ? null : mergedQuery,
     );
-  }
-
-  Map<String, List<String>> _headersToMap(Map<String, String> headers) {
-    final mapped = <String, List<String>>{};
-    headers.forEach((name, value) {
-      mapped[name] = List<String>.unmodifiable([value]);
-    });
-    return Map<String, List<String>>.unmodifiable(mapped);
   }
 
   Object? _decodeBody(String rawBody) {
@@ -292,7 +213,7 @@ class ApiResponse {
   });
 
   bool get isOk =>
-      statusCode >= _statusOk && statusCode < _statusMultipleChoices;
+      statusCode >= HttpStatus.ok && statusCode < HttpStatus.multipleChoices;
 }
 
 class ApiRequestException implements Exception {
@@ -304,4 +225,36 @@ class ApiRequestException implements Exception {
   String toString() {
     return 'ApiRequestException(${response.statusCode}) ${response.uri}';
   }
+}
+
+/// Reads a Nest error body when the API sent one.
+///
+/// The fallback stays generic when the body has no message.
+String apiFailureText(
+  Object error, {
+  String fallback = 'The request could not be completed.',
+}) {
+  if (error is ApiRequestException) {
+    final body = error.response.body;
+    if (body is Map) {
+      final message = body['message'];
+      if (message is String && message.trim().isNotEmpty) {
+        return message.trim();
+      }
+      if (message is List) {
+        final text = message
+            .map((item) => item.toString().trim())
+            .where((item) => item.isNotEmpty)
+            .join(' ');
+        if (text.isNotEmpty) {
+          return text;
+        }
+      }
+    }
+    if (body is String && body.trim().isNotEmpty && body.trim().length < 240) {
+      return body.trim();
+    }
+    return '$fallback (${error.response.statusCode})';
+  }
+  return fallback;
 }

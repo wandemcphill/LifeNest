@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
-import '../../../core/config/lifenest_imagery.dart';
-import '../../../core/widgets/lifenest_network_image.dart';
+import '../../../core/widgets/lifenest_primitives.dart';
 import '../data/nestreel_repository.dart';
 import '../gesture/nestreel_gesture_spine.dart';
 import '../widgets/ai_confidence_notice.dart';
@@ -12,11 +12,20 @@ class FypReelsShell extends StatefulWidget {
     this.repository,
     this.activeCategory = 'vively',
     this.actionIdempotencyKeyGenerator,
+    this.followingMode = false,
+    this.allowCatalogPreview = false,
   });
 
   final NestReelRepository? repository;
   final String activeCategory;
   final NestReelIdempotencyKeyGenerator? actionIdempotencyKeyGenerator;
+
+  /// Following stays empty until a follow graph exists. It does not reuse
+  /// the ranked For You feed.
+  final bool followingMode;
+
+  /// Catalog/test-only static posts. Live AppShell paths keep this false.
+  final bool allowCatalogPreview;
 
   static final List<NestReelCategoryNode> _spineCategories =
       NestReelFeedContinuity.categories
@@ -33,75 +42,70 @@ class FypReelsShell extends StatefulWidget {
   static const List<FypPreviewPost> _posts = [
     FypPreviewPost(
       creator: 'Adaeze Wellness',
-      district: 'Vively',
-      title: 'Small habits for a calmer morning',
-      body: 'Three simple routines to start your day feeling grounded. Save it and check in each morning.',
+      district: 'Lagos Island',
+      title: 'Daily hydration check-in',
+      body: 'Static creator prompt for daily routine tracking and comments.',
       category: 'Wellness',
-      variantLabel: 'Wellness',
+      variantLabel: 'Wellness preview',
       variantIcon: Icons.spa_outlined,
       accent: Color(0xFF0F766E),
       icon: Icons.water_drop_outlined,
-      imageUrl: LifeNestImagery.wellnessVideo,
-      stats: '1.2k saves',
-      chips: ['Wellness', 'Captions on'],
+      stats: 'Daily care check-in',
+      chips: ['Care feed', 'Muted by default', 'Captions on'],
     ),
     FypPreviewPost(
-      creator: 'Dr. Sola Adeyemi',
-      district: 'MedSphere',
-      title: 'Ask a doctor: live Q&A tonight',
-      body: 'Bring your questions — a licensed doctor answers live in the next room.',
-      category: 'Live room',
-      variantLabel: 'Live tonight',
+      creator: 'Dr. Sola Preview',
+      district: 'Ikeja',
+      title: 'Ask before the live room',
+      body: 'Review-gated professional content placeholder with neutral copy.',
+      category: 'Room',
+      variantLabel: 'Live preview',
       variantIcon: Icons.live_tv_outlined,
-      accessLabel: 'Doctor-led Q&A',
+      accessLabel: 'Guest Q&A preview',
       accent: Color(0xFF0369A1),
       icon: Icons.forum_outlined,
-      imageUrl: LifeNestImagery.liveHealthTalk,
-      stats: 'Starts 7:00 PM',
-      chips: ['Live Q&A', 'Captions on', 'Doctor-led'],
+      stats: 'Professional preview',
+      chips: ['Live preview', 'Captions on', 'Guest view'],
     ),
     FypPreviewPost(
-      creator: 'Nneka · HerbalNest',
-      district: 'HerbalNest',
-      title: 'Ginger & turmeric: a gentle daily tonic',
-      body: 'A verified herbalist shares a safe morning tonic — and who should skip it.',
-      category: 'Herbal',
-      variantLabel: 'Verified herbalist',
-      variantIcon: Icons.verified_outlined,
-      accessLabel: 'Herbal guidance',
-      accent: Color(0xFF15803D),
-      icon: Icons.eco_outlined,
-      imageUrl: LifeNestImagery.herbal,
-      stats: '890 saves',
-      chips: ['Herbal', 'Verified', 'Safety notes'],
+      creator: 'LifeNest Creator Desk',
+      district: 'Creator tools',
+      title: 'Appreciation readiness',
+      body: 'Preview card for creator appreciation readiness checks.',
+      category: 'Appreciation',
+      variantLabel: 'Policy-paused preview',
+      variantIcon: Icons.volunteer_activism_outlined,
+      accessLabel: 'Creator appreciation',
+      accent: Color(0xFF7C3AED),
+      icon: Icons.volunteer_activism_outlined,
+      stats: 'Creator preview',
+      chips: ['Appreciation preview', 'Policy review', 'No offline queue'],
     ),
   ];
 
   static const List<ReelPreview> _reels = [
     ReelPreview(
-      title: '30-second reset for stress',
-      creator: 'Vively · Wellness Studio',
+      title: '30 sec reset',
+      creator: 'Wellness Studio',
       label: 'Wellness',
-      variantLabel: 'Trending',
-      semanticVariantLabel: 'Trending reel',
+      variantLabel: 'Static',
+      semanticVariantLabel: 'Static preview',
       color: Color(0xFF134E4A),
       icon: Icons.self_improvement_outlined,
-      imageUrl: LifeNestImagery.wellnessVideo,
     ),
     ReelPreview(
-      title: 'Morning stretch in 5 moves',
-      creator: 'FitCircle · Coach Bola',
-      label: 'Fitness',
-      variantLabel: 'New',
-      color: Color(0xFFB91C1C),
-      icon: Icons.fitness_center_outlined,
-      imageUrl: LifeNestImagery.fitness,
+      title: 'Creator appreciation note',
+      creator: 'LifeNest Appreciation',
+      label: 'Appreciation',
+      variantLabel: 'Policy paused',
+      color: Color(0xFF7C3AED),
+      icon: Icons.favorite_outline,
     ),
     ReelPreview(
-      title: 'Teen wellness',
-      creator: 'NextGen',
-      label: 'Coming soon',
-      variantLabel: 'Coming soon',
+      title: 'Parent flow placeholder',
+      creator: 'NextGen Preview',
+      label: 'Placeholder',
+      variantLabel: 'Locked',
       locked: true,
       color: Color(0xFFB45309),
       icon: Icons.child_care_outlined,
@@ -130,7 +134,8 @@ class _FypReelsShellState extends State<FypReelsShell> {
     super.didUpdateWidget(oldWidget);
 
     if (oldWidget.repository != widget.repository ||
-        oldWidget.activeCategory != widget.activeCategory) {
+        oldWidget.activeCategory != widget.activeCategory ||
+        oldWidget.followingMode != widget.followingMode) {
       _feedFuture = _loadFeed();
       _actionFeedbackByReel.clear();
       _actionAttemptsByKey.clear();
@@ -140,16 +145,24 @@ class _FypReelsShellState extends State<FypReelsShell> {
   }
 
   Future<NestReelFeedResponse>? _loadFeed() {
+    if (widget.followingMode) {
+      return null;
+    }
+
     final repository = widget.repository;
     if (repository == null) {
       return null;
     }
 
-    return repository.fetchFeedWithFallback(category: widget.activeCategory);
+    return repository.fetchFeed(category: widget.activeCategory);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.followingMode) {
+      return _followingFeed();
+    }
+
     final feedFuture = _feedFuture;
 
     if (feedFuture == null) {
@@ -172,6 +185,33 @@ class _FypReelsShellState extends State<FypReelsShell> {
     );
   }
 
+  Widget _followingFeed() {
+    final unavailable = widget.repository == null;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6F4F0),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+          children: [
+            const LifeNestPageHeader(
+              title: 'Following',
+              line: 'Stories from people you follow.',
+            ),
+            const SizedBox(height: 16),
+            LifeNestStatusMessage(
+              title: unavailable
+                  ? 'Following unavailable'
+                  : 'No followed stories',
+              body: unavailable
+                  ? 'The following feed needs a NestReel repository. Ranked For You stories stay off this route.'
+                  : 'Nothing from people you follow is available yet. This route does not reuse the ranked For You feed.',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildScaffold(
     BuildContext context, {
     NestReelFeedResponse? response,
@@ -181,14 +221,44 @@ class _FypReelsShellState extends State<FypReelsShell> {
     final theme = Theme.of(context);
     final posts = _postsFromResponse(response);
     final reels = _reelsFromResponse(response);
+    if (widget.repository != null && response?.isFallback == true) {
+      final empty = response!.fallbackReason == 'empty_feed';
+      return Scaffold(
+        backgroundColor: const Color(0xFFF6F4F0),
+        body: LifeNestStatusMessage(
+          title: empty ? 'No stories yet' : 'Feed unavailable',
+          body: empty
+              ? 'The feed returned no story to save.'
+              : 'The feed could not be loaded.',
+        ),
+      );
+    }
+    if (posts.isEmpty) {
+      if (loading) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      return Scaffold(
+        backgroundColor: const Color(0xFFF6F4F0),
+        body: LifeNestStatusMessage(
+          title: widget.repository == null
+              ? 'Feed unavailable'
+              : (offline ? 'Feed unavailable' : 'No stories yet'),
+          body: widget.repository == null
+              ? 'The live feed needs a NestReel repository. Static preview posts stay off this path.'
+              : (offline
+                    ? 'The feed could not be loaded.'
+                    : 'The feed returned no story to save.'),
+        ),
+      );
+    }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAF7),
+      backgroundColor: const Color(0xFFF6F4F0),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
           children: [
-            _FeedHeader(theme: theme, response: response),
+            _FeedHeader(response: response),
             const SizedBox(height: 16),
             _ModeTabs(theme: theme),
             const SizedBox(height: 12),
@@ -246,13 +316,19 @@ class _FypReelsShellState extends State<FypReelsShell> {
               ),
             ),
             const SizedBox(height: 18),
-            _SectionTitle(theme: theme, title: 'More for you'),
+            _SectionTitle(theme: theme, title: 'More Care Topics'),
             const SizedBox(height: 12),
             for (final post in posts.skip(1)) ...[
               FypCompactCard(post: post),
               const SizedBox(height: 12),
             ],
             CreatorAppreciationPreviewCard(post: posts.last),
+            if (widget.repository == null) ...[
+              const SizedBox(height: 18),
+              _SectionTitle(theme: theme, title: 'Care Feed States'),
+              const SizedBox(height: 12),
+              const _FypStatePreviewGrid(),
+            ],
           ],
         ),
       ),
@@ -262,7 +338,10 @@ class _FypReelsShellState extends State<FypReelsShell> {
   List<FypPreviewPost> _postsFromResponse(NestReelFeedResponse? response) {
     final items = response?.items ?? const <NestReelFeedItem>[];
     if (items.isEmpty) {
-      return FypReelsShell._posts;
+      if (widget.repository == null && widget.allowCatalogPreview) {
+        return FypReelsShell._posts;
+      }
+      return const <FypPreviewPost>[];
     }
 
     return items
@@ -273,7 +352,10 @@ class _FypReelsShellState extends State<FypReelsShell> {
   List<ReelPreview> _reelsFromResponse(NestReelFeedResponse? response) {
     final items = response?.items ?? const <NestReelFeedItem>[];
     if (items.isEmpty) {
-      return FypReelsShell._reels;
+      if (widget.repository == null && widget.allowCatalogPreview) {
+        return FypReelsShell._reels;
+      }
+      return const <ReelPreview>[];
     }
 
     return items
@@ -564,31 +646,24 @@ class FypFeatureCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
+            AspectRatio(
+              aspectRatio: 16 / 9,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: post.accent,
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 child: Stack(
-                  fit: StackFit.expand,
                   children: [
-                    LifeNestNetworkImage(
-                      imageUrl: post.imageUrl,
-                      fallbackColor: post.accent,
-                      fallbackIcon: post.icon,
-                    ),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0x00000000), Color(0xB3000000)],
-                        ),
-                      ),
+                    Positioned(
+                      left: 16,
+                      top: 16,
+                      child: Icon(post.icon, color: Colors.white, size: 40),
                     ),
                     const Positioned(
                       right: 16,
                       top: 16,
-                      child: _LightChip(label: 'Featured'),
+                      child: _LightChip(label: 'Static preview'),
                     ),
                     Positioned(
                       left: 16,
@@ -751,16 +826,7 @@ class FypCompactCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: LifeNestNetworkImage(
-                imageUrl: post.imageUrl,
-                fallbackColor: post.accent,
-                fallbackIcon: post.icon,
-                width: 64,
-                height: 64,
-              ),
-            ),
+            _AvatarTile(color: post.accent, icon: post.icon),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -808,57 +874,45 @@ class ReelPreviewCard extends StatelessWidget {
       label: reel.semanticLabel,
       child: SizedBox(
         width: 152,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              LifeNestNetworkImage(
-                imageUrl: reel.imageUrl,
-                fallbackColor: reel.color,
-                fallbackIcon: reel.icon,
-              ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x33000000), Color(0xE6000000)],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: reel.color,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Flexible(child: _LightChip(label: reel.variantLabel)),
-                        const SizedBox(width: 8),
-                        SizedBox.square(
-                          dimension: 34,
-                          child: IconButton(
-                            tooltip: reel.locked
-                                ? 'Locked guest preview'
-                                : 'Play muted preview',
-                            onPressed: reel.locked ? null : () {},
-                            padding: EdgeInsets.zero,
-                            style: IconButton.styleFrom(
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            icon: Icon(
-                              reel.locked
-                                  ? Icons.lock_outline_rounded
-                                  : Icons.play_arrow,
-                              color: Colors.white,
-                            ),
-                          ),
+                    Flexible(child: _LightChip(label: reel.variantLabel)),
+                    const SizedBox(width: 8),
+                    SizedBox.square(
+                      dimension: 34,
+                      child: IconButton(
+                        tooltip: reel.locked
+                            ? 'Locked guest preview'
+                            : 'Play muted preview',
+                        onPressed: reel.locked ? null : () {},
+                        padding: EdgeInsets.zero,
+                        style: IconButton.styleFrom(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                      ],
+                        icon: Icon(
+                          reel.locked
+                              ? Icons.lock_outline_rounded
+                              : Icons.play_arrow,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
-                    const Spacer(),
-                    Text(
+                  ],
+                ),
+                const Spacer(),
+                Icon(reel.icon, color: Colors.white, size: 32),
+                const SizedBox(height: 10),
+                Text(
                   reel.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -877,19 +931,17 @@ class ReelPreviewCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        _LightChip(label: reel.label),
-                        const _LightChip(label: 'Muted'),
-                        const _LightChip(label: 'CC'),
-                      ],
-                    ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _LightChip(label: reel.label),
+                    const _LightChip(label: 'Muted'),
+                    const _LightChip(label: 'CC'),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1096,10 +1148,90 @@ class _VariantChip extends StatelessWidget {
   }
 }
 
-class _FeedHeader extends StatelessWidget {
-  const _FeedHeader({required this.theme, this.response});
+class _FypStatePreviewGrid extends StatelessWidget {
+  const _FypStatePreviewGrid();
 
-  final ThemeData theme;
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      label: 'Care feed state previews: loading, error, offline, unavailable',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const spacing = 12.0;
+          final twoColumnWidth = (constraints.maxWidth - spacing) / 2;
+          final cardWidth = constraints.maxWidth >= 620
+              ? twoColumnWidth
+              : constraints.maxWidth;
+
+          return Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
+            children: [
+              SizedBox(width: cardWidth, child: const _FypLoadingPreviewCard()),
+              SizedBox(
+                width: cardWidth,
+                child: const LifeNestStatePanel.error(
+                  title: 'We could not load your feed.',
+                  body:
+                      'Saved care content remains available while you try again.',
+                ),
+              ),
+              SizedBox(
+                width: cardWidth,
+                child: const LifeNestStatePanel.offline(
+                  title: "You're offline.",
+                  body:
+                      'Saved care content remains available. Appreciation waits until you reconnect.',
+                ),
+              ),
+              SizedBox(
+                width: cardWidth,
+                child: const LifeNestStatePanel.locked(
+                  title: 'Guest preview unavailable',
+                  body:
+                      'Sign in or wait for review approval to open this reel.',
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _FypLoadingPreviewCard extends StatelessWidget {
+  const _FypLoadingPreviewCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      label: 'Care feed loading preview',
+      child: const LifeNestSurfaceCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Your care feed is getting ready.'),
+            SizedBox(height: 12),
+            LifeNestSkeletonBox(height: 150),
+            SizedBox(height: 12),
+            LifeNestSkeletonBox(width: 180, height: 18),
+            SizedBox(height: 8),
+            LifeNestSkeletonBox(height: 14),
+            SizedBox(height: 8),
+            LifeNestSkeletonBox(width: 140, height: 14),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedHeader extends StatelessWidget {
+  const _FeedHeader({this.response});
+
   final NestReelFeedResponse? response;
 
   @override
@@ -1108,33 +1240,16 @@ class _FeedHeader extends StatelessWidget {
       response?.category,
     );
     final subtitle = response == null
-        ? 'Fresh clips from creators you follow'
+        ? 'Static NestReel care-feed skeletons'
         : response!.isFallback
-        ? "Showing saved clips — you're offline"
-        : 'Trending in $categoryLabel';
+        ? 'Low-bandwidth NestReel continuity in $categoryLabel'
+        : 'NestReel continuity in $categoryLabel';
 
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'NestReel',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: const Color(0xFF10201D),
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: const Color(0xFF5F6F69),
-                ),
-              ),
-            ],
-          ),
+          child: LifeNestPageHeader(title: 'Care Feed', line: subtitle),
         ),
         IconButton(
           tooltip: 'Search',
@@ -1190,11 +1305,9 @@ class _NestReelContinuityBanner extends StatelessWidget {
           'NestReel rules for ${category.label}: vertical swipe stays in ${category.label}, horizontal swipe moves to adjacent ${adjacent.label}, low-bandwidth fallback preserves category continuity, safety review can pause distribution',
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: offline ? const Color(0xFFFFFBEB) : const Color(0xFFEFF6F3),
-          border: Border.all(
-            color: offline ? const Color(0xFFFDE68A) : const Color(0xFFCFE7DD),
-          ),
-          borderRadius: BorderRadius.circular(8),
+          color: const Color(0xFFFDFCFA),
+          border: Border.all(color: const Color(0xFFE7E5E4)),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -1207,9 +1320,7 @@ class _NestReelContinuityBanner extends StatelessWidget {
                     : loading
                     ? Icons.sync_outlined
                     : Icons.account_tree_outlined,
-                color: offline
-                    ? const Color(0xFF92400E)
-                    : const Color(0xFF0F766E),
+                color: const Color(0xFF18181B),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -1227,15 +1338,15 @@ class _NestReelContinuityBanner extends StatelessWidget {
                           ? 'Loading NestReel continuity'
                           : 'NestReel continuity',
                       style: theme.textTheme.titleSmall?.copyWith(
-                        color: const Color(0xFF10201D),
-                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF18181B),
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'Vertical stays in ${category.label}. Horizontal moves to ${adjacent.label} by wellness adjacency. Videos cap at ${maxDuration}s. $itemCount $itemKind items loaded.',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF4B5F58),
+                        color: const Color(0xFF52525B),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1282,12 +1393,12 @@ class _ModeTabs extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(
                 color: tab == tabs.first
-                    ? const Color(0xFF134E4A)
-                    : Colors.white,
+                    ? const Color(0xFF18181B)
+                    : const Color(0xFFFDFCFA),
                 border: Border.all(
                   color: tab == tabs.first
-                      ? const Color(0xFF134E4A)
-                      : const Color(0xFFE0E7E3),
+                      ? const Color(0xFF18181B)
+                      : const Color(0xFFE7E5E4),
                 ),
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -1296,8 +1407,8 @@ class _ModeTabs extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: tab == tabs.first
-                      ? Colors.white
-                      : const Color(0xFF31463F),
+                      ? const Color(0xFFF6F4F0)
+                      : const Color(0xFF18181B),
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -1450,9 +1561,7 @@ class _NestReelActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foregroundColor = action.destructive
-        ? const Color(0xFF9F1239)
-        : const Color(0xFF31463F);
+    final foregroundColor = const Color(0xFF18181B);
     final disabledByState = pending || safetyBlocked;
     final icon = pending
         ? Icons.hourglass_empty
@@ -1484,11 +1593,11 @@ class _NestReelActionButton extends StatelessWidget {
             label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
             style: OutlinedButton.styleFrom(
               foregroundColor: foregroundColor,
-              disabledForegroundColor: const Color(0xFF8A9B95),
+              disabledForegroundColor: const Color(0xFFA1A1AA),
               side: BorderSide(
                 color: action.destructive
-                    ? const Color(0xFFFDA4AF)
-                    : const Color(0xFFE0E7E3),
+                    ? const Color(0xFF18181B)
+                    : const Color(0xFFE7E5E4),
               ),
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1728,7 +1837,8 @@ class _DarkTextChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F2),
+        color: const Color(0xFFF6F4F0),
+        border: Border.all(color: const Color(0xFFE7E5E4)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Padding(
@@ -1736,7 +1846,7 @@ class _DarkTextChip extends StatelessWidget {
         child: Text(
           label,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: const Color(0xFF4B5F58),
+            color: const Color(0xFF18181B),
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -1786,7 +1896,6 @@ class FypPreviewPost {
     required this.icon,
     required this.stats,
     required this.chips,
-    this.imageUrl,
     this.accessLabel,
     this.aiConfidence,
     this.professionalEscalationAvailable = true,
@@ -1804,7 +1913,6 @@ class FypPreviewPost {
   final String? accessLabel;
   final Color accent;
   final IconData icon;
-  final String? imageUrl;
   final String stats;
   final List<String> chips;
   final double? aiConfidence;
@@ -1837,7 +1945,6 @@ class ReelPreview {
     required this.variantLabel,
     required this.color,
     required this.icon,
-    this.imageUrl,
     this.semanticVariantLabel,
     this.locked = false,
   });
@@ -1849,7 +1956,6 @@ class ReelPreview {
   final String? semanticVariantLabel;
   final Color color;
   final IconData icon;
-  final String? imageUrl;
   final bool locked;
 
   String get semanticLabel {
@@ -1861,5 +1967,17 @@ class ReelPreview {
       'captions on',
       'reduced-motion static preview',
     ].join(', ');
+  }
+}
+
+/// Thin following route over [FypReelsShell]. Ranked For You stays off.
+class FollowingFeedScreen extends StatelessWidget {
+  const FollowingFeedScreen({super.key, this.repository});
+
+  final NestReelRepository? repository;
+
+  @override
+  Widget build(BuildContext context) {
+    return FypReelsShell(repository: repository, followingMode: true);
   }
 }

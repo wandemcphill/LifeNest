@@ -1,3 +1,5 @@
+// Preview-only hub. Routed screens use the registry and dispatcher, not this hub.
+// See lib/features/preview/PREVIEW_ONLY.md.
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
 
@@ -87,36 +89,36 @@ class WavePreviewHub extends StatelessWidget {
                 _WaveSummarySurface(
                   title: 'Wave 5 Healthcare',
                   summary:
-                      'Healthcare search, practitioner profiles, consultations, prescription placeholder, labs, hospitals, and pharmacies.',
-                  status: 'Review-gated placeholders',
+                      'MedSphere, consultations, facilities, prescription detail with Nest cancel, and clinician video lobby/session.',
+                  status: 'Unlocked care surfaces',
                   icon: Icons.medical_services_outlined,
                   color: Color(0xFF1A5F7A),
                   cards: [
                     _WaveSummaryCardData(
                       title: 'Provider discovery',
                       body:
-                          'Practitioner, hospital, pharmacy, and lab previews.',
+                          'Practitioner, hospital, pharmacy, and lab directories.',
                       icon: Icons.travel_explore_outlined,
                     ),
                     _WaveSummaryCardData(
-                      title: 'Consultation shell',
+                      title: 'Consultation + video',
                       body:
-                          'Booking and room surfaces without clinical guidance.',
+                          'Book/detail flows and media-token video session chrome.',
                       icon: Icons.video_call_outlined,
                     ),
                     _WaveSummaryCardData(
-                      title: 'Prescription placeholder',
+                      title: 'Prescription lifecycle',
                       body:
-                          'Medication flows stay locked until regulatory approval.',
-                      icon: Icons.lock_outline_rounded,
+                          'Detail via list scan; cancel uses the Nest cancel contract.',
+                      icon: Icons.medication_outlined,
                     ),
                   ],
                 ),
                 _WaveSummarySurface(
                   title: 'Wave 6 Operations and Profile',
                   summary:
-                      'Moderation, notifications, profile, DMs, saved library, creator tools, appeals, parent placeholder, and dashboards.',
-                  status: 'Sensitive flows review-gated',
+                      'Moderation, notifications, profile, DMs, saved library, creator tools, appeals, parent settings, and dashboards.',
+                  status: 'Unlocked member and operator shells',
                   icon: Icons.admin_panel_settings_outlined,
                   color: Color(0xFF7C3AED),
                   cards: [
@@ -131,10 +133,10 @@ class WavePreviewHub extends StatelessWidget {
                       icon: Icons.person_outline_rounded,
                     ),
                     _WaveSummaryCardData(
-                      title: 'Parent and consent placeholders',
+                      title: 'Parent and guardian settings',
                       body:
-                          'NextGen parent and guardian surfaces remain review-gated.',
-                      icon: Icons.rule_outlined,
+                          'Non-blocking NextGen parent/guardian settings are unlocked.',
+                      icon: Icons.family_restroom_outlined,
                     ),
                   ],
                 ),

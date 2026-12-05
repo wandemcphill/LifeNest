@@ -86,33 +86,6 @@ enum NotificationStatus {
   }
 }
 
-enum NotificationState {
-  unread('unread'),
-  read('read'),
-  archived('archived'),
-  deleted('deleted');
-
-  final String wireName;
-
-  const NotificationState(this.wireName);
-
-  static NotificationState fromJson(
-    Object? value, {
-    required NotificationStatus fallbackStatus,
-  }) {
-    final name = value?.toString();
-    for (final state in NotificationState.values) {
-      if (state.wireName == name) {
-        return state;
-      }
-    }
-
-    return fallbackStatus == NotificationStatus.read
-        ? NotificationState.read
-        : NotificationState.unread;
-  }
-}
-
 class NotificationQuietHours {
   final bool active;
   final String? startsAt;
@@ -199,7 +172,6 @@ class LifeNestNotification {
   final bool safetyCritical;
   final NotificationPacing pacing;
   final NotificationStatus status;
-  final NotificationState state;
   final Map<String, Object?>? metadata;
   final String createdAt;
   final String? scheduledFor;
@@ -219,7 +191,6 @@ class LifeNestNotification {
     required this.safetyCritical,
     required this.pacing,
     required this.status,
-    required this.state,
     this.metadata,
     required this.createdAt,
     this.scheduledFor,
@@ -232,7 +203,6 @@ class LifeNestNotification {
     final json = ApiJson.map(value);
     final priority = NotificationPriority.fromJson(json['priority']);
     final safetyCritical = ApiJson.boolValue(json['safetyCritical']);
-    final status = NotificationStatus.fromJson(json['status']);
 
     return LifeNestNotification(
       id: ApiJson.stringValue(json['id']),
@@ -252,8 +222,7 @@ class LifeNestNotification {
         fallbackPriority: priority,
         fallbackSafetyCritical: safetyCritical,
       ),
-      status: status,
-      state: NotificationState.fromJson(json['state'], fallbackStatus: status),
+      status: NotificationStatus.fromJson(json['status']),
       metadata: ApiJson.optionalMap(json['metadata']),
       createdAt: ApiJson.stringValue(json['createdAt']),
       scheduledFor: ApiJson.optionalString(json['scheduledFor']),
@@ -264,16 +233,6 @@ class LifeNestNotification {
   }
 
   bool get isDeferred => pacing.deferred;
-
-  bool get isUnread =>
-      state == NotificationState.unread && status != NotificationStatus.read;
-
-  bool get isRead =>
-      state == NotificationState.read || status == NotificationStatus.read;
-
-  bool get isArchived => state == NotificationState.archived;
-
-  bool get isDeleted => state == NotificationState.deleted;
 
   bool get isSafetyCritical => safetyCritical || pacing.safetyCritical;
 
@@ -302,11 +261,63 @@ class LifeNestNotification {
       'creator_boost' => 'Creator visibility support',
       'creator_report' => 'Creator report',
       'creator_comment' => 'Creator comment',
-      'creator_completion' => 'Creator completion',
       'creator_follow' => 'Creator follow',
       'creator_replay' => 'Creator replay',
       'creator_action' => 'Creator action',
       _ => null,
     };
+  }
+
+  String? get routeTarget {
+    final explicitRoute = _metadataString('route');
+    if (explicitRoute != null && explicitRoute.isNotEmpty) {
+      return explicitRoute;
+    }
+
+    return switch (type) {
+      'support_thread_update' => _groupRoute ?? _roomRoute ?? '/notifications',
+      'creator_action' => _creatorRoute,
+      'replay_ready' => _replayRoute,
+      'wallet_update' || 'wallet_payout' => '/wallet',
+      'storefront_update' => _storefrontRoute,
+      _ => null,
+    };
+  }
+
+  String? get _roomRoute {
+    final roomId = _metadataString('roomId');
+    return roomId == null || roomId.isEmpty ? null : '/live/rooms/$roomId';
+  }
+
+  String? get _groupRoute {
+    final groupId = _metadataString('groupId');
+    return groupId == null || groupId.isEmpty ? null : '/support/groups/$groupId';
+  }
+
+  String? get _replayRoute {
+    final replayId = _metadataString('replayId');
+    return replayId == null || replayId.isEmpty ? null : '/replays/$replayId';
+  }
+
+  String? get _storefrontRoute {
+    final storefrontId = _metadataString('storefrontId');
+    if (storefrontId == null || storefrontId.isEmpty) {
+      return null;
+    }
+    return '/storefronts/$storefrontId/catalog';
+  }
+
+  String? get _creatorRoute {
+    final creatorId = _metadataString('creatorId') ?? 'creator_demo';
+    return '/creators/$creatorId/preview';
+  }
+
+  String? _metadataString(String key) {
+    final value = metadata?[key];
+    if (value == null) {
+      return null;
+    }
+    final trimmed = value.toString().trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 }

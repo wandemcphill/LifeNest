@@ -1,17 +1,8 @@
-import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
 
 const nestCommonStub = {
-  // eslint-disable-next-line @typescript-eslint/no-extraneous-class
-  Logger: class TestLogger { constructor(_ctx?: string) {} debug(..._: unknown[]): void {} error(..._: unknown[]): void {} log(..._: unknown[]): void {} verbose(..._: unknown[]): void {} warn(..._: unknown[]): void {} },
-  mixin: <T>(cls: T): T => cls,
-
-  Global: () => () => undefined,
-  Inject: () => () => undefined,
-  Module: () => () => undefined,
-  SetMetadata: () => () => undefined,
   Injectable: () => () => undefined,
   Optional: () => () => undefined,
 };
@@ -20,15 +11,13 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
-const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
-
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStubProxy;
+    return nestCommonStub;
   }
 
   return originalLoad(request, parent, isMain);
@@ -37,6 +26,89 @@ moduleWithLoad._load = function loadWithNestCommonStub(
 const { PaymentService } = require('../src/modules/payments/payment.service') as typeof import(
   '../src/modules/payments/payment.service'
 );
+
+const { createHmac } = require('node:crypto') as typeof import('node:crypto');
+
+function webhookMaterial(provider: string, payload: any) {
+  if (Buffer.isBuffer(payload) || typeof payload === 'string') {
+    return payload;
+  }
+
+  if (
+    provider === 'korapay' &&
+    payload &&
+    typeof payload.data === 'object' &&
+    payload.data &&
+    !Array.isArray(payload.data)
+  ) {
+    return JSON.stringify(payload.data);
+  }
+
+  return JSON.stringify(payload ?? {});
+}
+
+function signPaymentWebhook(input: any) {
+  if (!input || input.allowUnsigned) {
+    if (!input) {
+      return input;
+    }
+    const { allowUnsigned, ...rest } = input;
+    return rest;
+  }
+
+  if (input.signature) {
+    return input;
+  }
+
+  const provider = input.provider || 'paystack';
+  const payload = input.rawPayload ?? input.payload ?? {};
+  const secret =
+    input.secret ||
+    (provider === 'korapay'
+      ? process.env.KORAPAY_WEBHOOK_SECRET ||
+        process.env.KORAPAY_SECRET_KEY ||
+        process.env.KORA_SECRET_KEY
+      : process.env.PAYSTACK_WEBHOOK_SECRET || process.env.PAYSTACK_SECRET_KEY);
+  if (!secret) {
+    return input;
+  }
+
+  const signature = createHmac(provider === 'korapay' ? 'sha256' : 'sha512', secret)
+    .update(webhookMaterial(provider, payload))
+    .digest('hex');
+  const header = provider === 'korapay' ? 'x-korapay-signature' : 'x-paystack-signature';
+  return {
+    ...input,
+    signature,
+    headers: { ...(input.headers || {}), [header]: signature },
+  };
+}
+
+function installSignedPaymentWebhooks(service: { prototype: { processWebhook: Function } }) {
+  if (!process.env.PAYSTACK_WEBHOOK_SECRET && !process.env.PAYSTACK_SECRET_KEY) {
+    process.env.PAYSTACK_WEBHOOK_SECRET = 'test-paystack-webhook-secret';
+  }
+  if (
+    !process.env.KORAPAY_WEBHOOK_SECRET &&
+    !process.env.KORAPAY_SECRET_KEY &&
+    !process.env.KORA_SECRET_KEY
+  ) {
+    process.env.KORAPAY_WEBHOOK_SECRET = 'test-korapay-webhook-secret';
+  }
+
+  const original = service.prototype.processWebhook;
+  if ((original as any).__lifenestSigned) {
+    return;
+  }
+
+  const wrapped = async function (this: unknown, input: any) {
+    return original.call(this, signPaymentWebhook(input));
+  };
+  (wrapped as any).__lifenestSigned = true;
+  service.prototype.processWebhook = wrapped;
+}
+
+installSignedPaymentWebhooks(PaymentService);
 
 function createAuditStub() {
   const events: any[] = [];
@@ -496,4 +568,60 @@ test('webhook for missing payment remains retryable and replays after durable in
   assert.equal(replay.duplicate, true);
   assert.equal(prisma.transactions.get('pay-late-intent').status, 'completed');
   assert.equal(prisma.webhookReceipts.get('paystack:evt-missing-reference').processingStatus, 'applied');
+});
+
+test('unsigned webhook with no provider secret does not settle the payment', async () => {
+  const previous = {
+    PAYSTACK_WEBHOOK_SECRET: process.env.PAYSTACK_WEBHOOK_SECRET,
+    PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
+  };
+  delete process.env.PAYSTACK_WEBHOOK_SECRET;
+  delete process.env.PAYSTACK_SECRET_KEY;
+
+  try {
+    const prisma = createPaymentPrismaStub();
+    const payments = new PaymentService(undefined, prisma as any, createAuditStub() as any);
+    payments.initializePayment({
+      amount: 10000,
+      reference: 'pay-unsigned',
+      provider: 'paystack',
+      purpose: 'order',
+    });
+    const before = payments.getTransaction('pay-unsigned')?.status;
+    const result = await payments.processWebhook({
+      allowUnsigned: true,
+      provider: 'paystack',
+      eventId: 'evt-unsigned',
+      reference: 'pay-unsigned',
+      status: 'success',
+      payload: {},
+    } as any);
+
+    assert.equal(result.accepted, false);
+    assert.equal(result.reason, 'invalid_signature');
+    assert.equal(result.signature.reason, 'secret_not_configured');
+    assert.equal(payments.getTransaction('pay-unsigned')?.status, before);
+  } finally {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+  }
+});
+
+test('payment reads hydrate a transaction that is only in Prisma', async () => {
+  const prisma = createPaymentPrismaStub();
+  seedPaymentTransaction(prisma, 'pay-hydrated', 'completed');
+  const payments = new PaymentService(undefined, prisma as any, createAuditStub() as any);
+
+  assert.equal(payments.getTransaction('pay-hydrated'), undefined);
+  const loaded = await payments.getTransactionResolved('pay-hydrated');
+  assert.equal(loaded?.reference, 'pay-hydrated');
+  assert.equal(loaded?.status, 'paid');
+
+  const listed = await payments.listTransactionsResolved({});
+  assert.equal(listed.some((transaction) => transaction.reference === 'pay-hydrated'), true);
 });

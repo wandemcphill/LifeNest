@@ -11,7 +11,6 @@ import type {
   ConsultationClinicalAccessLineageEvent,
   ConsultationClinicalAttachmentAccessGrant,
   ConsultationClinicalAttachmentRecord,
-  ConsultationCrisisHandoffRecord,
   ConsultationClinicalDataGovernanceRequest,
   ConsultationClinicalEmergencyAccessGrant,
   ConsultationClinicalPersistenceBundle,
@@ -402,26 +401,6 @@ export class HealthcareMarketplacePersistenceService {
     return { persisted: true };
   }
 
-  async persistConsultationCrisisHandoff(
-    handoff: ConsultationCrisisHandoffRecord,
-  ): Promise<HealthcareMarketplacePersistenceResult> {
-    const prisma = this.client();
-    if (!prisma?.crisisHandoff?.upsert) {
-      return this.skipped("crisis_handoff_model_unavailable");
-    }
-
-    await prisma.crisisHandoff.upsert({
-      where: { id: handoff.id },
-      update: this.crisisHandoffData(handoff),
-      create: {
-        id: handoff.id,
-        ...this.crisisHandoffData(handoff),
-      },
-    });
-
-    return { persisted: true };
-  }
-
   async persistClinicalContinuityBundle(
     bundle: ConsultationClinicalPersistenceBundle,
   ): Promise<HealthcareMarketplacePersistenceResult> {
@@ -462,9 +441,6 @@ export class HealthcareMarketplacePersistenceService {
       !prisma?.consultationClinicalTimelineEvent?.upsert
     ) {
       return this.skipped("consultation_clinical_timeline_model_unavailable");
-    }
-    if (bundle.crisisHandoffs?.length && !prisma?.crisisHandoff?.upsert) {
-      return this.skipped("crisis_handoff_model_unavailable");
     }
 
     await this.transaction(prisma, async (tx) => {
@@ -516,17 +492,6 @@ export class HealthcareMarketplacePersistenceService {
         });
       }
 
-      for (const handoff of bundle.crisisHandoffs || []) {
-        await tx.crisisHandoff.upsert({
-          where: { id: handoff.id },
-          update: this.crisisHandoffData(handoff),
-          create: {
-            id: handoff.id,
-            ...this.crisisHandoffData(handoff),
-          },
-        });
-      }
-
       for (const event of bundle.timelineEvents || []) {
         await tx.consultationClinicalTimelineEvent.upsert({
           where: { id: event.id },
@@ -564,7 +529,6 @@ export class HealthcareMarketplacePersistenceService {
       emergencyGrantRows,
       dataGovernanceRequestRows,
       attachmentAccessGrantRows,
-      crisisHandoffRows,
       timelineRows,
     ] = await Promise.all([
       this.findMany(prisma.slotHold, { orderBy: { createdAt: "asc" } }),
@@ -590,9 +554,6 @@ export class HealthcareMarketplacePersistenceService {
         orderBy: { createdAt: "asc" },
       }),
       this.findMany(prisma.consultationClinicalAttachmentAccessGrant, {
-        orderBy: { createdAt: "asc" },
-      }),
-      this.findMany(prisma.crisisHandoff, {
         orderBy: { createdAt: "asc" },
       }),
       this.findMany(prisma.consultationClinicalTimelineEvent, {
@@ -639,9 +600,6 @@ export class HealthcareMarketplacePersistenceService {
         attachmentAccessGrantRows.map((row) =>
           this.clinicalAttachmentAccessGrantFromPrisma(row),
         ),
-      ),
-      crisisHandoffs: Object.freeze(
-        crisisHandoffRows.map((row) => this.crisisHandoffFromPrisma(row)),
       ),
       timelineEvents: Object.freeze(
         timelineRows.map((row) => this.clinicalTimelineEventFromPrisma(row)),
@@ -1309,32 +1267,6 @@ export class HealthcareMarketplacePersistenceService {
   }
 
   private prescriptionData(prescription: ConsultationPrescription) {
-    const reviewLineage = this.objectOrUndefined(
-      (prescription as any).reviewLineage,
-    );
-    const reviewMetadata = this.objectOrUndefined({
-      reviewLineage,
-      pharmacyValidationLineage: this.objectOrUndefined(
-        (prescription as any).pharmacyValidationLineage,
-      ),
-      approvedById: (prescription as any).approvedById,
-      rejectedById: (prescription as any).rejectedById,
-      rejectedAt: (prescription as any).rejectedAt,
-      revisionRequestedById: (prescription as any).revisionRequestedById,
-      revisionRequestedAt: (prescription as any).revisionRequestedAt,
-      revisionRequestedReason: (prescription as any).revisionRequestedReason,
-    });
-    const reviewedById =
-      reviewLineage?.reviewedById ||
-      (prescription as any).approvedById ||
-      (prescription as any).rejectedById ||
-      (prescription as any).revisionRequestedById;
-    const reviewedAt =
-      reviewLineage?.reviewedAt ||
-      (prescription as any).approvedAt ||
-      (prescription as any).rejectedAt ||
-      (prescription as any).revisionRequestedAt;
-
     return {
       consultationId: prescription.consultationId,
       professionalId: prescription.professionalId,
@@ -1360,16 +1292,6 @@ export class HealthcareMarketplacePersistenceService {
       pharmacyFulfillment: prescription.pharmacyFulfillment
         ? this.jsonClone(prescription.pharmacyFulfillment)
         : undefined,
-      reviewStatus:
-        reviewLineage?.reviewStatus ||
-        this.reviewStatusFromPrescriptionStatus(prescription.status),
-      reviewMetadata: reviewMetadata ? this.jsonClone(reviewMetadata) : undefined,
-      reviewedById,
-      reviewedAt: this.optionalDate(reviewedAt),
-      approvedAt: this.optionalDate((prescription as any).approvedAt),
-      sentToPharmacyAt: this.optionalDate((prescription as any).sentToPharmacyAt),
-      dispensedAt: this.optionalDate((prescription as any).dispensedAt),
-      rejectedReason: (prescription as any).rejectionReason,
       parentPrescriptionId: prescription.parentPrescriptionId,
       revision: prescription.revision,
       cancelledReason: prescription.cancelledReason,
@@ -1383,10 +1305,6 @@ export class HealthcareMarketplacePersistenceService {
   }
 
   private medicalTestData(order: ConsultationLabTestOrder, testName: string) {
-    const reviewLineage = this.objectOrUndefined(
-      (order as any).reviewLineage,
-    );
-
     return {
       consultationId: order.consultationId,
       patientId: order.patientId,
@@ -1398,44 +1316,7 @@ export class HealthcareMarketplacePersistenceService {
       diagnosis: order.diagnosis,
       notes: order.notes,
       cancelledReason: order.cancelledReason,
-      resultMetadata: order.resultMetadata
-        ? this.jsonClone(order.resultMetadata)
-        : undefined,
-      reviewStatus: reviewLineage?.reviewStatus || "pending",
-      reviewedById: reviewLineage?.reviewedById,
-      reviewedAt: this.optionalDate(
-        typeof reviewLineage?.reviewedAt === "string"
-          ? reviewLineage.reviewedAt
-          : undefined,
-      ),
-      releasedAt: this.optionalDate((order as any).releasedToPatientAt),
-      abnormalFlag: Boolean(reviewLineage?.abnormalResult),
-      escalationState:
-        order.status === "abnormal_escalated" ? "active" : undefined,
-      metadata: {
-        ...(order.metadata || {}),
-        tests: [...order.tests],
-        resultMetadata: order.resultMetadata
-          ? this.jsonClone(order.resultMetadata)
-          : undefined,
-        resultSummary: order.resultSummary,
-        reviewLineage: order.reviewLineage
-          ? this.jsonClone(order.reviewLineage)
-          : undefined,
-        statusHistory: order.statusHistory
-          ? this.jsonClone(order.statusHistory)
-          : undefined,
-        lifecycleTimestamps: {
-          assignedAt: order.assignedAt,
-          sampleCollectedAt: order.sampleCollectedAt,
-          processingAt: order.processingAt,
-          resultIngestedAt: order.resultIngestedAt,
-          clinicianReviewAt: order.clinicianReviewAt,
-          releasedToPatientAt: order.releasedToPatientAt,
-          abnormalEscalatedAt: order.abnormalEscalatedAt,
-          cancelledAt: order.cancelledAt,
-        },
-      },
+      metadata: { tests: [...order.tests] },
       updatedAt: new Date(order.updatedAt),
     };
   }
@@ -1492,7 +1373,6 @@ export class HealthcareMarketplacePersistenceService {
         bundle.clinicalIntakes?.length ||
         bundle.clinicalNotes?.length ||
         bundle.clinicalAttachments?.length ||
-        bundle.crisisHandoffs?.length ||
         bundle.timelineEvents?.length ||
         bundle.auditEvents?.length,
     );
@@ -1716,32 +1596,6 @@ export class HealthcareMarketplacePersistenceService {
       payload: event.payload ? this.jsonClone(event.payload) : undefined,
       idempotencyKey: event.idempotencyKey,
       createdAt: new Date(event.createdAt),
-    };
-  }
-
-  private crisisHandoffData(handoff: ConsultationCrisisHandoffRecord) {
-    return {
-      patientId: handoff.patientId,
-      consultationId: handoff.consultationId,
-      sourceType: handoff.sourceType,
-      sourceId: handoff.sourceId,
-      status: handoff.status,
-      severity: handoff.severity,
-      detectedSignals: this.jsonClone(handoff.detectedSignals),
-      handoffMetadata: handoff.handoffMetadata
-        ? this.jsonClone(handoff.handoffMetadata)
-        : undefined,
-      assignedToId: handoff.assignedToId,
-      assignedAt: this.optionalDate(handoff.assignedAt),
-      acknowledgedAt: this.optionalDate(handoff.acknowledgedAt),
-      escalatedAt: this.optionalDate(handoff.escalatedAt),
-      resolvedAt: this.optionalDate(handoff.resolvedAt),
-      dismissedAt: this.optionalDate(handoff.dismissedAt),
-      createdById: handoff.createdById,
-      createdByRole: handoff.createdByRole,
-      resolutionNotes: handoff.resolutionNotes,
-      createdAt: new Date(handoff.createdAt),
-      updatedAt: new Date(handoff.updatedAt),
     };
   }
 
@@ -2323,7 +2177,6 @@ export class HealthcareMarketplacePersistenceService {
       emergencyAccessGrants: Object.freeze([]),
       dataGovernanceRequests: Object.freeze([]),
       attachmentAccessGrants: Object.freeze([]),
-      crisisHandoffs: Object.freeze([]),
       timelineEvents: Object.freeze([]),
     });
   }
@@ -2419,15 +2272,6 @@ export class HealthcareMarketplacePersistenceService {
 
   private prescriptionFromPrisma(row: any): ConsultationPrescription {
     const structured = this.prescriptionInstructionsFromRow(row);
-    const reviewMetadata = this.objectOrUndefined(row.reviewMetadata);
-    const reviewLineage =
-      this.objectOrUndefined(reviewMetadata?.reviewLineage) ||
-      this.objectOrUndefined(structured.reviewLineage) ||
-      this.objectOrUndefined({
-        reviewStatus: row.reviewStatus,
-        reviewedById: row.reviewedById,
-        reviewedAt: row.reviewedAt ? this.isoDate(row.reviewedAt) : undefined,
-      });
     const issuedAt = row.issuedAt ? this.isoDate(row.issuedAt) : this.isoDate(row.createdAt);
 
     return Object.freeze({
@@ -2453,34 +2297,11 @@ export class HealthcareMarketplacePersistenceService {
       pharmacyFulfillment: this.objectOrUndefined(
         row.pharmacyFulfillment || structured.pharmacyFulfillment,
       ),
-      reviewLineage,
-      pharmacyValidationLineage: this.objectOrUndefined(
-        reviewMetadata?.pharmacyValidationLineage ||
-          structured.pharmacyValidationLineage,
-      ),
       parentPrescriptionId: row.parentPrescriptionId ?? undefined,
       revision: Number.isFinite(row.revision) ? row.revision : 1,
       idempotencyKey: row.idempotencyKey ?? undefined,
       actorId: row.actorId ?? undefined,
       actorRole: row.actorRole ?? undefined,
-      approvedById: reviewMetadata?.approvedById ?? structured.approvedById,
-      approvedAt: row.approvedAt ? this.isoDate(row.approvedAt) : structured.approvedAt,
-      rejectedById: reviewMetadata?.rejectedById ?? structured.rejectedById,
-      rejectedAt: reviewMetadata?.rejectedAt ?? structured.rejectedAt,
-      rejectionReason: row.rejectedReason ?? structured.rejectionReason,
-      revisionRequestedById:
-        reviewMetadata?.revisionRequestedById ?? structured.revisionRequestedById,
-      revisionRequestedAt:
-        reviewMetadata?.revisionRequestedAt ?? structured.revisionRequestedAt,
-      revisionRequestedReason:
-        reviewMetadata?.revisionRequestedReason ??
-        structured.revisionRequestedReason,
-      sentToPharmacyAt: row.sentToPharmacyAt
-        ? this.isoDate(row.sentToPharmacyAt)
-        : structured.sentToPharmacyAt,
-      dispensedAt: row.dispensedAt
-        ? this.isoDate(row.dispensedAt)
-        : structured.dispensedAt,
       issuedAt,
       createdAt: this.isoDate(row.createdAt),
       updatedAt: row.updatedAt ? this.isoDate(row.updatedAt) : issuedAt,
@@ -2500,10 +2321,7 @@ export class HealthcareMarketplacePersistenceService {
 
     return Array.from(grouped.entries()).map(([orderId, group]) => {
       const first = group[0];
-      const metadata = this.objectOrUndefined(first.metadata);
       const tests = group.map((row) => row.testName).filter(Boolean);
-      const lifecycleTimestamps =
-        this.objectOrUndefined(metadata?.lifecycleTimestamps) || {};
       const createdAt = this.isoDate(first.createdAt);
       const updatedAt = first.updatedAt ? this.isoDate(first.updatedAt) : createdAt;
 
@@ -2517,68 +2335,9 @@ export class HealthcareMarketplacePersistenceService {
         notes: first.notes ?? undefined,
         status: first.status || "ordered",
         tests: Object.freeze(tests),
-        metadata,
-        resultMetadata:
-          this.objectOrUndefined(first.resultMetadata) ||
-          this.objectOrUndefined(metadata?.resultMetadata),
-        resultSummary:
-          typeof metadata?.resultSummary === "string"
-            ? metadata.resultSummary
-            : undefined,
-        reviewLineage:
-          this.objectOrUndefined(metadata?.reviewLineage) ||
-          this.objectOrUndefined({
-            reviewStatus: first.reviewStatus,
-            reviewedById: first.reviewedById,
-            reviewedAt: first.reviewedAt ? this.isoDate(first.reviewedAt) : undefined,
-            abnormalResult: first.abnormalFlag,
-          }),
-        statusHistory: Array.isArray(metadata?.statusHistory)
-          ? Object.freeze(metadata.statusHistory.map((entry: any) => Object.freeze({ ...entry })))
-          : undefined,
-        assignedAt:
-          typeof lifecycleTimestamps.assignedAt === "string"
-            ? lifecycleTimestamps.assignedAt
-            : undefined,
-        sampleCollectedAt:
-          typeof lifecycleTimestamps.sampleCollectedAt === "string"
-            ? lifecycleTimestamps.sampleCollectedAt
-            : undefined,
-        processingAt:
-          typeof lifecycleTimestamps.processingAt === "string"
-            ? lifecycleTimestamps.processingAt
-            : undefined,
-        resultIngestedAt:
-          typeof lifecycleTimestamps.resultIngestedAt === "string"
-            ? lifecycleTimestamps.resultIngestedAt
-            : undefined,
-        clinicianReviewAt:
-          typeof lifecycleTimestamps.clinicianReviewAt === "string"
-            ? lifecycleTimestamps.clinicianReviewAt
-            : undefined,
-        releasedToPatientAt:
-          (first.releasedAt ? this.isoDate(first.releasedAt) : undefined) ||
-          (typeof lifecycleTimestamps.releasedToPatientAt === "string"
-            ? lifecycleTimestamps.releasedToPatientAt
-            : undefined) ||
-          undefined,
-        abnormalEscalatedAt:
-          (first.escalationState
-            ? typeof lifecycleTimestamps.abnormalEscalatedAt === "string"
-              ? lifecycleTimestamps.abnormalEscalatedAt
-              : undefined
-            : undefined) ||
-          (typeof lifecycleTimestamps.abnormalEscalatedAt === "string"
-            ? lifecycleTimestamps.abnormalEscalatedAt
-            : undefined) ||
-          undefined,
         createdAt,
         updatedAt,
         cancelledReason: first.cancelledReason ?? undefined,
-        cancelledAt:
-          typeof lifecycleTimestamps.cancelledAt === "string"
-            ? lifecycleTimestamps.cancelledAt
-            : undefined,
       });
     });
   }
@@ -2620,43 +2379,6 @@ export class HealthcareMarketplacePersistenceService {
       actorId: row.actorId ?? undefined,
       actorRole: row.actorRole ?? undefined,
       idempotencyKey: row.idempotencyKey ?? undefined,
-      createdAt: this.isoDate(row.createdAt),
-      updatedAt: this.isoDate(row.updatedAt),
-    });
-  }
-
-  private crisisHandoffFromPrisma(row: any): ConsultationCrisisHandoffRecord {
-    const detectedSignals = Array.isArray(row.detectedSignals)
-      ? row.detectedSignals
-      : [];
-    return Object.freeze({
-      id: row.id,
-      consultationId: row.consultationId ?? undefined,
-      patientId: row.patientId,
-      professionalId: undefined,
-      sourceType: row.sourceType || "manual",
-      sourceId: row.sourceId ?? undefined,
-      status: row.status || "detected",
-      severity: row.severity || "review_required",
-      detectedSignals: Object.freeze(
-        detectedSignals.map((signal: any) =>
-          Object.freeze({
-            type: signal?.type || "crisis_signal",
-            source: signal?.source || "metadata",
-            matched: signal?.matched ?? undefined,
-          }),
-        ),
-      ),
-      handoffMetadata: this.objectOrUndefined(row.handoffMetadata),
-      assignedToId: row.assignedToId ?? undefined,
-      assignedAt: this.optionalIsoFromDate(row.assignedAt),
-      acknowledgedAt: this.optionalIsoFromDate(row.acknowledgedAt),
-      escalatedAt: this.optionalIsoFromDate(row.escalatedAt),
-      resolvedAt: this.optionalIsoFromDate(row.resolvedAt),
-      dismissedAt: this.optionalIsoFromDate(row.dismissedAt),
-      createdById: row.createdById ?? undefined,
-      createdByRole: row.createdByRole ?? undefined,
-      resolutionNotes: row.resolutionNotes ?? undefined,
       createdAt: this.isoDate(row.createdAt),
       updatedAt: this.isoDate(row.updatedAt),
     });
@@ -2854,35 +2576,15 @@ export class HealthcareMarketplacePersistenceService {
       precautions: prescription.precautions,
       refillPolicy: prescription.refillPolicy,
       pharmacyFulfillment: prescription.pharmacyFulfillment,
-      reviewLineage: prescription.reviewLineage,
-      pharmacyValidationLineage: prescription.pharmacyValidationLineage,
-      approvedById: prescription.approvedById,
-      approvedAt: prescription.approvedAt,
-      rejectedById: prescription.rejectedById,
-      rejectedAt: prescription.rejectedAt,
-      rejectionReason: prescription.rejectionReason,
-      revisionRequestedById: prescription.revisionRequestedById,
-      revisionRequestedAt: prescription.revisionRequestedAt,
-      revisionRequestedReason: prescription.revisionRequestedReason,
-      sentToPharmacyAt: prescription.sentToPharmacyAt,
-      dispensedAt: prescription.dispensedAt,
     });
   }
 
   private prescriptionInstructionsFromRow(row: any): Record<string, any> {
     const medicationDetails = this.objectOrUndefined(row.medicationDetails);
-    const parsedInstructions = this.parsedPrescriptionInstructions(row);
-    if (medicationDetails || parsedInstructions) {
-      return {
-        ...(parsedInstructions || {}),
-        ...(medicationDetails || {}),
-      };
+    if (medicationDetails) {
+      return medicationDetails;
     }
 
-    return { items: [] };
-  }
-
-  private parsedPrescriptionInstructions(row: any): Record<string, any> | undefined {
     if (typeof row.instructions === "string") {
       try {
         const parsed = JSON.parse(row.instructions);
@@ -2894,7 +2596,7 @@ export class HealthcareMarketplacePersistenceService {
       }
     }
 
-    return undefined;
+    return { items: [] };
   }
 
   private prescriptionItemsFromStructured(
@@ -2953,19 +2655,6 @@ export class HealthcareMarketplacePersistenceService {
       return status;
     }
     return "booked";
-  }
-
-  private reviewStatusFromPrescriptionStatus(status: string): string {
-    if (status === "approved" || status === "issued" || status === "sent_to_pharmacy" || status === "dispensed") {
-      return "approved";
-    }
-    if (status === "rejected") {
-      return "rejected";
-    }
-    if (status === "revision_requested") {
-      return "revision_requested";
-    }
-    return "pending";
   }
 
   private isoDate(value: unknown): string {

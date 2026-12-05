@@ -5,7 +5,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { SecurityService } from './security.service';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('admin', 'moderator')
+@Roles('admin')
 @Controller('security')
 export class SecurityController {
   constructor(private readonly security: SecurityService) {}

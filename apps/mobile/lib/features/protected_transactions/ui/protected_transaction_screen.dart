@@ -110,8 +110,8 @@ class VisitSafetyScreen extends StatelessWidget {
 
 class _ProtectedTransactionScreenState
     extends State<ProtectedTransactionScreen> {
-  final _amountController = TextEditingController(text: '24000');
-  final _recipientController = TextEditingController(text: 'provider-demo');
+  final _amountController = TextEditingController();
+  final _recipientController = TextEditingController();
   final _pinController = TextEditingController();
   final _disputeController = TextEditingController();
   var _mode = 'escrow_optional';
@@ -136,10 +136,24 @@ class _ProtectedTransactionScreenState
 
   @override
   Widget build(BuildContext context) {
-    final quote = _quote ?? _demoQuote;
-    final transaction = _transaction ?? _demoTransaction;
+    if (widget.repository == null) {
+      return const Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Protected checkout is unavailable until a transactions repository is connected.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final quote = _quote;
+    final transaction = _transaction;
     final trustSignals = _trustSignals.isEmpty
-        ? quote.trustSignals
+        ? (quote?.trustSignals ?? const <String>[])
               .map((signal) => TrustSignal(signal: signal, active: true))
               .toList(growable: false)
         : _trustSignals;
@@ -203,14 +217,14 @@ class _ProtectedTransactionScreenState
                     label: 'Escrow available',
                     active: trustActive(
                       'escrow_available',
-                      fallback: quote.useEscrow,
+                      fallback: quote?.useEscrow ?? false,
                     ),
                   ),
                   _TrustChip(
                     label: 'Protected checkout',
                     active: trustActive(
                       'protected_checkout',
-                      fallback: quote.useEscrow,
+                      fallback: quote?.useEscrow ?? false,
                     ),
                   ),
                   _TrustChip(
@@ -218,8 +232,8 @@ class _ProtectedTransactionScreenState
                     active: trustActive(
                       'verified_transaction',
                       fallback:
-                          transaction.status == 'funded_held' ||
-                          transaction.status == 'released',
+                          transaction?.status == 'funded_held' ||
+                          transaction?.status == 'released',
                     ),
                   ),
                   _TrustChip(
@@ -313,7 +327,15 @@ class _ProtectedTransactionScreenState
               const SizedBox(height: 12),
             ],
             if (showDetail) ...[
-              _MoneySummary(quote: quote, transaction: transaction),
+              if (quote == null || transaction == null)
+                const _StatusTile(
+                  icon: Icons.account_balance_wallet_outlined,
+                  title: 'No funded transaction yet',
+                  subtitle:
+                      'Quote and checkout a real protected amount to see totals here.',
+                )
+              else
+                _MoneySummary(quote: quote, transaction: transaction),
               const SizedBox(height: 12),
             ],
             if (showRelease) ...[
@@ -447,19 +469,26 @@ class _ProtectedTransactionScreenState
                 !showRelease &&
                 !showDispute &&
                 !showVisitSafety) ...[
-              _StatusTile(
-                icon: Icons.receipt_long_outlined,
-                title: transaction.protectedReference,
-                subtitle:
-                    '${transaction.entityType} - ${transaction.currency} ${transaction.totalPaymentAmount.toStringAsFixed(0)}',
-              ),
+              if (transaction == null)
+                const _StatusTile(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'No transaction loaded',
+                  subtitle: 'Open a real protected transaction id to continue.',
+                )
+              else
+                _StatusTile(
+                  icon: Icons.receipt_long_outlined,
+                  title: transaction.protectedReference,
+                  subtitle:
+                      '${transaction.entityType} - ${transaction.currency} ${transaction.totalPaymentAmount.toStringAsFixed(0)}',
+                ),
             ],
             if (_notice != null) ...[
               const SizedBox(height: 12),
               _StatusTile(
                 icon: Icons.info_outline,
                 title: _notice!,
-                subtitle: transaction.protectedReference,
+                subtitle: transaction?.protectedReference ?? '',
               ),
             ],
           ],
@@ -476,7 +505,9 @@ class _ProtectedTransactionScreenState
     'recipientId': _recipientController.text.trim(),
     'recipientType': 'professional',
     'entityType': 'provider_service',
-    'entityId': 'mobile-demo-service',
+    'entityId': _recipientController.text.trim().isEmpty
+        ? 'unspecified-service'
+        : _recipientController.text.trim(),
     'purpose': 'consultation',
     'metadata': <String, Object?>{'source': 'mobile'},
   };
@@ -501,9 +532,11 @@ class _ProtectedTransactionScreenState
     return _run(() async {
       final quote = await widget.repository?.quote(_checkoutInput);
       setState(() {
-        _quote = quote ?? _demoQuote;
+        _quote = quote;
         _trustSignals = _signalsFromQuote(_quote);
-        _notice = 'Quote ready';
+        _notice = quote == null
+            ? 'Quote unavailable'
+            : 'Quote ready';
       });
     });
   }
@@ -512,12 +545,14 @@ class _ProtectedTransactionScreenState
     return _run(() async {
       final result = await widget.repository?.checkout(_checkoutInput);
       setState(() {
-        _quote = result?.quote ?? _demoQuote;
-        _transaction = result?.transaction ?? _demoTransaction;
+        _quote = result?.quote;
+        _transaction = result?.transaction;
         _trustSignals = _signalsFromQuote(_quote);
-        _notice = result?.mode == 'direct'
-            ? 'Direct checkout ready'
-            : 'Escrow created';
+        _notice = result == null
+            ? 'Checkout unavailable'
+            : (result.mode == 'direct'
+                  ? 'Direct checkout ready'
+                  : 'Escrow created');
       });
     });
   }
@@ -546,25 +581,21 @@ class _ProtectedTransactionScreenState
 
   Future<void> _createReleaseChallenge() {
     return _run(() async {
+      final transactionId = widget.transactionId ?? _transaction?.id;
+      if (transactionId == null || transactionId.isEmpty) {
+        setState(() => _notice = 'No transaction selected');
+        return;
+      }
       final challenge = await widget.repository?.createReleaseChallenge(
-        (_transaction ?? _demoTransaction).id,
+        transactionId,
         method: _releaseMethod,
       );
       setState(() {
-        _challenge =
-            challenge ??
-            EscrowReleaseChallenge(
-              id: 'demo-release',
-              method: _releaseMethod,
-              expiresAt: DateTime.now()
-                  .add(const Duration(minutes: 15))
-                  .toIso8601String(),
-              secret: _releaseMethod == 'pin' ? '482931' : null,
-              qrPayload: _releaseMethod == 'qr'
-                  ? 'lifenest://protected-transactions/demo/release'
-                  : null,
-            );
+        _challenge = challenge;
         _pinController.text = _challenge?.secret ?? '';
+        _notice = challenge == null
+            ? 'Release challenge unavailable'
+            : 'Release challenge ready';
       });
     });
   }
@@ -572,12 +603,13 @@ class _ProtectedTransactionScreenState
   Future<void> _releaseEscrow() {
     return _run(() async {
       final challenge = _challenge;
-      if (challenge == null) {
+      final transactionId = widget.transactionId ?? _transaction?.id;
+      if (challenge == null || transactionId == null || transactionId.isEmpty) {
         _notice = 'Release challenge missing';
         return;
       }
       await widget.repository?.release(
-        (_transaction ?? _demoTransaction).id,
+        transactionId,
         challengeId: challenge.id,
         code: _pinController.text,
         method: challenge.method,
@@ -588,8 +620,13 @@ class _ProtectedTransactionScreenState
 
   Future<void> _openDispute() {
     return _run(() async {
+      final transactionId = widget.transactionId ?? _transaction?.id;
+      if (transactionId == null || transactionId.isEmpty) {
+        setState(() => _notice = 'No transaction selected');
+        return;
+      }
       await widget.repository?.openDispute(
-        (_transaction ?? _demoTransaction).id,
+        transactionId,
         reason: _disputeController.text.trim().isEmpty
             ? 'Completion evidence needs review'
             : _disputeController.text.trim(),
@@ -600,21 +637,30 @@ class _ProtectedTransactionScreenState
 
   Future<void> _checkIn() {
     return _run(() async {
+      final providerId = _recipientController.text.trim();
+      if (providerId.isEmpty) {
+        setState(() => _notice = 'Enter a provider before check-in');
+        return;
+      }
       final session =
           _visitSession ??
           await widget.repository?.createVisitSafetySession(<String, Object?>{
-            'providerId': _recipientController.text.trim(),
+            'providerId': providerId,
             'entityType': 'provider_service',
-            'entityId': 'mobile-demo-service',
+            'entityId': providerId,
             'expectedDurationMinutes': 60,
           });
-      final checkedIn = session == null
-          ? _demoVisitSession('checked_in')
-          : await widget.repository?.checkIn(session.id);
-      setState(
-        () => _visitSession =
-            checkedIn ?? session ?? _demoVisitSession('checked_in'),
-      );
+      if (session == null) {
+        setState(() => _notice = 'Visit safety session unavailable');
+        return;
+      }
+      final checkedIn = await widget.repository?.checkIn(session.id);
+      setState(() {
+        _visitSession = checkedIn ?? session;
+        _notice = checkedIn == null
+            ? 'Visit check-in unavailable'
+            : 'Visit checked in';
+      });
     });
   }
 
@@ -626,9 +672,12 @@ class _ProtectedTransactionScreenState
         return;
       }
       final checkedOut = await widget.repository?.checkOut(session.id);
-      setState(
-        () => _visitSession = checkedOut ?? _demoVisitSession('checked_out'),
-      );
+      setState(() {
+        _visitSession = checkedOut ?? session;
+        _notice = checkedOut == null
+            ? 'Visit check-out unavailable'
+            : 'Visit checked out';
+      });
     });
   }
 
@@ -759,38 +808,3 @@ class _StatusTile extends StatelessWidget {
   }
 }
 
-const _demoQuote = ProtectedTransactionQuote(
-  amount: 24000,
-  currency: 'NGN',
-  protectionMode: 'escrow_optional',
-  useEscrow: true,
-  escrowFeeAmount: 500,
-  totalPaymentAmount: 24500,
-  trustSignals: <String>['escrow_available', 'protected_checkout'],
-);
-
-const _demoTransaction = ProtectedTransaction(
-  id: 'protected-demo',
-  status: 'funded_held',
-  protectedReference: 'escrow_demo',
-  paymentReference: 'pay_demo',
-  entityType: 'provider_service',
-  entityId: 'mobile-demo-service',
-  recipientId: 'provider-demo',
-  principalAmount: 24000,
-  escrowFeeAmount: 500,
-  totalPaymentAmount: 24500,
-  currency: 'NGN',
-  autoReleaseAt: null,
-  releasedAt: null,
-);
-
-VisitSafetySession _demoVisitSession(String status) {
-  return VisitSafetySession(
-    id: 'visit-demo',
-    status: status,
-    suspicious: false,
-    suspiciousReasons: const <String>[],
-    durationSeconds: status == 'checked_out' ? 3600 : null,
-  );
-}

@@ -27,7 +27,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: LifeNestTheme.light(),
+        theme: LifeNestTheme.build(),
         home: Scaffold(
           body: SafeArea(
             child: SingleChildScrollView(
@@ -53,7 +53,7 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(theme: LifeNestTheme.light(), home: child),
+      MaterialApp(theme: LifeNestTheme.build(), home: child),
     );
     await tester.pump();
   }
@@ -261,8 +261,8 @@ void main() {
       size: const Size(1400, 3600),
     );
 
-    expect(find.text('Rooms'), findsOneWidget);
-    expect(find.text('Find a room'), findsOneWidget);
+    expect(find.text('Rooms discovery'), findsOneWidget);
+    expect(find.text('Room player'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Room lobby'),
       800,

@@ -2,8 +2,6 @@ import { Injectable, Optional } from "@nestjs/common";
 import { AuditService } from "../audit/audit.service";
 import { HealthcareMarketplacePersistenceService } from "../healthcare-marketplace/healthcare-marketplace-persistence.service";
 import { StorageService } from "../storage/storage.service";
-import { logRuntimeEvent } from "../../common/observability/runtime-logger";
-import { ProfessionalRoleElevationService } from "./role-elevation.service";
 
 export type VerificationState =
   | "draft"
@@ -142,7 +140,6 @@ export class VerificationService {
   constructor(
     @Optional() private readonly audit?: AuditService,
     private readonly marketplacePersistence?: HealthcareMarketplacePersistenceService,
-    @Optional() private readonly roleElevation?: ProfessionalRoleElevationService,
   ) {}
 
   createCredentialUploadIntent(input: CredentialUploadIntentInput = {}) {
@@ -234,32 +231,7 @@ export class VerificationService {
     return this.transitionVerification(verificationId, "in_review", note, audit);
   }
 
-  /**
-   * Approve a verification AND elevate the subject user's role in the SAME
-   * request lifecycle. The role write is performed and awaited BEFORE the
-   * approval transition is committed: if it fails, this method throws and the
-   * record is never moved to `approved` (fail closed — no phantom approval, no
-   * background elevation).
-   */
-  async approve(
-    verificationId: string,
-    note?: string,
-    audit?: VerificationAuditContext,
-  ): Promise<VerificationRecord> {
-    const record = this.requireRecord(verificationId);
-    const allowed = ALLOWED_TRANSITIONS[record.status];
-    if (allowed.indexOf("approved") < 0) {
-      throw new Error(
-        `Cannot move verification from ${record.status} to approved`,
-      );
-    }
-    this.assertCredentialDocumentsReadyForApproval(record);
-
-    // Elevate first, awaited and fail-closed. A persistence failure here aborts
-    // the approval entirely.
-    await this.elevateForApproval(record);
-
-    // Commit the approval only after the role is durably written.
+  approve(verificationId: string, note?: string, audit?: VerificationAuditContext): VerificationRecord {
     return this.transitionVerification(verificationId, "approved", note, audit);
   }
 
@@ -483,13 +455,12 @@ export class VerificationService {
     return this.cloneDocument(updated);
   }
 
-  async verifyProfessionalLicense(
-    input: { professionalId?: string; licenseNumber?: string; userId?: string } = {},
+  verifyProfessionalLicense(
+    input: { professionalId?: string; licenseNumber?: string } = {},
   ) {
     const submitted = this.submitVerification({
       subjectType: "professional",
       subjectId: input.professionalId || "professional:demo",
-      submittedBy: input.userId,
       credentialType: "professional_license",
       evidence: {
         licenseNumber: input.licenseNumber || "unprovided",
@@ -499,7 +470,7 @@ export class VerificationService {
       submitted.id,
       "Professional license review started",
     );
-    const approved = await this.approve(inReview.id, "Professional license approved");
+    const approved = this.approve(inReview.id, "Professional license approved");
 
     return Object.freeze({
       verified: true,
@@ -507,13 +478,12 @@ export class VerificationService {
     });
   }
 
-  async verifyHospital(
-    input: { hospitalId?: string; registrationNumber?: string; userId?: string } = {},
+  verifyHospital(
+    input: { hospitalId?: string; registrationNumber?: string } = {},
   ) {
     const submitted = this.submitVerification({
       subjectType: "hospital",
       subjectId: input.hospitalId || "hospital:demo",
-      submittedBy: input.userId,
       credentialType: "facility_registration",
       evidence: {
         registrationNumber: input.registrationNumber || "unprovided",
@@ -523,7 +493,7 @@ export class VerificationService {
       submitted.id,
       "Hospital verification review started",
     );
-    const approved = await this.approve(inReview.id, "Hospital approved");
+    const approved = this.approve(inReview.id, "Hospital approved");
 
     return Object.freeze({
       verified: true,
@@ -550,87 +520,13 @@ export class VerificationService {
   private persistCredentialDocument(document: CredentialDocumentRecord): void {
     void this.marketplacePersistence
       ?.persistCredentialDocument(document)
-      .catch((error) =>
-        logRuntimeEvent({
-          level: 'error',
-          service: 'verification',
-          event: 'verification.credential_document.persist_failed',
-          error,
-          metadata: { documentId: document.id },
-        }),
-      );
+      .catch(() => undefined);
   }
 
   private persistVerification(record: VerificationRecord): void {
     void this.marketplacePersistence
       ?.persistVerificationRequest(record)
-      .catch((error) =>
-        logRuntimeEvent({
-          level: 'error',
-          service: 'verification',
-          event: 'verification.request.persist_failed',
-          error,
-          metadata: { verificationId: record.id },
-        }),
-      );
-  }
-
-  /**
-   * On approval, elevate the submitting user's platform role to match the
-   * verified subject (doctor / pharmacist / laboratory / hospital / creator).
-   * Best-effort and downgrade-safe: the elevation service guards against
-   * accidental downgrade and missing/unavailable persistence. The resulting
-   * role takes effect on the next authenticated request because the JWT
-   * strategy resolves `User.role` from the database per request — no re-login
-   * is required.
-   */
-  /**
-   * Perform role elevation inline as part of approval. Identity + target role
-   * are derived from durable data (submittedBy is only a hint). A non-elevated
-   * RESULT (storefront subject, already-elevated, downgrade-protected) is NOT a
-   * failure and lets approval proceed; a thrown persistence error propagates so
-   * `approve()` fails closed.
-   */
-  private async elevateForApproval(record: VerificationRecord): Promise<void> {
-    if (!this.roleElevation) {
-      return;
-    }
-    let result: Awaited<
-      ReturnType<ProfessionalRoleElevationService["elevateOnApproval"]>
-    >;
-    try {
-      result = await this.roleElevation.elevateOnApproval({
-        userId: record.submittedBy,
-        subjectType: record.subjectType,
-        subjectId: record.subjectId,
-      });
-    } catch (error) {
-      logRuntimeEvent({
-        level: "error",
-        service: "verification",
-        event: "verification.role.elevation_failed",
-        message: "Professional role elevation failed; approval aborted",
-        error,
-        metadata: {
-          verificationId: record.id,
-          subjectType: record.subjectType,
-          subjectId: record.subjectId,
-        },
-      });
-      throw error;
-    }
-    if (result.elevated) {
-      this.auditVerification("verification.role.elevated", {
-        actorId: result.userId ?? record.submittedBy,
-        entityId: record.id,
-        metadata: {
-          subjectType: record.subjectType,
-          subjectId: record.subjectId,
-          previousRole: result.previousRole,
-          nextRole: result.nextRole,
-        },
-      });
-    }
+      .catch(() => undefined);
   }
 
   private auditVerification(

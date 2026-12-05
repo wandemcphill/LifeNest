@@ -160,6 +160,17 @@ const flutterArgs = [
   '--web-port',
   port,
 ];
+
+if (process.env.LIFENEST_PREVIEW_SIGNED_IN === 'true') {
+  flutterArgs.push('--dart-define=LIFENEST_PREVIEW_SIGNED_IN=true');
+}
+
+for (const name of ['LIFENEST_API_BASE_URL', 'LIFENEST_REALTIME_URL']) {
+  const value = process.env[name]?.trim();
+  if (value) {
+    flutterArgs.push(`--dart-define=${name}=${value}`);
+  }
+}
 const invocation = flutterInvocation(flutterArgs);
 
 console.log(`Starting LifeNest mobile web preview at ${previewUrl}`);

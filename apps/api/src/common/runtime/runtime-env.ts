@@ -80,27 +80,6 @@ export function validateRuntimeEnvironment(
     }
   }
 
-  // Object storage: when a real (non-local) provider is selected, its credentials
-  // and endpoint must be present, otherwise uploads/downloads fail silently at
-  // call-time. Fail closed at boot instead so a misconfigured storage tier can
-  // never reach users.
-  const storageProvider = `${process.env.OBJECT_STORAGE_PROVIDER ?? process.env.STORAGE_PROVIDER ?? 'local'}`
-    .trim()
-    .toLowerCase();
-  if (storageProvider && storageProvider !== 'local') {
-    for (const name of [
-      'OBJECT_STORAGE_ACCESS_KEY_ID',
-      'OBJECT_STORAGE_SECRET_ACCESS_KEY',
-      'OBJECT_STORAGE_ENDPOINT',
-      'OBJECT_STORAGE_PRIVATE_BUCKET',
-      'OBJECT_STORAGE_PUBLIC_BUCKET',
-    ] as const) {
-      if (!present(process.env[name])) {
-        failures.push(`${name} is required when OBJECT_STORAGE_PROVIDER='${storageProvider}'`);
-      }
-    }
-  }
-
   if (failures.length > 0) {
     const error = new Error(`Runtime environment validation failed: ${failures.join('; ')}`);
     logRuntimeEvent('runtime.env.invalid', {

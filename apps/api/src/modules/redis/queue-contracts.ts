@@ -3,14 +3,12 @@ export const LIFENEST_QUEUE_NAMES = [
   'media-transcoding',
   'push-notifications',
   'moderation-events',
-  'email',
 ] as const;
 
 export const LIFENEST_DOMAIN_QUEUE_NAMES = [
   'protected-transaction-timeouts',
   'visit-safety-no-checkout',
   'healthcare-marketplace-ops',
-  'creator-earnings-maintenance',
 ] as const;
 
 export const LIFENEST_ALL_QUEUE_NAMES = [
@@ -69,18 +67,6 @@ export interface PushNotificationPayload {
   sensitivePreviewPolicy: 'generic' | 'safe_summary' | 'none';
   targetRoute: string;
   requestedAt: string;
-  // Optional inline content. When omitted the worker resolves title/body from
-  // the persisted InAppNotification row, honouring sensitivePreviewPolicy.
-  title?: string;
-  body?: string;
-  data?: Record<string, string>;
-}
-
-export interface EmailQueuePayload {
-  emailId: string;
-  to: string;
-  template: string;
-  requestedAt: string;
 }
 
 export interface ModerationEventPayload {
@@ -103,14 +89,6 @@ export type HealthcareMarketplaceOpsJobKind =
   | 'stale_slot_hold_release'
   | 'availability_cleanup';
 
-// R4/R5 — periodic tick that releases due creator earnings and reverses orphaned
-// tip debits. Both underlying operations are durable, idempotent, and
-// multi-instance-safe, so any number of workers can run this job concurrently.
-export type CreatorEarningsMaintenanceJobKind =
-  | 'full_sweep'
-  | 'release_due_earnings'
-  | 'reconcile_orphaned_tips';
-
 export interface ProtectedTransactionTimeoutsPayload extends Record<string, unknown> {
   requestedAt: string;
   runAt: string;
@@ -132,23 +110,14 @@ export interface HealthcareMarketplaceOpsPayload extends Record<string, unknown>
   jobKind: HealthcareMarketplaceOpsJobKind;
 }
 
-export interface CreatorEarningsMaintenancePayload extends Record<string, unknown> {
-  requestedAt: string;
-  runAt: string;
-  cadenceMs: number;
-  jobKind: CreatorEarningsMaintenanceJobKind;
-}
-
 export interface LifeNestQueuePayloads {
   'replay-processing': ReplayProcessingPayload;
   'media-transcoding': MediaTranscodingPayload;
   'push-notifications': PushNotificationPayload;
   'moderation-events': ModerationEventPayload;
-  'email': EmailQueuePayload;
   'protected-transaction-timeouts': ProtectedTransactionTimeoutsPayload;
   'visit-safety-no-checkout': VisitSafetyNoCheckoutPayload;
   'healthcare-marketplace-ops': HealthcareMarketplaceOpsPayload;
-  'creator-earnings-maintenance': CreatorEarningsMaintenancePayload;
 }
 
 export interface QueuePayloadValidationResult {
@@ -252,7 +221,6 @@ export const BULLMQ_QUEUE_CONCURRENCY: Record<LifeNestQueueName, number> = {
   'media-transcoding': Number(process.env.MEDIA_TRANSCODING_CONCURRENCY ?? 2),
   'push-notifications': Number(process.env.PUSH_NOTIFICATIONS_CONCURRENCY ?? 5),
   'moderation-events': Number(process.env.MODERATION_EVENTS_CONCURRENCY ?? 3),
-  'email': Number(process.env.EMAIL_QUEUE_CONCURRENCY ?? 5),
   'protected-transaction-timeouts': Number(
     process.env.PROTECTED_TRANSACTION_TIMEOUTS_CONCURRENCY ?? 1,
   ),
@@ -261,9 +229,6 @@ export const BULLMQ_QUEUE_CONCURRENCY: Record<LifeNestQueueName, number> = {
   ),
   'healthcare-marketplace-ops': Number(
     process.env.HEALTHCARE_MARKETPLACE_OPS_CONCURRENCY ?? 1,
-  ),
-  'creator-earnings-maintenance': Number(
-    process.env.CREATOR_EARNINGS_MAINTENANCE_CONCURRENCY ?? 1,
   ),
 };
 
@@ -281,14 +246,6 @@ export const HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS =
   normalizeQueueIntervalMs(
     Number(process.env.HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS ?? 3_600_000),
     3_600_000,
-  );
-// Default 2 min (within the 1–5 min target). The release + reconciliation work is
-// idempotent and cheap, so a tight cadence keeps creator payouts and orphaned-debit
-// reversals prompt without risk.
-export const CREATOR_EARNINGS_MAINTENANCE_QUEUE_INTERVAL_MS =
-  normalizeQueueIntervalMs(
-    Number(process.env.CREATOR_EARNINGS_MAINTENANCE_QUEUE_INTERVAL_MS ?? 120_000),
-    120_000,
   );
 
 export function queueRuntimeRoles(
@@ -358,7 +315,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       sourceUrl: { type: 'string', required: false },
       requestedAt: { type: 'string', required: true },
     },
-    idempotencyKey: (payload) => `replay_${payload.replayId}`,
+    idempotencyKey: (payload) => `replay:${payload.replayId}`,
   },
   'media-transcoding': {
     queueName: 'media-transcoding',
@@ -382,7 +339,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       },
       requestedAt: { type: 'string', required: true },
     },
-    idempotencyKey: (payload) => `media_${payload.sha256}`,
+    idempotencyKey: (payload) => `media:${payload.sha256}`,
   },
   'push-notifications': {
     queueName: 'push-notifications',
@@ -404,22 +361,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       targetRoute: { type: 'string', required: true },
       requestedAt: { type: 'string', required: true },
     },
-    idempotencyKey: (payload) => `notification_${payload.dedupeKey}`,
-  },
-  'email': {
-    queueName: 'email',
-    jobName: 'deliver-email',
-    producerSurface: 'apps/api/src/modules/email/email.service.ts',
-    workerSurface: 'apps/api/src/modules/redis/queue-processors.ts',
-    terminalStates: ['sent', 'failed'],
-    emittedEvents: ['email:sent', 'email:failed'],
-    schema: {
-      emailId: { type: 'string', required: true },
-      to: { type: 'string', required: true },
-      template: { type: 'string', required: true },
-      requestedAt: { type: 'string', required: true },
-    },
-    idempotencyKey: (payload) => `email_${payload.emailId}`,
+    idempotencyKey: (payload) => `notification:${payload.dedupeKey}`,
   },
   'moderation-events': {
     queueName: 'moderation-events',
@@ -449,7 +391,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       },
       requestedAt: { type: 'string', required: true },
     },
-    idempotencyKey: (payload) => `moderation_${payload.caseId}`,
+    idempotencyKey: (payload) => `moderation:${payload.caseId}`,
   },
   'protected-transaction-timeouts': {
     queueName: 'protected-transaction-timeouts',
@@ -474,7 +416,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       },
     },
     idempotencyKey: (payload) =>
-      `protected-transaction-timeouts_${payload.runAt}`.replace(/:/g, '_'),
+      `protected-transaction-timeouts:${payload.runAt}`,
   },
   'visit-safety-no-checkout': {
     queueName: 'visit-safety-no-checkout',
@@ -493,8 +435,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
         allowedValues: ['no_checkout_detection'],
       },
     },
-    idempotencyKey: (payload) =>
-      `visit-safety-no-checkout_${payload.runAt}`.replace(/:/g, '_'),
+    idempotencyKey: (payload) => `visit-safety-no-checkout:${payload.runAt}`,
   },
   'healthcare-marketplace-ops': {
     queueName: 'healthcare-marketplace-ops',
@@ -527,36 +468,7 @@ export const LIFENEST_QUEUE_CONTRACTS: {
       },
     },
     idempotencyKey: (payload) =>
-      `healthcare-marketplace-ops_${payload.jobKind}_${payload.runAt}`.replace(/:/g, '_'),
-  },
-  'creator-earnings-maintenance': {
-    queueName: 'creator-earnings-maintenance',
-    jobName: 'run-creator-earnings-maintenance',
-    producerSurface:
-      'apps/api/src/modules/tipping/creator-earnings-maintenance.module.ts',
-    workerSurface:
-      'apps/api/src/modules/redis/worker-entrypoint.ts',
-    terminalStates: ['checked', 'failed'],
-    emittedEvents: [
-      'creator_earnings.released',
-      'tipping.orphaned_debit.reversed',
-    ],
-    schema: {
-      requestedAt: { type: 'string', required: true },
-      runAt: { type: 'string', required: true },
-      cadenceMs: { type: 'number', required: true },
-      jobKind: {
-        type: 'string',
-        required: true,
-        allowedValues: [
-          'full_sweep',
-          'release_due_earnings',
-          'reconcile_orphaned_tips',
-        ],
-      },
-    },
-    idempotencyKey: (payload) =>
-      `creator-earnings-maintenance_${payload.jobKind}_${payload.runAt}`.replace(/:/g, '_'),
+      `healthcare-marketplace-ops:${payload.jobKind}:${payload.runAt}`,
   },
 };
 
@@ -612,18 +524,12 @@ export function validateQueuePayload(
   };
 }
 
-// BullMQ rejects custom job IDs that contain ':' (used internally as a Redis
-// key separator). Sanitise every generated key before it reaches BullMQ.
-export function sanitiseJobId(raw: string): string {
-  return raw.replace(/:/g, '_');
-}
-
 export function queueJobId(
   queueName: LifeNestQueueName,
   payload: Record<string, unknown>,
 ) {
   const contract = getQueueContract(queueName);
-  return sanitiseJobId(contract.idempotencyKey(payload as never));
+  return contract.idempotencyKey(payload as never);
 }
 
 export function queueIdempotency(
@@ -713,22 +619,6 @@ export function createHealthcareMarketplaceOpsPayload(
   const cadenceMs = normalizeQueueIntervalMs(
     input.cadenceMs ?? HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS,
     HEALTHCARE_MARKETPLACE_OPS_QUEUE_INTERVAL_MS,
-  );
-
-  return {
-    requestedAt: input.requestedAt ?? new Date().toISOString(),
-    runAt: input.runAt ?? nextQueueRunAt(cadenceMs),
-    cadenceMs,
-    jobKind: input.jobKind ?? 'full_sweep',
-  };
-}
-
-export function createCreatorEarningsMaintenancePayload(
-  input: Partial<CreatorEarningsMaintenancePayload> = {},
-): CreatorEarningsMaintenancePayload {
-  const cadenceMs = normalizeQueueIntervalMs(
-    input.cadenceMs ?? CREATOR_EARNINGS_MAINTENANCE_QUEUE_INTERVAL_MS,
-    CREATOR_EARNINGS_MAINTENANCE_QUEUE_INTERVAL_MS,
   );
 
   return {

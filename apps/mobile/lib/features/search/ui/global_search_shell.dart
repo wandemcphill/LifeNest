@@ -1,15 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../../../core/widgets/lifenest_primitives.dart';
 import '../../discovery/data/marketplace_discovery_repository.dart';
+import '../data/search_repository.dart';
+import 'nest_search_panel.dart';
 
 const double _defaultNearbyRadiusKm = 12;
 
 class GlobalSearchShell extends StatefulWidget {
   const GlobalSearchShell({
     super.key,
+    this.searchRepository,
     this.repository,
     this.initialResult,
     this.initialQuery = const MarketplaceDiscoveryQuery(
@@ -21,6 +25,7 @@ class GlobalSearchShell extends StatefulWidget {
     ),
   });
 
+  final SearchRepository? searchRepository;
   final MarketplaceDiscoveryRepository? repository;
   final MarketplaceDiscoveryResponse? initialResult;
   final MarketplaceDiscoveryQuery initialQuery;
@@ -38,13 +43,20 @@ class _GlobalSearchShellState extends State<GlobalSearchShell> {
   void initState() {
     super.initState();
     _query = widget.initialQuery;
-    _searchController = TextEditingController(text: _searchTextFor(widget));
-    _future = _load();
+    _searchController = TextEditingController(
+      text: widget.searchRepository == null ? _searchTextFor(widget) : '',
+    );
+    if (widget.searchRepository == null) {
+      _future = _load();
+    }
   }
 
   @override
   void didUpdateWidget(GlobalSearchShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.searchRepository != null) {
+      return;
+    }
     final shouldResetQuery =
         oldWidget.repository != widget.repository ||
         oldWidget.initialQuery != widget.initialQuery;
@@ -76,6 +88,8 @@ class _GlobalSearchShellState extends State<GlobalSearchShell> {
   Future<MarketplaceDiscoveryResponse>? _load() {
     final repository = widget.repository;
     if (repository == null) {
+      // Fail closed: without a repository the shell stays empty/unavailable
+      // instead of inventing marketplace cards.
       return null;
     }
     final query = _query;
@@ -150,6 +164,14 @@ class _GlobalSearchShellState extends State<GlobalSearchShell> {
 
   @override
   Widget build(BuildContext context) {
+    final searchRepository = widget.searchRepository;
+    if (searchRepository != null) {
+      return NestSearchPanel(
+        repository: searchRepository,
+        discoveryRepository: widget.repository,
+      );
+    }
+
     final future = _future;
     if (future == null) {
       return _GlobalSearchBody(
@@ -157,6 +179,7 @@ class _GlobalSearchShellState extends State<GlobalSearchShell> {
         searchController: _searchController,
         result: widget.initialResult,
         loading: false,
+        unavailable: widget.initialResult == null,
         onFiltersPressed: _openAdvancedFilters,
       );
     }
@@ -189,6 +212,7 @@ class _GlobalSearchBody extends StatelessWidget {
     required this.loading,
     this.result,
     this.error = false,
+    this.unavailable = false,
     this.onRetry,
     this.onSearchSubmitted,
     this.onExampleSelected,
@@ -202,6 +226,7 @@ class _GlobalSearchBody extends StatelessWidget {
   final MarketplaceDiscoveryResponse? result;
   final bool loading;
   final bool error;
+  final bool unavailable;
   final VoidCallback? onRetry;
   final ValueChanged<String>? onSearchSubmitted;
   final ValueChanged<_SearchExample>? onExampleSelected;
@@ -212,12 +237,12 @@ class _GlobalSearchBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cards = result?.results ?? const <MarketplaceDiscoveryCard>[];
-    final List<_PreviewDiscoveryCard> fallbackCards = result == null
-        ? _PreviewDiscoveryCard.defaults
-        : const <_PreviewDiscoveryCard>[];
+    // Live search fails closed: never invent marketplace cards when discovery
+    // has no result payload. Preview fixtures must pass an explicit result.
+    const List<_PreviewDiscoveryCard> fallbackCards = <_PreviewDiscoveryCard>[];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAF7),
+      backgroundColor: const Color(0xFFFDFCFA),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -228,16 +253,22 @@ class _GlobalSearchBody extends StatelessWidget {
               wide: wide,
               onSelected: onFilterSelected,
             );
-            final results = _ResultColumn(
-              query: query,
-              cards: cards,
-              fallbackCards: fallbackCards,
-              loading: loading,
-              error: error,
-              onRetry: onRetry,
-              pagination: result?.pagination,
-              onLoadMore: onLoadMore,
-            );
+            final results = unavailable
+                ? const LifeNestStatePanel.offline(
+                    title: 'Search unavailable',
+                    body:
+                        'Marketplace discovery needs a live repository. Fake provider cards stay off this path.',
+                  )
+                : _ResultColumn(
+                    query: query,
+                    cards: cards,
+                    fallbackCards: fallbackCards,
+                    loading: loading,
+                    error: error,
+                    onRetry: onRetry,
+                    pagination: result?.pagination,
+                    onLoadMore: onLoadMore,
+                  );
 
             return ListView(
               padding: EdgeInsets.fromLTRB(
@@ -259,13 +290,17 @@ class _GlobalSearchBody extends StatelessWidget {
                   onSubmitted: onSearchSubmitted,
                 ),
                 const SizedBox(height: 14),
-                _SearchExampleRail(onSelected: onExampleSelected),
-                const SizedBox(height: 14),
+                if (!unavailable) ...[
+                  _SearchExampleRail(onSelected: onExampleSelected),
+                  const SizedBox(height: 14),
+                ],
                 if (result?.safetyCopy != null) ...[
                   _SafetyNotice(copy: result!.safetyCopy),
                   const SizedBox(height: 14),
                 ],
-                if (wide)
+                if (unavailable)
+                  results
+                else if (wide)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -306,7 +341,6 @@ class _SearchHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final count = result?.results.length;
     final subtitle = loading && count == null
         ? 'Loading trusted marketplace results'
@@ -321,36 +355,8 @@ class _SearchHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: const Color(0xFF134E4A),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(Icons.manage_search_rounded, color: Colors.white),
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Global Search',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: const Color(0xFF10201D),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: const Color(0xFF5F6F69),
-                  ),
-                ),
-              ],
-            ),
+            child: LifeNestPageHeader(title: 'Global Search', line: subtitle),
           ),
           const SizedBox(width: 8),
           IconButton(
@@ -384,7 +390,7 @@ class _SearchBarPreview extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          const Icon(Icons.search_rounded, color: Color(0xFF5F6F69)),
+          const Icon(Icons.search_rounded, color: Color(0xFF71717A)),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
@@ -396,12 +402,12 @@ class _SearchBarPreview extends StatelessWidget {
               decoration: InputDecoration.collapsed(
                 hintText: 'Search LifeNest marketplace',
                 hintStyle: theme.textTheme.bodyLarge?.copyWith(
-                  color: const Color(0xFF5F6F69),
+                  color: const Color(0xFF71717A),
                   fontWeight: FontWeight.w700,
                 ),
               ),
               style: theme.textTheme.bodyLarge?.copyWith(
-                color: const Color(0xFF31463F),
+                color: const Color(0xFF18181B),
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -543,7 +549,7 @@ class _SafetyNotice extends StatelessWidget {
     final theme = Theme.of(context);
 
     return LifeNestSurfaceCard(
-      backgroundColor: const Color(0xFFFFFBEB),
+      backgroundColor: const Color(0xFFFDFCFA),
       borderColor: const Color(0xFFFDE68A),
       padding: const EdgeInsets.all(14),
       child: Row(
@@ -551,14 +557,14 @@ class _SafetyNotice extends StatelessWidget {
         children: [
           const Icon(
             Icons.health_and_safety_outlined,
-            color: Color(0xFFB45309),
+            color: Color(0xFF18181B),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               copy,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: const Color(0xFF4B5F58),
+                color: const Color(0xFF52525B),
                 height: 1.35,
                 fontWeight: FontWeight.w700,
               ),
@@ -615,7 +621,7 @@ class _FilterRail extends StatelessWidget {
             'Filters',
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w900,
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
             ),
           ),
           const SizedBox(height: 12),
@@ -644,8 +650,8 @@ class _FilterChipView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = selected ? const Color(0xFF134E4A) : Colors.white;
-    final foreground = selected ? Colors.white : const Color(0xFF31463F);
+    final color = selected ? const Color(0xFF18181B) : Colors.white;
+    final foreground = selected ? Colors.white : const Color(0xFF18181B);
 
     return Semantics(
       button: onSelected != null,
@@ -663,8 +669,8 @@ class _FilterChipView extends StatelessWidget {
               color: color,
               border: Border.all(
                 color: selected
-                    ? const Color(0xFF134E4A)
-                    : const Color(0xFFE0E7E3),
+                    ? const Color(0xFF18181B)
+                    : const Color(0xFFE7E5E4),
               ),
               borderRadius: BorderRadius.circular(8),
             ),
@@ -792,7 +798,7 @@ class _AdvancedFilterSheetState extends State<_AdvancedFilterSheet> {
       child: FractionallySizedBox(
         heightFactor: 0.92,
         child: Material(
-          color: const Color(0xFFF8FAF7),
+          color: const Color(0xFFFDFCFA),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
           clipBehavior: Clip.antiAlias,
           child: SingleChildScrollView(
@@ -817,7 +823,7 @@ class _AdvancedFilterSheetState extends State<_AdvancedFilterSheet> {
                       child: Text(
                         'Advanced filters',
                         style: theme.textTheme.titleLarge?.copyWith(
-                          color: const Color(0xFF10201D),
+                          color: const Color(0xFF18181B),
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -1184,7 +1190,7 @@ class _AdvancedFilterSection extends StatelessWidget {
           Text(
             title,
             style: theme.textTheme.titleSmall?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -1218,7 +1224,7 @@ class _AdvancedSwitch extends StatelessWidget {
       title: Text(
         title,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: const Color(0xFF31463F),
+          color: const Color(0xFF18181B),
           fontWeight: FontWeight.w800,
         ),
       ),
@@ -1318,7 +1324,7 @@ class _ChoicePills extends StatelessWidget {
         Text(
           label,
           style: theme.textTheme.labelLarge?.copyWith(
-            color: const Color(0xFF4B5F58),
+            color: const Color(0xFF52525B),
             fontWeight: FontWeight.w900,
           ),
         ),
@@ -1494,7 +1500,7 @@ class _DiscoveryResultCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w900,
-                            color: const Color(0xFF10201D),
+                            color: const Color(0xFF18181B),
                           ),
                         ),
                       ),
@@ -1502,7 +1508,7 @@ class _DiscoveryResultCard extends StatelessWidget {
                       Text(
                         _kindLabel(card.kind),
                         style: theme.textTheme.labelMedium?.copyWith(
-                          color: const Color(0xFF5F6F69),
+                          color: const Color(0xFF71717A),
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -1513,7 +1519,7 @@ class _DiscoveryResultCard extends StatelessWidget {
                     Text(
                       card.subtitle!,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF5F6F69),
+                        color: const Color(0xFF71717A),
                         height: 1.35,
                       ),
                     ),
@@ -1537,19 +1543,19 @@ class _DiscoveryResultCard extends StatelessWidget {
                         const LifeNestStatusBadge(
                           label: 'Secure checkout',
                           icon: Icons.lock_outline_rounded,
-                          color: Color(0xFF0F766E),
+                          color: Color(0xFF18181B),
                         ),
                       if (card.trust.escrowAvailable)
                         const LifeNestStatusBadge(
                           label: 'Escrow available',
                           icon: Icons.verified_user_outlined,
-                          color: Color(0xFF0F766E),
+                          color: Color(0xFF18181B),
                         ),
                       if (card.availability.emergencyAvailable)
                         const LifeNestStatusBadge(
                           label: 'Emergency',
                           icon: Icons.bolt_outlined,
-                          color: Color(0xFFB45309),
+                          color: Color(0xFF18181B),
                         ),
                       if (card.availability.homeVisits)
                         const LifeNestStatusBadge(
@@ -1567,7 +1573,7 @@ class _DiscoveryResultCard extends StatelessWidget {
                         const LifeNestStatusBadge(
                           label: 'Available now',
                           icon: Icons.schedule_outlined,
-                          color: Color(0xFF0F766E),
+                          color: Color(0xFF18181B),
                         ),
                       if (_knownSignal(card.availability.dayNight))
                         LifeNestStatusBadge(
@@ -1575,65 +1581,65 @@ class _DiscoveryResultCard extends StatelessWidget {
                           icon: card.availability.dayNight == 'night'
                               ? Icons.dark_mode_outlined
                               : Icons.wb_sunny_outlined,
-                          color: const Color(0xFF4B5F58),
+                          color: const Color(0xFF52525B),
                         ),
                       if (_knownSignal(card.availability.teamPreference))
                         LifeNestStatusBadge(
                           label: _titleCase(card.availability.teamPreference!),
                           icon: Icons.groups_2_outlined,
-                          color: const Color(0xFF4B5F58),
+                          color: const Color(0xFF52525B),
                         ),
                       if (card.rating != null)
                         LifeNestStatusBadge(
                           label: card.rating!.toStringAsFixed(1),
                           icon: Icons.star_outline_rounded,
-                          color: const Color(0xFFB45309),
+                          color: const Color(0xFF18181B),
                         ),
                       if (card.distanceKm != null)
                         LifeNestStatusBadge(
                           label: '${card.distanceKm!.toStringAsFixed(1)} km',
                           icon: Icons.location_on_outlined,
-                          color: const Color(0xFF4B5F58),
+                          color: const Color(0xFF52525B),
                         ),
                       if (card.commerce.price != null)
                         LifeNestStatusBadge(
                           label:
                               '${card.commerce.currency ?? 'NGN'} ${card.commerce.price!.toStringAsFixed(0)}',
                           icon: Icons.payments_outlined,
-                          color: const Color(0xFF4B5F58),
+                          color: const Color(0xFF52525B),
                         ),
                       if (card.healthcare.serviceRadiusKm != null)
                         LifeNestStatusBadge(
                           label:
                               '${card.healthcare.serviceRadiusKm!.toStringAsFixed(0)} km radius',
                           icon: Icons.radar_outlined,
-                          color: const Color(0xFF4B5F58),
+                          color: const Color(0xFF52525B),
                         ),
                       if (card.healthcare.yearsExperience != null)
                         LifeNestStatusBadge(
                           label: '${card.healthcare.yearsExperience} yrs exp',
                           icon: Icons.workspace_premium_outlined,
-                          color: const Color(0xFF4B5F58),
+                          color: const Color(0xFF52525B),
                         ),
                       if (card.healthcare.completedVisits != null)
                         LifeNestStatusBadge(
                           label: '${card.healthcare.completedVisits} visits',
                           icon: Icons.fact_check_outlined,
-                          color: const Color(0xFF4B5F58),
+                          color: const Color(0xFF52525B),
                         ),
                       if (card.availability.responseSpeed != null)
                         LifeNestStatusBadge(
                           label:
                               'Response ${_titleCase(card.availability.responseSpeed!)}',
                           icon: Icons.speed_outlined,
-                          color: const Color(0xFF0F766E),
+                          color: const Color(0xFF18181B),
                         ),
                       if (card.availability.freshness != null)
                         LifeNestStatusBadge(
                           label:
                               'Fresh ${_shortDate(card.availability.freshness!)}',
                           icon: Icons.update_outlined,
-                          color: const Color(0xFF4B5F58),
+                          color: const Color(0xFF52525B),
                         ),
                       LifeNestStatusBadge(
                         label: 'Safety ${_titleCase(card.trust.safetyHistory)}',
@@ -1649,7 +1655,7 @@ class _DiscoveryResultCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF4B5F58),
+                        color: const Color(0xFF52525B),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1661,7 +1667,7 @@ class _DiscoveryResultCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF5F6F69),
+                        color: const Color(0xFF71717A),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1707,14 +1713,14 @@ class _PreviewResultCard extends StatelessWidget {
                   card.title,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w900,
-                    color: const Color(0xFF10201D),
+                    color: const Color(0xFF18181B),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   card.subtitle,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF5F6F69),
+                    color: const Color(0xFF71717A),
                     height: 1.35,
                   ),
                 ),
@@ -1759,7 +1765,7 @@ class _RailSummary extends StatelessWidget {
             LifeNestStatusBadge(
               label: '${rail.title}: ${rail.items.length}',
               icon: Icons.view_carousel_outlined,
-              color: const Color(0xFF4B5F58),
+              color: const Color(0xFF52525B),
             ),
         ],
       ),
@@ -2252,7 +2258,7 @@ class _PreviewDiscoveryCard {
       subtitle:
           'Approved provider card with rating, distance, and availability signals.',
       icon: Icons.badge_outlined,
-      color: Color(0xFF0F766E),
+      color: Color(0xFF18181B),
       badges: ['Verified provider', 'Moderation-safe', 'Remote consult'],
     ),
     _PreviewDiscoveryCard(
@@ -2268,7 +2274,7 @@ class _PreviewDiscoveryCard {
       subtitle:
           'Emergency, night, home visit, and response speed indicators stay visible.',
       icon: Icons.home_outlined,
-      color: Color(0xFFB45309),
+      color: Color(0xFF18181B),
       badges: ['Verified provider', 'Emergency', 'Home visits'],
     ),
   ];
@@ -2305,11 +2311,11 @@ IconData _kindIcon(String kind) {
 Color _kindColor(String kind) {
   return switch (kind) {
     'pharmacy' => const Color(0xFF1A5F7A),
-    'storefront' => const Color(0xFF7C3AED),
-    'product' => const Color(0xFF4B5F58),
-    'healthcare_service' => const Color(0xFFB45309),
+    'storefront' => const Color(0xFF18181B),
+    'product' => const Color(0xFF52525B),
+    'healthcare_service' => const Color(0xFF18181B),
     'room' => const Color(0xFF0369A1),
-    'replay' => const Color(0xFF7C3AED),
-    _ => const Color(0xFF0F766E),
+    'replay' => const Color(0xFF18181B),
+    _ => const Color(0xFF18181B),
   };
 }

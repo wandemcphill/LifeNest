@@ -1083,16 +1083,6 @@ export class ModerationService implements OnModuleInit {
       .map((caseRecord) => this.cloneCase(caseRecord));
   }
 
-  getCase(id: string) {
-    const caseRecord = this.cases.get(id);
-
-    if (!caseRecord) {
-      throw new NotFoundException(`Moderation case ${id} was not found`);
-    }
-
-    return this.cloneCase(caseRecord);
-  }
-
   async transitionCase(
     id: string,
     status: ModerationCaseStatus,

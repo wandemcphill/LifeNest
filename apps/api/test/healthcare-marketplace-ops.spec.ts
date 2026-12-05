@@ -1,4 +1,3 @@
-import { createNestCommonStub } from './helpers/nest-common-stub';
 import assert from 'node:assert/strict';
 import Module = require('node:module');
 import test from 'node:test';
@@ -17,9 +16,6 @@ class TestLogger {
   warn() {}
 }
 const nestCommonStub = {
-  mixin: <T>(cls: T): T => cls,
-
-  Inject: () => () => undefined,
   BadRequestException: TestBadRequestException,
   Global: decoratorFactory,
   Injectable: decoratorFactory,
@@ -34,15 +30,13 @@ const moduleWithLoad = Module as typeof Module & {
 };
 const originalLoad = moduleWithLoad._load;
 
-const nestCommonStubProxy = createNestCommonStub(nestCommonStub);
-
 moduleWithLoad._load = function loadWithNestCommonStub(
   request: string,
   parent: NodeModule | null,
   isMain: boolean,
 ) {
   if (request === '@nestjs/common') {
-    return nestCommonStubProxy;
+    return nestCommonStub;
   }
   if (request === '@nestjs/core') {
     return { Reflector: class TestReflector {} };
@@ -233,7 +227,7 @@ test('credential expiry reminders enqueue generic renewal notifications once', a
     expiresAt,
   });
 
-  await verification.approve(verification.beginReview(submitted.id).id);
+  verification.approve(verification.beginReview(submitted.id).id);
 
   const first = ops.runCredentialExpiryReminderJob({
     now,
@@ -258,7 +252,7 @@ test('credential expiry reminders enqueue generic renewal notifications once', a
   );
 });
 
-test('badge revocation on expiry expires verifications and clears trust badges', async () => {
+test('badge revocation on expiry expires verifications and clears trust badges', () => {
   const verification = new VerificationService();
   const ops = new HealthcareMarketplaceOpsService(
     verification,
@@ -274,7 +268,7 @@ test('badge revocation on expiry expires verifications and clears trust badges',
     credentialType: 'professional_license',
     expiresAt: new Date(now.getTime() - 1000).toISOString(),
   });
-  const approved = await verification.approve(verification.beginReview(submitted.id).id);
+  const approved = verification.approve(verification.beginReview(submitted.id).id);
 
   assert.equal(approved.trustBadge?.type, 'professional_license_verified');
 

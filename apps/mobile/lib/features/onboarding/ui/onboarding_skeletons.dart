@@ -260,7 +260,7 @@ class NextGenSensitiveFlowPlaceholder extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Parent and sensitive onboarding content is intentionally placeholder-only.',
+                  'Parent review is optional. This preview does not collect a young person\'s details or close NextGen.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: const Color(0xFF7C5A18),
                   ),

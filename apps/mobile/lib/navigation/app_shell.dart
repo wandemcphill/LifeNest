@@ -1,37 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
 
-import '../core/config/lifenest_imagery.dart';
 import '../core/navigation/lifenest_navigation_shell.dart';
 import '../core/navigation/lifenest_route_dispatcher.dart';
 import '../core/providers/lifenest_providers.dart';
-import '../core/services/feature_flags_repository.dart';
-import '../core/widgets/feature_gate.dart';
-import '../core/widgets/lifenest_network_image.dart';
 import '../core/widgets/lifenest_primitives.dart';
-import '../features/assistant/ui/ask_lifenest_screen.dart';
 import '../features/awareness/ui/awareness_blood_shell.dart';
-import '../features/cart/ui/cart_screen.dart';
-import '../features/content_license/ui/creator_licensing_screen.dart';
-import '../features/life_network/ui/life_network_home_screen.dart';
+import '../features/care/data/crisis_support_repository.dart';
+import '../features/care/ui/crisis_support_screen.dart';
+import '../features/consultations/consultations.dart';
 import '../features/feed/ui/fyp_reels_shell.dart';
 import '../features/health_vault/health_vault.dart';
+import '../features/herbalnest/screens/herbal_market_screen.dart';
+import '../features/districts/ui/district_experience_home.dart';
 import '../features/home/ui/home_feed_shell.dart';
+import '../features/nextgen/nextgen.dart';
 import '../features/notifications/notification_screen.dart';
-import '../features/profile/ui/profile_shell.dart';
-import '../features/wave3/ui/community_learning_shells.dart';
+import '../features/profile/ui/profile_dashboard.dart';
+import '../features/rooms/ui/live_rooms_board.dart';
+import '../features/storefronts/data/storefront_cart_repository.dart';
+import '../features/Vively/ui/vively_home_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     LifeNestProviders? providers,
     this.notificationUserId = 'demo-user',
-    this.onSignedOut,
+    this.accountId,
+    this.accountName,
+    this.initialDistrict,
   }) : _providersOverride = providers;
 
   final LifeNestProviders? _providersOverride;
   final String notificationUserId;
-  final VoidCallback? onSignedOut;
+  final String? accountId;
+  final String? accountName;
+  final LifeNestDistrict? initialDistrict;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -40,15 +44,30 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   late final LifeNestProviders _providers =
       widget._providersOverride ?? LifeNestProviders.fromEnvironment();
+  late final NextGenRepository _nextGenRepository = NextGenRepository(
+    _providers.read(_providers.apiClient),
+  );
+  late final ConsultationRepository _consultations = ConsultationRepository(
+    _providers.read(_providers.apiClient),
+  );
+  late final FacilityDirectoryRepository _facilities =
+      FacilityDirectoryRepository(_providers.read(_providers.apiClient));
+  late final ContentDetailRepository _districtContent = ContentDetailRepository(
+    _providers.read(_providers.apiClient),
+  );
+  late final StorefrontCartRepository _storefrontCarts =
+      StorefrontCartRepository(_providers.read(_providers.apiClient));
   LifeNestHandrailDestination _selectedDestination =
       LifeNestHandrailDestination.home;
-  LifeNestDistrict _activeDistrict = DistrictRegistry.vively;
+  late LifeNestDistrict? _activeDistrict = widget.initialDistrict;
   int _unreadNotifications = 0;
+  int _cartItemCount = 0;
 
   @override
   void initState() {
     super.initState();
     _refreshUnreadNotifications();
+    _refreshCartCount();
   }
 
   @override
@@ -56,6 +75,9 @@ class _AppShellState extends State<AppShell> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.notificationUserId != widget.notificationUserId) {
       _refreshUnreadNotifications();
+    }
+    if (oldWidget.accountId != widget.accountId) {
+      _refreshCartCount();
     }
   }
 
@@ -67,8 +89,11 @@ class _AppShellState extends State<AppShell> {
 
   void _selectDistrict(LifeNestDistrict district) {
     setState(() {
+      final openingHome = _activeDistrict == null;
       _activeDistrict = district;
-      _selectedDestination = LifeNestHandrailDestination.districts;
+      _selectedDestination = openingHome
+          ? LifeNestHandrailDestination.home
+          : LifeNestHandrailDestination.districts;
     });
   }
 
@@ -88,88 +113,6 @@ class _AppShellState extends State<AppShell> {
       ),
     );
     await _refreshUnreadNotifications();
-  }
-
-  Future<void> _openAccountMenu() async {
-    final controller = _providers.read(_providers.authSessionController);
-    final session = await controller.sessionStore.read();
-    if (!mounted) {
-      return;
-    }
-
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  LifeNestStatePanel.locked(
-                    icon: Icons.person_outline_rounded,
-                    title: 'Account',
-                    body: session == null
-                        ? 'No active session is stored locally.'
-                        : '${session.user.fullName} is signed in locally.',
-                  ),
-                  const SizedBox(height: 12),
-                if (session != null) ...[
-                  LifeNestSurfaceCard(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            session.user.fullName,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(session.user.email),
-                          Text('Role: ${session.user.role}'),
-                          Text('Trust state: ${session.user.trustState}'),
-                        ],
-                      ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                FilledButton.tonalIcon(
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    Navigator.of(context).pushNamed('/settings');
-                  },
-                  icon: const Icon(Icons.settings_outlined),
-                  label: const Text('Open settings'),
-                ),
-                const SizedBox(height: 8),
-                FilledButton.tonalIcon(
-                  onPressed: () async {
-                    Navigator.of(sheetContext).pop();
-                    await _providers.clearRealtimeSession();
-                    await controller.logout();
-                    widget.onSignedOut?.call();
-                  },
-                    icon: const Icon(Icons.logout_rounded),
-                    label: const Text('Sign out'),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    child: const Text('Close'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
   }
 
   Future<void> _refreshUnreadNotifications() async {
@@ -192,6 +135,35 @@ class _AppShellState extends State<AppShell> {
 
       setState(() {
         _unreadNotifications = 0;
+      });
+    }
+  }
+
+  Future<void> _refreshCartCount() async {
+    final accountId = widget.accountId?.trim() ?? '';
+    if (accountId.isEmpty) {
+      if (!mounted || _cartItemCount == 0) {
+        return;
+      }
+      setState(() {
+        _cartItemCount = 0;
+      });
+      return;
+    }
+    try {
+      final count = await _storefrontCarts.itemCount(accountId);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _cartItemCount = count;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _cartItemCount = 0;
       });
     }
   }
@@ -220,29 +192,24 @@ class _AppShellState extends State<AppShell> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const LifeNestStatePanel.locked(
+                const LifeNestStatePanel(
                   icon: Icons.health_and_safety_outlined,
                   title: 'Safety resources',
                   body:
-                      'Your private health tools and community support, always a tap away.',
+                      'Crisis support, Health Vault, and awareness campaigns are open.',
                 ),
                 const SizedBox(height: 12),
                 _SafetyResourceTile(
-                  icon: Icons.forum_outlined,
-                  title: 'Ask LifeNest',
-                  body: 'Get grounded answers on donating, care, or a health topic.',
+                  icon: Icons.support_agent_outlined,
+                  title: 'Crisis support',
+                  body:
+                      'Public Nigeria lines and a review flag. LifeNest does not place the call.',
                   onTap: () {
                     openResource(
-                      '/assistant',
-                      (_) => FeatureGate(
-                        repository: _providers.read(
-                          _providers.featureFlagsRepository,
-                        ),
-                        flag: LifeNestFeatureFlags.aiAssistant,
-                        child: AskLifeNestScreen(
-                          repository: _providers.read(
-                            _providers.assistantRepository,
-                          ),
+                      '/support/crisis',
+                      (_) => CrisisSupportScreen(
+                        repository: CrisisSupportRepository(
+                          client: _providers.read(_providers.apiClient),
                         ),
                       ),
                     );
@@ -280,77 +247,6 @@ class _AppShellState extends State<AppShell> {
                     );
                   },
                 ),
-                const SizedBox(height: 10),
-                _SafetyResourceTile(
-                  icon: Icons.diversity_1_outlined,
-                  title: 'Life Network',
-                  body:
-                      'Donate, book care, and redeem Life Credits — all in one place.',
-                  onTap: () {
-                    openResource(
-                      '/life',
-                      (_) => FeatureGate(
-                        repository: _providers.read(
-                          _providers.featureFlagsRepository,
-                        ),
-                        flag: LifeNestFeatureFlags.lifeNetwork,
-                        child: LifeNetworkHomeScreen(
-                          repository: _providers.read(
-                            _providers.lifeNetworkRepository,
-                          ),
-                          featureFlagsRepository: _providers.read(
-                            _providers.featureFlagsRepository,
-                          ),
-                          onOpenAwareness: () => rootNavigator.push(
-                            MaterialPageRoute<void>(
-                              settings: RouteSettings(
-                                name: LifeNestRouteDispatcher.awarenessPath,
-                              ),
-                              builder: (_) => AwarenessBloodShell(
-                                repository: _providers.read(
-                                  _providers.awarenessRepository,
-                                ),
-                              ),
-                            ),
-                          ),
-                          onAskLifeNest: () => rootNavigator.push(
-                            MaterialPageRoute<void>(
-                              settings: const RouteSettings(name: '/assistant'),
-                              builder: (_) => FeatureGate(
-                                repository: _providers.read(
-                                  _providers.featureFlagsRepository,
-                                ),
-                                flag: LifeNestFeatureFlags.aiAssistant,
-                                child: AskLifeNestScreen(
-                                  repository: _providers.read(
-                                    _providers.assistantRepository,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                _SafetyResourceTile(
-                  icon: Icons.workspace_premium_outlined,
-                  title: 'Content licensing',
-                  body:
-                      'Creators: license your reels to hospitals, NGOs, and universities.',
-                  onTap: () {
-                    openResource(
-                      '/content-licenses',
-                      (_) => CreatorLicensingScreen(
-                        repository: _providers.read(
-                          _providers.contentLicenseRepository,
-                        ),
-                      ),
-                    );
-                  },
-                ),
               ],
             ),
           ),
@@ -359,32 +255,114 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  Widget _startBoard() {
+    return DistrictStartBoard(onDistrictSelected: _selectDistrict);
+  }
+
   Widget _buildBody() {
+    final district = _activeDistrict;
     switch (_selectedDestination) {
       case LifeNestHandrailDestination.home:
+        if (district == null) {
+          return _startBoard();
+        }
+        if (district.id == DistrictRegistry.vively.id) {
+          return VivelyHomeScreen(
+            repository: _providers.read(_providers.vivelyRepository),
+            onOpenCollection: (_) => Navigator.of(context).pushNamed('/search'),
+            onJoinCircle: (circle) => Navigator.of(
+              context,
+            ).pushNamed(circle.isLive ? '/live' : '/support/groups'),
+            onOpenGuide: (_) => Navigator.of(context).pushNamed('/search'),
+            onLogCheckIn: () =>
+                Navigator.of(context).pushNamed('/health-vault'),
+          );
+        }
+        if (district.id == DistrictRegistry.thriveMen.id) {
+          return DistrictExperienceHome(
+            districtLabel: district.label,
+            districtId: district.id,
+            repository: _providers.read(_providers.thrivemenHomeRepository),
+            onOpenTopic: (_) => Navigator.of(context).pushNamed('/search'),
+            onOpenRoom: (_) => Navigator.of(context).pushNamed('/live'),
+            onLogCheckIn: () =>
+                Navigator.of(context).pushNamed('/health-vault'),
+          );
+        }
+        if (district.id == DistrictRegistry.fitCircle.id) {
+          return DistrictExperienceHome(
+            districtLabel: district.label,
+            districtId: district.id,
+            repository: _providers.read(_providers.fitCircleHomeRepository),
+            onOpenTopic: (_) => Navigator.of(context).pushNamed('/search'),
+            onOpenRoom: (_) => Navigator.of(context).pushNamed('/live'),
+            onLogCheckIn: () =>
+                Navigator.of(context).pushNamed('/health-vault'),
+          );
+        }
+        if (district.id == DistrictRegistry.nextGen.id) {
+          return NextGenHomeScreen(repository: _nextGenRepository);
+        }
+        if (district.id == DistrictRegistry.medSphere.id) {
+          return MedsphereHomeScreen(
+            consultations: _consultations,
+            facilities: _facilities,
+            content: _districtContent,
+          );
+        }
+        if (district.id == DistrictRegistry.herbalNest.id) {
+          return HerbalNestHomeScreen(repository: _storefrontCarts);
+        }
         return HomeFeedShell(
-          activeDistrict: _activeDistrict,
+          activeDistrict: district,
           onDistrictSelected: _selectDistrict,
+          nestReelRepository: _providers.read(_providers.nestReelRepository),
+          discoveryRepository: _providers.read(
+            _providers.marketplaceDiscoveryRepository,
+          ),
+          liveRoomRepository: _providers.read(_providers.liveRoomRepository),
+          accountId: widget.accountId,
         );
       case LifeNestHandrailDestination.districts:
-        return _DistrictsSurface(
-          activeDistrict: _activeDistrict,
+        if (district == null) {
+          return _startBoard();
+        }
+        return DistrictBoard(
+          activeDistrict: district,
           onDistrictSelected: _selectDistrict,
+          nestReelRepository: _providers.read(_providers.nestReelRepository),
+          discoveryRepository: _providers.read(
+            _providers.marketplaceDiscoveryRepository,
+          ),
+          liveRoomRepository: _providers.read(_providers.liveRoomRepository),
+          accountId: widget.accountId,
         );
       case LifeNestHandrailDestination.feed:
+        if (district == null) {
+          return _startBoard();
+        }
         return FypReelsShell(
-          activeCategory: _activeDistrict.id,
+          activeCategory: district.id,
           repository: _providers.read(_providers.nestReelRepository),
         );
       case LifeNestHandrailDestination.rooms:
-        return Wave3CommunityLearningShell(
-          selectedDistrictToken: _activeDistrict.token,
+        return LiveRoomsBoard(
+          liveRoomRepository: _providers.read(_providers.liveRoomRepository),
+          supportGroupRepository: _providers.read(
+            _providers.supportGroupRepository,
+          ),
+          replayRepository: _providers.read(_providers.replayRepository),
+          accountId: widget.accountId,
         );
       case LifeNestHandrailDestination.profile:
-        return ProfileShell(
-          providers: _providers,
-          activeDistrict: _activeDistrict,
-          onSignedOut: widget.onSignedOut,
+        return ProfileDashboard(
+          walletRepository: _providers.read(_providers.walletRepository),
+          discoveryRepository: _providers.read(
+            _providers.marketplaceDiscoveryRepository,
+          ),
+          accountId: widget.accountId,
+          accountName: widget.accountName,
+          districtLabel: _activeDistrict?.label,
         );
     }
   }
@@ -400,15 +378,18 @@ class _AppShellState extends State<AppShell> {
       onSafetyPressed: _showSafetyResources,
       onNotificationsPressed: _openNotifications,
       onCartPressed: () async {
-        await Navigator.of(context).pushNamed('/cart');
-        if (mounted) setState(() {}); // refresh cart badge after returning
+        await Navigator.of(context).pushNamed(
+          '/cart',
+          arguments: LifeNestRouteDependencies(
+            providers: _providers,
+            notificationUserId: widget.accountId ?? widget.notificationUserId,
+          ),
+        );
+        await _refreshCartCount();
       },
-      onAccountPressed: _openAccountMenu,
       unreadNotifications: _unreadNotifications,
-      cartItemCount: _activeDistrict.id == DistrictRegistry.nextGen.id
-          ? 0
-          : LifeNestCart.itemCount,
-      showCart: _activeDistrict.id != DistrictRegistry.nextGen.id,
+      cartItemCount: _cartItemCount,
+      showCart: true,
       child: _buildBody(),
     );
   }
@@ -469,176 +450,6 @@ class _SafetyResourceTile extends StatelessWidget {
           const Icon(Icons.chevron_right_rounded),
         ],
       ),
-    );
-  }
-}
-
-class _DistrictsSurface extends StatelessWidget {
-  final LifeNestDistrict activeDistrict;
-  final ValueChanged<LifeNestDistrict>? onDistrictSelected;
-
-  const _DistrictsSurface({
-    required this.activeDistrict,
-    this.onDistrictSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 112),
-        children: [
-          const _SectionTitle(
-            title: 'Districts',
-            subtitle:
-                'Six wellness communities, each with its own experts, rooms, and creators. '
-                'Tap one to make it your home.',
-          ),
-          const SizedBox(height: 16),
-          for (final district in DistrictRegistry.districts)
-            _DistrictTile(
-              district: district,
-              selected: district.id == activeDistrict.id,
-              locked: district.id == DistrictRegistry.nextGen.id,
-              onTap: district.id == DistrictRegistry.nextGen.id
-                  ? null
-                  : () => onDistrictSelected?.call(district),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DistrictTile extends StatelessWidget {
-  final LifeNestDistrict district;
-  final bool selected;
-  final bool locked;
-  final VoidCallback? onTap;
-
-  const _DistrictTile({
-    required this.district,
-    this.selected = false,
-    this.locked = false,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final primary = Color(district.primaryColorValue);
-
-    return Padding(
-      key: ValueKey('district-tile-${district.id}'),
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: locked ? null : onTap,
-          child: Ink(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Color(district.softColorValue),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: selected ? primary : primary.withValues(alpha: 0.24),
-                width: selected ? 2 : 1,
-              ),
-            ),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(
-                    width: 56,
-                    height: 56,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        LifeNestNetworkImage(
-                          imageUrl: LifeNestImagery.forDistrict(district.id),
-                          fallbackColor: primary,
-                          fallbackIcon: Icons.spa_outlined,
-                        ),
-                        if (locked)
-                          const ColoredBox(
-                            color: Color(0x99000000),
-                            child: Center(
-                              child: Icon(
-                                Icons.lock_outline_rounded,
-                                color: Colors.white,
-                                size: 22,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              district.label,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 16,
-                              ),
-                            ),
-                          ),
-                          if (selected)
-                            const LifeNestStatusBadge(
-                              label: 'Active',
-                              icon: Icons.check_circle_outline_rounded,
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        district.summary,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        locked ? 'Coming soon' : 'Tap to open',
-                        style: Theme.of(context).textTheme.labelSmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  final String title;
-  final String subtitle;
-
-  const _SectionTitle({required this.title, required this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 8),
-        Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
-      ],
     );
   }
 }

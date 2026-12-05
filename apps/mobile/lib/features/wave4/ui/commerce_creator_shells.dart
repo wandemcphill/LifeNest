@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../../../core/config/lifenest_ui_config.dart';
 import '../../../core/widgets/lifenest_primitives.dart';
@@ -38,7 +39,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       label: 'Appreciation',
       value: '46%',
       detail: 'Largest creator wallet source',
-      color: Color(0xFF0F766E),
+      color: Color(0xFF18181B),
       icon: Icons.volunteer_activism_outlined,
       barValue: 0.82,
     ),
@@ -54,7 +55,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       label: 'Storefront',
       value: '18%',
       detail: 'Products and checkout',
-      color: Color(0xFFB45309),
+      color: Color(0xFF18181B),
       icon: Icons.shopping_bag_outlined,
       barValue: 0.46,
     ),
@@ -62,7 +63,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       label: 'Subscriptions',
       value: '8%',
       detail: 'Recurring creator access',
-      color: Color(0xFF7C3AED),
+      color: Color(0xFF18181B),
       icon: Icons.calendar_month_outlined,
       barValue: 0.28,
     ),
@@ -76,7 +77,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       amount: 'NGN 8,500',
       status: 'Confirmed',
       icon: Icons.self_improvement_outlined,
-      color: Color(0xFF0F766E),
+      color: Color(0xFF18181B),
     ),
     _RoomRentalPreview(
       title: 'Creator clinic office hour',
@@ -113,7 +114,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       amount: 'NGN 84,500',
       status: 'KYC pending',
       icon: Icons.verified_user_outlined,
-      color: Color(0xFFB45309),
+      color: Color(0xFF18181B),
     ),
     _PayoutPreview(
       title: 'Storefront payout',
@@ -133,7 +134,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       amount: 'NGN 4,000',
       status: 'Active',
       icon: Icons.favorite_border,
-      color: Color(0xFF0F766E),
+      color: Color(0xFF18181B),
     ),
     _SubscriptionPreview(
       title: 'Creator Q&A access',
@@ -142,7 +143,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       amount: 'NGN 1,500',
       status: 'Trial ending',
       icon: Icons.question_answer_outlined,
-      color: Color(0xFF7C3AED),
+      color: Color(0xFF18181B),
     ),
   ];
 
@@ -153,7 +154,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       orders: '42 open orders',
       status: 'Live',
       icon: Icons.storefront_outlined,
-      color: Color(0xFF0F766E),
+      color: Color(0xFF18181B),
     ),
     _StorefrontPreview(
       title: 'LifeNest Studio Shelf',
@@ -173,7 +174,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       stock: '24 in stock',
       status: 'Approved',
       icon: Icons.inventory_2_outlined,
-      color: Color(0xFF0F766E),
+      color: Color(0xFF18181B),
     ),
     _ProductPreview(
       title: 'Creator workbook',
@@ -182,7 +183,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       stock: 'Digital',
       status: 'Listed',
       icon: Icons.article_outlined,
-      color: Color(0xFF7C3AED),
+      color: Color(0xFF18181B),
     ),
     _ProductPreview(
       title: 'Room prep checklist',
@@ -191,7 +192,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
       stock: 'Digital',
       status: 'Review',
       icon: Icons.fact_check_outlined,
-      color: Color(0xFFB45309),
+      color: Color(0xFF18181B),
     ),
   ];
 
@@ -211,7 +212,7 @@ class Wave4CommerceCreatorShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAF7),
+      backgroundColor: const Color(0xFFFDFCFA),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
@@ -257,45 +258,17 @@ class _WaveHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Row(
+    return const Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: const Color(0xFF134E4A),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: const Icon(
-            Icons.dashboard_customize_outlined,
-            color: Colors.white,
-          ),
-        ),
-        const SizedBox(width: 12),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Wave 4 Creator Commerce',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: const Color(0xFF10201D),
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
+          child: LifeNestPageHeader(
+            title: 'Wave 4 Creator Commerce',
+            line:
                 'Static shells for LifeNest creators, wallets, payouts, appreciation, storefronts, carts, and checkout.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: const Color(0xFF5F6F69),
-                ),
-              ),
-            ],
           ),
         ),
-        const LifeNestVerifiedBadge(label: 'Preview'),
+        LifeNestVerifiedBadge(label: 'Preview'),
       ],
     );
   }
@@ -341,8 +314,8 @@ class _ModePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = mode.selected ? Colors.white : const Color(0xFF31463F);
-    final background = mode.selected ? const Color(0xFF134E4A) : Colors.white;
+    final foreground = mode.selected ? Colors.white : const Color(0xFF18181B);
+    final background = mode.selected ? const Color(0xFF18181B) : Colors.white;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -350,8 +323,8 @@ class _ModePill extends StatelessWidget {
         color: background,
         border: Border.all(
           color: mode.selected
-              ? const Color(0xFF134E4A)
-              : const Color(0xFFE0E7E3),
+              ? const Color(0xFF18181B)
+              : const Color(0xFFE7E5E4),
         ),
         borderRadius: BorderRadius.circular(8),
       ),
@@ -459,7 +432,7 @@ class _AnalyticsChart extends StatelessWidget {
           Text(
             '7 day activity',
             style: theme.textTheme.titleMedium?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -481,7 +454,7 @@ class _AnalyticsChart extends StatelessWidget {
           Text(
             'Preview-only analytics state with loading, empty, and error panels below.',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: const Color(0xFF5F6F69),
+              color: const Color(0xFF71717A),
             ),
           ),
         ],
@@ -521,7 +494,7 @@ class _BarPreview extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: const Color(0xFF5F6F69),
+            color: const Color(0xFF71717A),
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -551,7 +524,7 @@ class _AnalyticsRow extends StatelessWidget {
                 Text(
                   item.label,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    color: const Color(0xFF10201D),
+                    color: const Color(0xFF18181B),
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -559,7 +532,7 @@ class _AnalyticsRow extends StatelessWidget {
                 Text(
                   item.detail,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF5F6F69),
+                    color: const Color(0xFF71717A),
                   ),
                 ),
               ],
@@ -629,7 +602,7 @@ class _RoomRentalCard extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleMedium?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -641,7 +614,7 @@ class _RoomRentalCard extends StatelessWidget {
           Text(
             room.amount,
             style: theme.textTheme.titleSmall?.copyWith(
-              color: const Color(0xFF134E4A),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -697,20 +670,20 @@ class _WalletBalanceCard extends StatelessWidget {
           const LifeNestStatusBadge(
             label: 'Wallet ready',
             icon: Icons.account_balance_wallet_outlined,
-            color: Color(0xFF0F766E),
+            color: Color(0xFF18181B),
           ),
           const SizedBox(height: 14),
           Text(
             'Available balance',
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF5F6F69),
+              color: const Color(0xFF71717A),
             ),
           ),
           const SizedBox(height: 6),
           Text(
             'NGN 316,750',
             style: theme.textTheme.headlineMedium?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -762,7 +735,7 @@ class _PaymentRailList extends StatelessWidget {
                 child: Text(
                   'Payment loading',
                   style: theme.textTheme.titleSmall?.copyWith(
-                    color: const Color(0xFF10201D),
+                    color: const Color(0xFF18181B),
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -789,7 +762,7 @@ class _PaymentRailCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isKorapay = provider == LifeNestPaymentProvider.korapay;
-    final color = isKorapay ? const Color(0xFF0F766E) : const Color(0xFF7C3AED);
+    final color = isKorapay ? const Color(0xFF18181B) : const Color(0xFF18181B);
     final label = isKorapay ? 'Ready' : 'KYC pending';
     final icon = isKorapay
         ? Icons.check_circle_outline_rounded
@@ -808,7 +781,7 @@ class _PaymentRailCard extends StatelessWidget {
                 Text(
                   provider.label,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    color: const Color(0xFF10201D),
+                    color: const Color(0xFF18181B),
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -818,7 +791,7 @@ class _PaymentRailCard extends StatelessWidget {
                       ? 'Primary creator payout rail'
                       : 'Awaiting KYC document review',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF5F6F69),
+                    color: const Color(0xFF71717A),
                   ),
                 ),
               ],
@@ -844,7 +817,7 @@ class _AppreciationFlowSection extends StatelessWidget {
       trailing: const LifeNestStatusBadge(
         label: 'Appreciation',
         icon: Icons.volunteer_activism_outlined,
-        color: Color(0xFF7C3AED),
+        color: Color(0xFF18181B),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -884,7 +857,7 @@ class _AppreciationComposerCard extends StatelessWidget {
           Row(
             children: [
               const _IconTile(
-                color: Color(0xFF7C3AED),
+                color: Color(0xFF18181B),
                 icon: Icons.volunteer_activism_outlined,
               ),
               const SizedBox(width: 12),
@@ -892,7 +865,7 @@ class _AppreciationComposerCard extends StatelessWidget {
                 child: Text(
                   'Appreciate',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: const Color(0xFF10201D),
+                    color: const Color(0xFF18181B),
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -900,7 +873,7 @@ class _AppreciationComposerCard extends StatelessWidget {
               const LifeNestStatusBadge(
                 label: 'Korapay',
                 icon: Icons.payments_outlined,
-                color: Color(0xFF0F766E),
+                color: Color(0xFF18181B),
               ),
             ],
           ),
@@ -919,7 +892,7 @@ class _AppreciationComposerCard extends StatelessWidget {
           Text(
             'Static appreciation note: one-time, wallet-funded, and not queued offline.',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: const Color(0xFF5F6F69),
+              color: const Color(0xFF71717A),
             ),
           ),
           const SizedBox(height: 14),
@@ -1025,7 +998,7 @@ class _PayoutCard extends StatelessWidget {
           Text(
             payout.title,
             style: theme.textTheme.titleMedium?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -1035,7 +1008,7 @@ class _PayoutCard extends StatelessWidget {
           Text(
             payout.amount,
             style: theme.textTheme.titleSmall?.copyWith(
-              color: const Color(0xFF134E4A),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -1093,7 +1066,7 @@ class _SubscriptionCard extends StatelessWidget {
           Text(
             subscription.title,
             style: theme.textTheme.titleMedium?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -1103,7 +1076,7 @@ class _SubscriptionCard extends StatelessWidget {
           Text(
             subscription.amount,
             style: theme.textTheme.titleSmall?.copyWith(
-              color: const Color(0xFF134E4A),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -1160,7 +1133,7 @@ class _StorefrontCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          color: const Color(0xFF10201D),
+                          color: const Color(0xFF18181B),
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -1243,7 +1216,7 @@ class _ProductCard extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleMedium?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -1255,7 +1228,7 @@ class _ProductCard extends StatelessWidget {
           Text(
             product.price,
             style: theme.textTheme.titleSmall?.copyWith(
-              color: const Color(0xFF134E4A),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -1311,7 +1284,7 @@ class _CartPreviewCard extends StatelessWidget {
           Text(
             'Cart',
             style: theme.textTheme.titleMedium?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -1355,7 +1328,7 @@ class _CheckoutPreviewCard extends StatelessWidget {
                 child: Text(
                   'Checkout',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: const Color(0xFF10201D),
+                    color: const Color(0xFF18181B),
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -1363,7 +1336,7 @@ class _CheckoutPreviewCard extends StatelessWidget {
               const LifeNestStatusBadge(
                 label: 'Paystack',
                 icon: Icons.payments_outlined,
-                color: Color(0xFF7C3AED),
+                color: Color(0xFF18181B),
               ),
             ],
           ),
@@ -1487,7 +1460,7 @@ class _KycStateCard extends StatelessWidget {
         children: [
           const Icon(
             Icons.verified_user_outlined,
-            color: Color(0xFFB45309),
+            color: Color(0xFF18181B),
             size: 36,
           ),
           const SizedBox(height: 12),
@@ -1495,7 +1468,7 @@ class _KycStateCard extends StatelessWidget {
             'KYC review pending',
             textAlign: TextAlign.center,
             style: theme.textTheme.titleMedium?.copyWith(
-              color: const Color(0xFF10201D),
+              color: const Color(0xFF18181B),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -1504,14 +1477,14 @@ class _KycStateCard extends StatelessWidget {
             'Paystack payout access unlocks after KYC approval.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF5F6F69),
+              color: const Color(0xFF71717A),
             ),
           ),
           const SizedBox(height: 16),
           const LifeNestStatusBadge(
             label: 'KYC pending',
             icon: Icons.hourglass_empty_rounded,
-            color: Color(0xFFB45309),
+            color: Color(0xFF18181B),
           ),
         ],
       ),
@@ -1549,7 +1522,7 @@ class _ShellSection extends StatelessWidget {
                   Text(
                     title,
                     style: theme.textTheme.titleLarge?.copyWith(
-                      color: const Color(0xFF10201D),
+                      color: const Color(0xFF18181B),
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -1557,7 +1530,7 @@ class _ShellSection extends StatelessWidget {
                   Text(
                     subtitle,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: const Color(0xFF5F6F69),
+                      color: const Color(0xFF71717A),
                     ),
                   ),
                 ],
@@ -1644,7 +1617,7 @@ class _MetaText extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-        color: const Color(0xFF5F6F69),
+        color: const Color(0xFF71717A),
         fontWeight: FontWeight.w600,
       ),
     );
@@ -1675,7 +1648,7 @@ class _InlineStateRow extends StatelessWidget {
           child: Text(
             label,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: const Color(0xFF5F6F69),
+              color: const Color(0xFF71717A),
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1694,7 +1667,7 @@ class _AmountChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F2),
+        color: const Color(0xFFF6F4F0),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Padding(
@@ -1702,7 +1675,7 @@ class _AmountChip extends StatelessWidget {
         child: Text(
           label,
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: const Color(0xFF4B5F58),
+            color: const Color(0xFF52525B),
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -1729,7 +1702,7 @@ class _CartLine extends StatelessWidget {
               Text(
                 line.title,
                 style: theme.textTheme.titleSmall?.copyWith(
-                  color: const Color(0xFF10201D),
+                  color: const Color(0xFF18181B),
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -1741,7 +1714,7 @@ class _CartLine extends StatelessWidget {
         Text(
           line.amount,
           style: theme.textTheme.titleSmall?.copyWith(
-            color: const Color(0xFF134E4A),
+            color: const Color(0xFF18181B),
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -1771,7 +1744,7 @@ class _TotalRow extends StatelessWidget {
           child: Text(
             label,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF5F6F69),
+              color: const Color(0xFF71717A),
               fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
             ),
           ),
@@ -1779,7 +1752,7 @@ class _TotalRow extends StatelessWidget {
         Text(
           amount,
           style: theme.textTheme.bodyMedium?.copyWith(
-            color: strong ? const Color(0xFF10201D) : const Color(0xFF5F6F69),
+            color: strong ? const Color(0xFF18181B) : const Color(0xFF71717A),
             fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
           ),
         ),

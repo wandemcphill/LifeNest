@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_mobile/core/navigation/lifenest_route_dispatcher.dart';
 import 'package:lifenest_mobile/core/network/api_client.dart';
 import 'package:lifenest_mobile/core/providers/lifenest_providers.dart';
 import 'package:lifenest_mobile/features/notifications/data/notifications_repository.dart';
-import 'package:lifenest_mobile/navigation/app_shell.dart';
+import 'package:lifenest_mobile/main.dart';
 
 void main() {
   Future<_GoldenNotificationsRepository> pumpLifeNestAtSize(
@@ -23,11 +23,10 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: AppShell(providers: providers),
+      LifeNestApp(
         onGenerateRoute:
             LifeNestRouteDispatcher.onGenerateRouteWithDependencies(
-              LifeNestRouteDependencies.fromProviders(providers),
+              LifeNestRouteDependencies.fromProviders(providers, startSignedIn: true),
             ),
       ),
     );
@@ -43,7 +42,7 @@ void main() {
     expect(notifications.unreadCountCalls, greaterThan(0));
 
     await expectLater(
-      find.byType(AppShell),
+      find.byType(LifeNestApp),
       matchesGoldenFile('goldens/lifenest_shell_360x800.png'),
     );
   });
@@ -52,7 +51,7 @@ void main() {
     await pumpLifeNestAtSize(tester, const Size(768, 1024));
 
     await expectLater(
-      find.byType(AppShell),
+      find.byType(LifeNestApp),
       matchesGoldenFile('goldens/lifenest_shell_768x1024.png'),
     );
   });
@@ -61,7 +60,7 @@ void main() {
     await pumpLifeNestAtSize(tester, const Size(1280, 900));
 
     await expectLater(
-      find.byType(AppShell),
+      find.byType(LifeNestApp),
       matchesGoldenFile('goldens/lifenest_shell_1280x900.png'),
     );
   });

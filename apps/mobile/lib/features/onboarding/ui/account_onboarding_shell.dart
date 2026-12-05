@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lifenest_design_system/components/lifenest_experience.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
 
 import '../../../core/navigation/lifenest_route_registry.dart';
@@ -107,16 +108,18 @@ class _Wave1Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final primary = Color(selectedDistrict.primaryColorValue);
 
-    return LifeNestSurfaceCard(
-      backgroundColor: Color(selectedDistrict.softColorValue),
-      borderColor: primary.withValues(alpha: 0.24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const LifeNestPageHeader(
+          title: 'Account and onboarding shell',
+          line:
+              'Static Wave 1 account surfaces for launch, continuity-first auth, custom recovery, age-gating, district choice, profile setup, optional contact verification, parental consent placeholder, and recovery states.',
+        ),
+        const SizedBox(height: 14),
+        Wrap(
             spacing: 8,
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -133,32 +136,15 @@ class _Wave1Header extends StatelessWidget {
               ),
               const LifeNestVerifiedBadge(label: 'Static shell'),
               const LifeNestStatusBadge(
-                label: 'Review gates preserved',
+                label: 'Care routes unlocked',
                 icon: Icons.verified_user_outlined,
                 color: LifeNestColors.nextGenPrimary,
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          Text(
-            'Account and onboarding shell',
-            style: theme.textTheme.headlineSmall?.copyWith(
-              color: theme.colorScheme.onSurface,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Static Wave 1 account surfaces for launch, continuity-first auth, custom recovery, age-gating, district choice, profile setup, optional contact verification, parental consent placeholder, and recovery states.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 14),
-          const _RouteInventoryStrip(),
-        ],
-      ),
+        const SizedBox(height: 14),
+        const _RouteInventoryStrip(),
+      ],
     );
   }
 }
@@ -301,7 +287,7 @@ class _IdentityAndAccessSection extends StatelessWidget {
               title: 'DOB, Gender, Age Gate',
               routeLabel: '/auth/create-account#age-gate',
               body:
-                  'Date of birth checks eligibility, gender is optional, and NextGen routing stays locked behind review and parent policy.',
+                  'Date of birth checks eligibility, gender is optional, and parent or guardian review for NextGen stays optional.',
               icon: Icons.cake_outlined,
               color: LifeNestColors.nextGenPrimary,
               chips: ['Eligibility', 'Optional gender', 'Parent policy'],
@@ -340,7 +326,7 @@ class _DistrictAndProfileSection extends StatelessWidget {
       title: 'District And Profile Setup',
       eyebrow: 'Starter districts, profile basics, preferences',
       body:
-          'District selection uses the canonical registry. NextGen remains locked in the picker until entitlement and consent review is approved.',
+          'District selection uses the canonical registry. NextGen is open. Parent or guardian review is optional and does not lock the district.',
       child: _ResponsiveGrid(
         minTileWidth: 340,
         children: [
@@ -349,7 +335,7 @@ class _DistrictAndProfileSection extends StatelessWidget {
               title: 'District Selection',
               routeLabel: '/districts/picker',
               body:
-                  'Choose starter districts from the shared registry while preserving the NextGen review gate.',
+                  'Choose starter districts from the shared registry. NextGen does not wait on a consent gate.',
               icon: Icons.location_city_outlined,
               color: Color(selectedDistrict.primaryColorValue),
               chips: const ['S008', 'District registry', 'Review-gated'],
@@ -390,7 +376,7 @@ class _ConsentPlaceholderSection extends StatelessWidget {
 
     return _Wave1Section(
       title: 'Parental Consent Placeholder',
-      eyebrow: 'Parent policy stays locked',
+      eyebrow: 'Parent review is optional',
       body:
           'The static account shell shows the consent destination without collecting parent, guardian, or youth-sensitive details.',
       child: _ResponsiveGrid(
@@ -401,7 +387,7 @@ class _ConsentPlaceholderSection extends StatelessWidget {
               title: 'Parental Consent Placeholder',
               routeLabel: '/settings/parent-guardian-consent',
               body:
-                  'Parent and guardian consent remains placeholder-only until child-safety policy, review trail, revocation, and visibility rules are approved.',
+                  'Parent or guardian review is optional. It does not lock NextGen, collect a young person\'s details, or record legal consent.',
               icon: Icons.family_restroom_outlined,
               color: LifeNestColors.nextGenPrimary,
               chips: ['Parent review', 'No youth data', 'Locked'],
@@ -411,10 +397,10 @@ class _ConsentPlaceholderSection extends StatelessWidget {
             ),
             child: _ConsentGatePreview(route: consentRoute.route),
           ),
-          const LifeNestStatePanel.locked(
-            title: 'Parent consent locked',
+          const           LifeNestStatePanel.locked(
+            title: 'Parent review is optional',
             body:
-                'This shell only documents route intent. It does not activate minor accounts or request guardian information.',
+                'This shell does not collect guardian details or close NextGen. A signed-in member can save an optional review preference on their profile.',
             actionLabel: 'Review policy',
           ),
         ],
@@ -456,7 +442,7 @@ class _AccountStateGallerySection extends StatelessWidget {
           LifeNestStatePanel.locked(
             title: 'Review-gated placeholder',
             body:
-                'NextGen district choice and parent consent surfaces remain locked until review gates are approved.',
+                'NextGen and parent review stay available. Parent or guardian preferences are optional and do not close the district.',
             actionLabel: 'View gate',
           ),
         ],
@@ -479,7 +465,7 @@ class _AccountSurfaceCard extends StatelessWidget {
         : null;
 
     return LifeNestSurfaceCard(
-      backgroundColor: data.color.withValues(alpha: data.locked ? 0.05 : 0.07),
+      backgroundColor: const Color(0xFFFDFCFA),
       borderColor: borderColor,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -680,7 +666,7 @@ class _AgeGatePreview extends StatelessWidget {
         _InputPreview(label: 'Gender, optional', icon: Icons.person_outline),
         SizedBox(height: 8),
         _InlineNotice(
-          label: 'NextGen routes require parent review',
+          label: 'Parent review is optional',
           icon: Icons.verified_user_outlined,
           tone: LifeNestColors.nextGenPrimary,
         ),
@@ -733,7 +719,6 @@ class _DistrictSelectionPreview extends StatelessWidget {
               LifeNestDistrictChip(
                 district: district,
                 selected: district.token == selectedDistrict.token,
-                locked: district.token == LifeNestDistrictToken.nextGen,
               ),
           ],
         ),

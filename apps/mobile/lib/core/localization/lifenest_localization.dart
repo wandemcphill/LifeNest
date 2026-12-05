@@ -534,8 +534,8 @@ class LifeNestCopyCatalog {
             'Use clear identity details so recovery, privacy, and consent '
             'settings can protect your account.',
         LifeNestCopyKey.onboardingConsentReminder:
-            'Youth and parent consent surfaces stay locked until review is '
-            'approved.',
+            'Parent or guardian review is optional. It does not lock NextGen '
+            'or record legal consent.',
         LifeNestCopyKey.lowBandwidthTextModeTitle: 'Text mode',
         LifeNestCopyKey.lowBandwidthTextModeEnabledLabel:
             'Text-only, lighter data use',

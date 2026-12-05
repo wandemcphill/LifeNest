@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
 import {
   CurrentUser,
   type RequestUser,
@@ -122,30 +122,18 @@ export class RoomsController {
   }
 
   @Post(':id/raise-hand')
-  raiseHand(
-    @Param('id') id: string,
-    @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    return this.rooms.raiseHand(id, this.withCurrentUser(body, currentUser));
+  raiseHand(@Param('id') id: string, @Body() body: any) {
+    return this.rooms.raiseHand(id, body);
   }
 
   @Post(':id/audio-requests')
-  requestAudio(
-    @Param('id') id: string,
-    @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    return this.rooms.requestAudio(id, this.withCurrentUser(body, currentUser));
+  requestAudio(@Param('id') id: string, @Body() body: any) {
+    return this.rooms.requestAudio(id, body);
   }
 
   @Post(':id/stage-requests')
-  requestStage(
-    @Param('id') id: string,
-    @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    return this.rooms.requestStage(id, this.withCurrentUser(body, currentUser));
+  requestStage(@Param('id') id: string, @Body() body: any) {
+    return this.rooms.requestStage(id, body);
   }
 
   @Post(':id/stage-requests/:requestId/review')
@@ -153,9 +141,8 @@ export class RoomsController {
     @Param('id') id: string,
     @Param('requestId') requestId: string,
     @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
   ) {
-    return this.rooms.reviewStageRequest(id, requestId, this.withCurrentUser(body, currentUser));
+    return this.rooms.reviewStageRequest(id, requestId, body);
   }
 
   @Post(':id/requests/:requestId/cancel')
@@ -163,9 +150,8 @@ export class RoomsController {
     @Param('id') id: string,
     @Param('requestId') requestId: string,
     @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
   ) {
-    return this.rooms.cancelRequest(id, requestId, this.withCurrentUser(body, currentUser));
+    return this.rooms.cancelRequest(id, requestId, body);
   }
 
   @Post(':id/stage-requests/:requestId/cancel')
@@ -173,9 +159,8 @@ export class RoomsController {
     @Param('id') id: string,
     @Param('requestId') requestId: string,
     @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
   ) {
-    return this.rooms.cancelRequest(id, requestId, this.withCurrentUser(body, currentUser));
+    return this.rooms.cancelRequest(id, requestId, body);
   }
 
   @Post(':id/audio-requests/:requestId/cancel')
@@ -183,45 +168,28 @@ export class RoomsController {
     @Param('id') id: string,
     @Param('requestId') requestId: string,
     @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
   ) {
-    return this.rooms.cancelRequest(id, requestId, this.withCurrentUser(body, currentUser));
+    return this.rooms.cancelRequest(id, requestId, body);
   }
 
   @Post(':id/requests/expire')
-  expireRequests(
-    @Param('id') id: string,
-    @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    return this.rooms.expireRequests(id, this.withCurrentUser(body, currentUser));
+  expireRequests(@Param('id') id: string, @Body() body: any) {
+    return this.rooms.expireRequests(id, body);
   }
 
   @Post(':id/stage-requests/expire')
-  expireStageRequests(
-    @Param('id') id: string,
-    @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    return this.rooms.expireRequests(id, this.withCurrentUser(body, currentUser));
+  expireStageRequests(@Param('id') id: string, @Body() body: any) {
+    return this.rooms.expireRequests(id, body);
   }
 
   @Post(':id/audio-requests/expire')
-  expireAudioRequests(
-    @Param('id') id: string,
-    @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    return this.rooms.expireRequests(id, this.withCurrentUser(body, currentUser));
+  expireAudioRequests(@Param('id') id: string, @Body() body: any) {
+    return this.rooms.expireRequests(id, body);
   }
 
   @Post(':id/reactions/burst')
-  createReactionBurst(
-    @Param('id') id: string,
-    @Body() body: any,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    return this.rooms.createReactionBurst(id, this.withCurrentUser(body, currentUser));
+  createReactionBurst(@Param('id') id: string, @Body() body: any) {
+    return this.rooms.createReactionBurst(id, body);
   }
 
   @Post(':id/recordings/start')
@@ -243,15 +211,9 @@ export class RoomsController {
   }
 
   @Get(':id/replays')
-  async getRoomReplays(
-    @Param('id') id: string,
-    @CurrentUser() currentUser?: RequestUser,
-  ) {
-    await this.rooms.getRoom(id, { currentUser });
-    return this.replays.listReplays(id, {
-      currentUser,
-      trustedRoomAccess: true,
-    });
+  async getRoomReplays(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    await this.assertRoomReplayParticipant(id, currentUser);
+    return this.replays.listReplays(id);
   }
 
   @Post(':id/replays')
@@ -260,13 +222,14 @@ export class RoomsController {
     @Body() body: any,
     @CurrentUser() currentUser?: RequestUser,
   ) {
-    await this.rooms.getRoom(id, { currentUser });
+    await this.assertRoomReplayParticipant(id, currentUser);
     return this.replays.saveReplay({
-      ...body,
+      title: body?.title,
+      sourceUrl: body?.sourceUrl,
+      sourceType: body?.sourceType,
+      recordingId: body?.recordingId,
       roomId: id,
-    }, {
-      currentUser,
-      trustedRoomAccess: true,
+      actorId: currentUser?.id,
     });
   }
 
@@ -276,11 +239,8 @@ export class RoomsController {
     @Param('replayId') replayId: string,
     @CurrentUser() currentUser?: RequestUser,
   ) {
-    await this.rooms.getRoom(id, { currentUser });
-    return this.replays.processReplay(replayId, id, {
-      currentUser,
-      trustedRoomAccess: true,
-    });
+    await this.assertRoomReplayParticipant(id, currentUser);
+    return this.replays.processReplay(replayId, id);
   }
 
   @Post(':id/replays/:replayId/archive')
@@ -289,16 +249,19 @@ export class RoomsController {
     @Param('replayId') replayId: string,
     @CurrentUser() currentUser?: RequestUser,
   ) {
-    await this.rooms.getRoom(id, { currentUser });
-    return this.replays.archiveReplay(replayId, id, {
-      currentUser,
-      trustedRoomAccess: true,
-    });
+    await this.assertRoomReplayParticipant(id, currentUser);
+    return this.replays.archiveReplay(replayId, id);
   }
 
   @Get(':id')
   getRoom(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
     return this.rooms.getRoom(id, { currentUser });
+  }
+
+  private async assertRoomReplayParticipant(roomId: string, currentUser?: RequestUser) {
+    if (!currentUser?.id || !(await this.rooms.hasActiveParticipant(roomId, currentUser.id))) {
+      throw new ForbiddenException('You do not have access to this room replay.');
+    }
   }
 
   private withCurrentUser(body: any = {}, currentUser?: RequestUser) {
