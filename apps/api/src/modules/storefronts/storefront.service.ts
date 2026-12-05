@@ -1280,7 +1280,11 @@ export class StorefrontService implements OnModuleInit {
             pharmacyId: order.storefrontId,
             patientId: order.customerId,
             status: 'reserved',
-            metadata: { productIds: prescriptionProducts.map((product) => product.id) },
+            metadata: {
+              productIds: order.items
+                .filter((item) => currentProducts.get(item.productId)?.metadata.requiresPrescription === true)
+                .map((item) => item.productId),
+            },
           },
         });
       }
