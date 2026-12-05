@@ -972,6 +972,13 @@ export class ConsultationService implements OnModuleInit {
       hold?.deliveryType ||
       input.deliveryType ||
       this.defaultDeliveryTypeForMode(mode);
+    const homeVisitAddress = hold?.homeVisitAddress || input.homeVisitAddress;
+    if (deliveryType === "home_visit") {
+      this.assertValidHomeVisitAddress(homeVisitAddress);
+      if (mode !== "in_person") {
+        throw new Error("Home visits must use in-person delivery mode");
+      }
+    }
     const urgency = hold?.urgency || input.urgency || "routine";
     const availability = this.checkAvailability({
       professionalId,
@@ -1013,11 +1020,9 @@ export class ConsultationService implements OnModuleInit {
       urgency,
       serviceOfferingId,
       holdId: hold?.id || input.holdId,
-      homeVisitAddress: hold?.homeVisitAddress
-        ? Object.freeze({ ...hold.homeVisitAddress })
-        : input.homeVisitAddress
-          ? Object.freeze({ ...input.homeVisitAddress })
-          : undefined,
+      homeVisitAddress: homeVisitAddress
+        ? Object.freeze({ ...homeVisitAddress })
+        : undefined,
       reason: input.reason,
       amount: price.amount,
       currency: price.currency,
@@ -1075,6 +1080,12 @@ export class ConsultationService implements OnModuleInit {
     const mode = input.mode || "video";
     const deliveryType =
       input.deliveryType || this.defaultDeliveryTypeForMode(mode);
+    if (deliveryType === "home_visit") {
+      this.assertValidHomeVisitAddress(input.homeVisitAddress);
+      if (mode !== "in_person") {
+        throw new Error("Home visits must use in-person delivery mode");
+      }
+    }
     const urgency = input.urgency || "routine";
     const patientId = input.patientId || "patient:demo";
     const existing = input.idempotencyKey
@@ -3505,6 +3516,16 @@ export class ConsultationService implements OnModuleInit {
     }
 
     return normalized;
+  }
+
+  private assertValidHomeVisitAddress(
+    address?: Record<string, unknown>,
+  ): asserts address is Record<string, unknown> {
+    const line = typeof address?.address === "string" ? address.address.trim() : "";
+    const country = typeof address?.country === "string" ? address.country.trim() : "";
+    if (line.length < 8 || !country) {
+      throw new Error("A complete home-visit address and country are required");
+    }
   }
 
   private normalizeDuration(value?: number): number {
