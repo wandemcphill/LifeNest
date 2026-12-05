@@ -25,9 +25,9 @@ export class MedicalController {
     private readonly pharmacies: PharmacyVerificationService,
     private readonly professionals: ProfessionalService,
     private readonly medicalSearch: MedicalSearchService,
-    private readonly prisma: PrismaService,
     private readonly audit?: AuditService,
     @Optional() private readonly realtime?: RealtimeEventService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   @Get('search-documents')
@@ -304,6 +304,7 @@ export class MedicalController {
     if (!pharmacyId) {
       throw new BadRequestException('pharmacyId must be the ID of your pharmacy storefront');
     }
+    if (!this.prisma) throw new BadRequestException('Pharmacy storefront verification is unavailable');
     const storefront = await this.prisma.storefront.findUnique({
       where: { id: pharmacyId },
       select: { ownerId: true, metadata: true },
@@ -314,7 +315,8 @@ export class MedicalController {
         storefrontMetadata.type !== 'pharmacy') {
       throw new ForbiddenException('You can only submit verification for a pharmacy storefront you own');
     }
-    const result = await this.pharmacies.submitPharmacy({ ...body, pharmacyId, submittedBy: currentUser.id });
+    const result = this.pharmacies.submitPharmacy({ ...body, pharmacyId, submittedBy: currentUser.id });
+    await this.pharmacies.persistDurably(result);
     this.auditMedicalAction('medical.pharmacy.submitted', currentUser, 'pharmacy_verification', result.id, {
       status: result.status,
       submittedBy: result.submittedBy,
