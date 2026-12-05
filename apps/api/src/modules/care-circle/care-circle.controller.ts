@@ -9,6 +9,7 @@ export class CareCircleController {
   @Post('invitations')
   invite(@Body() body: any, @CurrentUser() user: RequestUser) {
     return this.careCircle.invite(user.id, {
+      patientId: body?.patientId,
       caregiverId: body?.caregiverId,
       permissions: body?.permissions,
       expiresAt: body?.expiresAt,
