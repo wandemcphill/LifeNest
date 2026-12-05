@@ -33,6 +33,7 @@ class DirectMessageThreadSummary {
     required this.createdAt,
     required this.updatedAt,
     this.lastMessage,
+    this.unreadCount = 0,
   });
 
   final String id;
@@ -40,6 +41,7 @@ class DirectMessageThreadSummary {
   final String createdAt;
   final String updatedAt;
   final DirectMessage? lastMessage;
+  final int unreadCount;
 
   factory DirectMessageThreadSummary.fromJson(Map<String, Object?> json) {
     final lastMessage = json['lastMessage'];
@@ -51,6 +53,7 @@ class DirectMessageThreadSummary {
       lastMessage: lastMessage is Map
           ? DirectMessage.fromJson(ApiJson.map(lastMessage))
           : null,
+      unreadCount: ApiJson.intValue(json['unreadCount']),
     );
   }
 
@@ -60,6 +63,8 @@ class DirectMessageThreadSummary {
     }
     return participantIds.join(', ');
   }
+
+  bool get hasUnread => unreadCount > 0;
 }
 
 class DirectMessageThread {
@@ -69,6 +74,8 @@ class DirectMessageThread {
     required this.messages,
     required this.createdAt,
     required this.updatedAt,
+    this.unreadCount = 0,
+    this.lastReadAt,
   });
 
   final String id;
@@ -76,6 +83,8 @@ class DirectMessageThread {
   final List<DirectMessage> messages;
   final String createdAt;
   final String updatedAt;
+  final int unreadCount;
+  final String? lastReadAt;
 
   factory DirectMessageThread.fromJson(Map<String, Object?> json) {
     final rawMessages = json['messages'];
@@ -92,6 +101,8 @@ class DirectMessageThread {
           : const <DirectMessage>[],
       createdAt: ApiJson.stringValue(json['createdAt']),
       updatedAt: ApiJson.stringValue(json['updatedAt']),
+      unreadCount: ApiJson.intValue(json['unreadCount']),
+      lastReadAt: ApiJson.optionalString(json['lastReadAt']),
     );
   }
 

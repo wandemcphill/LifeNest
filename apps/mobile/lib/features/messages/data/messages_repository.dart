@@ -47,6 +47,13 @@ class MessagesRepository {
     return DirectMessageThread.fromJson(ApiJson.map(response.body));
   }
 
+  Future<DirectMessageThread> markRead(String threadId) async {
+    final response = await _apiClient.post(
+      LifeNestApiEndpoints.directMessageMarkRead(threadId),
+    );
+    return DirectMessageThread.fromJson(ApiJson.map(response.body));
+  }
+
   Future<DirectMessage> sendMessage({
     required String threadId,
     required String body,

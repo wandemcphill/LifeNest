@@ -3007,10 +3007,11 @@ model DirectMessageThread {
 }
 
 model DirectMessageParticipant {
-  threadId String
-  userId   String
-  joinedAt DateTime            @default(now())
-  thread   DirectMessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId   String
+  userId     String
+  joinedAt   DateTime            @default(now())
+  lastReadAt DateTime?
+  thread     DirectMessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
   @@id([threadId, userId])
   @@index([userId])

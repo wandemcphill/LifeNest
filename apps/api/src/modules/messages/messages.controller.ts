@@ -25,6 +25,11 @@ export class DirectMessagesController {
     return this.messages.getThread(this.requireUser(currentUser), threadId);
   }
 
+  @Post(':threadId/read')
+  markRead(@Param('threadId') threadId: string, @CurrentUser() currentUser?: RequestUser) {
+    return this.messages.markRead(this.requireUser(currentUser), threadId);
+  }
+
   @Post(':threadId/messages')
   sendMessage(
     @Param('threadId') threadId: string,

@@ -742,7 +742,9 @@ class LifeNestRouteDispatcher {
       ),
       'S062' => BookConsultationScreen(
         repository: _consultations(dependencies),
-        patientId: _signedInAccountId(dependencies),
+        patientId:
+            _queryParameter(routeLocation, 'patientId') ??
+            _signedInAccountId(dependencies),
         currentUserId: _signedInAccountId(dependencies),
         professionalId: _queryParameter(routeLocation, 'professionalId'),
         apiClient: _apiClient(dependencies),

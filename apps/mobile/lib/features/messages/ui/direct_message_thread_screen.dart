@@ -50,7 +50,17 @@ class _DirectMessageThreadScreenState extends State<DirectMessageThreadScreen> {
     if (repository == null || id.isEmpty) {
       return null;
     }
-    return repository.getThread(id);
+    return () async {
+      final thread = await repository.getThread(id);
+      if (thread.unreadCount > 0) {
+        try {
+          return await repository.markRead(id);
+        } catch (_) {
+          return thread;
+        }
+      }
+      return thread;
+    }();
   }
 
   Future<void> _send() async {

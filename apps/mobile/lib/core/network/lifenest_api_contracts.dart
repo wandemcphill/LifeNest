@@ -876,6 +876,10 @@ class LifeNestApiEndpoints {
     return '${LifeNestApiRoutes.messages}/${_segment(threadId)}';
   }
 
+  static String directMessageMarkRead(String threadId) {
+    return '${directMessageThread(threadId)}/read';
+  }
+
   static String directMessageSend(String threadId) {
     return '${directMessageThread(threadId)}/messages';
   }

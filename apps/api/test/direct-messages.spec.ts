@@ -67,7 +67,10 @@ class MemoryDirectMessageStore implements DirectMessageStore {
       throw new Error('duplicate participant key');
     }
 
-    const stored = cloneThread(thread);
+    const stored = cloneThread({
+      ...thread,
+      lastReadAtByUserId: Object.fromEntries(thread.participantIds.map((id) => [id, null])),
+    });
     this.threads.push(stored);
     return cloneThread(stored);
   }
@@ -81,12 +84,24 @@ class MemoryDirectMessageStore implements DirectMessageStore {
     thread.messages.push({ ...message });
     thread.updatedAt = message.createdAt;
   }
+
+  async markRead(threadId: string, userId: string, readAt: string): Promise<void> {
+    const thread = this.threads.find((item) => item.id === threadId);
+    if (!thread || !thread.participantIds.includes(userId)) {
+      throw new Error('Direct message thread was not found.');
+    }
+    thread.lastReadAtByUserId = {
+      ...(thread.lastReadAtByUserId || {}),
+      [userId]: readAt,
+    };
+  }
 }
 
 function cloneThread(thread: StoredDirectMessageThread): StoredDirectMessageThread {
   return {
     ...thread,
     participantIds: [...thread.participantIds],
+    lastReadAtByUserId: { ...(thread.lastReadAtByUserId || {}) },
     messages: thread.messages.map((message) => ({ ...message })),
   };
 }
@@ -150,6 +165,13 @@ test('direct messages stay inside the participant set and ignore a forged sender
   assert.equal(inbox.threads.length, 1);
   assert.equal(inbox.threads[0].lastMessage?.body, 'Reply');
   assert.equal(inbox.threads[0].lastMessage?.senderId, 'user-2');
+  assert.equal(inbox.threads[0].unreadCount, 1);
+
+  const marked = await messages.markRead({ id: 'user-2' }, opened.id);
+  assert.equal(marked.unreadCount, 0);
+  assert.ok(marked.lastReadAt);
+  assert.equal((await messages.listInbox({ id: 'user-2' })).threads[0]?.unreadCount, 0);
+  assert.equal((await messages.listInbox({ id: 'user-1' })).threads[0]?.unreadCount, 1);
 
   const outsider = { id: 'user-3' };
   await assert.rejects(
