@@ -42,19 +42,38 @@ Staging and certification examples intentionally include disposable local placeh
 
 ## CI execution
 
-The local baseline workflow runs:
+The local baseline workflow has three jobs.
+
+### `static-canon` (mandatory API verification)
 
 1. `node scripts/check-canon.mjs`
 2. `node scripts/verify-baseline.mjs`
 3. `node scripts/check-infra-config.mjs`
 4. `node scripts/check-env-inventory.mjs`
 5. `node scripts/check-runtime-env-examples.mjs`
-6. `node scripts/check-dependency-health.mjs`
-7. `node scripts/run-docker-compose-check-if-available.mjs`
-8. Prisma validate/generate and API build validation after dependency install
-9. `node scripts/run-docker-build-check-if-available.mjs`
-10. Optional dependency-backed checks for contracts, API, Flutter analysis, and mobile UI
-11. API direct tests include `consultation-db-authority.spec.ts` and `runtime-env-placeholders.spec.ts`
-12. `node scripts/build-mobile-web-release.mjs --check-env` and `node scripts/run-mobile-web-release-dry-run-if-available.mjs`. A skipped Flutter CLI or a JS dry-run probe is not a wasm or socket pass. Wasm stays blocked by `dart:html` in `apps/mobile/lib/core/network/api_transport_web.dart` and by `socket_io_client`.
+6. `node scripts/run-docker-compose-check-if-available.mjs` (optional skip only when Docker is absent; labelled as optional)
+7. Mandatory `npm ci` (fails if `package-lock.json` is missing)
+8. `node scripts/check-dependency-health.mjs` after install
+9. Prisma validate/generate
+10. Mandatory `npm --workspace packages/contracts run check`
+11. Mandatory `npm --workspace apps/api run typecheck`
+12. Mandatory `npm --workspace apps/api run build`
+13. `node scripts/run-docker-build-check-if-available.mjs` (optional when Docker is absent)
+14. Mandatory API direct tests: Health Vault, home-visit, Care Circle, consultation DB authority, consultation access, runtime env placeholders, commerce/pharmacy honesty, payment webhook inbox, wave20 payments honesty
+
+### `mobile-verify` (mandatory Flutter verification)
+
+1. Install Flutter stable via `subosito/flutter-action@v2` and print `flutter --version`
+2. `flutter pub get`
+3. Mandatory `flutter analyze` (missing Flutter fails the job)
+4. Mandatory `flutter test` full suite
+5. `node scripts/build-mobile-web-release.mjs --check-env`
+6. Mandatory `node scripts/build-mobile-web-release.mjs` JS web release build with non-secret staging-shaped dart-defines
+
+A skipped Flutter CLI is not a passed mobile check. Wasm remains separately uncertified while `dart:html` / `socket_io_client` limitations remain; a successful JS web release build is not a wasm pass.
+
+### `postgres-integration` (mandatory disposable PostgreSQL)
+
+Applies migrations and runs `storefront-postgres.integration.spec.ts`.
 
 The workflow is intentionally non-deploying. It must not run `kubectl`, `terraform apply`, `docker push`, or cloud-provider deployment commands.

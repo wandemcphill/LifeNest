@@ -133,10 +133,22 @@ requireMatch('infrastructure/bullmq/topology.yml', bullmq, /compose_service: wor
 requireMatch('.github/workflows/local-baseline.yml', workflow, /node scripts\/check-canon\.mjs/, 'expected canon check step');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /node scripts\/check-dependency-health\.mjs/, 'expected dependency health step');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /node scripts\/run-docker-compose-check-if-available\.mjs/, 'expected optional Compose validation step');
-requireMatch('.github/workflows/local-baseline.yml', workflow, /node scripts\/run-contracts-check-if-available\.mjs/, 'expected optional contracts typecheck step');
-requireMatch('.github/workflows/local-baseline.yml', workflow, /node scripts\/run-api-typecheck-if-available\.mjs/, 'expected optional API typecheck step');
-requireMatch('.github/workflows/local-baseline.yml', workflow, /node scripts\/run-flutter-analyze-if-available\.mjs/, 'expected optional Flutter analysis step');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /npm --workspace packages\/contracts run check/, 'expected mandatory contracts typecheck step');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /npm --workspace apps\/api run typecheck/, 'expected mandatory API typecheck step');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /subosito\/flutter-action@v2/, 'expected Flutter SDK installation step');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /flutter analyze/, 'expected mandatory Flutter analysis step');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /flutter test/, 'expected mandatory Flutter test step');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /node scripts\/build-mobile-web-release\.mjs/, 'expected mandatory mobile web JS release build step');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: commerce-pharmacy-honesty\.spec\.ts/, 'expected commerce pharmacy honesty API tests');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: payment-webhook-inbox\.spec\.ts/, 'expected payment webhook inbox API tests');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: wave20-payments-honesty\.spec\.ts/, 'expected wave20 payments honesty API tests');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: consultation-access\.spec\.ts/, 'expected consultation access API tests');
 requireNoMatch('.github/workflows/local-baseline.yml', workflow, /\b(?:kubectl|terraform\s+apply|docker\s+push|aws)\b/, 'workflow must stay local/static and avoid deployment commands');
+requireNoMatch('.github/workflows/local-baseline.yml', workflow, /run-flutter-analyze-if-available\.mjs/, 'mandatory CI must not soft-skip Flutter analysis');
+requireNoMatch('.github/workflows/local-baseline.yml', workflow, /run-mobile-ui-checks\.mjs/, 'mandatory CI must not soft-skip mobile UI checks');
+requireNoMatch('.github/workflows/local-baseline.yml', workflow, /run-mobile-web-release-dry-run-if-available\.mjs/, 'mandatory CI must not soft-skip the web release build');
+requireNoMatch('.github/workflows/local-baseline.yml', workflow, /run-api-typecheck-if-available\.mjs/, 'mandatory CI must not soft-skip API typecheck');
+requireNoMatch('.github/workflows/local-baseline.yml', workflow, /run-contracts-check-if-available\.mjs/, 'mandatory CI must not soft-skip contracts typecheck');
 scanTree('.');
 
 if (failures.length > 0) {
