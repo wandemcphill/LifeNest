@@ -4,6 +4,7 @@ import { canAdministerPlatform } from '../../common/auth/roles';
 import { ProtectedAction } from '../../common/decorators/protected-action.decorator';
 import { PilotFreezeCheck } from '../healthcare-marketplace-ops/healthcare-pilot-freeze.decorator';
 import { ConsultationService } from './consultation.service';
+import { CareCircleService } from '../care-circle/care-circle.service';
 import { BookConsultationDto } from './dto/book-consultation.dto';
 import type {
   ConsultationBooking,
@@ -20,27 +21,28 @@ interface ClinicalAccessRequestContext {
 
 @Controller('consultations')
 export class ConsultationsController {
-  constructor(private readonly consultations: ConsultationService) {}
+  constructor(
+    private readonly consultations: ConsultationService,
+    private readonly careCircle: CareCircleService,
+  ) {}
 
   @Post()
   @PilotFreezeCheck('disable_consultations')
-  book(@Body() body: BookConsultationDto, @CurrentUser() currentUser?: RequestUser) {
-    return this.consultations.bookConsultation({
-      ...body,
-      patientId: this.patientIdForWrite(body?.patientId, currentUser),
-    } as any);
+  async book(@Body() body: BookConsultationDto, @CurrentUser() currentUser?: RequestUser) {
+    const patientId = await this.patientIdForWrite(body?.patientId, currentUser);
+    const booking = this.consultations.bookConsultation({ ...body, patientId } as any);
+    return patientId === currentUser?.id ? booking : this.caregiverAppointmentSummary(booking);
   }
 
   @Get()
-  list(@Query('patientId') patientId: string | undefined, @CurrentUser() currentUser?: RequestUser) {
+  async list(@Query('patientId') patientId: string | undefined, @CurrentUser() currentUser?: RequestUser) {
     this.assertSignedInConsultationActor(currentUser);
     if (canAdministerPlatform(currentUser.role)) {
-      return patientId
-        ? this.consultations.listConsultations(patientId)
-        : this.consultations.listConsultations();
+      return patientId ? this.consultations.listConsultations(patientId) : this.consultations.listConsultations();
     }
     if (patientId && patientId !== currentUser.id) {
-      throw new ForbiddenException('You do not have access to this clinical consultation.');
+      await this.careCircle.assertPermission(patientId, currentUser.id, 'appointments');
+      return this.consultations.listConsultations(patientId).map((booking) => this.caregiverAppointmentSummary(booking));
     }
     return this.consultations.listConsultationsForActor(currentUser.id);
   }
@@ -61,11 +63,9 @@ export class ConsultationsController {
 
   @Post('holds')
   @PilotFreezeCheck('disable_consultations')
-  createSlotHold(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    return this.consultations.createSlotHold({
-      ...body,
-      patientId: this.patientIdForWrite(body?.patientId, currentUser),
-    });
+  async createSlotHold(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    const patientId = await this.patientIdForWrite(body?.patientId, currentUser);
+    return this.consultations.createSlotHold({ ...body, patientId });
   }
 
   @Get('holds')
@@ -557,12 +557,33 @@ export class ConsultationsController {
     });
   }
 
-  private patientIdForWrite(patientId?: string, currentUser?: RequestUser) {
-    if (!currentUser) {
-      return patientId;
-    }
+  private caregiverAppointmentSummary(booking: ConsultationBooking) {
+    return {
+      id: booking.id,
+      professionalId: booking.professionalId,
+      scheduledFor: booking.scheduledFor,
+      endsAt: booking.endsAt,
+      durationMinutes: booking.durationMinutes,
+      mode: booking.mode,
+      deliveryType: booking.deliveryType,
+      urgency: booking.urgency,
+      status: booking.status,
+      paymentStatus: booking.paymentStatus,
+      createdAt: booking.createdAt,
+      updatedAt: booking.updatedAt,
+    };
+  }
 
-    return canAdministerPlatform(currentUser.role) ? patientId || currentUser.id : currentUser.id;
+  private async patientIdForWrite(patientId?: string, currentUser?: RequestUser) {
+    if (!currentUser?.id) {
+      throw new ForbiddenException('Consultation booking requires a signed-in user.');
+    }
+    const targetPatientId = patientId || currentUser.id;
+    if (targetPatientId === currentUser.id || canAdministerPlatform(currentUser.role)) {
+      return targetPatientId;
+    }
+    await this.careCircle.assertPermission(targetPatientId, currentUser.id, 'appointments');
+    return targetPatientId;
   }
 
   private patientIdForRead(patientId?: string, currentUser?: RequestUser) {

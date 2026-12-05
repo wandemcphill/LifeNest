@@ -13,6 +13,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AwarenessModule } from './modules/awareness/awareness.module';
 import { CommunityModule } from './modules/community/community.module';
 import { ConsultationsModule } from './modules/consultations/consultations.module';
+import { CareCircleModule } from './modules/care-circle/care-circle.module';
 import { CreatorEconomyModule } from './modules/creator-economy/creator-economy.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { DistrictsModule } from './modules/districts/districts.module';
@@ -79,6 +80,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     ProtectedTransactionsModule,
     VisitSafetyModule,
     ConsultationsModule,
+    CareCircleModule,
     HealthcareMarketplaceOpsModule,
     CreatorEconomyModule,
     MedicalModule,

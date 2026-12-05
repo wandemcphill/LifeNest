@@ -1,0 +1,33 @@
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
+import { CareCircleService } from './care-circle.service';
+
+@Controller('care-circle')
+export class CareCircleController {
+  constructor(private readonly careCircle: CareCircleService) {}
+
+  @Post('invitations')
+  invite(@Body() body: any, @CurrentUser() user: RequestUser) {
+    return this.careCircle.invite(user.id, {
+      patientId: body?.patientId,
+      caregiverId: body?.caregiverId,
+      permissions: body?.permissions,
+      expiresAt: body?.expiresAt,
+    });
+  }
+
+  @Post('invitations/:grantId/accept')
+  accept(@Param('grantId') grantId: string, @CurrentUser() user: RequestUser) {
+    return this.careCircle.accept(user.id, grantId);
+  }
+
+  @Post('grants/:grantId/revoke')
+  revoke(@Param('grantId') grantId: string, @CurrentUser() user: RequestUser) {
+    return this.careCircle.revoke(user.id, grantId);
+  }
+
+  @Get()
+  list(@CurrentUser() user: RequestUser) {
+    return this.careCircle.list(user.id);
+  }
+}
