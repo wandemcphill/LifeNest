@@ -43,7 +43,6 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
   late Future<AvailabilitySnapshot> _availability = _load();
   ConsultationRepository? _authenticatedConsultations;
   final List<CareCircleAppointmentPatient> _appointmentPatients = [];
-  ApiClient? _ownedApiClient;
   String? _currentUserId;
   String? _selectedPatientId;
   bool _loadingPatientChoices = true;
@@ -72,7 +71,6 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
     _reason.dispose();
     _address.dispose();
     _professional.dispose();
-    _ownedApiClient?.close(force: true);
     super.dispose();
   }
 
@@ -107,12 +105,9 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
         final session = await widget.sessionStore!.read();
         if (session != null && session.accessToken.trim().isNotEmpty) {
           actorId = session.user.id;
-          _ownedApiClient = ApiClient.withBearerToken(
-            baseUri: widget.apiClient!.baseUri,
-            accessToken: session.accessToken,
-          );
-          _authenticatedConsultations = ConsultationRepository(_ownedApiClient!);
-          repository = CareCircleRepository(_ownedApiClient!);
+          widget.apiClient!.setBearerToken(session.accessToken);
+          _authenticatedConsultations = ConsultationRepository(widget.apiClient!);
+          repository = CareCircleRepository(widget.apiClient!);
         }
       } catch (_) {
         // The member can still book for their own account if the Care Circle

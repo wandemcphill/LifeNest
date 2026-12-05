@@ -28,6 +28,7 @@ class LifeNestWebSocketClient {
   Completer<void>? _connectCompleter;
   var _connectionState = LifeNestRealtimeConnectionState.disconnected;
   int _lastSequence = 0;
+  String? _accessToken;
   final LifeNestRealtimeDeduplicator _deduplicator =
       LifeNestRealtimeDeduplicator();
   final StreamController<LifeNestRealtimeMessage> _messages =
@@ -40,7 +41,16 @@ class LifeNestWebSocketClient {
     String? socketPath,
     this.transports = socketIoTransports,
     this.connectTimeout = const Duration(seconds: 20),
-  }) : socketPath = _normalizeSocketPath(socketPath ?? _pathFromUri(uri));
+    String? accessToken,
+  }) : socketPath = _normalizeSocketPath(socketPath ?? _pathFromUri(uri)),
+       _accessToken = accessToken?.trim().isEmpty == true
+           ? null
+           : accessToken?.trim();
+
+  void setAccessToken(String? accessToken) {
+    final token = accessToken?.trim() ?? '';
+    _accessToken = token.isEmpty ? null : token;
+  }
 
   Stream<LifeNestRealtimeMessage> get messages => _messages.stream;
 
@@ -319,6 +329,14 @@ class LifeNestWebSocketClient {
 
     if (uri.queryParameters.isNotEmpty) {
       builder = builder.setQuery(uri.queryParameters);
+    }
+
+    final token = _accessToken;
+    if (token != null && token.isNotEmpty) {
+      builder = builder.setAuth({'token': token});
+      builder = builder.setExtraHeaders({
+        'authorization': 'Bearer $token',
+      });
     }
 
     return builder.build();

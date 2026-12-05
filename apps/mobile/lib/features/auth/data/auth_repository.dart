@@ -315,6 +315,17 @@ class LifeNestAuthSession {
       nextActions: ApiJson.stringList(json['nextActions']),
     );
   }
+
+  Map<String, Object?> toJson() {
+    return {
+      'accessToken': accessToken,
+      'refreshToken': refreshToken,
+      'user': user.toJson(),
+      'session': session.toJson(),
+      if (trustedDevice != null) 'trustedDevice': trustedDevice!.toJson(),
+      'nextActions': nextActions,
+    };
+  }
 }
 
 class LifeNestAuthUser {
@@ -352,6 +363,20 @@ class LifeNestAuthUser {
       continuityScore: ApiJson.intValue(json['continuityScore']),
       verificationStatus: ApiJson.optionalString(json['verificationStatus']),
     );
+  }
+
+  Map<String, Object?> toJson() {
+    return {
+      'id': id,
+      'email': email,
+      if (phoneNumber != null) 'phoneNumber': phoneNumber,
+      'fullName': fullName,
+      'role': role,
+      'verified': verified,
+      'trustState': trustState,
+      'continuityScore': continuityScore,
+      if (verificationStatus != null) 'verificationStatus': verificationStatus,
+    };
   }
 }
 
@@ -391,6 +416,20 @@ class LifeNestRefreshSession {
       pinVerifiedAt: ApiJson.optionalString(json['pinVerifiedAt']),
     );
   }
+
+  Map<String, Object?> toJson() {
+    return {
+      'id': id,
+      'userId': userId,
+      if (deviceId != null) 'deviceId': deviceId,
+      'expiresAt': expiresAt,
+      'active': active,
+      'trusted': trusted,
+      'biometricEnabled': biometricEnabled,
+      'suspiciousScore': suspiciousScore,
+      if (pinVerifiedAt != null) 'pinVerifiedAt': pinVerifiedAt,
+    };
+  }
 }
 
 class LifeNestTrustedDeviceSnapshot {
@@ -419,6 +458,17 @@ class LifeNestTrustedDeviceSnapshot {
       trustState: ApiJson.stringValue(json['trustState'], 'new_device'),
       suspiciousScore: ApiJson.intValue(json['suspiciousScore']),
     );
+  }
+
+  Map<String, Object?> toJson() {
+    return {
+      'deviceId': deviceId,
+      'installId': installId,
+      'trusted': trusted,
+      'biometricEnabled': biometricEnabled,
+      'trustState': trustState,
+      'suspiciousScore': suspiciousScore,
+    };
   }
 }
 

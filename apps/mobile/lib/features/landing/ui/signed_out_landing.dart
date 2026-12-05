@@ -4,6 +4,7 @@ import 'package:lifenest_design_system/districts/district_registry.dart';
 
 import 'lifenest_video_hero.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../auth/data/auth_session_controller.dart';
 import '../../../core/providers/lifenest_providers.dart';
 import '../../../navigation/app_shell.dart';
 
@@ -11,7 +12,7 @@ class LifeNestEntryGate extends StatefulWidget {
   const LifeNestEntryGate({
     super.key,
     required this.providers,
-    this.notificationUserId = 'demo-user',
+    this.notificationUserId = '',
     this.startSignedIn = false,
   });
 
@@ -25,34 +26,76 @@ class LifeNestEntryGate extends StatefulWidget {
 
 class _LifeNestEntryGateState extends State<LifeNestEntryGate> {
   LifeNestAuthSession? _session;
+  late final Future<void> _bootstrap;
+
+  @override
+  void initState() {
+    super.initState();
+    _bootstrap = _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    if (widget.startSignedIn) {
+      return;
+    }
+    final controller = widget.providers.read(
+      widget.providers.authSessionController,
+    );
+    final restored = await controller.restore();
+    if (!mounted) return;
+    setState(() {
+      _session = restored;
+    });
+  }
+
+  Future<void> _handleSignedIn(LifeNestAuthSession session) async {
+    final controller = widget.providers.read(
+      widget.providers.authSessionController,
+    );
+    await controller.applySession(session);
+    if (!mounted) return;
+    setState(() {
+      _session = session;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final stored = widget.providers
-        .read(widget.providers.authSessionStore)
-        .current;
-    final session = _session ?? stored;
-    if (widget.startSignedIn || session != null) {
-      return AppShell(
-        providers: widget.providers,
-        notificationUserId: session?.user.id ?? widget.notificationUserId,
-        accountId: session?.user.id,
-        accountName: session?.user.fullName,
-        initialDistrict: session == null ? DistrictRegistry.vively : null,
-      );
-    }
+    return FutureBuilder<void>(
+      future: _bootstrap,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            backgroundColor: Color(0xFF14120F),
+            body: Center(
+              child: CircularProgressIndicator(color: Color(0xFFF6F4F0)),
+            ),
+          );
+        }
 
-    return SignedOutLanding(
-      repository: LifeNestAuthRepository(
-        widget.providers.read(widget.providers.apiClient),
-      ),
-      onSignedIn: (signedIn) {
-        widget.providers
-            .read(widget.providers.authSessionStore)
-            .write(signedIn);
-        setState(() {
-          _session = signedIn;
-        });
+        final session = _session;
+        if (widget.startSignedIn || session != null) {
+          final previewOnly = widget.startSignedIn && session == null;
+          final previewAccountId = widget.notificationUserId.trim().isEmpty
+              ? 'preview-user'
+              : widget.notificationUserId.trim();
+          final accountId = session?.user.id ??
+              (previewOnly ? previewAccountId : null);
+          return AppShell(
+            providers: widget.providers,
+            notificationUserId: accountId ?? '',
+            accountId: accountId == 'demo-user' ? null : accountId,
+            accountName: session?.user.fullName,
+            initialDistrict: session == null ? DistrictRegistry.vively : null,
+          );
+        }
+
+        return SignedOutLanding(
+          controller: widget.providers.read(
+            widget.providers.authSessionController,
+          ),
+          onSignedIn: _handleSignedIn,
+        );
       },
     );
   }
@@ -61,12 +104,14 @@ class _LifeNestEntryGateState extends State<LifeNestEntryGate> {
 class SignedOutLanding extends StatefulWidget {
   const SignedOutLanding({
     super.key,
-    required this.repository,
+    required this.controller,
     required this.onSignedIn,
+    @Deprecated('Use controller instead') this.repository,
   });
 
-  final LifeNestAuthRepository repository;
+  final LifeNestAuthSessionController controller;
   final ValueChanged<LifeNestAuthSession> onSignedIn;
+  final LifeNestAuthRepository? repository;
 
   @override
   State<SignedOutLanding> createState() => _SignedOutLandingState();
@@ -107,7 +152,7 @@ class _SignedOutLandingState extends State<SignedOutLanding> {
     });
     try {
       final session = _creating
-          ? await widget.repository.register(
+          ? await widget.controller.register(
               LifeNestRegisterRequest(
                 email: _email.text.trim(),
                 password: _password.text,
@@ -126,7 +171,7 @@ class _SignedOutLandingState extends State<SignedOutLanding> {
                 ],
               ),
             )
-          : await widget.repository.login(
+          : await widget.controller.login(
               LifeNestLoginRequest(
                 email: _email.text.trim(),
                 password: _password.text,

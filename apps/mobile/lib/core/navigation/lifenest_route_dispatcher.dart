@@ -257,7 +257,7 @@ class LifeNestRouteDispatcher {
 
   static Route<dynamic> Function(RouteSettings) onGenerateRouteWithProviders(
     LifeNestProviders providers, {
-    String notificationUserId = 'demo-user',
+    String notificationUserId = '',
   }) {
     return onGenerateRouteWithDependencies(
       LifeNestRouteDependencies.fromProviders(
@@ -350,7 +350,7 @@ class LifeNestRouteDispatcher {
       final providers = dependencies?.providers ?? _defaultProviders;
       return LifeNestEntryGate(
         providers: providers,
-        notificationUserId: dependencies?.notificationUserId ?? 'demo-user',
+        notificationUserId: dependencies?.notificationUserId ?? '',
         startSignedIn: dependencies?.startSignedIn ?? false,
       );
     }
@@ -1202,7 +1202,7 @@ class LifeNestRouteDependencies {
     ProtectedTransactionsRepository? protectedTransactionsRepository,
     HospitalReviewQueueRepository? hospitalReviewQueueRepository,
     MessagesRepository? messagesRepository,
-    this.notificationUserId = 'demo-user',
+    this.notificationUserId = '',
     this.healthcareProviderProfessionalId = 'professional:demo',
     this.startSignedIn = false,
     this.nextGenRepository,
@@ -1220,7 +1220,7 @@ class LifeNestRouteDependencies {
 
   factory LifeNestRouteDependencies.fromProviders(
     LifeNestProviders providers, {
-    String notificationUserId = 'demo-user',
+    String notificationUserId = '',
     bool startSignedIn = false,
   }) {
     return LifeNestRouteDependencies(

@@ -25,7 +25,7 @@ class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     LifeNestProviders? providers,
-    this.notificationUserId = 'demo-user',
+    this.notificationUserId = '',
     this.accountId,
     this.accountName,
     this.initialDistrict,
