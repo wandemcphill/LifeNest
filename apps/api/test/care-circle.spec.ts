@@ -35,7 +35,10 @@ function fixture() {
     ['guardian-1', { id: 'guardian-1', isMinor: false, guardianId: null }],
   ]);
   const prisma = {
-    user: {\n      findUnique: async ({ where }: any) => [...users.values()].find((user: any) => (where.id != null && user.id === where.id) || (where.email != null && user.email === where.email)) || null,\n      findMany: async ({ where }: any) => [...users.values()].filter((user: any) => user.guardianId === where.guardianId && user.isMinor === where.isMinor),\n    },
+    user: {
+      findUnique: async ({ where }: any) => [...users.values()].find((user: any) => (where.id != null && user.id === where.id) || (where.email != null && user.email === where.email)) || null,
+      findMany: async ({ where }: any) => [...users.values()].filter((user: any) => user.guardianId === where.guardianId && user.isMinor === where.isMinor),
+    },
     caregiverAccessGrant: {
       findUnique: async ({ where }: any) => grants.get(where.id || where.patientId_caregiverId.patientId + ':' + where.patientId_caregiverId.caregiverId) || null,
       findFirst: async ({ where }: any) => {
