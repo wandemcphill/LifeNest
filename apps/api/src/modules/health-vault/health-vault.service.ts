@@ -154,16 +154,36 @@ export class HealthVaultService {
   }
 
   async removeSavedReel(ownerUserId: string, id: string) {
+    return this.removeEntry(ownerUserId, id, 'saved_reel');
+  }
+
+  async removeSavedAiExplanation(ownerUserId: string, id: string) {
+    return this.removeEntry(ownerUserId, id, 'saved_ai_explanation');
+  }
+
+  async removeReportMetadata(ownerUserId: string, id: string) {
+    return this.removeEntry(ownerUserId, id, 'report_metadata');
+  }
+
+  async removeMilestone(ownerUserId: string, id: string) {
+    return this.removeEntry(ownerUserId, id, 'milestone');
+  }
+
+  private async removeEntry(
+    ownerUserId: string,
+    id: string,
+    entryType: 'saved_reel' | 'saved_ai_explanation' | 'report_metadata' | 'milestone',
+  ) {
     const ownerId = this.ownerKey(ownerUserId);
     this.assertEncryptionConfigured();
     const db = this.prisma as any;
     await db.$transaction(async (tx: any) => {
       const removed = await tx.healthVaultEntry.updateMany({
-        where: { id, ownerId, entryType: 'saved_reel', deletedAt: null },
+        where: { id, ownerId, entryType, deletedAt: null },
         data: { deletedAt: new Date(), updatedAt: new Date() },
       });
       if (removed.count !== 1) {
-        throw new NotFoundException('Saved reel was not found.');
+        throw new NotFoundException('Health Vault entry was not found.');
       }
       await tx.auditLog.create({
         data: {
@@ -171,7 +191,7 @@ export class HealthVaultService {
           action: 'health_vault.entry_deleted',
           entityId: id,
           entityType: 'health_vault_entry',
-          metadata: { entryType: 'saved_reel' },
+          metadata: { entryType },
         },
       });
     });
