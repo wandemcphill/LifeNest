@@ -89,3 +89,52 @@ jobs:
 
       - name: Flutter mobile UI checks when available
         run: node scripts/run-mobile-ui-checks.mjs
+
+  postgres-integration:
+    name: Disposable PostgreSQL commerce and Health Vault integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lifenest
+          POSTGRES_PASSWORD: lifenest
+          POSTGRES_DB: lifenest_integration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lifenest -d lifenest_integration_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://lifenest:lifenest@localhost:5432/lifenest_integration_test?schema=public
+      LIFENEST_TEST_DATABASE_NAME: lifenest_integration_test
+      LIFENEST_POSTGRES_INTEGRATION: "1"
+      LIFENEST_HEALTH_VAULT_ACTIVE_KEY_ID: v1
+      LIFENEST_HEALTH_VAULT_KEY_V1: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+
+      - name: Apply migrations to disposable PostgreSQL
+        run: npm exec --workspace apps/api -- prisma migrate deploy --schema src/database/prisma/schema.prisma
+
+      - name: Run real PostgreSQL integration tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: storefront-postgres.integration.spec.ts
+

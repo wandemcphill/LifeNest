@@ -111,11 +111,11 @@ CREATE INDEX "ConsultationClinicalEmergencyAccessGrant_patientId_status_idx" ON 
 CREATE INDEX "ConsultationClinicalEmergencyAccessGrant_consultationId_status_idx" ON "ConsultationClinicalEmergencyAccessGrant"("consultationId", "status");
 CREATE UNIQUE INDEX "ConsultationClinicalEmergencyAccessGrant_actorId_idempotencyKey_key" ON "ConsultationClinicalEmergencyAccessGrant"("actorId", "idempotencyKey");
 
-CREATE INDEX "ConsultationClinicalDataGovernanceRequest_patientId_requestType_createdAt_idx" ON "ConsultationClinicalDataGovernanceRequest"("patientId", "requestType", "createdAt");
+CREATE INDEX "CCDGReq_patient_req_created_idx" ON "ConsultationClinicalDataGovernanceRequest"("patientId", "requestType", "createdAt");
 CREATE INDEX "ConsultationClinicalDataGovernanceRequest_actorId_createdAt_idx" ON "ConsultationClinicalDataGovernanceRequest"("actorId", "createdAt");
-CREATE UNIQUE INDEX "ConsultationClinicalDataGovernanceRequest_patientId_requestType_idempotencyKey_key" ON "ConsultationClinicalDataGovernanceRequest"("patientId", "requestType", "idempotencyKey");
+CREATE UNIQUE INDEX "CCDGReq_patient_req_idem_key" ON "ConsultationClinicalDataGovernanceRequest"("patientId", "requestType", "idempotencyKey");
 
-CREATE INDEX "ConsultationClinicalAttachmentAccessGrant_attachmentId_actorId_createdAt_idx" ON "ConsultationClinicalAttachmentAccessGrant"("attachmentId", "actorId", "createdAt");
+CREATE INDEX "CCAttachGrant_attach_actor_created_idx" ON "ConsultationClinicalAttachmentAccessGrant"("attachmentId", "actorId", "createdAt");
 CREATE INDEX "ConsultationClinicalAttachmentAccessGrant_patientId_createdAt_idx" ON "ConsultationClinicalAttachmentAccessGrant"("patientId", "createdAt");
 CREATE INDEX "ConsultationClinicalAttachmentAccessGrant_signedUrlExpiresAt_idx" ON "ConsultationClinicalAttachmentAccessGrant"("signedUrlExpiresAt");
-CREATE UNIQUE INDEX "ConsultationClinicalAttachmentAccessGrant_attachmentId_actorId_idempotencyKey_key" ON "ConsultationClinicalAttachmentAccessGrant"("attachmentId", "actorId", "idempotencyKey");
+CREATE UNIQUE INDEX "CCAttachGrant_attach_actor_idem_key" ON "ConsultationClinicalAttachmentAccessGrant"("attachmentId", "actorId", "idempotencyKey");
