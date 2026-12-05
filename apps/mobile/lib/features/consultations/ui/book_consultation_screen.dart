@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
+import '../../../core/network/api_client.dart';
+import '../../auth/data/auth_session_controller.dart';
+import '../../care_circle/data/care_circle_repository.dart';
+
 import '../data/consultation_repository.dart';
 import 'care_paper.dart';
 
@@ -10,11 +14,19 @@ class BookConsultationScreen extends StatefulWidget {
     this.professionalId,
     this.patientId,
     this.repository,
+    this.apiClient,
+    this.sessionStore,
+    this.careCircleRepository,
+    this.currentUserId,
   });
 
   final String? professionalId;
   final String? patientId;
   final ConsultationRepository? repository;
+  final ApiClient? apiClient;
+  final LifeNestAuthSessionStore? sessionStore;
+  final CareCircleRepository? careCircleRepository;
+  final String? currentUserId;
 
   @override
   State<BookConsultationScreen> createState() => _BookConsultationScreenState();
@@ -27,11 +39,26 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
     text: _initialProfessionalId,
   );
   late Future<AvailabilitySnapshot> _availability = _load();
+  late final Future<void> _patientChoicesLoad;
+  final List<CareCircleAppointmentPatient> _appointmentPatients = [];
+  ApiClient? _ownedApiClient;
+  String? _currentUserId;
+  String? _selectedPatientId;
+  bool _loadingPatientChoices = true;
+  String? _patientChoiceError;
   String _mode = 'video';
   String _deliveryType = 'remote';
   int _selectedSlot = 0;
   bool _submitting = false;
   String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentUserId = widget.currentUserId ?? widget.patientId;
+    _selectedPatientId = widget.patientId;
+    _patientChoicesLoad = _loadAppointmentPatients();
+  }
 
   String get _initialProfessionalId {
     final id = widget.professionalId?.trim() ?? '';
@@ -43,6 +70,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
     _reason.dispose();
     _address.dispose();
     _professional.dispose();
+    _ownedApiClient?.close(force: true);
     super.dispose();
   }
 
@@ -55,6 +83,65 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
       professionalId: _professional.text.trim(),
       deliveryType: _deliveryType,
     );
+  }
+
+  Future<void> _loadAppointmentPatients() async {
+    CareCircleRepository? repository = widget.careCircleRepository;
+    var actorId = _currentUserId;
+    if (repository == null &&
+        widget.apiClient != null &&
+        widget.sessionStore != null) {
+      try {
+        final session = await widget.sessionStore!.read();
+        if (session != null && session.accessToken.trim().isNotEmpty) {
+          actorId = session.user.id;
+          _ownedApiClient = ApiClient.withBearerToken(
+            baseUri: widget.apiClient!.baseUri,
+            accessToken: session.accessToken,
+          );
+          repository = CareCircleRepository(_ownedApiClient!);
+        }
+      } catch (_) {
+        // The member can still book for their own account if the Care Circle
+        // patient-choice endpoint is unavailable.
+      }
+    }
+
+    if (repository == null) {
+      if (!mounted) return;
+      setState(() {
+        _currentUserId = actorId;
+        _loadingPatientChoices = false;
+      });
+      return;
+    }
+
+    try {
+      final options = await repository.listAppointmentPatients();
+      if (!mounted) return;
+      final self = options.where((item) => item.relationship == 'self');
+      final selfId = self.isNotEmpty ? self.first.id : actorId;
+      final requestedId = _selectedPatientId;
+      setState(() {
+        _currentUserId = actorId ?? selfId;
+        _appointmentPatients
+          ..clear()
+          ..addAll(options);
+        _selectedPatientId = options.any((item) => item.id == requestedId)
+            ? requestedId
+            : selfId;
+        _loadingPatientChoices = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _currentUserId = actorId;
+        _loadingPatientChoices = false;
+        _patientChoiceError =
+            'Dependent booking choices could not be loaded. You can still book for yourself.';
+        _selectedPatientId = actorId ?? widget.patientId;
+      });
+    }
   }
 
   Future<void> _book(List<ConsultationSlot> slots) async {
@@ -80,7 +167,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
       final booked = await repository.book(
         BookConsultationCommand(
           professionalId: _professional.text.trim(),
-          patientId: widget.patientId,
+          patientId: _selectedPatientId ?? widget.patientId,
           scheduledFor: slot.startsAt,
           mode: _deliveryType == 'home_visit' ? 'in_person' : _mode,
           deliveryType: _deliveryType,
@@ -91,6 +178,17 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
         ),
       );
       if (!mounted) {
+        return;
+      }
+      final selectedPatientId = _selectedPatientId ?? widget.patientId;
+      final currentUserId = _currentUserId ?? widget.currentUserId ?? widget.patientId;
+      if (selectedPatientId != null &&
+          currentUserId != null &&
+          selectedPatientId != currentUserId) {
+        setState(() {
+          _message =
+              'Appointment requested for ${_selectedPatientName}. You can follow its schedule in Family Care.';
+        });
         return;
       }
       openCareRoute(
@@ -133,6 +231,46 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
             const SizedBox(height: 16),
             careSourceStatus(availability.source, loading: loading),
             const SizedBox(height: 16),
+            if (_appointmentPatients.length > 1) ...[
+              DropdownButtonFormField<String>(
+                value: _selectedPatientId,
+                decoration: const InputDecoration(
+                  labelText: 'Booking for',
+                  labelStyle: TextStyle(color: careInk),
+                  helperText: 'Only patients you are authorized to book for appear here.',
+                ),
+                items: [
+                  for (final patient in _appointmentPatients)
+                    DropdownMenuItem<String>(
+                      value: patient.id,
+                      child: Text(
+                        '${patient.displayName} · ${switch (patient.relationship) {
+                          'self' => 'You',
+                          'dependent' => 'Dependent',
+                          _ => 'Caregiver access',
+                        }}',
+                      ),
+                    ),
+                ],
+                onChanged: _submitting
+                    ? null
+                    : (patientId) => setState(() {
+                          _selectedPatientId = patientId;
+                          _message = null;
+                        }),
+              ),
+              const SizedBox(height: 12),
+            ] else if (_loadingPatientChoices) ...[
+              const LinearProgressIndicator(),
+              const SizedBox(height: 12),
+            ],
+            if (_patientChoiceError != null) ...[
+              Text(
+                _patientChoiceError!,
+                style: const TextStyle(color: careMuted, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _professional,
               style: const TextStyle(color: careInk),
