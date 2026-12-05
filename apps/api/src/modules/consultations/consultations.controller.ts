@@ -11,6 +11,7 @@ import type {
   ConsultationClinicalAttachmentRecord,
   ConsultationLabTestOrder,
   ConsultationPrescription,
+  ConsultationSlotHold,
 } from './consultation.service';
 
 interface ClinicalAccessRequestContext {
@@ -51,7 +52,7 @@ export class ConsultationsController {
   }
 
   @Get('availability')
-  availability(@Query() query: any) {
+  async availability(@Query() query: any) {
     return this.consultations.listAvailability({
       ...query,
       durationMinutes: query.durationMinutes ? Number(query.durationMinutes) : undefined,
@@ -68,26 +69,30 @@ export class ConsultationsController {
   @PilotFreezeCheck('disable_consultations')
   async createSlotHold(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
     const patientId = await this.patientIdForWrite(body?.patientId, currentUser);
-    return await this.consultations.createSlotHold({ ...body, patientId });
+    const hold = await this.consultations.createSlotHold({ ...body, patientId });
+    return this.presentHold(hold, currentUser);
   }
 
   @Get('holds')
-  listSlotHolds(@Query('patientId') patientId?: string, @CurrentUser() currentUser?: RequestUser) {
-    return this.consultations.listSlotHolds(this.patientIdForRead(patientId, currentUser));
+  async listSlotHolds(@Query('patientId') patientId?: string, @CurrentUser() currentUser?: RequestUser) {
+    const targetPatientId = await this.patientIdForHoldRead(patientId, currentUser);
+    const holds = await this.consultations.listSlotHolds(targetPatientId);
+    return holds.map((hold) => this.presentHold(hold, currentUser));
   }
 
   @Post('holds/:holdId/release')
-  releaseSlotHold(
+  async releaseSlotHold(
     @Param('holdId') holdId: string,
     @Body('reason') reason?: string,
     @CurrentUser() currentUser?: RequestUser,
   ) {
-    this.assertCanManageHold(holdId, currentUser);
-    return this.consultations.releaseSlotHold(holdId, reason);
+    await this.assertCanManageHold(holdId, currentUser);
+    const released = await this.consultations.releaseSlotHold(holdId, reason);
+    return this.presentHold(released, currentUser);
   }
 
   @Post('availability/check')
-  checkAvailability(@Body() body: any) {
+  async checkAvailability(@Body() body: any) {
     return this.consultations.checkAvailability({
       ...body,
       scheduledFor: body?.scheduledFor || body?.startsAt,
@@ -371,14 +376,20 @@ export class ConsultationsController {
   }
 
   @Get(':id')
-  get(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
-    return this.requireParticipantBooking(id, currentUser);
+  async get(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    const access = await this.requireParticipantBooking(id, currentUser, {
+      allowAppointmentCaregiver: true,
+    });
+    return access.redacted ? this.caregiverAppointmentSummary(access.booking) : access.booking;
   }
 
   @Post(':id/confirm')
   async confirm(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
-    this.requireParticipantBooking(id, currentUser);
-    return this.consultations.confirmConsultation(id);
+    const access = await this.requireParticipantBooking(id, currentUser, {
+      allowAppointmentCaregiver: true,
+    });
+    const updated = await this.consultations.confirmConsultation(id);
+    return access.redacted ? this.caregiverAppointmentSummary(updated) : updated;
   }
 
   @Post(':id/pay')
@@ -390,15 +401,15 @@ export class ConsultationsController {
 
   @Post(':id/start')
   @ProtectedAction({ purpose: 'consultation_start' })
-  start(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
-    this.requireProfessionalBooking(id, currentUser);
+  async start(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    await this.requireProfessionalBooking(id, currentUser);
     return this.consultations.startConsultation(id);
   }
 
   @Post(':id/complete')
   @ProtectedAction({ purpose: 'consultation_complete' })
-  complete(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
-    this.requireProfessionalBooking(id, currentUser);
+  async complete(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    await this.requireProfessionalBooking(id, currentUser);
     return this.consultations.completeConsultation(id);
   }
 
@@ -408,8 +419,11 @@ export class ConsultationsController {
     @Body('reason') reason?: string,
     @CurrentUser() currentUser?: RequestUser,
   ) {
-    this.requireParticipantBooking(id, currentUser);
-    return this.consultations.cancelConsultation(id, reason);
+    const access = await this.requireParticipantBooking(id, currentUser, {
+      allowAppointmentCaregiver: true,
+    });
+    const updated = await this.consultations.cancelConsultation(id, reason);
+    return access.redacted ? this.caregiverAppointmentSummary(updated) : updated;
   }
 
   @Post(':id/reschedule')
@@ -418,8 +432,11 @@ export class ConsultationsController {
     @Body('scheduledFor') scheduledFor: string,
     @CurrentUser() currentUser?: RequestUser,
   ) {
-    this.requireParticipantBooking(id, currentUser);
-    return this.consultations.rescheduleConsultation(id, scheduledFor);
+    const access = await this.requireParticipantBooking(id, currentUser, {
+      allowAppointmentCaregiver: true,
+    });
+    const updated = await this.consultations.rescheduleConsultation(id, scheduledFor);
+    return access.redacted ? this.caregiverAppointmentSummary(updated) : updated;
   }
 
   @Post(':id/prescriptions')
@@ -571,10 +588,39 @@ export class ConsultationsController {
       deliveryType: booking.deliveryType,
       urgency: booking.urgency,
       status: booking.status,
-      paymentStatus: booking.paymentStatus,
       createdAt: booking.createdAt,
       updatedAt: booking.updatedAt,
     };
+  }
+
+  private caregiverHoldSummary(hold: ConsultationSlotHold) {
+    return {
+      id: hold.id,
+      patientId: hold.patientId,
+      professionalId: hold.professionalId,
+      serviceOfferingId: hold.serviceOfferingId,
+      startsAt: hold.startsAt,
+      endsAt: hold.endsAt,
+      durationMinutes: hold.durationMinutes,
+      mode: hold.mode,
+      deliveryType: hold.deliveryType,
+      urgency: hold.urgency,
+      status: hold.status,
+      expiresAt: hold.expiresAt,
+      createdAt: hold.createdAt,
+      updatedAt: hold.updatedAt,
+    };
+  }
+
+  private presentHold(hold: ConsultationSlotHold, currentUser?: RequestUser) {
+    if (
+      !currentUser ||
+      hold.patientId === currentUser.id ||
+      canAdministerPlatform(currentUser.role)
+    ) {
+      return hold;
+    }
+    return this.caregiverHoldSummary(hold);
   }
 
   private async patientIdForWrite(patientId?: string, currentUser?: RequestUser) {
@@ -589,12 +635,19 @@ export class ConsultationsController {
     return targetPatientId;
   }
 
-  private patientIdForRead(patientId?: string, currentUser?: RequestUser) {
+  private async patientIdForHoldRead(patientId?: string, currentUser?: RequestUser) {
     if (!currentUser) {
       return patientId;
     }
-
-    return canAdministerPlatform(currentUser.role) ? patientId : currentUser.id;
+    if (canAdministerPlatform(currentUser.role)) {
+      return patientId;
+    }
+    const targetPatientId = patientId || currentUser.id;
+    if (targetPatientId === currentUser.id) {
+      return targetPatientId;
+    }
+    await this.careCircle.assertAppointmentPermission(targetPatientId, currentUser.id);
+    return targetPatientId;
   }
 
   private assertSignedInConsultationActor(
@@ -605,39 +658,48 @@ export class ConsultationsController {
     }
   }
 
-  private requireParticipantBooking(id: string, currentUser?: RequestUser): ConsultationBooking {
+  private async requireParticipantBooking(
+    id: string,
+    currentUser?: RequestUser,
+    options?: { allowAppointmentCaregiver?: boolean },
+  ): Promise<{ booking: ConsultationBooking; redacted: boolean }> {
     this.assertSignedInConsultationActor(currentUser);
-    const booking = this.consultations.getConsultation(id);
+    const booking = await this.consultations.getConsultationAuthoritative(id);
     if (!booking) {
       throw new NotFoundException('Consultation was not found.');
     }
     if (
-      currentUser.id !== booking.patientId &&
-      currentUser.id !== booking.professionalId &&
-      !canAdministerPlatform(currentUser.role)
+      currentUser.id === booking.patientId ||
+      currentUser.id === booking.professionalId ||
+      canAdministerPlatform(currentUser.role)
     ) {
-      throw new ForbiddenException('You do not have access to this clinical consultation.');
+      return { booking, redacted: false };
     }
-    return booking;
+    if (options?.allowAppointmentCaregiver) {
+      await this.careCircle.assertAppointmentPermission(booking.patientId, currentUser.id);
+      return { booking, redacted: true };
+    }
+    throw new ForbiddenException('You do not have access to this clinical consultation.');
   }
 
-  private requireProfessionalBooking(id: string, currentUser?: RequestUser): ConsultationBooking {
-    const booking = this.requireParticipantBooking(id, currentUser);
-    if (currentUser?.id !== booking.professionalId) {
+  private async requireProfessionalBooking(id: string, currentUser?: RequestUser): Promise<ConsultationBooking> {
+    const access = await this.requireParticipantBooking(id, currentUser);
+    if (currentUser?.id !== access.booking.professionalId) {
       throw new ForbiddenException('Only the consultation provider can perform this clinical action.');
     }
-    return booking;
+    return access.booking;
   }
 
-  private assertCanManageHold(holdId: string, currentUser?: RequestUser) {
+  private async assertCanManageHold(holdId: string, currentUser?: RequestUser) {
     if (!currentUser || canAdministerPlatform(currentUser.role)) {
       return;
     }
 
-    const hold = this.consultations.getSlotHold(holdId);
-    if (hold.patientId !== currentUser.id) {
-      throw new ForbiddenException('You do not have access to this consultation hold.');
+    const hold = await this.consultations.getSlotHoldAuthoritative(holdId);
+    if (hold.patientId === currentUser.id) {
+      return;
     }
+    await this.careCircle.assertAppointmentPermission(hold.patientId, currentUser.id);
   }
 
   private async assertCanAccessPatientContinuity(

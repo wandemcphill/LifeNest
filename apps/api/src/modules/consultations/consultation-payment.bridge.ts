@@ -10,12 +10,13 @@ export class ConsultationPaymentBridge implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    this.payments?.registerConsultationPaidHandler((consultationId) => {
-      if (!this.consultations.getConsultation(consultationId)) {
+    this.payments?.registerConsultationPaidHandler(async (consultationId) => {
+      const booking = await this.consultations.getConsultationAuthoritative(consultationId);
+      if (!booking) {
         return;
       }
 
-      this.consultations.markConsultationPaid(consultationId);
+      await this.consultations.markConsultationPaid(consultationId);
     });
   }
 }

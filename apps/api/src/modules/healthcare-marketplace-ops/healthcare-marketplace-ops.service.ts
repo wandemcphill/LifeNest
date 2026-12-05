@@ -191,23 +191,26 @@ export class HealthcareMarketplaceOpsService {
     );
   }
 
-  runStaleSlotHoldReleaseJob(
+  async runStaleSlotHoldReleaseJob(
     input: StaleSlotHoldReleaseJobInput = {},
-  ): HealthcareMarketplaceOpsJobResult<StaleSlotHoldReleaseItem> {
+  ): Promise<HealthcareMarketplaceOpsJobResult<StaleSlotHoldReleaseItem>> {
     const now = this.resolveNow(input.now);
     const threshold = this.addMinutes(
       now,
       -this.clampInteger(input.graceMinutes, 0, 0, 24 * 60),
     );
     const dryRun = input.dryRun === true;
-    const holds = this.consultations.listSlotHolds(input.patientId);
+    const holds = await this.consultations.listSlotHolds(input.patientId);
     const candidates = this.limit(
       holds
         .filter((hold) => this.isStaleHold(hold, threshold))
         .sort((left, right) => this.sortByIso(left.expiresAt, right.expiresAt)),
       input.limit,
     );
-    const items = candidates.map((hold) => this.releaseStaleHold(hold, dryRun));
+    const items = [];
+    for (const hold of candidates) {
+      items.push(await this.releaseStaleHold(hold, dryRun));
+    }
 
     return this.result(
       HEALTHCARE_MARKETPLACE_OPS_JOB_NAMES.staleSlotHoldRelease,
@@ -263,7 +266,7 @@ export class HealthcareMarketplaceOpsService {
     );
   }
 
-  runAllHealthcareMarketplaceOps(input: HealthcareMarketplaceOpsRunAllInput = {}) {
+  async runAllHealthcareMarketplaceOps(input: HealthcareMarketplaceOpsRunAllInput = {}) {
     return Object.freeze({
       credentialExpiryReminders: this.runCredentialExpiryReminderJob(
         input.credentialExpiryReminders,
@@ -271,7 +274,7 @@ export class HealthcareMarketplaceOpsService {
       badgeRevocationOnExpiry: this.runBadgeRevocationOnExpiryJob(
         input.badgeRevocationOnExpiry,
       ),
-      staleSlotHoldRelease: this.runStaleSlotHoldReleaseJob(
+      staleSlotHoldRelease: await this.runStaleSlotHoldReleaseJob(
         input.staleSlotHoldRelease,
       ),
       availabilityCleanup: this.runAvailabilityCleanupJob(input.availabilityCleanup),
@@ -389,10 +392,10 @@ export class HealthcareMarketplaceOpsService {
     }
   }
 
-  private releaseStaleHold(
+  private async releaseStaleHold(
     hold: ConsultationSlotHold,
     dryRun: boolean,
-  ): StaleSlotHoldReleaseItem {
+  ): Promise<StaleSlotHoldReleaseItem> {
     const base = {
       holdId: hold.id,
       patientId: hold.patientId,
@@ -415,7 +418,7 @@ export class HealthcareMarketplaceOpsService {
     }
 
     try {
-      const updated = this.consultations.releaseSlotHold(
+      const updated = await this.consultations.releaseSlotHold(
         hold.id,
         'stale_slot_hold_release',
       );

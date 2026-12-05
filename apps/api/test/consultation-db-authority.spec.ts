@@ -20,8 +20,10 @@ const { ConsultationService } = require('../src/modules/consultations/consultati
 
 class RecordingPersistence {
   readonly consultations = new Map<string, any>();
+  readonly holds = new Map<string, any>();
   failNext = false;
   skipNext = false;
+  failHoldNext = false;
 
   async persistConsultationBooking(booking: any) {
     if (this.skipNext) {
@@ -37,13 +39,33 @@ class RecordingPersistence {
   }
 
   async persistSlotHold(hold: any) {
+    if (this.failHoldNext) {
+      this.failHoldNext = false;
+      throw new Error('forced_hold_persist_failure');
+    }
+    this.holds.set(hold.id, { ...hold });
     return { persisted: true };
   }
 
-  async listConsultationBookings({ patientId }: { patientId?: string } = {}) {
-    return [...this.consultations.values()].filter(
-      (row) => !patientId || row.patientId === patientId,
-    );
+  async listConsultationBookings({
+    patientId,
+    professionalId,
+  }: { patientId?: string; professionalId?: string } = {}) {
+    return [...this.consultations.values()].filter((row) => {
+      if (patientId && row.patientId !== patientId) return false;
+      if (professionalId && row.professionalId !== professionalId) return false;
+      return true;
+    });
+  }
+
+  async findConsultationBooking(id: string) {
+    const row = this.consultations.get(id);
+    return row ? { ...row } : undefined;
+  }
+
+  async findSlotHold(id: string) {
+    const row = this.holds.get(id);
+    return row ? { ...row } : undefined;
   }
 
   async findActiveConsultationConflict(input: {
@@ -63,6 +85,57 @@ class RecordingPersistence {
       return start < bookingEnd && end > bookingStart;
     });
   }
+
+  async findActiveSlotHoldConflict(input: {
+    professionalId: string;
+    startsAt: string;
+    endsAt: string;
+    excludeHoldId?: string;
+  }) {
+    const start = new Date(input.startsAt).getTime();
+    const end = new Date(input.endsAt).getTime();
+    const now = Date.now();
+    return [...this.holds.values()].find((hold) => {
+      if (hold.id === input.excludeHoldId) return false;
+      if (hold.professionalId !== input.professionalId) return false;
+      if (hold.status !== 'held') return false;
+      if (new Date(hold.expiresAt).getTime() <= now) return false;
+      const holdStart = new Date(hold.startsAt).getTime();
+      const holdEnd = new Date(hold.endsAt).getTime();
+      return start < holdEnd && end > holdStart;
+    });
+  }
+}
+
+function openDirectory(startsAt = '2026-12-10T13:00:00.000Z') {
+  const end = new Date(new Date(startsAt).getTime() + 30 * 60 * 1000).toISOString();
+  return {
+    listAvailabilitySlots() {
+      return Object.freeze([
+        Object.freeze({
+          startsAt,
+          endsAt: end,
+          status: 'available',
+          mode: 'video',
+          professionalId: 'professional-1',
+        }),
+      ]);
+    },
+    isProfessionalAvailable(professionalId: string, requestedStart: string, durationMinutes = 30) {
+      const start = new Date(requestedStart);
+      return {
+        available: true,
+        professionalId,
+        startsAt: start.toISOString(),
+        endsAt: new Date(start.getTime() + durationMinutes * 60 * 1000).toISOString(),
+        durationMinutes,
+        windowId: 'window-1',
+      };
+    },
+    getProfessional() {
+      return { marketplaceProfile: { allowUnscheduledBookings: false } };
+    },
+  };
 }
 
 test('booking row exists in persistence before bookConsultation resolves', async () => {
@@ -137,6 +210,200 @@ test('authoritative list and conflict detection use durable consultation rows', 
   });
   assert.equal(conflict.available, false);
   assert.equal(conflict.reason, 'consultation_already_booked');
+});
+
+test('lifecycle and payment updates restore the previous booking when persist fails', async () => {
+  const persistence = new RecordingPersistence();
+  const service = new ConsultationService(undefined, persistence as any);
+  const booking = await service.bookConsultation({
+    patientId: 'patient-1',
+    professionalId: 'professional-1',
+    scheduledFor: '2026-12-10T14:00:00.000Z',
+    durationMinutes: 30,
+  });
+
+  persistence.failNext = true;
+  await assert.rejects(() => service.confirmConsultation(booking.id), /forced_persist_failure/);
+  assert.equal(service.getConsultation(booking.id)?.status, 'booked');
+  assert.equal(service.listConsultations('patient-1').length, 1);
+
+  persistence.failNext = true;
+  await assert.rejects(
+    () => service.rescheduleConsultation(booking.id, '2026-12-10T16:00:00.000Z'),
+    /forced_persist_failure/,
+  );
+  assert.equal(service.getConsultation(booking.id)?.scheduledFor, booking.scheduledFor);
+  assert.equal(service.getConsultation(booking.id)?.status, 'booked');
+
+  persistence.failNext = true;
+  await assert.rejects(() => service.startConsultation(booking.id), /forced_persist_failure/);
+  assert.equal(service.getConsultation(booking.id)?.status, 'booked');
+
+  persistence.failNext = true;
+  await assert.rejects(() => service.markConsultationPaid(booking.id), /forced_persist_failure/);
+  assert.equal(service.getConsultation(booking.id)?.paymentStatus, 'pending');
+
+  persistence.failNext = true;
+  await assert.rejects(
+    () => service.attachProtectedCheckoutMetadata(booking.id, { paymentReference: 'pay-1' }),
+    /forced_persist_failure/,
+  );
+  assert.equal(service.getConsultation(booking.id)?.protectedCheckout, undefined);
+
+  const started = await service.startConsultation(booking.id);
+  assert.equal(started.status, 'live');
+  persistence.failNext = true;
+  await assert.rejects(() => service.completeConsultation(booking.id), /forced_persist_failure/);
+  assert.equal(service.getConsultation(booking.id)?.status, 'live');
+
+  persistence.failNext = true;
+  await assert.rejects(() => service.cancelConsultation(booking.id, 'changed plans'), /forced_persist_failure/);
+  assert.equal(service.getConsultation(booking.id)?.status, 'live');
+  assert.equal(service.getConsultation(booking.id)?.cancelledReason, undefined);
+});
+
+test('hold release and expiry restore the previous hold when persist fails', async () => {
+  const persistence = new RecordingPersistence();
+  const service = new ConsultationService(undefined, persistence as any);
+  const hold = await service.createSlotHold({
+    patientId: 'patient-1',
+    professionalId: 'professional-1',
+    scheduledFor: '2026-12-10T15:00:00.000Z',
+    durationMinutes: 30,
+  });
+
+  persistence.failHoldNext = true;
+  await assert.rejects(
+    () => service.releaseSlotHold(hold.id, 'patient changed plans'),
+    /forced_hold_persist_failure/,
+  );
+  assert.equal(service.getSlotHold(hold.id).status, 'held');
+  assert.equal(persistence.holds.get(hold.id).status, 'held');
+  assert.equal(persistence.holds.get(hold.id).releaseReason, undefined);
+
+  const released = await service.releaseSlotHold(hold.id, 'patient changed plans');
+  assert.equal(released.status, 'released');
+  assert.equal(released.releaseReason, 'patient changed plans');
+  assert.equal(persistence.holds.get(hold.id).releaseReason, 'patient changed plans');
+
+  const expiring = await service.createSlotHold({
+    patientId: 'patient-2',
+    professionalId: 'professional-2',
+    scheduledFor: '2026-12-11T15:00:00.000Z',
+    durationMinutes: 30,
+    expiresInMinutes: 1,
+  });
+  const holds = (service as any).slotHolds as Map<string, any>;
+  const current = holds.get(expiring.id);
+  holds.set(expiring.id, {
+    ...current,
+    expiresAt: new Date(Date.now() - 1000).toISOString(),
+  });
+  persistence.failHoldNext = true;
+  await assert.rejects(() => service.listSlotHolds('patient-2'), /forced_hold_persist_failure/);
+  assert.equal(service.getSlotHold(expiring.id).status, 'held');
+
+  const expired = await service.listSlotHolds('patient-2');
+  assert.equal(expired[0].status, 'expired');
+  assert.equal(persistence.holds.get(expiring.id).status, 'expired');
+});
+
+test('actor list and get-by-id read bookings stored only in the durable map', async () => {
+  const persistence = new RecordingPersistence();
+  const writer = new ConsultationService(undefined, persistence as any);
+  const booking = await writer.bookConsultation({
+    patientId: 'patient-1',
+    professionalId: 'professional-1',
+    scheduledFor: '2026-12-10T17:00:00.000Z',
+    durationMinutes: 30,
+  });
+  const reader = new ConsultationService(undefined, persistence as any);
+
+  const asPatient = await reader.listConsultationsForActor('patient-1');
+  const asProfessional = await reader.listConsultationsForActor('professional-1');
+  const loaded = await reader.getConsultationAuthoritative(booking.id);
+
+  assert.equal(asPatient.length, 1);
+  assert.equal(asPatient[0].id, booking.id);
+  assert.equal(asProfessional.length, 1);
+  assert.equal(asProfessional[0].id, booking.id);
+  assert.equal(loaded?.id, booking.id);
+  assert.equal(reader.getConsultation(booking.id)?.patientId, 'patient-1');
+});
+
+test('availability and conflict checks see active holds that exist only in the durable store', async () => {
+  const startsAt = '2026-12-10T18:00:00.000Z';
+  const persistence = new RecordingPersistence();
+  const writer = new ConsultationService(openDirectory(startsAt) as any, persistence as any);
+  const hold = await writer.createSlotHold({
+    patientId: 'patient-1',
+    professionalId: 'professional-1',
+    scheduledFor: startsAt,
+    durationMinutes: 30,
+  });
+  const reader = new ConsultationService(openDirectory(startsAt) as any, persistence as any);
+
+  const decision = await reader.checkAvailability({
+    professionalId: 'professional-1',
+    scheduledFor: startsAt,
+    durationMinutes: 30,
+  });
+  assert.equal(decision.available, false);
+  assert.equal(decision.reason, 'consultation_slot_held');
+
+  const availability = await reader.listAvailability({
+    professionalId: 'professional-1',
+    durationMinutes: 30,
+  });
+  assert.equal(availability.slots[0].status, 'booked');
+  assert.equal(availability.slots[0].reason, 'consultation_slot_held');
+  assert.equal(availability.slots[0].conflictingHoldId, hold.id);
+  assert.equal(availability.acceptsUnscheduledBookings, false);
+
+  await assert.rejects(
+    () =>
+      reader.bookConsultation({
+        patientId: 'patient-2',
+        professionalId: 'professional-1',
+        scheduledFor: startsAt,
+        durationMinutes: 30,
+      }),
+    /consultation_slot_held/,
+  );
+});
+
+test('an unpublished professional schedule is not treated as open', async () => {
+  const persistence = new RecordingPersistence();
+  const service = new ConsultationService(
+    {
+      isProfessionalAvailable() {
+        return {
+          available: false,
+          professionalId: 'professional-1',
+          startsAt: '2026-12-10T19:00:00.000Z',
+          endsAt: '2026-12-10T19:30:00.000Z',
+          reason: 'professional_schedule_unpublished',
+        };
+      },
+      listAvailabilitySlots() {
+        return Object.freeze([]);
+      },
+      getProfessional() {
+        return { marketplaceProfile: { allowUnscheduledBookings: false } };
+      },
+    } as any,
+    persistence as any,
+  );
+  const decision = await service.checkAvailability({
+    professionalId: 'professional-1',
+    scheduledFor: '2026-12-10T19:00:00.000Z',
+    durationMinutes: 30,
+  });
+  assert.equal(decision.available, false);
+  assert.equal(decision.reason, 'professional_schedule_unpublished');
+  const availability = await service.listAvailability({ professionalId: 'professional-1' });
+  assert.equal(availability.acceptsUnscheduledBookings, false);
+  assert.equal(availability.slots.length, 0);
 });
 
 test('hydration failure is surfaced instead of silently emptying maps', async () => {

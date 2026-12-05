@@ -90,14 +90,11 @@ class ConsultationRepository {
       return AvailabilitySnapshot(slots: slots);
     } catch (_) {
       if (deliveryType == 'home_visit') {
-        return AvailabilitySnapshot(
-          slots: const <ConsultationSlot>[],
-          source: CareRecordSource.offlineFallback,
-          fallbackReason: 'home_visit_availability_unavailable',
+        return AvailabilitySnapshot.unavailable(
+          reason: 'home_visit_availability_unavailable',
         );
       }
-      return AvailabilitySnapshot.demo(
-        professionalId: professionalId,
+      return AvailabilitySnapshot.unavailable(
         reason: 'repository_unavailable',
       );
     }
@@ -723,6 +720,9 @@ class ConsultationSlot {
     this.windowId = '',
     this.mode = 'video',
     this.professionalId = '',
+    this.reason,
+    this.conflictingConsultationId,
+    this.conflictingHoldId,
   });
 
   final String startsAt;
@@ -731,6 +731,9 @@ class ConsultationSlot {
   final String windowId;
   final String mode;
   final String professionalId;
+  final String? reason;
+  final String? conflictingConsultationId;
+  final String? conflictingHoldId;
 
   String get label => '$startsAt · $mode';
 
@@ -742,7 +745,15 @@ class ConsultationSlot {
       windowId: ApiJson.stringValue(json['windowId']),
       mode: ApiJson.stringValue(json['mode'], 'video'),
       professionalId: ApiJson.stringValue(json['professionalId']),
+      reason: _optionalSlotText(json['reason']),
+      conflictingConsultationId: _optionalSlotText(json['conflictingConsultationId']),
+      conflictingHoldId: _optionalSlotText(json['conflictingHoldId']),
     );
+  }
+
+  static String? _optionalSlotText(Object? value) {
+    final text = ApiJson.stringValue(value);
+    return text.isEmpty ? null : text;
   }
 
   static List<ConsultationSlot> demoFor(String? professionalId) {
@@ -778,6 +789,16 @@ class AvailabilitySnapshot {
   final List<ConsultationSlot> slots;
   final CareRecordSource source;
   final String? fallbackReason;
+
+  factory AvailabilitySnapshot.unavailable({
+    String reason = 'availability_unavailable',
+  }) {
+    return AvailabilitySnapshot(
+      slots: const <ConsultationSlot>[],
+      source: CareRecordSource.offlineFallback,
+      fallbackReason: reason,
+    );
+  }
 
   factory AvailabilitySnapshot.demo({
     String? professionalId,

@@ -56,7 +56,7 @@ export class HealthcareMarketplaceOpsModule implements OnModuleInit {
       async (job) => {
         const payload = job.data as HealthcareMarketplaceOpsPayload &
           Record<string, unknown>;
-        const execution = this.runPayload(payload);
+        const execution = await this.runPayload(payload);
 
         await this.enqueueOpsSweep('processor');
 
