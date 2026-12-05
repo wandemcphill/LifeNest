@@ -29,12 +29,12 @@ function fixture() {
   const grants = new Map<string, any>();
   const users = new Map([
     ['patient-1', { id: 'patient-1', isMinor: false, guardianId: null }],
-    ['caregiver-1', { id: 'caregiver-1', isMinor: false, guardianId: null }],
+    ['caregiver-1', { id: 'caregiver-1', email: 'caregiver@example.com', isMinor: false, guardianId: null }],
     ['minor-1', { id: 'minor-1', isMinor: true, guardianId: 'guardian-1' }],
     ['guardian-1', { id: 'guardian-1', isMinor: false, guardianId: null }],
   ]);
   const prisma = {
-    user: { findUnique: async ({ where }: any) => users.get(where.id) || null },
+    user: { findUnique: async ({ where }: any) => [...users.values()].find((user: any) => user.id === where.id || user.email === where.email) || null },
     caregiverAccessGrant: {
       findUnique: async ({ where }: any) => grants.get(where.id || where.patientId_caregiverId.patientId + ':' + where.patientId_caregiverId.caregiverId) || null,
       findFirst: async ({ where }: any) => {
@@ -103,4 +103,14 @@ test('patients cannot grant access to themselves or use unsupported permissions'
   await assert.rejects(() => service.invite('minor-1', {
     caregiverId: 'caregiver-1', permissions: ['appointments'],
   }), ForbiddenException);
+});
+
+test('caregiver invitations can resolve an existing account by email', async () => {
+  const { service } = fixture();
+  const invitation = await service.invite('patient-1', {
+    caregiverEmail: ' Caregiver@Example.com ',
+    permissions: ['appointments'],
+  });
+  assert.equal(invitation.caregiverId, 'caregiver-1');
+  assert.equal(invitation.status, 'pending');
 });
