@@ -513,12 +513,16 @@ export class StorefrontService implements OnModuleInit {
   }
 
   async addProduct(input: AddProductInput): Promise<StorefrontProduct> {
-    this.requireStorefront(input.storefrontId);
+    const storefront = this.requireStorefront(input.storefrontId);
     this.assertNonNegativeAmount(input.price, 'Product price');
     this.assertNonNegativeInteger(input.stock === undefined ? 0 : input.stock, 'Product stock');
 
     const now = new Date().toISOString();
-    const requiresNafdacVerification = input.requiresNafdacVerification === true;
+    const requiresNafdacVerification = storefront.type === 'pharmacy' || input.requiresNafdacVerification === true;
+    const nafdacRegistrationNumber = input.nafdacRegistrationNumber?.trim() || undefined;
+    if (requiresNafdacVerification && !nafdacRegistrationNumber) {
+      throw new Error('A NAFDAC registration number is required for products listed by a pharmacy storefront');
+    }
     const approvalStatus = this.resolveInitialApprovalStatus(input, requiresNafdacVerification);
     const stock = input.stock === undefined ? 0 : input.stock;
     const lowStockThreshold = input.lowStockThreshold === undefined ? 5 : input.lowStockThreshold;
@@ -548,7 +552,7 @@ export class StorefrontService implements OnModuleInit {
       rejectionReason: approvalStatus === 'rejected' ? input.rejectionReason : undefined,
       requiresNafdacVerification,
       requiresPrescription: input.requiresPrescription === true,
-      nafdacRegistrationNumber: input.nafdacRegistrationNumber?.trim() || undefined,
+      nafdacRegistrationNumber,
       aiRecognitionEnabled: input.aiRecognitionEnabled === true,
       ratingAverage: 0,
       ratingCount: 0,
