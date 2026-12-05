@@ -44,7 +44,7 @@ These items must be complete before the first Render staging deployment is attem
 | P0 | Add missing object storage Render env values: `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY`, `OBJECT_STORAGE_PRIVATE_BUCKET`, and `OBJECT_STORAGE_PUBLIC_BUCKET`. | `OBJECT_STORAGE_PROVIDER=cloudflare_r2` is set, but R2 signing fails closed without endpoint and credentials. Storage smoke tests cannot run honestly. | Render certification, storage implementation report |
 | P0 | Create or confirm provider sandbox accounts for Paystack, Korapay, LiveKit, and R2/S3 before deploy. | First staging deploy must be able to run provider smoke tests immediately after boot. | Payment, LiveKit, storage reports |
 | P0 | Set an externally routable payment webhook base: `PAYMENT_WEBHOOK_BASE_URL`, `PUBLIC_API_BASE_URL`, or `API_PUBLIC_URL`. | Provider initialization and webhook dashboard configuration need a stable public URL. | Payment reports |
-| P0 | Resolve Admin deployment scope. Add an Admin Render service with production start/health behavior, or explicitly remove Admin from the first staging deployment scope. | The requested Render certification includes Admin, but `render.yaml` does not deploy it. | Render certification |
+| P0 | Resolve Admin deployment scope. Add an Admin Render service with production start/health behavior, or explicitly remove Admin from the first staging deployment scope. | The requested Render certification includes Admin, but current `render.yaml` still has no admin service. It provisions Redis, API, worker, scheduler, and Postgres only. | Render certification |
 | P0 | Assign Prisma migration ownership to one predeploy path or migration job. | API, worker, and scheduler all currently run `render:predeploy:prisma`; `migrate deploy` is idempotent, but concurrent multi-service migration attempts are not the clean first-deploy posture. | Render certification |
 | P0 | Wire operational checks for worker `/readyz` and scheduler `/readyz`. | The endpoints exist, but Render private services do not declare health check paths. First staging deploy needs an operator-visible readiness check. | Render and chaos certification |
 | P0 | Confirm `CORS_ORIGINS` and `ALLOWED_ORIGINS` include the intended staging Admin/mobile/web origins. | Current Render values only list the API origin. Admin/mobile browser flows can fail immediately after staging boot. | Render certification |
@@ -115,13 +115,13 @@ Hard rule: do not defer chargeback/refund accounting, payment reconciliation, cl
 
 | Key | Required For First Staging Deploy | Notes |
 | --- | --- | --- |
-| `PAYSTACK_SECRET_KEY` | Yes | Strict runtime requires it. |
-| `PAYSTACK_WEBHOOK_SECRET` | Yes | Strict runtime requires it. |
-| `PAYSTACK_PUBLIC_KEY` | Yes if client-side Paystack is exercised | Render has a manual slot. |
+| `PAYSTACK_SECRET_KEY` | Yes | Declared in `render.yaml` as `sync: false`. Strict runtime requires a non-placeholder dashboard value. |
+| `PAYSTACK_WEBHOOK_SECRET` | Yes | Declared in `render.yaml` as `sync: false`. Strict runtime requires a non-placeholder dashboard value. |
+| `PAYSTACK_PUBLIC_KEY` | Yes if client-side Paystack is exercised | Declared in `render.yaml` as `sync: false`. Blueprint sync does not fill it. |
 | `PAYSTACK_BASE_URL` | Optional | Only if overriding default Paystack API URL. |
-| `KORAPAY_SECRET_KEY` | Yes | Strict runtime requires it. |
-| `KORAPAY_WEBHOOK_SECRET` | Yes | Strict runtime requires it. |
-| `KORAPAY_PUBLIC_KEY` | Yes if client-side Korapay is exercised | Render has a manual slot. |
+| `KORAPAY_SECRET_KEY` | Yes | Declared in `render.yaml` as `sync: false`. Strict runtime requires a non-placeholder dashboard value. |
+| `KORAPAY_WEBHOOK_SECRET` | Yes | Declared in `render.yaml` as `sync: false`. Strict runtime requires a non-placeholder dashboard value. |
+| `KORAPAY_PUBLIC_KEY` | Yes if client-side Korapay is exercised | Declared in `render.yaml` as `sync: false`. Blueprint sync does not fill it. |
 | `KORAPAY_BASE_URL` | Optional | Only if overriding default Korapay API URL. |
 | `KORA_SECRET_KEY` | Optional legacy fallback | Use only if Korapay staging requires legacy naming. |
 | `PAYMENT_WEBHOOK_BASE_URL` | Yes | Preferred explicit public API base for provider webhooks. |
@@ -175,9 +175,15 @@ Hard rule: do not defer chargeback/refund accounting, payment reconciliation, cl
 
 | Key | Required For First Staging Deploy | Notes |
 | --- | --- | --- |
-| `NEXT_PUBLIC_LIFENEST_API_BASE_URL` or equivalent | Yes if Admin is deployed | Admin has no Render service yet. |
-| `LIFENEST_API_BASE_URL` | Yes for mobile staging build | Must point to Render API `/api` base. |
-| `LIFENEST_REALTIME_URL` | Yes for mobile realtime staging | Must point to Render API Socket.IO endpoint if realtime is tested. |
+| `NEXT_PUBLIC_LIFENEST_API_BASE_URL` or equivalent | Yes if Admin is deployed | Admin still has no Render service in current `render.yaml`. |
+| `LIFENEST_API_BASE_URL` | Yes for mobile staging build | Must point to Render API `/api` base. Release builds reject a missing or loopback value. |
+| `LIFENEST_REALTIME_URL` | Yes for mobile realtime staging | Must point to Render API Socket.IO endpoint if realtime is tested. Release builds reject a missing or loopback value. |
+| `LIFENEST_ENV` | Yes for mobile web release | Required by `scripts/build-mobile-web-release.mjs`. |
+| `LIFENEST_ADMIN_CONSOLE_URL` | When the release build should deep-link to Admin | Passed as a dart-define only when set. A release value must be non-loopback. Omitting it leaves the in-app default and does not deploy Admin. |
+
+`scripts/build-mobile-web-release.mjs` refuses a release build when `LIFENEST_API_BASE_URL`, `LIFENEST_REALTIME_URL`, or `LIFENEST_ENV` is missing, and it rejects loopback hosts. CI runs that env check even when Flutter is absent. `scripts/run-mobile-web-release-dry-run-if-available.mjs` probes `flutter build web --release --dry-run` only when the Flutter CLI exists. A skip, or a probe that Flutter does not support, is not a green wasm or socket result. Wasm remains blocked by `dart:html` in `apps/mobile/lib/core/network/api_transport_web.dart` and by `socket_io_client`.
+
+Placeholder payment values in `.env.staging.example` and `.env.certification.example` now fail strict startup the same way production does. Render `sync: false` slots still need real dashboard values before the first staging boot.
 
 ## 5. Required Provider Accounts
 
@@ -261,7 +267,7 @@ Use this checklist as the deployment gate. Do not proceed to the next phase unti
 
 ### Phase 2 - Render Configuration
 
-- [ ] All strict runtime secrets are entered.
+- [ ] All strict runtime secrets are entered in the Render dashboard. Paystack and Korapay keys already exist in `render.yaml` as `sync: false` and still need real non-placeholder values.
 - [ ] Payment webhook public base URL is entered.
 - [ ] LiveKit secrets are entered if media tests are in scope.
 - [ ] Object storage endpoint, credentials, region, and buckets are entered.
@@ -278,6 +284,7 @@ Use this checklist as the deployment gate. Do not proceed to the next phase unti
 - [ ] `npm run prisma:generate`
 - [ ] `npm --workspace apps/admin run build` if Admin is in scope
 - [ ] Flutter analyze/tests if mobile staging build is in scope
+- [ ] `node scripts/build-mobile-web-release.mjs --check-env` if a mobile web release build is in scope. A skipped Flutter binary is not a wasm pass.
 - [ ] Render config validation if available
 
 ### Phase 4 - First Render Deploy

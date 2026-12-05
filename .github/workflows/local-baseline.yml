@@ -94,11 +94,27 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: care-circle.spec.ts
 
+      - name: Consultation DB authority tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: consultation-db-authority.spec.ts
+
+      - name: Runtime env placeholder strictness tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: runtime-env-placeholders.spec.ts
+
       - name: Flutter analyze when manifest exists
         run: node scripts/run-flutter-analyze-if-available.mjs
 
       - name: Flutter mobile UI checks when available
         run: node scripts/run-mobile-ui-checks.mjs
+
+      - name: Mobile web release env check
+        run: node scripts/build-mobile-web-release.mjs --check-env
+
+      - name: Flutter web release dry-run when available
+        run: node scripts/run-mobile-web-release-dry-run-if-available.mjs
 
   postgres-integration:
     name: Disposable PostgreSQL commerce and Health Vault integration

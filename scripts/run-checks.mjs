@@ -23,6 +23,7 @@ const checks = [
   { name: 'check:contracts', strictName: 'check:contracts:strict' },
   { name: 'check:api', strictName: 'check:api:strict' },
   { name: 'check:api:direct' },
+  { name: 'check:mobile-web-release-env' },
   { name: 'check:flutter', strictName: 'check:mobile-ui:strict' },
   { name: 'check:claude-screenshots' },
 ];

@@ -1,6 +1,7 @@
 # LifeNest Deployment Environment Audit
 
 Date: 2026-06-04  
+Revision: 2026-12-05. Payment inventory aligned to current `render.yaml` `sync: false` keys. Placeholder rejection notes aligned to strict runtime validation.  
 Scope: repository-wide environment-variable and deployment readiness audit for a Render deployment tomorrow.
 
 ## Executive Summary
@@ -9,11 +10,12 @@ LifeNest has a usable Render topology skeleton: `render.yaml` provisions Postgre
 
 Hard blockers before a strict `staging` or `production` Render deploy:
 
-1. `render.yaml` does not provide the strict payment secrets required by `apps/api/src/common/runtime/runtime-env.ts`: `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, `KORAPAY_SECRET_KEY`, and `KORAPAY_WEBHOOK_SECRET`. Because `NODE_ENV=staging` is strict, missing values fail startup.
+1. `render.yaml` declares Paystack and Korapay keys with `sync: false`: `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET`, `KORAPAY_SECRET_KEY`, `KORAPAY_PUBLIC_KEY`, and `KORAPAY_WEBHOOK_SECRET`. Blueprint sync does not fill those values. Because `NODE_ENV=staging` is strict, startup still fails until real non-placeholder values are entered in the Render dashboard. Placeholder secrets are rejected for staging, certification, and production, and whenever `LIFENEST_RUNTIME_ENV_VALIDATION=strict`.
 2. Rooms media uses LiveKit runtime variables in `apps/api/src/modules/livekit/services/livekit-token.service.ts`: `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_WS_URL`. The Render/env examples now expose those values for manual secret injection.
 3. Object storage is policy/stub only. `apps/api/src/modules/storage/storage.service.ts` reads storage variables, but the adapter is `UnconfiguredObjectStorageProvider`; signed URL responses remain `provider_not_configured` with `url: undefined`.
 4. Email and push notification providers are stubs. No SMTP, Firebase, FCM, SendGrid, SES, or Cloudinary runtime variables are currently consumed by production services.
 5. `OPENSEARCH_NODE` appears in examples, Kubernetes, and checks, but no API runtime module currently consumes it as a service dependency. Treat it as stale/dead for the current Render deployment unless search is wired later.
+6. Admin still has no Render service. `render.yaml` provisions Redis, the API web service, the worker, the scheduler, and Postgres only.
 
 Render can deploy the topology after the missing payment secrets are added. It should not be represented as fully production-ready for rooms media, uploads, email, push, or search until those provider integrations are actually implemented and verified.
 
@@ -53,11 +55,12 @@ Finding: runtime configuration is almost entirely direct `process.env` access. N
 | --- | --- | --- |
 | Postgres | `render.yaml` provisions `lifenest-staging-postgres`; services receive `DATABASE_URL` from Render database connection string. | Ready, assuming Render database creation succeeds and Prisma migrations pass. |
 | Redis | `render.yaml` provisions `lifenest-staging-redis`; services receive `REDIS_URL` from Render keyvalue connection string. | Ready for API/worker queue dependency. |
-| API | `render.yaml` sets `numInstances: 2`, `LIFENEST_QUEUE_RUNTIME_ROLE=api`, `/api/ready` health check. | Topology-ready. Startup still blocked by missing strict secrets. |
-| Worker | `render.yaml` sets private service, `numInstances: 2`, `LIFENEST_QUEUE_RUNTIME_ROLE=worker`, `WORKER_HEALTH_PORT=10000`. | Topology-ready. Startup still blocked by missing strict secrets. |
-| Scheduler | `render.yaml` sets private service, `numInstances: 1`, `LIFENEST_QUEUE_RUNTIME_ROLE=worker,scheduler`, `WORKER_HEALTH_PORT=10000`. | Topology-ready. Startup still blocked by missing strict secrets. |
+| API | `render.yaml` sets `numInstances: 2`, `LIFENEST_QUEUE_RUNTIME_ROLE=api`, `/api/ready` health check. | Topology-ready. Paystack and Korapay keys are `sync: false`; startup fails closed until dashboard values are entered. |
+| Worker | `render.yaml` sets private service, `numInstances: 2`, `LIFENEST_QUEUE_RUNTIME_ROLE=worker`, `WORKER_HEALTH_PORT=10000`. | Topology-ready. Same `sync: false` payment slots; startup fails closed until dashboard values are entered. |
+| Scheduler | `render.yaml` sets private service, `numInstances: 1`, `LIFENEST_QUEUE_RUNTIME_ROLE=worker,scheduler`, `WORKER_HEALTH_PORT=10000`. | Topology-ready. Same `sync: false` payment slots; startup fails closed until dashboard values are entered. |
+| Admin | No admin service in `render.yaml`. | Still no Render service. Do not treat admin console env as provisioned by this blueprint. |
 | Prisma | `render:predeploy:prisma` validates schema and runs `prisma migrate deploy`. | Deploy-safe migration gate exists. |
-| Runtime validation | `NODE_ENV=staging` makes runtime validation strict. | Good fail-closed behavior, but missing payment secrets will fail deploy. |
+| Runtime validation | `NODE_ENV=staging` makes runtime validation strict, including placeholder rejection. | Fail-closed. Dashboard payment values must be present and must not contain placeholder fragments. |
 | Rooms media | Runtime reads `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_WS_URL`. | Blocked until LiveKit values are configured. |
 | Storage | Object storage vars are read, but provider is stub-only. | Not production-ready for real uploads or signed URLs. |
 | Email | `EmailService` returns local success object only. | Not production-ready for real email delivery. |
@@ -72,8 +75,8 @@ Finding: runtime configuration is almost entirely direct `process.env` access. N
 | Encryption | `ENCRYPTION_KEY`, `ENCRYPTION_KEY_ID` | Privacy encryption service requires key material; Render generates `ENCRYPTION_KEY`. | Protected data encryption/decryption fails. |
 | Postgres | `DATABASE_URL` | Render injects from Postgres. | Strict startup fails; Prisma and health readiness fail. |
 | Redis/BullMQ | `REDIS_URL`, `BULLMQ_PREFIX` | Render injects Redis and shared prefix. | Strict startup fails; queues, rate limits, readiness, leases fail. |
-| Paystack | `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`; optional `PAYSTACK_PUBLIC_KEY` | Runtime validation requires secret and webhook secret. | Strict startup fails; payment webhooks cannot be verified. |
-| Korapay | `KORAPAY_SECRET_KEY`, `KORAPAY_WEBHOOK_SECRET`; optional `KORAPAY_PUBLIC_KEY` | Runtime validation requires secret and webhook secret. | Strict startup fails; payment webhooks cannot be verified. |
+| Paystack | `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`; optional `PAYSTACK_PUBLIC_KEY` | Runtime validation requires secret and webhook secret. `render.yaml` declares secret, public, and webhook keys with `sync: false`. | Strict startup fails until dashboard values are entered; payment webhooks cannot be verified from the blueprint alone. |
+| Korapay | `KORAPAY_SECRET_KEY`, `KORAPAY_WEBHOOK_SECRET`; optional `KORAPAY_PUBLIC_KEY` | Runtime validation requires secret and webhook secret. `render.yaml` declares secret, public, and webhook keys with `sync: false`. | Strict startup fails until dashboard values are entered; payment webhooks cannot be verified from the blueprint alone. |
 | LiveKit | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_WS_URL` | Rooms media token service reads these directly. | Room media token requests fail with `Secure room media is not configured.` |
 | Object storage | `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY`, buckets | Storage policy reads them, but provider remains stub-only. | Credentials alone do not enable uploads; signed URL remains unavailable. |
 | SMTP/email | None consumed. | Email service is a stub. | No real transactional email delivery. |
@@ -122,7 +125,7 @@ Finding: runtime configuration is almost entirely direct `process.env` access. N
 | `AUTH_RECOVERY_WINDOW_MS` | No | `600000` | Auth recovery flow | Default recovery window used. | OPTIONAL |
 | `PIN_FRESHNESS_MS` | No | `300000` | Auth service, protected action guard | Default PIN freshness window used. | OPTIONAL |
 | `LIFENEST_RATE_LIMIT_PREFIX` | No | `lifenest:rate` | Security rate limiter | Shared Redis prefix fallback used. | OPTIONAL |
-| `LIFENEST_RUNTIME_ENV_VALIDATION` | No | Strict when `NODE_ENV` is `staging`, `production`, or `certification` | Runtime validation, rooms storage gate | If `NODE_ENV` is mis-set, strict validation may not run. | OPTIONAL |
+| `LIFENEST_RUNTIME_ENV_VALIDATION` | No | Strict when `NODE_ENV` is `staging`, `production`, or `certification` | Runtime validation, rooms storage gate | If `NODE_ENV` is mis-set and this flag is not `strict`, placeholder rejection may not run. When strict is active, placeholder secrets are rejected for staging, certification, production, and any environment that sets the flag. | OPTIONAL |
 | `LIFENEST_PRISMA_READINESS_CHECK` | No | Enabled | API `/api/ready` | Setting `false` skips Prisma readiness check; missing value keeps check enabled. | OPTIONAL |
 | `LIFENEST_LOG_FORMAT` | No | JSON runtime logger remains used by runtime event helper | Deployment examples/docs | Missing value has no observed runtime failure. | OPTIONAL |
 | `LIFENEST_LEASE_OWNER_ID` | No | `HOSTNAME` or generated owner | Distributed lease service | Lease owner identity falls back to host/generated id. | OPTIONAL |
@@ -267,7 +270,8 @@ Finding: runtime configuration is almost entirely direct `process.env` access. N
 
 | Gap | Severity | Required Action |
 | --- | --- | --- |
-| Missing strict payment secrets in `render.yaml`/Render env group | Critical | Add Paystack and Korapay secret/webhook values manually in Render before first deploy. |
+| Paystack and Korapay keys are declared with `sync: false` but have no committed values | Critical | Enter secret, public, and webhook values in the Render dashboard before first deploy. A blueprint slot is not a populated secret, and placeholder fragments fail strict startup. |
+| Admin has no Render service | High | Keep Admin out of the first staging deploy, or add a service in a separate change. Current `render.yaml` still does not define one. |
 | LiveKit variables require real secret values | High | Add real `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_WS_URL` values if rooms media is in tomorrow's scope. |
 | Object storage provider is stub-only | High | Do not promise production uploads/signed URLs until a real R2/S3 adapter exists and is tested. |
 | Email provider is stub-only | Medium | Add a real SMTP/transactional email provider before relying on signup/recovery email delivery. |
@@ -277,7 +281,7 @@ Finding: runtime configuration is almost entirely direct `process.env` access. N
 
 ## Tomorrow Deployment Decision
 
-Deployable to Render as a staging topology: yes, after manual payment secrets are present.
+Deployable to Render as a staging topology: yes, after the `sync: false` Paystack and Korapay dashboard values are entered and do not contain placeholder fragments. Admin remains outside this blueprint.
 
 Ready for production healthcare/payment launch: no.
 
