@@ -79,6 +79,9 @@ jobs:
       - name: API type checks when available
         run: node scripts/run-api-typecheck-if-available.mjs
 
+      - name: API direct behavior tests
+        run: node scripts/run-api-direct-tests.mjs
+
       - name: Flutter analyze when manifest exists
         run: node scripts/run-flutter-analyze-if-available.mjs
 
