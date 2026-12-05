@@ -62,11 +62,17 @@ export function validateRuntimeEnvironment(
   validateUrl('DATABASE_URL', ['postgres:', 'postgresql:'], failures);
   validateUrl('REDIS_URL', ['redis:', 'rediss:'], failures);
 
-  if (nodeEnv === 'production') {
+  const rejectPlaceholders =
+    process.env.LIFENEST_RUNTIME_ENV_VALIDATION === 'strict' ||
+    nodeEnv === 'staging' ||
+    nodeEnv === 'certification' ||
+    nodeEnv === 'production';
+
+  if (rejectPlaceholders) {
     for (const name of criticalRuntimeVars) {
       const value = process.env[name];
       if (value && isPlaceholder(value)) {
-        failures.push(`${name} must not use a placeholder value in production`);
+        failures.push(`${name} must not use a placeholder value when runtime validation is strict`);
       }
     }
   }

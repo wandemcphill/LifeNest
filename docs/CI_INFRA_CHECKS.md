@@ -38,7 +38,7 @@ Local-only variables such as `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`
 
 Secret placeholders stay in `.env.example` as names only. They must be supplied by real secret stores outside source control: `JWT_SECRET`, `ENCRYPTION_KEY`, payment webhook secrets, LiveKit certificate, and object-storage access keys.
 
-Staging and certification examples intentionally include disposable local placeholder values so Compose can fail closed on missing variables while still booting a local runtime. Production must source those values from a secret manager; the application rejects placeholder secrets in `NODE_ENV=production`.
+Staging and certification examples intentionally include disposable local placeholder values so the required secret names stay visible. `validateRuntimeEnvironment()` rejects placeholder secrets whenever `LIFENEST_RUNTIME_ENV_VALIDATION=strict`, and whenever `NODE_ENV` is `staging`, `certification`, or `production`. Loading `.env.staging.example` or `.env.certification.example` unchanged will fail closed at startup because the payment values contain the `placeholder` fragment. Replace those values before expecting a local Compose boot. Compose config validation does not itself prove the process can boot.
 
 ## CI execution
 
@@ -54,5 +54,7 @@ The local baseline workflow runs:
 8. Prisma validate/generate and API build validation after dependency install
 9. `node scripts/run-docker-build-check-if-available.mjs`
 10. Optional dependency-backed checks for contracts, API, Flutter analysis, and mobile UI
+11. API direct tests include `consultation-db-authority.spec.ts` and `runtime-env-placeholders.spec.ts`
+12. `node scripts/build-mobile-web-release.mjs --check-env` and `node scripts/run-mobile-web-release-dry-run-if-available.mjs`. A skipped Flutter CLI or a JS dry-run probe is not a wasm or socket pass. Wasm stays blocked by `dart:html` in `apps/mobile/lib/core/network/api_transport_web.dart` and by `socket_io_client`.
 
 The workflow is intentionally non-deploying. It must not run `kubectl`, `terraform apply`, `docker push`, or cloud-provider deployment commands.

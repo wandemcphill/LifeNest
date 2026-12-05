@@ -41,6 +41,7 @@
     "check:mobile-ui:update-goldens": "node scripts/run-mobile-ui-checks.mjs --update-goldens",
     "start:mobile-web": "node scripts/start-mobile-web-preview.mjs",
     "build:mobile-web": "node scripts/build-mobile-web-release.mjs",
+    "check:mobile-web-release-env": "node scripts/build-mobile-web-release.mjs --check-env",
     "check:preview": "node scripts/check-mobile-web-preview.mjs",
     "check:preview:strict": "node scripts/check-mobile-web-preview.mjs --strict",
     "check:claude-screenshots": "node scripts/sync-claude-screenshots.mjs --check",
