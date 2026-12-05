@@ -89,6 +89,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: home-visit-booking.spec.ts
 
+      - name: Care Circle consent and authorization tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: care-circle.spec.ts
+
       - name: Flutter analyze when manifest exists
         run: node scripts/run-flutter-analyze-if-available.mjs
 
