@@ -216,3 +216,56 @@ test('Health Vault fails closed when its server-side encryption key is missing',
   );
   assert.equal(prisma.entries.size, 0);
 });
+
+test('Health Vault requires a signed-in owner and rejects clinical report payloads', async () => {
+  const encryption = configuredEncryption();
+  const prisma = createPrismaStub();
+  const vault = new HealthVaultService(prisma as any, encryption);
+
+  await assert.rejects(() => vault.getSnapshot(''), /signed-in user/i);
+  await assert.rejects(() => vault.listSavedReels('   '), /signed-in user/i);
+
+  await assert.rejects(
+    () => vault.addReportMetadata('owner-a', {
+      displayName: 'Lab label',
+      values: { glucose: 120 },
+    } as any),
+    /metadata only/i,
+  );
+  await assert.rejects(
+    () => vault.addReportMetadata('owner-a', {
+      displayName: 'Lab label',
+      diagnosis: 'diabetes',
+    } as any),
+    /metadata only/i,
+  );
+  await assert.rejects(
+    () => vault.saveAiExplanation('owner-a', {
+      explanationSummary: 'You have malaria and should take this dosage now',
+    } as any),
+    /non-diagnostic/i,
+  );
+  assert.equal(prisma.entries.size, 0);
+});
+
+test('Health Vault snapshot and deletes stay owner-scoped across accounts', async () => {
+  const encryption = configuredEncryption();
+  const prisma = createPrismaStub();
+  const vault = new HealthVaultService(prisma as any, encryption);
+
+  const saved = await vault.saveReel('owner-a', {
+    reelId: 'reel-owner',
+    title: 'Private bookmark',
+  });
+  const ownerSnapshot = await vault.getSnapshot('owner-a');
+  const strangerSnapshot = await vault.getSnapshot('owner-b');
+  assert.equal(ownerSnapshot.savedReels.length, 1);
+  assert.equal(strangerSnapshot.savedReels.length, 0);
+
+  await assert.rejects(
+    () => vault.removeSavedReel('owner-b', saved.id),
+    /not found/i,
+  );
+  await vault.removeSavedReel('owner-a', saved.id);
+  assert.equal((await vault.listSavedReels('owner-a')).items.length, 0);
+});

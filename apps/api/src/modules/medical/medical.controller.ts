@@ -424,6 +424,10 @@ export class MedicalController {
   ) {
     const record = this.pharmacies.getPharmacyVerification(id);
     this.assertCanManageOwnedRecord(record?.submittedBy, currentUser);
+    if (!this.canReview(currentUser)) {
+      // Ownership must still match the live pharmacy storefront, not only the original submitter id.
+      await this.assertOwnsPharmacyStorefront(record?.pharmacyId, currentUser);
+    }
     const result = this.pharmacies.resubmit(id, body);
     await this.pharmacies.persistDurably(result);
     this.auditMedicalAction('medical.pharmacy.resubmitted', currentUser, 'pharmacy_verification', id, {
@@ -818,6 +822,26 @@ export class MedicalController {
     }
 
     throw new ForbiddenException('You do not have access to this medical resource.');
+  }
+
+  private async assertOwnsPharmacyStorefront(pharmacyId: string | undefined, currentUser?: RequestUser) {
+    const id = typeof pharmacyId === 'string' ? pharmacyId.trim() : '';
+    if (!id || !currentUser?.id) {
+      throw new ForbiddenException('You can only manage verification for a pharmacy storefront you own');
+    }
+    if (!this.prisma) {
+      throw new BadRequestException('Pharmacy storefront verification is unavailable');
+    }
+    const storefront = await this.prisma.storefront.findUnique({
+      where: { id },
+      select: { ownerId: true, metadata: true },
+    });
+    const storefrontMetadata = storefront?.metadata && typeof storefront.metadata === 'object'
+      ? storefront.metadata
+      : {};
+    if (!storefront || storefront.ownerId !== currentUser.id || storefrontMetadata.type !== 'pharmacy') {
+      throw new ForbiddenException('You can only manage verification for a pharmacy storefront you own');
+    }
   }
 
   private assertCanManageProfessional(professionalId: string, currentUser?: RequestUser) {
