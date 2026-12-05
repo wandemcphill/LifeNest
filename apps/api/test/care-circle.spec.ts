@@ -30,6 +30,7 @@ function fixture() {
     ['patient-1', { id: 'patient-1', isMinor: false, guardianId: null }],
     ['caregiver-1', { id: 'caregiver-1', isMinor: false, guardianId: null }],
     ['minor-1', { id: 'minor-1', isMinor: true, guardianId: 'guardian-1' }],
+    ['guardian-1', { id: 'guardian-1', isMinor: false, guardianId: null }],
   ]);
   const prisma = {
     user: { findUnique: async ({ where }: any) => users.get(where.id) || null },
