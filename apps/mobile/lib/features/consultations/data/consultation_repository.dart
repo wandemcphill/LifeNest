@@ -89,6 +89,13 @@ class ConsultationRepository {
       );
       return AvailabilitySnapshot(slots: slots);
     } catch (_) {
+      if (deliveryType == 'home_visit') {
+        return AvailabilitySnapshot(
+          slots: const <ConsultationSlot>[],
+          source: CareRecordSource.offlineFallback,
+          fallbackReason: 'home_visit_availability_unavailable',
+        );
+      }
       return AvailabilitySnapshot.demo(
         professionalId: professionalId,
         reason: 'repository_unavailable',
