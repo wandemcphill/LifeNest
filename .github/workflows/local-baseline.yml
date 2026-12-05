@@ -113,6 +113,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: commerce-pharmacy-honesty.spec.ts
 
+      - name: Pharmacy verification authorization tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: pharmacy-verification-authz.spec.ts
+
       - name: Payment webhook inbox tests
         run: node scripts/run-api-direct-tests.mjs
         env:

@@ -188,7 +188,8 @@ export class PharmacyVerificationService implements OnModuleInit {
       jurisdiction: this.optionalText(input.jurisdiction) || "NG",
       regulatorEvidence: this.cloneOptionalObject(input.regulatorEvidence),
       verificationEvidence: this.cloneOptionalObject(input.evidence),
-      fulfillmentStatus: input.fulfillmentStatus || "not_verified",
+      // Clients cannot self-attest verification completeness on submit.
+      fulfillmentStatus: "not_verified" as const,
       expiresAt: this.optionalIso(input.expiresAt),
       appealState: input.appealState || "none",
       reviewHistory: Object.freeze([
@@ -291,7 +292,8 @@ export class PharmacyVerificationService implements OnModuleInit {
       jurisdiction: this.optionalText(input.jurisdiction) || record.jurisdiction,
       regulatorEvidence: this.mergeObject(record.regulatorEvidence, input.regulatorEvidence),
       verificationEvidence: this.mergeObject(record.verificationEvidence, input.evidence),
-      fulfillmentStatus: input.fulfillmentStatus || "not_verified",
+      // Resubmit always returns to unverified until admin review completes.
+      fulfillmentStatus: "not_verified" as const,
       expiresAt: this.optionalIso(input.expiresAt),
       suspendedAt: undefined,
       suspendedBy: undefined,
