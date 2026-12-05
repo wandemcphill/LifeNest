@@ -29,3 +29,5 @@ Detail: `UI_RELEASE_GATE_2026-12-05-care-unlock.md`, `UI_RELEASE_GATE_2026-12-05
 - No prescription sign endpoint; issue/cancel are the live lifecycle write paths.
 - Payment settlement still requires real Korapay/Paystack secrets/webhooks.
 - Wasm and socket readiness are not green. Web transport no longer uses `dart:html` (`package:web` fetch), but `socket_io_client` still blocks wasm compilation. A successful JS web release is not a wasm artifact certification.
+- Notification inbox taps mark items read against the API; badge refresh failures keep the last known unread count instead of fabricating zero.
+- Admin rooms metrics are labeled process-local until a durable rooms source exists. WASM remains uncertified.

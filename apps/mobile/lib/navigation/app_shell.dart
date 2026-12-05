@@ -143,13 +143,8 @@ class _AppShellState extends State<AppShell> {
         _unreadNotifications = count;
       });
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _unreadNotifications = 0;
-      });
+      // Keep the last known unread count; a failed refresh is not an empty inbox.
+      return;
     }
   }
 

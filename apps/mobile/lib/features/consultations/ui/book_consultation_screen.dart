@@ -288,7 +288,8 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
             const SizedBox(height: 16),
             if (_appointmentPatients.length > 1) ...[
               DropdownButtonFormField<String>(
-                value: _selectedPatientId,
+                key: ValueKey('booking-patient-$_selectedPatientId'),
+                initialValue: _selectedPatientId,
                 decoration: const InputDecoration(
                   labelText: 'Booking for',
                   labelStyle: TextStyle(color: careInk),

@@ -232,8 +232,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     unavailable: 'Protected disputes were not loaded.',
                     failed: 'Protected disputes could not be loaded.',
                     metricKey: 'admin-protected-disputes',
-                    metricLabel: 'Protected disputes',
-                    count: (disputes) => disputes.length,
+                    metricLabel: 'Open protected disputes',
+                    count: (disputes) => disputes
+                        .where((item) {
+                          final status = item.status.trim().toLowerCase();
+                          return status.isNotEmpty &&
+                              status != 'resolved' &&
+                              status != 'closed' &&
+                              status != 'cancelled' &&
+                              status != 'canceled';
+                        })
+                        .length,
                     copyKey: 'admin-copy-disputes',
                     path: adminConsoleProtectedTransactionsPath,
                   ),
@@ -257,7 +266,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     unavailable: 'Finance payouts were not loaded.',
                     failed: 'Finance payouts could not be loaded.',
                     metricKey: 'admin-finance-open',
-                    metricLabel: 'Finance payouts open',
+                    metricLabel: 'Visible finance payouts',
                     count: _openPayoutCount,
                     copyKey: 'admin-copy-finance',
                     path: adminConsoleFinancePath,
@@ -266,10 +275,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   _queue(
                     title: 'Rooms',
                     read: board.rooms,
-                    unavailable: 'Active rooms were not loaded.',
+                    unavailable:
+                        'Active rooms were not loaded from a durable source.',
                     failed: 'Active rooms could not be loaded.',
                     metricKey: 'admin-active-rooms',
-                    metricLabel: 'Active rooms',
+                    metricLabel: 'Process-local active rooms',
                     count: (rooms) =>
                         rooms.where((room) => room.id.trim().isNotEmpty).length,
                     copyKey: 'admin-copy-rooms',

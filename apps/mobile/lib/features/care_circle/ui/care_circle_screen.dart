@@ -43,6 +43,7 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
   final Set<String> _loadingAppointmentGrantIds = {};
   final Set<String> _workingGrantIds = {};
   final Set<String> _selectedPermissions = {'appointments'};
+  int? _inviteExpiryDays = 14;
   bool _loading = true;
   bool _submittingInvite = false;
   String? _error;
@@ -314,12 +315,17 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
       return;
     }
     final patientId = _selectedDependentPatientId;
+    final expiryDays = _inviteExpiryDays;
+    final expiresAt = expiryDays == null
+        ? null
+        : DateTime.now().toUtc().add(Duration(days: expiryDays));
     setState(() => _submittingInvite = true);
     try {
       await _repository!.invite(
         caregiverEmail: email,
         permissions: _selectedPermissions.toList(growable: false),
         patientId: patientId,
+        expiresAt: expiresAt,
       );
       _emailController.clear();
       await _refresh();
@@ -562,7 +568,8 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
           const SizedBox(height: 10),
           if (_dependentChoices.isNotEmpty) ...[
             DropdownButtonFormField<String>(
-              value: _selectedDependentPatientId,
+              key: ValueKey('dependent-${_selectedDependentPatientId ?? 'none'}'),
+              initialValue: _selectedDependentPatientId,
               isExpanded: true,
               decoration: const InputDecoration(
                 labelText: 'Invite on behalf of a dependent',
@@ -583,6 +590,26 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
             ),
             const SizedBox(height: 10),
           ],
+          DropdownButtonFormField<int?>(
+            key: ValueKey('invite-expiry-$_inviteExpiryDays'),
+            initialValue: _inviteExpiryDays,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Invitation expiry',
+              helperText: 'Expired invitations cannot be accepted.',
+              prefixIcon: Icon(Icons.timer_outlined),
+              border: OutlineInputBorder(),
+            ),
+            items: const [
+              DropdownMenuItem(value: 7, child: Text('Expires in 7 days')),
+              DropdownMenuItem(value: 14, child: Text('Expires in 14 days')),
+              DropdownMenuItem(value: 30, child: Text('Expires in 30 days')),
+              DropdownMenuItem(value: null, child: Text('No automatic expiry')),
+            ],
+            onChanged: _submittingInvite
+                ? null
+                : (days) => setState(() => _inviteExpiryDays = days),
+          ),
           const SizedBox(height: 14),
           const Text(
             'Permissions to grant',
@@ -600,12 +627,6 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
             title: 'Care coordination',
             subtitle: 'Allow care coordination updates when available.',
             icon: Icons.support_agent_rounded,
-          ),
-          _permissionToggle(
-            permission: 'care_plan',
-            title: 'Care plan',
-            subtitle: 'Allow access to shared care-plan workflows when available.',
-            icon: Icons.checklist_rounded,
           ),
           const SizedBox(height: 12),
           SizedBox(
