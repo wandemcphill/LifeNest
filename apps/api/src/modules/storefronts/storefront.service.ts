@@ -342,6 +342,15 @@ export class StorefrontService implements OnModuleInit {
         currency: row.currency,
         stock: row.stock,
         reservedStock: row.reservedStock,
+        availableStock: Math.max(0, row.stock - row.reservedStock),
+        lowStockThreshold: Number.isInteger(metadata.lowStockThreshold) ? metadata.lowStockThreshold : 5,
+        active: metadata.active !== false,
+        approvalStatus: metadata.approvalStatus || (row.approved ? 'approved' : 'pending'),
+        approvedForSale: metadata.approvedForSale === undefined ? row.approved : metadata.approvedForSale,
+        requiresNafdacVerification: metadata.requiresNafdacVerification === true,
+        aiRecognitionEnabled: metadata.aiRecognitionEnabled === true,
+        ratingAverage: Number(metadata.ratingAverage || 0),
+        ratingCount: Number(metadata.ratingCount || 0),
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
       } as StorefrontProduct);
@@ -351,6 +360,10 @@ export class StorefrontService implements OnModuleInit {
     for (const row of follows) {
       const bucket = this.ensureFollowers(row.storefrontId);
       bucket.set(row.userId, row.createdAt.toISOString());
+    }
+    for (const [storefrontId, followers] of this.followers) {
+      const storefront = this.storefronts.get(storefrontId);
+      if (storefront) this.storefronts.set(storefrontId, Object.freeze({ ...storefront, followerCount: followers.size }));
     }
     for (const row of ratings) {
       const targetType = row.ratingType as RatingTargetType;
