@@ -113,6 +113,20 @@ test('Health Vault AES-GCM encryption round-trips and detects tampering', () => 
   const value = { title: 'private report label', nested: { value: 42 } };
   const encrypted = encryption.encrypt(value);
 
+  process.env.LIFENEST_HEALTH_VAULT_KEY_V2 = Buffer.alloc(32, 9).toString('base64');
+  process.env.LIFENEST_HEALTH_VAULT_ACTIVE_KEY_ID = 'v2';
+  const rotatedEncryption = new HealthVaultEncryptionService();
+  const rotated = rotatedEncryption.encrypt({ rotated: true });
+  assert.equal(rotated.dataKeyId, 'v2');
+  assert.deepEqual(
+    rotatedEncryption.decrypt(encrypted.encryptedData, encrypted.dataKeyId, encrypted.version),
+    value,
+  );
+  assert.deepEqual(
+    rotatedEncryption.decrypt(rotated.encryptedData, rotated.dataKeyId, rotated.version),
+    { rotated: true },
+  );
+
   assert.equal(encrypted.dataKeyId, 'v1');
   assert.equal(encrypted.version, 1);
   assert.notEqual(encrypted.encryptedData.toString('utf8'), JSON.stringify(value));
