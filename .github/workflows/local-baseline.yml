@@ -13,9 +13,9 @@ permissions:
 
 jobs:
   static-canon:
-    name: Static canon and optional API type checks
+    name: Static canon, API typecheck, and mandatory API tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -25,6 +25,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
 
       - name: Local infra canon checks
         run: node scripts/check-canon.mjs
@@ -41,21 +42,19 @@ jobs:
       - name: Runtime env example checks
         run: node scripts/check-runtime-env-examples.mjs
 
-      - name: Dependency health snapshot
-        run: node scripts/check-dependency-health.mjs
-
       - name: Docker Compose config when available
         run: node scripts/run-docker-compose-check-if-available.mjs
 
-      - name: Install dependencies when locked
+      - name: Install locked dependencies
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [ -f apps/api/package-lock.json ]; then
-            npm ci --prefix apps/api
-          else
-            echo "No npm lockfile found; skipping dependency install."
+          if [ ! -f package-lock.json ]; then
+            echo "package-lock.json is required; refusing to skip dependency installation."
+            exit 1
           fi
+          npm ci
+
+      - name: Dependency health snapshot after install
+        run: node scripts/check-dependency-health.mjs
 
       - name: Prisma schema validation
         run: npm exec --workspace apps/api -- prisma validate --schema src/database/prisma/schema.prisma
@@ -67,17 +66,17 @@ jobs:
         env:
           DATABASE_URL: postgresql://lifenest:lifenest@localhost:5432/lifenest?schema=public
 
+      - name: Mandatory contracts typecheck
+        run: npm --workspace packages/contracts run check
+
+      - name: Mandatory API typecheck
+        run: npm --workspace apps/api run typecheck
+
       - name: API build validation
         run: npm --workspace apps/api run build
 
       - name: Docker image build when available
         run: node scripts/run-docker-build-check-if-available.mjs
-
-      - name: Contracts type checks when available
-        run: node scripts/run-contracts-check-if-available.mjs
-
-      - name: API type checks when available
-        run: node scripts/run-api-typecheck-if-available.mjs
 
       - name: Health Vault encryption and persistence tests
         run: node scripts/run-api-direct-tests.mjs
@@ -99,22 +98,78 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: consultation-db-authority.spec.ts
 
+      - name: Consultation access authorization tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: consultation-access.spec.ts
+
       - name: Runtime env placeholder strictness tests
         run: node scripts/run-api-direct-tests.mjs
         env:
           API_DIRECT_TEST_FILTER: runtime-env-placeholders.spec.ts
 
-      - name: Flutter analyze when manifest exists
-        run: node scripts/run-flutter-analyze-if-available.mjs
+      - name: Commerce and pharmacy honesty tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: commerce-pharmacy-honesty.spec.ts
 
-      - name: Flutter mobile UI checks when available
-        run: node scripts/run-mobile-ui-checks.mjs
+      - name: Payment webhook inbox tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: payment-webhook-inbox.spec.ts
+
+      - name: Wave20 payments honesty tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: wave20-payments-honesty.spec.ts
+
+  mobile-verify:
+    name: Mandatory Flutter analysis, tests, and web JS release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Print Flutter version
+        run: |
+          flutter --version
+          dart --version
+
+      - name: Enable Flutter web
+        run: flutter config --enable-web
+
+      - name: Install mobile dependencies
+        working-directory: apps/mobile
+        run: flutter pub get
+
+      - name: Mandatory Flutter analyze
+        working-directory: apps/mobile
+        # Infos currently include framework-level material.dart -> material_ui
+        # deprecation noise on Flutter 3.50+. Warnings and errors still fail.
+        run: flutter analyze --no-fatal-infos
+
+      - name: Mandatory Flutter test suite
+        working-directory: apps/mobile
+        run: flutter test --reporter expanded
 
       - name: Mobile web release env check
         run: node scripts/build-mobile-web-release.mjs --check-env
 
-      - name: Flutter web release dry-run when available
-        run: node scripts/run-mobile-web-release-dry-run-if-available.mjs
+      - name: Mandatory Flutter web JS release build
+        run: node scripts/build-mobile-web-release.mjs
+        env:
+          LIFENEST_API_BASE_URL: https://api.lifenest.invalid/api
+          LIFENEST_REALTIME_URL: https://api.lifenest.invalid
+          LIFENEST_ENV: staging
+          LIFENEST_ADMIN_CONSOLE_URL: https://admin.lifenest.invalid
 
   postgres-integration:
     name: Disposable PostgreSQL commerce and Health Vault integration
@@ -163,4 +218,3 @@ jobs:
         run: node scripts/run-api-direct-tests.mjs
         env:
           API_DIRECT_TEST_FILTER: storefront-postgres.integration.spec.ts
-

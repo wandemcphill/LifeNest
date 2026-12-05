@@ -677,7 +677,6 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
             ? const Color(0xFF9A6700)
             : _careCircleMuted;
     final working = _workingGrantIds.contains(grant.id);
-    final showAppointments = active && isCaregiver && grant.hasAppointmentAccess;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),

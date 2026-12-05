@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
+import 'package:lifenest_mobile/features/auth/data/auth_session_controller.dart';
 import 'package:lifenest_mobile/features/feed/ui/fyp_reels_shell.dart';
 import 'package:lifenest_mobile/features/health_vault/health_vault.dart';
 import 'package:lifenest_mobile/core/navigation/lifenest_route_dispatcher.dart';
@@ -12,12 +13,33 @@ import 'package:lifenest_mobile/main.dart';
 import 'package:lifenest_mobile/navigation/app_shell.dart';
 
 void main() {
+  LifeNestProviders memoryProviders() {
+    final providers = LifeNestProviders.local();
+    final store = MemoryLifeNestAuthSessionStore();
+    final api = providers.read(providers.apiClient);
+    providers.authSessionStore.overrideWith(store);
+    providers.authSessionController.overrideWith(
+      LifeNestAuthSessionController(
+        repository: providers.read(providers.authRepository),
+        sessionStore: store,
+        apiClient: api,
+      ),
+    );
+    return providers;
+  }
+
   RouteFactory signedInRoutes() {
     return LifeNestRouteDispatcher.onGenerateRouteWithDependencies(
       LifeNestRouteDependencies.fromProviders(
-        LifeNestProviders.local(),
+        memoryProviders(),
         startSignedIn: true,
       ),
+    );
+  }
+
+  RouteFactory signedOutRoutes() {
+    return LifeNestRouteDispatcher.onGenerateRouteWithDependencies(
+      LifeNestRouteDependencies.fromProviders(memoryProviders()),
     );
   }
 
@@ -27,7 +49,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const LifeNestApp());
+    await tester.pumpWidget(LifeNestApp(onGenerateRoute: signedOutRoutes()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byType(SignedOutLanding), findsOneWidget);
     expect(find.byKey(const ValueKey('hero-poster')), findsOneWidget);
@@ -108,6 +132,7 @@ void main() {
 
   testWidgets('renders canonical shell destinations', (tester) async {
     await tester.pumpWidget(LifeNestApp(onGenerateRoute: signedInRoutes()));
+    await tester.pumpAndSettle();
 
     expect(find.text('Home'), findsWidgets);
     expect(find.text('Districts'), findsWidgets);
@@ -118,18 +143,24 @@ void main() {
 
   testWidgets('opens global search from header', (tester) async {
     await tester.pumpWidget(LifeNestApp(onGenerateRoute: signedInRoutes()));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Search'));
     await tester.pumpAndSettle();
 
+    // With a live SearchRepository the dispatcher opens NestSearchPanel.
     expect(find.text('Global Search'), findsOneWidget);
-    expect(find.text('Search LifeNest marketplace'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('global-search-nest-input')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('opens health resources from the safety affordance', (
     tester,
   ) async {
     await tester.pumpWidget(LifeNestApp(onGenerateRoute: signedInRoutes()));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Safety resources'));
     await tester.pumpAndSettle();
@@ -149,6 +180,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(LifeNestApp(onGenerateRoute: signedInRoutes()));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.grid_view_outlined));
     await tester.pumpAndSettle();
@@ -173,6 +205,7 @@ void main() {
 
   testWidgets('opens the FYP shell from the feed destination', (tester) async {
     await tester.pumpWidget(LifeNestApp(onGenerateRoute: signedInRoutes()));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Feed'));
     await tester.pumpAndSettle();
@@ -184,6 +217,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(LifeNestApp(onGenerateRoute: signedInRoutes()));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Rooms'));
     await tester.pumpAndSettle();
@@ -196,6 +230,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(LifeNestApp(onGenerateRoute: signedInRoutes()));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();

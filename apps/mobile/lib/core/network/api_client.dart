@@ -11,11 +11,7 @@ class ApiClient {
   final Duration defaultTimeout;
   final HttpClient? _httpClientOverride;
   ApiUnauthorizedHandler? onUnauthorized;
-  HttpClient? _lazyClient;
   bool _refreshingUnauthorized = false;
-
-  HttpClient get _httpClient =>
-      _httpClientOverride ?? (_lazyClient ??= HttpClient());
 
   ApiClient({
     required this.baseUri,
@@ -207,7 +203,7 @@ class ApiClient {
   }
 
   void close({bool force = false}) {
-    (_httpClientOverride ?? _lazyClient)?.close(force: force);
+    _httpClientOverride?.close(force: force);
   }
 
   Uri _buildUri(String path, Map<String, Object?>? queryParameters) {

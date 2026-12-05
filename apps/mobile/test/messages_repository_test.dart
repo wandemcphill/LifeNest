@@ -1,9 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_mobile/core/network/api_client.dart';
 import 'package:lifenest_mobile/core/network/lifenest_api_contracts.dart';
 import 'package:lifenest_mobile/features/messages/data/messages_repository.dart';
-import 'package:lifenest_mobile/features/messages/models/direct_message.dart';
 
 void main() {
   test('inbox request reads threads and does not invent a conversation', () async {

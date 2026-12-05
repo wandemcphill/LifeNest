@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_mobile/core/network/api_client.dart';
-import 'package:lifenest_mobile/core/network/api_transport.dart';
 import 'package:lifenest_mobile/features/auth/data/auth_repository.dart';
 import 'package:lifenest_mobile/features/auth/data/auth_session_controller.dart';
 import 'package:lifenest_mobile/features/care_circle/data/care_circle_repository.dart';
@@ -50,10 +49,6 @@ void main() {
         },
       ]),
     ]);
-    final client = ApiClient(
-      baseUri: Uri.parse('https://api.lifenest.test'),
-      httpClient: null,
-    );
     // Bypass HttpClient by overriding request path through a thin subclass.
     final bound = _TransportApiClient(
       baseUri: Uri.parse('https://api.lifenest.test'),
@@ -202,7 +197,7 @@ class _TransportApiClient extends ApiClient {
           try {
             final refreshed = await onUnauthorized!();
             if (refreshed) {
-              return request(
+              return await request(
                 method,
                 path,
                 body: body,
