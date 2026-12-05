@@ -61,7 +61,7 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
   HealthVaultSnapshot _startingSnapshot() {
     return widget.initialSnapshot ??
         (widget.repository == null
-            ? HealthVaultSnapshot.demo()
+            ? HealthVaultSnapshot.empty()
             : HealthVaultSnapshot.empty());
   }
 
