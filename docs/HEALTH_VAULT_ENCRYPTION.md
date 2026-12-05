@@ -23,8 +23,8 @@ The active key identifier selects the key used for new writes. Existing entries 
 - Each entry payload is encrypted with AES-256-GCM using a fresh 96-bit nonce and authentication tag.
 - Entry queries are scoped to the authenticated owner ID.
 - Reads and writes create audit events containing entry type and counts/IDs, not payload content.
-- Deletion of saved reels is a soft delete with an audit event.
-- Report file bodies and extracted report values are not stored by this feature.
-- Sharing remains disabled by default and requires a separate explicit-consent workflow.
+- Deletion of saved reels, AI explanations, report metadata, and milestones is owner-scoped, soft-deleted, and audited. The mobile Health Vault exposes these deletion actions only when connected to the authenticated repository.
+- Report file bodies and extracted report values are not stored by this feature; report entries are metadata only.
+- No sharing endpoint is exposed. Sharing remains unavailable until a separate explicit-consent workflow is implemented; the consent label is not itself a sharing permission.
 
 This is application-layer encryption using deployment-managed keys. It is not a claim of KMS-backed key custody, clinical compliance, or regulatory certification. Before production activation, configure secret management, backups, key rotation/recovery, retention and deletion operations, and integration tests against a disposable PostgreSQL database.
