@@ -1421,18 +1421,12 @@ export class StorefrontService {
   }
 
   private resolveInitialApprovalStatus(
-    input: AddProductInput,
-    requiresNafdacVerification: boolean,
+    _input: AddProductInput,
+    _requiresNafdacVerification: boolean,
   ): ProductApprovalStatus {
-    if (input.approvalStatus) {
-      return this.assertProductApprovalStatus(input.approvalStatus);
-    }
-
-    if (input.approvedForSale === true) {
-      return 'approved';
-    }
-
-    return requiresNafdacVerification ? 'pending' : 'approved';
+    // Product owners may request review, but must never approve their own listings.
+    // Every newly created product remains unavailable until an administrator reviews it.
+    return 'pending';
   }
 
   private assertProductApprovalStatus(status: ProductApprovalStatus): ProductApprovalStatus {

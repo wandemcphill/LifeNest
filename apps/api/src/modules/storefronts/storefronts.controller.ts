@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { StorefrontOrderStatus, StorefrontService } from './storefront.service';
 
 @Controller('storefronts')
@@ -19,8 +21,8 @@ export class StorefrontsController {
   }
 
   @Post()
-  createStorefront(@Body() body: any) {
-    return this.storefronts.createStorefront(body);
+  createStorefront(@Body() body: any, @CurrentUser() user: RequestUser) {
+    return this.storefronts.createStorefront({ name: body.name, type: body.type, district: body.district, ownerId: user.id, verified: false });
   }
 
   @Get(':id')
@@ -29,7 +31,8 @@ export class StorefrontsController {
   }
 
   @Post(':id/products')
-  addProduct(@Param('id') storefrontId: string, @Body() body: any) {
+  addProduct(@Param('id') storefrontId: string, @Body() body: any, @CurrentUser() user: RequestUser) {
+    this.assertStorefrontManager(storefrontId, user);
     return this.storefronts.addProduct({
       ...body,
       storefrontId,
@@ -45,14 +48,22 @@ export class StorefrontsController {
     @Param('id') storefrontId: string,
     @Query('includeUnapproved') includeUnapproved?: string,
     @Query('includeInactive') includeInactive?: string,
+    @CurrentUser() user?: RequestUser,
   ) {
+    const requestsPrivateCatalog =
+      this.truthy(includeUnapproved) || this.truthy(includeInactive);
+    if (requestsPrivateCatalog) {
+      if (!user) throw new ForbiddenException('Sign-in is required to view private catalog entries.');
+      this.assertStorefrontManager(storefrontId, user);
+    }
     return this.storefronts.listCatalog(storefrontId, {
-      includeUnapproved: this.truthy(includeUnapproved),
-      includeInactive: this.truthy(includeInactive),
+      includeUnapproved: requestsPrivateCatalog && this.truthy(includeUnapproved),
+      includeInactive: requestsPrivateCatalog && this.truthy(includeInactive),
     });
   }
 
   @Patch(':id/products/:productId/approval')
+  @Roles('admin')
   updateProductApproval(
     @Param('id') storefrontId: string,
     @Param('productId') productId: string,
@@ -66,7 +77,9 @@ export class StorefrontsController {
     @Param('id') storefrontId: string,
     @Param('productId') productId: string,
     @Body() body: any,
+    @CurrentUser() user: RequestUser,
   ) {
+    this.assertStorefrontManager(storefrontId, user);
     return this.storefronts.updateInventory(storefrontId, productId, {
       ...body,
       stock: body.stock === undefined ? undefined : Number(body.stock),
@@ -82,13 +95,13 @@ export class StorefrontsController {
   }
 
   @Post(':id/followers')
-  follow(@Param('id') storefrontId: string, @Body() body: any) {
-    return this.storefronts.followStorefront(storefrontId, body.userId);
+  follow(@Param('id') storefrontId: string, @CurrentUser() user: RequestUser) {
+    return this.storefronts.followStorefront(storefrontId, user.id);
   }
 
   @Delete(':id/followers/:userId')
-  unfollow(@Param('id') storefrontId: string, @Param('userId') userId: string) {
-    return this.storefronts.unfollowStorefront(storefrontId, userId);
+  unfollow(@Param('id') storefrontId: string, @CurrentUser() user: RequestUser) {
+    return this.storefronts.unfollowStorefront(storefrontId, user.id);
   }
 
   @Get(':id/followers')
@@ -97,10 +110,10 @@ export class StorefrontsController {
   }
 
   @Post(':id/ratings')
-  rateStore(@Param('id') storefrontId: string, @Body() body: any) {
+  rateStore(@Param('id') storefrontId: string, @Body() body: any, @CurrentUser() user: RequestUser) {
     return this.storefronts.rateStorefront(
       storefrontId,
-      body.userId,
+      user.id,
       Number(body.score),
       body.comment,
     );
@@ -111,21 +124,22 @@ export class StorefrontsController {
     @Param('id') storefrontId: string,
     @Param('productId') productId: string,
     @Body() body: any,
+    @CurrentUser() user: RequestUser,
   ) {
     return this.storefronts.rateProduct(
       storefrontId,
       productId,
-      body.userId,
+      user.id,
       Number(body.score),
       body.comment,
     );
   }
 
   @Post(':id/owner-ratings')
-  rateOwner(@Param('id') storefrontId: string, @Body() body: any) {
+  rateOwner(@Param('id') storefrontId: string, @Body() body: any, @CurrentUser() user: RequestUser) {
     return this.storefronts.rateOwner(
       storefrontId,
-      body.userId,
+      user.id,
       Number(body.score),
       body.comment,
     );
@@ -137,15 +151,15 @@ export class StorefrontsController {
   }
 
   @Get(':id/cart')
-  getCart(@Param('id') storefrontId: string, @Query('customerId') customerId: string) {
-    return this.storefronts.getCart(storefrontId, customerId);
+  getCart(@Param('id') storefrontId: string, @CurrentUser() user: RequestUser) {
+    return this.storefronts.getCart(storefrontId, user.id);
   }
 
   @Post(':id/cart/items')
-  addCartItem(@Param('id') storefrontId: string, @Body() body: any) {
+  addCartItem(@Param('id') storefrontId: string, @Body() body: any, @CurrentUser() user: RequestUser) {
     return this.storefronts.addCartItem({
       storefrontId,
-      customerId: body.customerId,
+      customerId: user.id,
       productId: body.productId,
       quantity: Number(body.quantity),
     });
@@ -156,24 +170,26 @@ export class StorefrontsController {
     @Param('id') storefrontId: string,
     @Param('productId') productId: string,
     @Body() body: any,
+    @CurrentUser() user: RequestUser,
   ) {
     return this.storefronts.updateCartItem({
       storefrontId,
       productId,
-      customerId: body.customerId,
+      customerId: user.id,
       quantity: Number(body.quantity),
     });
   }
 
   @Delete(':id/cart')
-  clearCart(@Param('id') storefrontId: string, @Query('customerId') customerId: string) {
-    return this.storefronts.clearCart(storefrontId, customerId);
+  clearCart(@Param('id') storefrontId: string, @CurrentUser() user: RequestUser) {
+    return this.storefronts.clearCart(storefrontId, user.id);
   }
 
   @Post(':id/cart/checkout')
-  checkoutCart(@Param('id') storefrontId: string, @Body() body: any) {
+  checkoutCart(@Param('id') storefrontId: string, @Body() body: any, @CurrentUser() user: RequestUser) {
     return this.storefronts.createOrderFromCart({
       ...body,
+      customerId: user.id,
       storefrontId,
       logisticsFee: body.logisticsFee === undefined ? undefined : Number(body.logisticsFee),
       tipAmount: body.tipAmount === undefined ? undefined : Number(body.tipAmount),
@@ -181,9 +197,10 @@ export class StorefrontsController {
   }
 
   @Post(':id/orders')
-  createOrder(@Param('id') storefrontId: string, @Body() body: any) {
+  createOrder(@Param('id') storefrontId: string, @Body() body: any, @CurrentUser() user: RequestUser) {
     return this.storefronts.createOrder({
       ...body,
+      customerId: user.id,
       storefrontId,
       logisticsFee: body.logisticsFee === undefined ? undefined : Number(body.logisticsFee),
       tipAmount: body.tipAmount === undefined ? undefined : Number(body.tipAmount),
@@ -191,7 +208,8 @@ export class StorefrontsController {
   }
 
   @Get(':id/orders')
-  listOrders(@Param('id') storefrontId: string) {
+  listOrders(@Param('id') storefrontId: string, @CurrentUser() user: RequestUser) {
+    this.assertStorefrontManager(storefrontId, user);
     return this.storefronts.listOrders(storefrontId);
   }
 
@@ -199,16 +217,32 @@ export class StorefrontsController {
   updateOrderStatus(
     @Param('orderId') orderId: string,
     @Body('status') status: StorefrontOrderStatus,
+    @CurrentUser() user: RequestUser,
   ) {
+    this.assertOrderManager(orderId, user);
     return this.storefronts.updateOrderStatus(orderId, status);
   }
 
   @Patch('orders/:orderId/logistics')
-  updateOrderLogistics(@Param('orderId') orderId: string, @Body() body: any) {
+  updateOrderLogistics(@Param('orderId') orderId: string, @Body() body: any, @CurrentUser() user: RequestUser) {
+    this.assertOrderManager(orderId, user);
     return this.storefronts.updateOrderLogistics(orderId, {
       ...body,
       logisticsFee: body.logisticsFee === undefined ? undefined : Number(body.logisticsFee),
     });
+  }
+
+  private assertStorefrontManager(storefrontId: string, user: RequestUser) {
+    if (user.role === 'admin') return;
+    const storefront = this.storefronts.getStorefront(storefrontId);
+    if (storefront.ownerId !== user.id) throw new ForbiddenException('Only the storefront owner can manage this storefront.');
+  }
+
+  private assertOrderManager(orderId: string, user: RequestUser) {
+    if (user.role === 'admin') return;
+    const order = this.storefronts.listOrders().find((item) => item.id === orderId);
+    if (!order) throw new ForbiddenException('Storefront order access denied.');
+    this.assertStorefrontManager(order.storefrontId, user);
   }
 
   private truthy(value?: string): boolean {
