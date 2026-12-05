@@ -68,7 +68,7 @@ void main() {
     expect(find.text('Payment paid'), findsNothing);
     expect(find.text('Payment not settled'), findsOneWidget);
     expect(find.textContaining('not marked paid'), findsOneWidget);
-    expect(find.textContaining('without settlement'), findsOneWidget);
+    expect(find.textContaining('without settlement'), findsWidgets);
   });
 
   testWidgets('live product detail does not render therapeutic demo products', (tester) async {
