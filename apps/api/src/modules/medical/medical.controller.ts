@@ -297,8 +297,8 @@ export class MedicalController {
 
   @Post('pharmacies/verifications')
   @PilotFreezeCheck('disable_new_onboarding')
-  submitPharmacy(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = this.pharmacies.submitPharmacy({ ...body, submittedBy: currentUser?.id });
+  async submitPharmacy(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    const result = await this.pharmacies.submitPharmacy({ ...body, submittedBy: currentUser?.id });
     this.auditMedicalAction('medical.pharmacy.submitted', currentUser, 'pharmacy_verification', result.id, {
       status: result.status,
       submittedBy: result.submittedBy,
@@ -308,8 +308,8 @@ export class MedicalController {
 
   @Roles('admin')
   @Post('pharmacies/verifications/:id/review')
-  reviewPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = this.pharmacies.beginReview(id, this.reviewBody(body, currentUser));
+  async reviewPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    const result = await this.pharmacies.beginReview(id, this.reviewBody(body, currentUser));
     this.auditMedicalAction('medical.pharmacy.in_review', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       notePresent: Boolean(body?.note),
@@ -319,8 +319,8 @@ export class MedicalController {
 
   @Roles('admin')
   @Post('pharmacies/verifications/:id/approve')
-  approvePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = this.pharmacies.approve(id, this.reviewBody(body, currentUser));
+  async approvePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    const result = await this.pharmacies.approve(id, this.reviewBody(body, currentUser));
     this.auditMedicalAction('medical.pharmacy.approved', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       notePresent: Boolean(body?.note),
@@ -347,8 +347,8 @@ export class MedicalController {
 
   @Roles('admin')
   @Post('pharmacies/verifications/:id/reject')
-  rejectPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = this.pharmacies.reject(id, this.reviewBody(body, currentUser));
+  async rejectPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    const result = await this.pharmacies.reject(id, this.reviewBody(body, currentUser));
     this.auditMedicalAction('medical.pharmacy.rejected', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       notePresent: Boolean(body?.note),
@@ -358,8 +358,8 @@ export class MedicalController {
 
   @Roles('admin')
   @Post('pharmacies/verifications/:id/suspend')
-  suspendPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = this.pharmacies.suspend(id, this.reviewBody(body, currentUser));
+  async suspendPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    const result = await this.pharmacies.suspend(id, this.reviewBody(body, currentUser));
     this.auditMedicalAction('medical.pharmacy.suspended', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       notePresent: Boolean(body?.note),
@@ -370,8 +370,8 @@ export class MedicalController {
 
   @Roles('admin')
   @Post('pharmacies/verifications/:id/revoke')
-  revokePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = this.pharmacies.revoke(id, this.reviewBody(body, currentUser));
+  async revokePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    const result = await this.pharmacies.revoke(id, this.reviewBody(body, currentUser));
     this.auditMedicalAction('medical.pharmacy.revoked', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       notePresent: Boolean(body?.note),
@@ -382,8 +382,8 @@ export class MedicalController {
 
   @Roles('admin')
   @Post('pharmacies/verifications/:id/expire')
-  expirePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = this.pharmacies.expire(id, this.reviewBody(body, currentUser));
+  async expirePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    const result = await this.pharmacies.expire(id, this.reviewBody(body, currentUser));
     this.auditMedicalAction('medical.pharmacy.expired', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       invalidatedAt: result.invalidatedAt,
@@ -393,14 +393,14 @@ export class MedicalController {
 
   @Post('pharmacies/verifications/:id/resubmit')
   @PilotFreezeCheck('disable_new_onboarding')
-  resubmitPharmacy(
+  async resubmitPharmacy(
     @Param('id') id: string,
     @Body() body: any,
     @CurrentUser() currentUser?: RequestUser,
   ) {
     const record = this.pharmacies.getPharmacyVerification(id);
     this.assertCanManageOwnedRecord(record?.submittedBy, currentUser);
-    const result = this.pharmacies.resubmit(id, body);
+    const result = await this.pharmacies.resubmit(id, body);
     this.auditMedicalAction('medical.pharmacy.resubmitted', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       submittedBy: result.submittedBy,
