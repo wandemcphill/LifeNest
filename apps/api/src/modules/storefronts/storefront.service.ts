@@ -1194,7 +1194,7 @@ export class StorefrontService implements OnModuleInit {
         }
         for (const product of restrictedProducts) {
           if (product.metadata.requiresNafdacVerification === true) {
-            const normalizeRegistration = (value: unknown) => String(value || '').replace(/\\s+/g, '').toUpperCase();
+            const normalizeRegistration = (value: unknown) => String(value || '').replace(/\s+/g, '').toUpperCase();
             const registrationNumber = normalizeRegistration(product.metadata.nafdacRegistrationNumber);
             const registeredNumbers = Array.isArray(pharmacyRecord.nafdacRegistrationNumbers)
               ? pharmacyRecord.nafdacRegistrationNumbers.map(normalizeRegistration)
