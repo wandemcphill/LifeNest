@@ -149,14 +149,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Global Search'), findsOneWidget);
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField &&
-            widget.decoration?.hintText == 'Search LifeNest marketplace',
-      ),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('global-search-input')), findsOneWidget);
   });
 
   testWidgets('opens health resources from the safety affordance', (
