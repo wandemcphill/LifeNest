@@ -325,7 +325,10 @@ export class HealthVaultService {
 
   private async readEntries<T>(ownerId: string, entryType: string): Promise<T[]> {
     const rows = await (this.prisma as any).healthVaultEntry.findMany({
-      where: { ownerId, entryType, deletedAt: null },
+      where: {
+        ownerId, entryType, deletedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
     return rows.map((row: any) =>
