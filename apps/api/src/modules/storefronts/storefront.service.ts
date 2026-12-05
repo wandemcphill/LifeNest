@@ -1034,9 +1034,8 @@ export class StorefrontService implements OnModuleInit {
       },
       update: {
         name: record.name, district,
-        verifiedStatus: record.verified ? 'approved' : 'submitted',
-        followersCount: record.followerCount, storeRating: record.storeRatingAverage,
-        ownerRating: record.ownerRatingAverage, metadata: { ...record },
+        followersCount: followerCount, storeRating: record.storeRatingAverage,
+        ownerRating: record.ownerRatingAverage, metadata,
       },
     });
   }
