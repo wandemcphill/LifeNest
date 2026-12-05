@@ -638,13 +638,13 @@ export class StorefrontService implements OnModuleInit {
     const followers = this.ensureFollowers(storefrontId);
     const followedAt = followers.get(userId) || new Date().toISOString();
 
-    followers.set(userId, followedAt);
     const updatedStorefront = {
       ...storefront, followerCount: followers.size, updatedAt: new Date().toISOString(),
     };
-    this.saveStorefront(updatedStorefront);
     await this.persistFollower(storefrontId, userId, true);
     await this.persistStorefront(updatedStorefront);
+    followers.set(userId, followedAt);
+    this.saveStorefront(updatedStorefront);
 
     return Object.freeze({
       storefrontId,
@@ -661,13 +661,13 @@ export class StorefrontService implements OnModuleInit {
 
     const followers = this.ensureFollowers(storefrontId);
 
-    followers.delete(userId);
     const updatedStorefront = {
       ...storefront, followerCount: followers.size, updatedAt: new Date().toISOString(),
     };
-    this.saveStorefront(updatedStorefront);
     await this.persistFollower(storefrontId, userId, false);
     await this.persistStorefront(updatedStorefront);
+    followers.delete(userId);
+    this.saveStorefront(updatedStorefront);
 
     return Object.freeze({
       storefrontId,
@@ -764,8 +764,8 @@ export class StorefrontService implements OnModuleInit {
     const nextItems = this.upsertCartItem(currentCart.items, product, nextQuantity);
     const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-    this.carts.set(this.cartKey(input.storefrontId, input.customerId), updated);
     await this.persistCart(updated);
+    this.carts.set(this.cartKey(input.storefrontId, input.customerId), updated);
 
     return this.cloneCart(updated);
   }
@@ -780,8 +780,8 @@ export class StorefrontService implements OnModuleInit {
       const nextItems = currentCart.items.filter((item) => item.productId !== input.productId);
       const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-      this.carts.set(this.cartKey(input.storefrontId, input.customerId), updated);
       await this.persistCart(updated);
+      this.carts.set(this.cartKey(input.storefrontId, input.customerId), updated);
 
       return this.cloneCart(updated);
     }
@@ -793,8 +793,8 @@ export class StorefrontService implements OnModuleInit {
     const nextItems = this.upsertCartItem(currentCart.items, product, input.quantity);
     const updated = this.buildCart(input.storefrontId, input.customerId, nextItems);
 
-    this.carts.set(this.cartKey(input.storefrontId, input.customerId), updated);
     await this.persistCart(updated);
+    this.carts.set(this.cartKey(input.storefrontId, input.customerId), updated);
 
     return this.cloneCart(updated);
   }
@@ -805,8 +805,8 @@ export class StorefrontService implements OnModuleInit {
 
     const empty = this.buildCart(storefrontId, customerId, []);
 
-    this.carts.set(this.cartKey(storefrontId, customerId), empty);
     await this.persistCart(empty);
+    this.carts.set(this.cartKey(storefrontId, customerId), empty);
 
     return this.cloneCart(empty);
   }
@@ -1269,8 +1269,8 @@ export class StorefrontService implements OnModuleInit {
     });
     const ratings = [...withoutPrevious, rating];
 
-    this.ratingBuckets.set(key, Object.freeze({ ...bucket, ratings }));
     await this.persistRating(rating);
+    this.ratingBuckets.set(key, Object.freeze({ ...bucket, ratings }));
     await this.applyRatingSummary(targetType, targetId, storefrontId);
 
     return this.cloneRating(rating);
