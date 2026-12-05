@@ -306,7 +306,7 @@ test('DiscoveryCoreController honors aliases, false booleans, limit, and offset 
     type: 'pharmacy',
     verified: true,
   });
-  const product = storefronts.addProduct({
+  const product = await storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Alias Medication Pack',
     description: 'Query alias medication',
@@ -314,7 +314,7 @@ test('DiscoveryCoreController honors aliases, false booleans, limit, and offset 
     stock: 3,
     approvedForSale: true,
   });
-  storefronts.addProduct({
+  await storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Alias Medication Refill',
     description: 'Query alias medication refill',
@@ -571,28 +571,28 @@ test('DiscoveryCore applies inclusive product price min and max boundaries', asy
     type: 'pharmacy',
     verified: true,
   });
-  storefronts.addProduct({
+  await storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Below Boundary Pack',
     price: 999,
     stock: 8,
     approvedForSale: true,
   });
-  storefronts.addProduct({
+  await storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Minimum Boundary Pack',
     price: 1000,
     stock: 8,
     approvedForSale: true,
   });
-  storefronts.addProduct({
+  await storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Maximum Boundary Pack',
     price: 2000,
     stock: 8,
     approvedForSale: true,
   });
-  storefronts.addProduct({
+  await storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Above Boundary Pack',
     price: 2001,
@@ -631,7 +631,7 @@ test('DiscoveryCore keeps zero-price filters inclusive and tie ranking determini
     type: 'general',
     verified: true,
   });
-  storefronts.addProduct({
+  await storefronts.addProduct({
     storefrontId: zeroStore.id,
     name: 'Zeroboundary Free Pack',
     description: 'Zeroboundary free product',
@@ -639,7 +639,7 @@ test('DiscoveryCore keeps zero-price filters inclusive and tie ranking determini
     stock: 3,
     approvedForSale: true,
   });
-  storefronts.addProduct({
+  await storefronts.addProduct({
     storefrontId: zeroStore.id,
     name: 'Zeroboundary Paid Pack',
     description: 'Zeroboundary paid product',
@@ -876,7 +876,7 @@ test('DiscoveryCore covers healthcare worker, wellness provider, pharmacy, store
     type: 'general',
     verified: true,
   });
-  const product = storefronts.addProduct({
+  const product = await storefronts.addProduct({
     storefrontId: productStore.id,
     name: 'Kindmatrixproduct Recovery Kit',
     description: 'Kindmatrix product discovery card',
@@ -951,7 +951,7 @@ test('DiscoveryCore surfaces verified pharmacies and products without leaking ra
     type: 'pharmacy',
     verified: true,
   });
-  storefronts.addProduct({
+  await storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Thyroid Medication Pack',
     description: 'Medication availability card',
@@ -960,7 +960,7 @@ test('DiscoveryCore surfaces verified pharmacies and products without leaking ra
     approvedForSale: true,
     requiresNafdacVerification: true,
   });
-  storefronts.addProduct({
+  await storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Unapproved Thyroid Product',
     description: 'Should not appear',
@@ -1076,7 +1076,7 @@ test('DiscoveryCore does not leak credential, license, moderation, or private es
     type: 'general',
     verified: true,
   });
-  const product = storefronts.addProduct({
+  const product = await storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Leakguard Protected Kit',
     description: 'Leakguard product discovery',
@@ -1150,7 +1150,7 @@ test('DiscoveryCore exposes escrow only when backed by protected transaction pol
     type: 'pharmacy',
     verified: true,
   });
-  const product = storefronts.addProduct({
+  const product = await storefronts.addProduct({
     storefrontId: storefront.id,
     name: 'Escrow Thyroid Medication Pack',
     description: 'Medication availability card',
@@ -1217,7 +1217,7 @@ test('DiscoveryCore exposes escrow across provider, pharmacy, storefront, and pr
     type: 'general',
     verified: true,
   });
-  const product = storefronts.addProduct({
+  const product = await storefronts.addProduct({
     storefrontId: productStore.id,
     name: 'Escrowpolicy Product Kit',
     description: 'Escrowpolicy product discovery',
@@ -1332,7 +1332,7 @@ test('DiscoveryCore honors card-level protected transaction signals without poli
     type: 'general',
     verified: true,
   });
-  const product = storefronts.addProduct({
+  const product = await storefronts.addProduct({
     storefrontId: productStore.id,
     name: 'Signalsescrow Product Kit',
     description: 'Signalsescrow product discovery',
