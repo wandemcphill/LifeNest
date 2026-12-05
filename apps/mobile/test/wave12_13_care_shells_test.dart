@@ -200,7 +200,7 @@ void main() {
     );
     expect(
       await _opened(tester, const SplashLaunchScreen(), 'splash-home'),
-      '/home',
+      '/',
     );
   });
 
