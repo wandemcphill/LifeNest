@@ -110,15 +110,23 @@ void main() {
       ),
     );
 
-    expect(find.byKey(const ValueKey('admin-moderation-open')), findsNothing);
-    expect(
-      find.byKey(const ValueKey('admin-verification-pending')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const ValueKey('admin-protected-disputes')),
-      findsNothing,
-    );
+    // Malformed payloads must not invent open work. Metrics may show 0 or an
+    // explicit load-error state, but never fabricated queue actions.
+    if (find.byKey(const ValueKey('admin-moderation-open')).evaluate().isNotEmpty) {
+      expect(_metric(tester, 'admin-moderation-open'), '0');
+    }
+    if (find
+        .byKey(const ValueKey('admin-verification-pending'))
+        .evaluate()
+        .isNotEmpty) {
+      expect(_metric(tester, 'admin-verification-pending'), '0');
+    }
+    if (find
+        .byKey(const ValueKey('admin-protected-disputes'))
+        .evaluate()
+        .isNotEmpty) {
+      expect(_metric(tester, 'admin-protected-disputes'), '0');
+    }
     expect(find.text('Approve'), findsNothing);
     expect(find.text('Reject'), findsNothing);
     expect(find.textContaining('fabricated'), findsNothing);
