@@ -1120,10 +1120,11 @@ export class StorefrontService implements OnModuleInit {
       for (const item of order.items) {
         quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
       }
+      const currentProducts = new Map<string, any>();
       for (const [productId, quantity] of quantities) {
         const current = await tx.product.findUnique({
           where: { id: productId },
-          select: { storefrontId: true, stock: true, reservedStock: true, approved: true, currency: true, metadata: true },
+          select: { storefrontId: true, stock: true, reservedStock: true, approved: true, currency: true, name: true, metadata: true },
         });
         const productMetadata = current?.metadata && typeof current.metadata === 'object' ? current.metadata : {};
         if (!current || current.storefrontId !== order.storefrontId || !current.approved ||
@@ -1131,6 +1132,7 @@ export class StorefrontService implements OnModuleInit {
             current.stock - current.reservedStock < quantity) {
           throw new Error('Insufficient storefront product inventory');
         }
+        currentProducts.set(productId, { ...current, metadata: productMetadata, requestedQuantity: quantity });
         const reserved = await tx.product.updateMany({
           where: {
             id: productId, storefrontId: order.storefrontId,
@@ -1142,6 +1144,96 @@ export class StorefrontService implements OnModuleInit {
           throw new Error('Inventory changed during checkout. Please retry.');
         }
       }
+
+      const restrictedProducts = Array.from(currentProducts.values()).filter((product) =>
+        product.metadata.requiresNafdacVerification === true ||
+        product.metadata.requiresPrescription === true,
+      );
+      if (restrictedProducts.length > 0) {
+        const storefront = await tx.storefront.findUnique({
+          where: { id: order.storefrontId },
+          select: { ownerId: true, metadata: true },
+        });
+        const storefrontMetadata = storefront?.metadata && typeof storefront.metadata === 'object' ? storefront.metadata : {};
+        if (!storefront || storefrontMetadata.type !== 'pharmacy') {
+          throw new Error('Regulated medicines can only be purchased from a pharmacy storefront');
+        }
+        const pharmacyRecord = await tx.pharmacyLegitimacyRecord.findFirst({
+          where: {
+            pharmacyId: order.storefrontId,
+            submittedById: storefront.ownerId,
+            status: 'approved',
+            verificationStatus: 'approved',
+            discoveryEligible: true,
+            premisesLicense: { not: null },
+            superintendentPharmacistLicense: { not: null },
+            suspendedAt: null,
+            revokedAt: null,
+            invalidatedAt: null,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
+          orderBy: { updatedAt: 'desc' },
+        });
+        if (!pharmacyRecord) {
+          throw new Error('This pharmacy does not have current approved verification');
+        }
+        for (const product of restrictedProducts) {
+          if (product.metadata.requiresNafdacVerification === true) {
+            const registrationNumber = String(product.metadata.nafdacRegistrationNumber || '').trim();
+            if (!registrationNumber || !pharmacyRecord.nafdacRegistrationNumbers.includes(registrationNumber)) {
+              throw new Error('The product NAFDAC registration is not covered by this pharmacy verification');
+            }
+          }
+        }
+      }
+
+      const prescriptionProducts = Array.from(currentProducts.values()).filter(
+        (product) => product.metadata.requiresPrescription === true,
+      );
+      if (prescriptionProducts.length > 0) {
+        if (!order.prescriptionId) {
+          throw new Error('A valid prescription is required for this order');
+        }
+        const prescription = await tx.prescription.findUnique({ where: { id: order.prescriptionId } });
+        if (!prescription || prescription.patientId !== order.customerId ||
+            prescription.pharmacyId !== order.storefrontId || prescription.status !== 'issued' ||
+            prescription.cancelledAt || !prescription.issuedAt || prescription.issuedAt > new Date()) {
+          throw new Error('The prescription is invalid, expired, cancelled, or not issued for this patient and pharmacy');
+        }
+        const fulfillment = prescription.pharmacyFulfillment && typeof prescription.pharmacyFulfillment === 'object'
+          ? prescription.pharmacyFulfillment : {};
+        if (fulfillment.status === 'dispensed') {
+          throw new Error('This prescription has already been dispensed');
+        }
+        const existingReservation = await tx.prescriptionDispenseReservation.findFirst({
+          where: { prescriptionId: prescription.id, status: { in: ['reserved', 'dispensed'] } },
+        });
+        if (existingReservation) {
+          throw new Error('This prescription is already reserved or dispensed');
+        }
+        const refillPolicy = prescription.refillPolicy && typeof prescription.refillPolicy === 'object'
+          ? prescription.refillPolicy : {};
+        const expiryValue = refillPolicy.expiresAt || refillPolicy.validUntil;
+        if (expiryValue && new Date(String(expiryValue)).getTime() <= Date.now()) {
+          throw new Error('This prescription has expired');
+        }
+        const medicationDetails = prescription.medicationDetails && typeof prescription.medicationDetails === 'object'
+          ? prescription.medicationDetails : {};
+        const prescribedItems = Array.isArray(medicationDetails.items) ? medicationDetails.items : [];
+        for (const product of prescriptionProducts) {
+          const normalizeName = (value: unknown) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+          const prescribed = prescribedItems.find((item: any) =>
+            normalizeName(item.medicineName) === normalizeName(product.name),
+          );
+          if (!prescribed || !Number.isInteger(Number(prescribed.quantity)) ||
+              Number(prescribed.quantity) < product.requestedQuantity) {
+            throw new Error('The prescription does not authorize the requested quantity of ' + product.name);
+          }
+        }
+      } else if (order.prescriptionId) {
+        throw new Error('A prescription was supplied for an order that does not require one');
+      }
+
       await tx.order.create({
         data: {
           id: order.id, ...data,
@@ -1151,6 +1243,19 @@ export class StorefrontService implements OnModuleInit {
           })) },
         },
       });
+      if (prescriptionProducts.length > 0 && order.prescriptionId) {
+        await tx.prescriptionDispenseReservation.create({
+          data: {
+            id: this.createId('prescription_dispense'),
+            prescriptionId: order.prescriptionId,
+            orderId: order.id,
+            pharmacyId: order.storefrontId,
+            patientId: order.customerId,
+            status: 'reserved',
+            metadata: { productIds: prescriptionProducts.map((product) => product.id) },
+          },
+        });
+      }
     });
     for (const productId of new Set(order.items.map((item) => item.productId))) {
       const row = await db.product.findUnique({ where: { id: productId } });
