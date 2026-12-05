@@ -41,7 +41,7 @@ class HealthVaultRepository {
       }
 
       return HealthVaultSnapshot.offlineFallback(
-        fallback ?? HealthVaultSnapshot.demo(),
+        fallback ?? HealthVaultSnapshot.empty(),
         reason: 'repository_unavailable',
       );
     }
