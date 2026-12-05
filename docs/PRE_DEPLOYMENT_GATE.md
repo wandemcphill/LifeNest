@@ -181,7 +181,7 @@ Hard rule: do not defer chargeback/refund accounting, payment reconciliation, cl
 | `LIFENEST_ENV` | Yes for mobile web release | Required by `scripts/build-mobile-web-release.mjs`. |
 | `LIFENEST_ADMIN_CONSOLE_URL` | When the release build should deep-link to Admin | Passed as a dart-define only when set. A release value must be non-loopback. Omitting it leaves the in-app default and does not deploy Admin. |
 
-`scripts/build-mobile-web-release.mjs` refuses a release build when `LIFENEST_API_BASE_URL`, `LIFENEST_REALTIME_URL`, or `LIFENEST_ENV` is missing, and it rejects loopback hosts. CI runs that env check even when Flutter is absent. `scripts/run-mobile-web-release-dry-run-if-available.mjs` probes `flutter build web --release --dry-run` only when the Flutter CLI exists. A skip, or a probe that Flutter does not support, is not a green wasm or socket result. Wasm remains blocked by `dart:html` in `apps/mobile/lib/core/network/api_transport_web.dart` and by `socket_io_client`.
+`scripts/build-mobile-web-release.mjs` refuses a release build when `LIFENEST_API_BASE_URL`, `LIFENEST_REALTIME_URL`, or `LIFENEST_ENV` is missing, and it rejects loopback hosts. CI installs Flutter and runs a mandatory JS web release build. Wasm remains blocked by `socket_io_client` even after the web transport migrated off `dart:html` to `package:web` fetch.
 
 Placeholder payment values in `.env.staging.example` and `.env.certification.example` now fail strict startup the same way production does. Render `sync: false` slots still need real dashboard values before the first staging boot.
 

@@ -28,4 +28,4 @@ Detail: `UI_RELEASE_GATE_2026-12-05-care-unlock.md`, `UI_RELEASE_GATE_2026-12-05
 - No prescription GET-by-id; detail resolves by scanning consultation prescription lists.
 - No prescription sign endpoint; issue/cancel are the live lifecycle write paths.
 - Payment settlement still requires real Korapay/Paystack secrets/webhooks.
-- Wasm and socket readiness are not green. Web JS builds can still emit wasm dry-run warnings because `apps/mobile/lib/core/network/api_transport_web.dart` uses `dart:html`, and `socket_io_client` blocks wasm compilation. A CI env check or a skipped Flutter dry-run does not certify a wasm artifact.
+- Wasm and socket readiness are not green. Web transport no longer uses `dart:html` (`package:web` fetch), but `socket_io_client` still blocks wasm compilation. A successful JS web release is not a wasm artifact certification.
