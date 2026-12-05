@@ -29,10 +29,10 @@ function fixture() {
   const grants = new Map<string, any>();
   const tasks = new Map<string, any>();
   const users = new Map([
-    ['patient-1', { id: 'patient-1', isMinor: false, guardianId: null }],
-    ['caregiver-1', { id: 'caregiver-1', email: 'caregiver@example.com', isMinor: false, guardianId: null }],
-    ['minor-1', { id: 'minor-1', isMinor: true, guardianId: 'guardian-1' }],
-    ['guardian-1', { id: 'guardian-1', isMinor: false, guardianId: null }],
+    ['patient-1', { id: 'patient-1', fullName: 'Adult Patient', displayName: 'Adult Patient', isMinor: false, guardianId: null }],
+    ['caregiver-1', { id: 'caregiver-1', email: 'caregiver@example.com', fullName: 'Caregiver Member', displayName: 'Caregiver Member', isMinor: false, guardianId: null }],
+    ['minor-1', { id: 'minor-1', fullName: 'Minor Dependent', displayName: 'Minor Dependent', isMinor: true, guardianId: 'guardian-1' }],
+    ['guardian-1', { id: 'guardian-1', fullName: 'Registered Guardian', displayName: 'Registered Guardian', isMinor: false, guardianId: null }],
   ]);
   const prisma = {
     user: {
