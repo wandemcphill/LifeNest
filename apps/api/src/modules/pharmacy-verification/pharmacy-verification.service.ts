@@ -169,11 +169,11 @@ export class PharmacyVerificationService implements OnModuleInit {
     return Object.freeze(Array.from(this.records.values()).map((record) => this.cloneRecord(record)));
   }
 
-  verifyPharmacy(input: PharmacyVerificationInput = {}): Promise<PharmacyVerificationRecord> {
+  verifyPharmacy(input: PharmacyVerificationInput = {}) {
     return this.submitPharmacy(input);
   }
 
-  async submitPharmacy(input: PharmacyVerificationInput = {}): Promise<PharmacyVerificationRecord> {
+  submitPharmacy(input: PharmacyVerificationInput = {}): PharmacyVerificationRecord {
     const now = new Date().toISOString();
     const record = this.freezeRecord({
       id: this.createId("pharmacy_verification"),
@@ -209,12 +209,7 @@ export class PharmacyVerificationService implements OnModuleInit {
     });
 
     this.records.set(record.id, record);
-    try {
-      await this.persistPharmacy(record);
-    } catch (error) {
-      this.records.delete(record.id);
-      throw error;
-    }
+    this.persistPharmacy(record);
     this.persistTrustLineage({
       id: this.createId("trust_lineage"),
       subjectType: "pharmacy",
@@ -228,49 +223,49 @@ export class PharmacyVerificationService implements OnModuleInit {
     return this.cloneRecord(record);
   }
 
-  async beginReview(
+  beginReview(
     recordId: string,
     review?: PharmacyReviewInput | string,
-  ): Promise<PharmacyVerificationRecord> {
+  ): PharmacyVerificationRecord {
     return this.transition(recordId, "in_review", review);
   }
 
-  async approve(
+  approve(
     recordId: string,
     review?: PharmacyReviewInput | string,
-  ): Promise<PharmacyVerificationRecord> {
+  ): PharmacyVerificationRecord {
     return this.transition(recordId, "approved", review);
   }
 
-  async reject(
+  reject(
     recordId: string,
     review?: PharmacyReviewInput | string,
-  ): Promise<PharmacyVerificationRecord> {
+  ): PharmacyVerificationRecord {
     return this.transition(recordId, "rejected", review);
   }
 
-  async suspend(
+  suspend(
     recordId: string,
     review?: PharmacyReviewInput | string,
-  ): Promise<PharmacyVerificationRecord> {
+  ): PharmacyVerificationRecord {
     return this.transition(recordId, "suspended", review);
   }
 
-  async revoke(
+  revoke(
     recordId: string,
     review?: PharmacyReviewInput | string,
-  ): Promise<PharmacyVerificationRecord> {
+  ): PharmacyVerificationRecord {
     return this.transition(recordId, "revoked", review);
   }
 
-  async expire(
+  expire(
     recordId: string,
     review?: PharmacyReviewInput | string,
-  ): Promise<PharmacyVerificationRecord> {
+  ): PharmacyVerificationRecord {
     return this.transition(recordId, "expired", review);
   }
 
-  async resubmit(recordId: string, input: PharmacyVerificationInput = {}): Promise<PharmacyVerificationRecord> {
+  resubmit(recordId: string, input: PharmacyVerificationInput = {}): PharmacyVerificationRecord {
     const record = this.requireRecord(recordId);
 
     if (record.status !== "rejected" && record.status !== "expired") {
@@ -313,15 +308,18 @@ export class PharmacyVerificationService implements OnModuleInit {
     });
 
     this.records.set(recordId, updated);
-    try {
-      await this.persistPharmacy(updated);
-    } catch (error) {
-      this.records.set(recordId, record);
-      throw error;
-    }
+    this.persistPharmacy(updated);
     this.persistTrustLineage(this.lineageEvent(record, updated, reviewEntry, "pharmacy_verification"));
 
     return this.cloneRecord(updated);
+  }
+
+  async persistDurably(record: PharmacyVerificationRecord): Promise<void> {
+    if (!this.marketplacePersistence) return;
+    const result = await this.marketplacePersistence.persistPharmacyLegitimacy(record);
+    if (!result.persisted) {
+      throw new Error(result.skippedReason || 'Pharmacy verification persistence was unavailable');
+    }
   }
 
   getPharmacyVerification(recordId: string): PharmacyVerificationRecord | undefined {
@@ -351,11 +349,11 @@ export class PharmacyVerificationService implements OnModuleInit {
     return this.computeDiscoveryEligibility(record, now);
   }
 
-  private async transition(
+  private transition(
     recordId: string,
     nextStatus: PharmacyVerificationState,
     review?: PharmacyReviewInput | string,
-  ): Promise<PharmacyVerificationRecord> {
+  ): PharmacyVerificationRecord {
     const record = this.requireRecord(recordId);
     const allowed = PHARMACY_ALLOWED_TRANSITIONS[record.status];
 
@@ -410,12 +408,7 @@ export class PharmacyVerificationService implements OnModuleInit {
     });
 
     this.records.set(recordId, eligible);
-    try {
-      await this.persistPharmacy(eligible);
-    } catch (error) {
-      this.records.set(recordId, record);
-      throw error;
-    }
+    this.persistPharmacy(eligible);
     this.persistTrustLineage(this.lineageEvent(record, eligible, reviewEntry, "pharmacy_verification"));
 
     return this.cloneRecord(eligible);
@@ -622,12 +615,10 @@ export class PharmacyVerificationService implements OnModuleInit {
     });
   }
 
-  private async persistPharmacy(record: PharmacyVerificationRecord): Promise<void> {
-    if (!this.marketplacePersistence) return;
-    const result = await this.marketplacePersistence.persistPharmacyLegitimacy(record);
-    if (!result.persisted) {
-      throw new Error(result.skippedReason || 'Pharmacy verification persistence was unavailable');
-    }
+  private persistPharmacy(record: PharmacyVerificationRecord): void {
+    void this.marketplacePersistence
+      ?.persistPharmacyLegitimacy(record)
+      .catch(() => undefined);
   }
 
   private persistTrustLineage(event: HealthcareTrustLineageEvent): void {
