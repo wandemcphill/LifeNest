@@ -35,9 +35,7 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
   const otherPatientId = randomUUID();
   const clinicianId = randomUUID();
   const pharmacistId = randomUUID();
-  const storefrontId = `it-store-${suffix}`;
   const productIds: string[] = [];
-  const orderIds: string[] = [];
   const prescriptionIds: string[] = [];
   const consultationIds: string[] = [];
   const userIds = [ownerId, buyerId, otherPatientId, clinicianId, pharmacistId];
@@ -66,20 +64,12 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
     ]);
 
     await service.onModuleInit();
-    const createdStore = await service.createStorefront({
+    await service.createStorefront({
       ownerId,
       name: `Integration Pharmacy ${suffix}`,
       type: 'pharmacy',
       district: 'vively',
     });
-    assert.equal(createdStore.id, storefrontId, 'store id is assigned below by the durable test fixture');
-  } catch (error) {
-    // The fixture below uses the service-generated storefront ID; this branch is retained only
-    // to ensure setup failures still reach the cleanup path.
-    throw error;
-  }
-
-  try {
     const store = service.listStorefronts().find((item) => item.ownerId === ownerId);
     assert.ok(store, 'storefront must be persisted');
     const actualStorefrontId = store.id;
@@ -208,7 +198,6 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
       prescriptionId: cancellablePrescription,
       items: [{ productId: prescriptionProduct.id, quantity: 1 }],
     });
-    orderIds.push(cancellableOrder.id);
     await assert.rejects(
       () => service.createOrder({
         storefrontId: actualStorefrontId,
@@ -235,10 +224,10 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
     });
     orderIds.push(dispensingOrder.id);
 
+    await service.updateOrderStatus(dispensingOrder.id, 'paid', buyerId, 'user');
+    await service.updateOrderStatus(dispensingOrder.id, 'processing', buyerId, 'user');
     await assert.rejects(
-      () => service.updateOrderStatus(dispensingOrder.id, 'paid', buyerId, 'user')
-        .then(() => service.updateOrderStatus(dispensingOrder.id, 'processing', buyerId, 'user'))
-        .then(() => service.updateOrderStatus(dispensingOrder.id, 'fulfilled', buyerId, 'user')),
+      () => service.updateOrderStatus(dispensingOrder.id, 'fulfilled', buyerId, 'user'),
       /Only an authenticated pharmacist or administrator/i,
     );
     const stillReserved = await prisma.prescriptionDispenseReservation.findUnique({
@@ -246,8 +235,6 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
     });
     assert.equal(stillReserved?.status, 'reserved', 'unauthorized dispensing must roll back');
 
-    await service.updateOrderStatus(dispensingOrder.id, 'paid', buyerId, 'user');
-    await service.updateOrderStatus(dispensingOrder.id, 'processing', buyerId, 'user');
     await service.updateOrderStatus(dispensingOrder.id, 'fulfilled', pharmacistId, 'pharmacist');
     const dispensedReservation = await prisma.prescriptionDispenseReservation.findUnique({
       where: { orderId: dispensingOrder.id },
