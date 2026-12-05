@@ -16,7 +16,7 @@ When creating a medicine product, include:
 - `nafdacRegistrationNumber` with the product's registration number.
 - `requiresPrescription: true` when a valid prescription is required.
 
-The product flags are stored in product metadata and returned by catalog/cart APIs. Medicine upload defaults to requiring NAFDAC verification.
+The product flags are stored in product metadata and returned by catalog/cart APIs. Every product added to a pharmacy storefront requires a NAFDAC registration number; medicine upload also defaults to requiring NAFDAC verification.
 
 ## Checkout
 
