@@ -135,7 +135,9 @@ void main() {
     await tester.tap(find.text('Place order'));
     await tester.pumpAndSettle();
 
-    expect(carts.checkouts, 0);
+    // Order is created then cancelled when payment cannot start — no lasting paid order.
+    expect(carts.checkouts, 1);
+    expect(carts.cancels, 1);
     expect(find.text('Payment unavailable'), findsWidgets);
     expect(find.textContaining('not placed'), findsOneWidget);
     expect(find.text('Payment paid'), findsNothing);
@@ -256,6 +258,7 @@ class _Carts extends StorefrontCartRepository {
   _Carts() : super(ApiClient(baseUri: Uri.parse('http://localhost/api')));
 
   int checkouts = 0;
+  int cancels = 0;
 
   @override
   Future<List<StorefrontSummary>> listStorefronts({String? district}) async {
@@ -303,6 +306,44 @@ class _Carts extends StorefrontCartRepository {
       storefrontId: 'store-1',
       customerId: 'account-1',
       status: 'pending_payment',
+      currency: 'NGN',
+      subtotalAmount: 1000,
+      logisticsFee: 0,
+      totalAmount: 1000,
+      items: [],
+      fulfillmentType: '',
+      logisticsStatus: '',
+    );
+  }
+
+  @override
+  Future<StorefrontOrderSnapshot> attachPaymentReference({
+    required String orderId,
+    required String paymentReference,
+  }) async {
+    return const StorefrontOrderSnapshot(
+      id: 'order-1',
+      storefrontId: 'store-1',
+      customerId: 'account-1',
+      status: 'pending_payment',
+      currency: 'NGN',
+      subtotalAmount: 1000,
+      logisticsFee: 0,
+      totalAmount: 1000,
+      items: [],
+      fulfillmentType: '',
+      logisticsStatus: '',
+    );
+  }
+
+  @override
+  Future<StorefrontOrderSnapshot> cancelPendingOrder(String orderId) async {
+    cancels += 1;
+    return const StorefrontOrderSnapshot(
+      id: 'order-1',
+      storefrontId: 'store-1',
+      customerId: 'account-1',
+      status: 'cancelled',
       currency: 'NGN',
       subtotalAmount: 1000,
       logisticsFee: 0,

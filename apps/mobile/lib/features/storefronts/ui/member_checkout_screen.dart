@@ -101,48 +101,66 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
       _authorizationUrl = null;
     });
 
-    final intent = await payments.createIntent(
-      amount: cart.subtotalAmount,
-      provider: 'paystack',
-      purpose: 'order',
-      currency: cart.currency,
-      recipientType: 'store',
-      recipientId: cart.storefrontId,
-      metadata: {
-        'storefrontId': cart.storefrontId,
-        'customerId': customerId,
-        'purpose': 'order',
-      },
-    );
-    if (!mounted) {
-      return;
-    }
-    if (intent.isUnavailable || intent.reference.trim().isEmpty) {
-      setState(() {
-        _checkoutTitle = 'Payment unavailable';
-        _checkoutNote = intent.message.trim().isEmpty
-            ? 'The payment intent was not created. The order was not placed and nothing was charged.'
-            : '${intent.message} The order was not placed.';
-        _submittingStoreId = null;
-      });
-      return;
-    }
-
-    final checkoutUrl = intent.authorizationUrl.trim();
+    // Order-first: reserve stock and get server-authoritative total, then charge that amount.
+    StorefrontOrderSnapshot? pendingOrder;
     try {
-      final order = await repository.checkout(
+      pendingOrder = await repository.checkout(
         storefrontId: cart.storefrontId,
         customerId: customerId,
         prescriptionId: prescriptionId,
+      );
+      if (!mounted) {
+        return;
+      }
+
+      final intent = await payments.createIntent(
+        amount: pendingOrder.totalAmount,
+        provider: 'paystack',
+        purpose: 'order',
+        currency: pendingOrder.currency,
+        recipientType: 'store',
+        recipientId: pendingOrder.storefrontId,
+        metadata: {
+          'storefrontId': pendingOrder.storefrontId,
+          'customerId': customerId,
+          'orderId': pendingOrder.id,
+          'purpose': 'order',
+          'entityType': 'storefront_order',
+          'entityId': pendingOrder.id,
+        },
+      );
+      if (!mounted) {
+        return;
+      }
+      if (intent.isUnavailable || intent.reference.trim().isEmpty) {
+        try {
+          await repository.cancelPendingOrder(pendingOrder.id);
+        } catch (_) {
+          // Best-effort release; reservation TTL also covers abandoned holds.
+        }
+        setState(() {
+          _checkoutTitle = 'Payment unavailable';
+          _checkoutNote = intent.message.trim().isEmpty
+              ? 'The payment intent was not created. The order was not placed and nothing was charged.'
+              : '${intent.message} The order was not placed.';
+          _submittingStoreId = null;
+          _board = _load();
+        });
+        return;
+      }
+
+      final linked = await repository.attachPaymentReference(
+        orderId: pendingOrder.id,
         paymentReference: intent.reference,
       );
       if (!mounted) {
         return;
       }
-      final orderPaidBySettlement = order.paymentSettled && order.status == 'paid';
+      final checkoutUrl = intent.authorizationUrl.trim();
+      final orderPaidBySettlement = linked.paymentSettled && linked.status == 'paid';
       final settled = intent.isSettled && orderPaidBySettlement;
       setState(() {
-        _placedOrders = [..._placedOrders, order];
+        _placedOrders = [..._placedOrders, linked];
         _authorizationUrl = checkoutUrl.isEmpty ? null : checkoutUrl;
         _checkoutTitle = settled ? 'Payment settled' : 'Payment not settled';
         _checkoutNote = settled
@@ -156,12 +174,22 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
       if (!mounted) {
         return;
       }
+      if (pendingOrder != null) {
+        try {
+          await repository.cancelPendingOrder(pendingOrder.id);
+        } catch (_) {}
+      }
       setState(() {
         _checkoutNote = _checkoutFailure(error);
       });
     } catch (_) {
       if (!mounted) {
         return;
+      }
+      if (pendingOrder != null) {
+        try {
+          await repository.cancelPendingOrder(pendingOrder.id);
+        } catch (_) {}
       }
       setState(() {
         _checkoutNote =

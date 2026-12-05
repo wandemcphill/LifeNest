@@ -1001,15 +1001,20 @@ export class StorefrontService implements OnModuleInit {
       throw new Error('Storefront payment is recorded only after payment settlement.');
     }
     const orderId = `${proof.orderId || ''}`.trim();
+    await this.ensureOrderLoaded(orderId || undefined, paymentReference);
     const matches = Array.from(this.orders.values()).filter((order) =>
       orderId ? order.id === orderId : order.paymentReference === paymentReference,
     );
     if (matches.length !== 1) {
       return undefined;
     }
-    const order = matches[0]!;
+    let order = matches[0]!;
     if (order.paymentReference && order.paymentReference !== paymentReference) {
       throw new Error('Storefront payment reference does not match this order.');
+    }
+    if (!order.paymentReference) {
+      // Settlement arrived with orderId before the client attached the reference.
+      order = await this.attachPaymentReference(order.id, order.customerId, paymentReference);
     }
     if (proof.recipientId && proof.recipientId !== order.storefrontId) {
       throw new Error('Storefront payment recipient does not match this order.');
@@ -1148,6 +1153,90 @@ export class StorefrontService implements OnModuleInit {
     return Object.freeze(orders.map((order) => this.cloneOrder(order)));
   }
 
+  getOrder(orderId: string): StorefrontOrder {
+    const order = this.orders.get(orderId);
+    if (!order) {
+      throw new Error('Storefront order not found');
+    }
+    return this.cloneOrder(order);
+  }
+
+  listOrdersForCustomer(customerId: string): ReadonlyArray<StorefrontOrder> {
+    this.assertRequiredString(customerId, 'Customer id');
+    const orders = Array.from(this.orders.values())
+      .filter((order) => order.customerId === customerId)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    return Object.freeze(orders.map((order) => this.cloneOrder(order)));
+  }
+
+  async cancelPendingOrderByBuyer(orderId: string, customerId: string): Promise<StorefrontOrder> {
+    const order = this.orders.get(orderId);
+    if (!order) {
+      throw new Error('Storefront order not found');
+    }
+    if (order.customerId !== customerId) {
+      throw new Error('Only the order buyer can cancel this pending order');
+    }
+    if (order.status !== 'pending_payment') {
+      throw new Error('Only pending payment orders can be cancelled by the buyer');
+    }
+    return this.commitOrderStatus(orderId, 'cancelled');
+  }
+
+  async attachPaymentReference(
+    orderId: string,
+    customerId: string,
+    paymentReference: string,
+  ): Promise<StorefrontOrder> {
+    const order = this.orders.get(orderId);
+    if (!order) {
+      throw new Error('Storefront order not found');
+    }
+    if (order.customerId !== customerId) {
+      throw new Error('Only the order buyer can attach a payment reference');
+    }
+    if (order.status !== 'pending_payment') {
+      throw new Error('Payment references can only be attached to pending payment orders');
+    }
+    const reference = `${paymentReference || ''}`.trim();
+    if (!reference) {
+      throw new Error('Payment reference is required');
+    }
+    if (order.paymentReference && order.paymentReference !== reference) {
+      throw new Error('Storefront payment reference does not match this order.');
+    }
+    if (order.paymentReference === reference) {
+      return this.cloneOrder(order);
+    }
+    const updated = Object.freeze({
+      ...order,
+      paymentReference: reference,
+      updatedAt: this.nextUpdatedAt(order.updatedAt),
+    });
+    await this.persistOrderUpdate(updated, order);
+    this.orders.set(orderId, updated);
+    return this.cloneOrder(updated);
+  }
+
+  /**
+   * Cancels unpaid orders older than maxAgeMs and releases reserved stock.
+   * Safe to call from a scheduler; no production side effects without being invoked.
+   */
+  async releaseExpiredPendingReservations(maxAgeMs = 30 * 60 * 1000): Promise<ReadonlyArray<StorefrontOrder>> {
+    const cutoff = Date.now() - Math.max(60_000, maxAgeMs);
+    const expired = Array.from(this.orders.values()).filter(
+      (order) =>
+        order.status === 'pending_payment' &&
+        order.inventoryReservationStatus === 'reserved' &&
+        new Date(order.createdAt).getTime() <= cutoff,
+    );
+    const released: StorefrontOrder[] = [];
+    for (const order of expired) {
+      released.push(await this.commitOrderStatus(order.id, 'cancelled'));
+    }
+    return Object.freeze(released.map((order) => this.cloneOrder(order)));
+  }
+
   async attachProtectedCheckoutMetadata(
     orderId: string,
     metadata: StorefrontProtectedCheckoutMetadata | null,
@@ -1172,6 +1261,71 @@ export class StorefrontService implements OnModuleInit {
 
   private nextUpdatedAt(previous: string): string {
     return new Date(Math.max(Date.now(), new Date(previous).getTime() + 1)).toISOString();
+  }
+
+  private async ensureOrderLoaded(orderId?: string, paymentReference?: string): Promise<void> {
+    if (orderId && this.orders.has(orderId)) return;
+    if (!orderId && paymentReference) {
+      const known = Array.from(this.orders.values()).some(
+        (order) => order.paymentReference === paymentReference,
+      );
+      if (known) return;
+    }
+    const db = this.prisma as any;
+    if (!db?.order?.findFirst && !db?.order?.findUnique) return;
+    const row = orderId
+      ? await db.order.findUnique?.({ where: { id: orderId }, include: { items: true } })
+      : await db.order.findFirst?.({
+          where: {
+            OR: [
+              { metadata: { path: ['paymentReference'], equals: paymentReference } },
+            ],
+          },
+          include: { items: true },
+        });
+    if (!row) return;
+    if (this.orders.has(row.id)) return;
+    const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+    if ('items' in metadata && Array.isArray(metadata.items)) {
+      const stored = { ...metadata, id: row.id } as StorefrontOrder;
+      const status = this.orderStatusFromStored(stored.status, row.status);
+      this.orders.set(row.id, Object.freeze({
+        ...stored,
+        id: row.id,
+        status,
+        inventoryReservationStatus: this.hydrateInventoryReservationStatus(status),
+        paymentSettled: stored.paymentSettled === true && status !== 'pending_payment' && status !== 'cancelled',
+      }));
+      return;
+    }
+    const status = this.orderStatusFromRow(row.status);
+    const items = (row.items || []).map((item: any) => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      unitPrice: Number(item.unitPrice),
+      lineTotal: Number(item.total),
+    }));
+    const logisticsFee = Number(row.deliveryFee);
+    this.orders.set(row.id, Object.freeze({
+      id: row.id,
+      storefrontId: row.storefrontId,
+      customerId: row.buyerId,
+      status,
+      items: Object.freeze(items),
+      subtotalAmount: Number(row.subtotal),
+      logisticsFee,
+      totalAmount: Number(row.total),
+      currency: row.currency,
+      paymentPurpose: 'order' as const,
+      recipientType: 'store' as const,
+      inventoryReservationStatus: this.hydrateInventoryReservationStatus(status),
+      logistics: this.buildLogisticsSnapshot({ logisticsFee }),
+      settlement: this.calculateSettlement(Number(row.total)),
+      protectedCheckout: null,
+      paymentSettled: false,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }));
   }
 
   private async persistStorefront(record: StorefrontRecord): Promise<void> {
@@ -1811,6 +1965,14 @@ export class StorefrontService implements OnModuleInit {
     if (!db?.$transaction || !db?.order?.create) {
       throw new Error('Pharmacy NAFDAC, prescription, and dispense guards cannot be skipped');
     }
+  }
+
+  requiresPrescriptionDispense(orderId: string): boolean {
+    const order = this.orders.get(orderId);
+    if (!order) {
+      throw new Error('Storefront order not found');
+    }
+    return this.requiresDispenseAuthority(order);
   }
 
   private requiresDispenseAuthority(order: StorefrontOrder): boolean {

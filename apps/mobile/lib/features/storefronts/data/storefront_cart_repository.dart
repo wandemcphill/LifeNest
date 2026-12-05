@@ -363,6 +363,36 @@ class StorefrontCartRepository {
     return StorefrontOrderSnapshot.fromJson(ApiJson.map(response.body));
   }
 
+  Future<StorefrontOrderSnapshot> attachPaymentReference({
+    required String orderId,
+    required String paymentReference,
+  }) async {
+    final response = await _apiClient.post(
+      LifeNestApiEndpoints.storefrontOrderPaymentReference(orderId),
+      body: {'paymentReference': paymentReference.trim()},
+    );
+    return StorefrontOrderSnapshot.fromJson(ApiJson.map(response.body));
+  }
+
+  Future<StorefrontOrderSnapshot> cancelPendingOrder(String orderId) async {
+    final response = await _apiClient.post(
+      LifeNestApiEndpoints.storefrontOrderCancel(orderId),
+    );
+    return StorefrontOrderSnapshot.fromJson(ApiJson.map(response.body));
+  }
+
+  Future<List<StorefrontOrderSnapshot>> listMyOrders() async {
+    final response = await _apiClient.get(LifeNestApiEndpoints.storefrontMyOrders());
+    final body = response.body;
+    if (body is! List) {
+      return const [];
+    }
+    return body
+        .whereType<Object?>()
+        .map((item) => StorefrontOrderSnapshot.fromJson(ApiJson.map(item)))
+        .toList(growable: false);
+  }
+
   Future<StorefrontOrderSnapshot> getOrderStatus(String orderId) async {
     final response = await _apiClient.get(
       LifeNestApiEndpoints.storefrontOrderStatus(orderId),

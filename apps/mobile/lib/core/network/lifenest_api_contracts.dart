@@ -726,6 +726,22 @@ class LifeNestApiEndpoints {
     return '${LifeNestApiRoutes.storefronts}/orders/${_segment(orderId)}/status';
   }
 
+  static String storefrontOrder(String orderId) {
+    return '${LifeNestApiRoutes.storefronts}/orders/${_segment(orderId)}';
+  }
+
+  static String storefrontMyOrders() {
+    return '${LifeNestApiRoutes.storefronts}/orders/mine';
+  }
+
+  static String storefrontOrderPaymentReference(String orderId) {
+    return '${storefrontOrder(orderId)}/payment-reference';
+  }
+
+  static String storefrontOrderCancel(String orderId) {
+    return '${storefrontOrder(orderId)}/cancel';
+  }
+
   static String storefrontOrderLogistics(String orderId) {
     return '${LifeNestApiRoutes.storefronts}/orders/${_segment(orderId)}/logistics';
   }

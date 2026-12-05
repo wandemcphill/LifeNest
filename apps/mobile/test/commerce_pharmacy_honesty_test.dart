@@ -205,6 +205,19 @@ class _Carts extends StorefrontCartRepository {
     checkouts += 1;
     return order;
   }
+
+  @override
+  Future<StorefrontOrderSnapshot> attachPaymentReference({
+    required String orderId,
+    required String paymentReference,
+  }) async {
+    return order;
+  }
+
+  @override
+  Future<StorefrontOrderSnapshot> cancelPendingOrder(String orderId) async {
+    return order;
+  }
 }
 
 class _TherapeuticCatalog extends StorefrontCartRepository {

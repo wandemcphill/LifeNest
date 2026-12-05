@@ -421,3 +421,144 @@ test('unauthorized prescription fulfill rolls back and fails closed without a da
   assert.equal(closed.listInventory('pharm-1')[0]?.reservedStock, 1);
   assert.equal(rows.products[0]?.reservedStock, 1);
 });
+
+test('buyer can read order status; strangers cannot', async () => {
+  const { service, store, order } = await sellableGeneralStore();
+  const controller = new StorefrontsController(service);
+
+  const buyerView = controller.getOrderStatus(order.id, user('buyer-1') as any);
+  assert.equal(buyerView.id, order.id);
+  assert.equal(buyerView.status, 'pending_payment');
+
+  const ownerView = controller.getOrder(order.id, user('owner-1') as any);
+  assert.equal(ownerView.id, order.id);
+
+  assert.throws(
+    () => controller.getOrderStatus(order.id, user('stranger') as any),
+    TestForbiddenException,
+  );
+
+  const mine = controller.listMyOrders(user('buyer-1') as any);
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0]?.id, order.id);
+  assert.equal(controller.listMyOrders(user('stranger') as any).length, 0);
+
+  assert.throws(
+    () => controller.listInventory(store.id, user('buyer-1') as any),
+    TestForbiddenException,
+  );
+  assert.equal(controller.listInventory(store.id, user('owner-1') as any).length, 1);
+});
+
+test('order-first settlement binds by orderId and rejects cart-subtotal amounts', async () => {
+  const { service, store, order } = await sellableGeneralStore();
+  await service.updateOrderLogistics(order.id, { logisticsFee: 250 });
+  const withFee = service.getOrder(order.id);
+  assert.equal(withFee.totalAmount, withFee.subtotalAmount + 250);
+
+  await assert.rejects(
+    () => service.applySettledStorefrontPayment({
+      orderId: withFee.id,
+      paymentReference: 'pay_order_first',
+      settled: true,
+      amount: withFee.subtotalAmount,
+      currency: 'NGN',
+      recipientId: store.id,
+      customerId: 'buyer-1',
+    }),
+    /amount does not match/i,
+  );
+
+  const linked = await service.attachPaymentReference(withFee.id, 'buyer-1', 'pay_order_first');
+  assert.equal(linked.paymentReference, 'pay_order_first');
+
+  const paid = await service.applySettledStorefrontPayment({
+    orderId: withFee.id,
+    paymentReference: 'pay_order_first',
+    settled: true,
+    amount: withFee.totalAmount,
+    currency: 'NGN',
+    recipientId: store.id,
+    customerId: 'buyer-1',
+  });
+  assert.equal(paid?.status, 'paid');
+  assert.equal(paid?.paymentSettled, true);
+});
+
+test('buyer cancel releases reserved stock; expiry release cancels stale holds', async () => {
+  const { service, order } = await sellableGeneralStore();
+  assert.equal(service.listInventory(order.storefrontId)[0]?.reservedStock, 1);
+
+  const cancelled = await service.cancelPendingOrderByBuyer(order.id, 'buyer-1');
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.inventoryReservationStatus, 'released');
+  assert.equal(service.listInventory(order.storefrontId)[0]?.reservedStock, 0);
+
+  const again = await sellableGeneralStore();
+  const stale = again.service.getOrder(again.order.id);
+  (again.service as any).orders.set(
+    stale.id,
+    Object.freeze({
+      ...stale,
+      createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    }),
+  );
+  const released = await again.service.releaseExpiredPendingReservations(30 * 60 * 1000);
+  assert.equal(released.length, 1);
+  assert.equal(released[0]?.status, 'cancelled');
+  assert.equal(again.service.listInventory(again.order.storefrontId)[0]?.reservedStock, 0);
+});
+
+test('prescription fulfill requires pharmacist owner at the controller boundary', async () => {
+  const service = new StorefrontService();
+  const store = await service.createStorefront({
+    ownerId: 'owner-1',
+    name: 'General goods',
+    type: 'general',
+  });
+  const product = await service.addProduct({
+    storefrontId: store.id,
+    name: 'Bandage',
+    price: 500,
+    stock: 4,
+  });
+  await service.updateProductApproval(store.id, product.id, {
+    status: 'approved',
+    reviewerId: 'admin-1',
+  });
+  const order = await service.createOrder({
+    storefrontId: store.id,
+    customerId: 'buyer-1',
+    items: [{ productId: product.id, quantity: 1 }],
+  });
+  await service.markOrderPaidFromSettlement(order.id, {
+    paymentReference: 'pay_ok',
+    settled: true,
+  });
+  await service.updateOrderStatus(order.id, 'processing', 'owner-1', 'user');
+
+  // Force prescription flag for controller authz matrix without pharmacy DB guards.
+  (service as any).orders.set(
+    order.id,
+    Object.freeze({
+      ...service.getOrder(order.id),
+      prescriptionId: 'rx-forced',
+    }),
+  );
+
+  const controller = new StorefrontsController(service);
+  await assert.rejects(
+    () => controller.updateOrderStatus(order.id, 'fulfilled', user('owner-1') as any),
+    TestForbiddenException,
+  );
+  await assert.rejects(
+    () => controller.updateOrderStatus(order.id, 'fulfilled', user('pharmacist-other', 'pharmacist') as any),
+    TestForbiddenException,
+  );
+  // Owner+pharmacist passes the HTTP gate; without a durable DB identity check the service still fails closed.
+  await assert.rejects(
+    () => controller.updateOrderStatus(order.id, 'fulfilled', user('owner-1', 'pharmacist') as any),
+    /Only an authenticated pharmacist or administrator can dispense prescription orders/,
+  );
+  assert.equal(service.getOrder(order.id).status, 'processing');
+});
