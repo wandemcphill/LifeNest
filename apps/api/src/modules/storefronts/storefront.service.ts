@@ -982,7 +982,7 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: this.nextUpdatedAt(order.updatedAt),
     });
 
-    await this.persistOrderUpdate(updated);
+    await this.persistOrderUpdate(updated, order);
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
@@ -1117,7 +1117,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistOrderUpdate(order: StorefrontOrder, previous: StorefrontOrder): Promise<void> {
     const db = this.prisma as any;
-    if (!db.order?.update) return;
+    if (!db.order?.updateMany) return;
     const status = order.status === 'fulfilled' ? 'completed' : order.status;
     const changed = await db.order.updateMany({
       where: { id: order.id, updatedAt: new Date(previous.updatedAt) },
