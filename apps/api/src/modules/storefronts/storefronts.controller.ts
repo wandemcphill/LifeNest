@@ -94,7 +94,8 @@ export class StorefrontsController {
   }
 
   @Get(':id/inventory')
-  listInventory(@Param('id') storefrontId: string) {
+  listInventory(@Param('id') storefrontId: string, @CurrentUser() user: RequestUser) {
+    this.assertStorefrontManager(storefrontId, user);
     return this.storefronts.listInventory(storefrontId);
   }
 
@@ -217,6 +218,57 @@ export class StorefrontsController {
     return this.storefronts.listOrders(storefrontId);
   }
 
+  @Get('orders/mine')
+  listMyOrders(@CurrentUser() user: RequestUser) {
+    return this.storefronts.listOrdersForCustomer(user.id);
+  }
+
+  @Get('orders/:orderId/status')
+  getOrderStatus(@Param('orderId') orderId: string, @CurrentUser() user: RequestUser) {
+    this.assertOrderReader(orderId, user);
+    return this.storefronts.getOrder(orderId);
+  }
+
+  @Get('orders/:orderId')
+  getOrder(@Param('orderId') orderId: string, @CurrentUser() user: RequestUser) {
+    this.assertOrderReader(orderId, user);
+    return this.storefronts.getOrder(orderId);
+  }
+
+  @Post('orders/:orderId/payment-reference')
+  async attachPaymentReference(
+    @Param('orderId') orderId: string,
+    @Body() body: any,
+    @CurrentUser() user: RequestUser,
+  ) {
+    try {
+      return await this.storefronts.attachPaymentReference(
+        orderId,
+        user.id,
+        `${body?.paymentReference || ''}`.trim(),
+      );
+    } catch (error: any) {
+      const message = `${error?.message || error || ''}`;
+      if (/only the order buyer/i.test(message) || /not found/i.test(message)) {
+        throw new ForbiddenException('Storefront order access denied.');
+      }
+      throw error;
+    }
+  }
+
+  @Post('orders/:orderId/cancel')
+  async cancelPendingOrder(@Param('orderId') orderId: string, @CurrentUser() user: RequestUser) {
+    try {
+      return await this.storefronts.cancelPendingOrderByBuyer(orderId, user.id);
+    } catch (error: any) {
+      const message = `${error?.message || error || ''}`;
+      if (/only the order buyer/i.test(message) || /not found/i.test(message)) {
+        throw new ForbiddenException('Storefront order access denied.');
+      }
+      throw error;
+    }
+  }
+
   @Post('orders/:orderId/status')
   async updateOrderStatus(
     @Param('orderId') orderId: string,
@@ -228,6 +280,9 @@ export class StorefrontsController {
       throw new ForbiddenException(
         'Storefront payment is recorded only by the payment settlement path.',
       );
+    }
+    if (status === 'fulfilled') {
+      this.assertOrderFulfillmentAuthority(orderId, user);
     }
     const updated = await this.storefronts.updateOrderStatus(orderId, status, user.id, user.role);
     if (status === 'fulfilled' && updated.prescriptionId) {
@@ -256,11 +311,45 @@ export class StorefrontsController {
     if (storefront.ownerId !== user.id) throw new ForbiddenException('Only the storefront owner can manage this storefront.');
   }
 
+  private requireOrder(orderId: string) {
+    try {
+      return this.storefronts.getOrder(orderId);
+    } catch {
+      throw new ForbiddenException('Storefront order access denied.');
+    }
+  }
+
   private assertOrderManager(orderId: string, user: RequestUser) {
     if (user.role === 'admin') return;
-    const order = this.storefronts.listOrders().find((item) => item.id === orderId);
-    if (!order) throw new ForbiddenException('Storefront order access denied.');
+    const order = this.requireOrder(orderId);
     this.assertStorefrontManager(order.storefrontId, user);
+  }
+
+  private assertOrderReader(orderId: string, user: RequestUser) {
+    if (user.role === 'admin') return;
+    const order = this.requireOrder(orderId);
+    if (order.customerId === user.id) return;
+    this.assertStorefrontManager(order.storefrontId, user);
+  }
+
+  private assertOrderFulfillmentAuthority(orderId: string, user: RequestUser) {
+    if (user.role === 'admin') return;
+    const order = this.requireOrder(orderId);
+    const storefront = this.storefronts.getStorefront(order.storefrontId);
+    const isOwner = storefront.ownerId === user.id;
+    const isPharmacist = user.role === 'pharmacist';
+    if (this.storefronts.requiresPrescriptionDispense(orderId)) {
+      // Rx fulfill: pharmacist who owns the pharmacy, or admin (handled above).
+      if (!(isOwner && isPharmacist)) {
+        throw new ForbiddenException(
+          'Only an authenticated pharmacist who owns this pharmacy can dispense prescription orders.',
+        );
+      }
+      return;
+    }
+    if (!isOwner) {
+      throw new ForbiddenException('Only the storefront owner can fulfill this order.');
+    }
   }
 
   private truthy(value?: string): boolean {
