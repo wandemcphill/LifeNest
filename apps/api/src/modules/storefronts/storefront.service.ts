@@ -386,9 +386,33 @@ export class StorefrontService implements OnModuleInit {
     }
     for (const row of orders) {
       const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
-      if (metadata && typeof metadata === 'object' && 'items' in metadata) {
+      if ('items' in metadata && Array.isArray(metadata.items)) {
         this.orders.set(row.id, Object.freeze({ ...metadata, id: row.id }) as StorefrontOrder);
+        continue;
       }
+      const status: StorefrontOrderStatus =
+        row.status === 'completed' ? 'fulfilled' :
+        row.status === 'cancelled' ? 'cancelled' :
+        row.status === 'paid' ? 'paid' :
+        row.status === 'processing' || row.status === 'shipped' ? 'processing' : 'pending_payment';
+      const items = (row.items || []).map((item: any) => ({
+        productId: item.productId, quantity: item.quantity,
+        unitPrice: Number(item.unitPrice), lineTotal: Number(item.total),
+      }));
+      const subtotalAmount = Number(row.subtotal);
+      const logisticsFee = Number(row.deliveryFee);
+      const order: StorefrontOrder = Object.freeze({
+        id: row.id, storefrontId: row.storefrontId, customerId: row.buyerId, status,
+        items: Object.freeze(items), subtotalAmount, logisticsFee,
+        totalAmount: Number(row.total), currency: row.currency,
+        paymentPurpose: 'order', recipientType: 'store',
+        inventoryReservationStatus: status === 'fulfilled' ? 'fulfilled' : status === 'cancelled' ? 'released' : 'released',
+        logistics: this.buildLogisticsSnapshot({ logisticsFee }),
+        settlement: this.calculateSettlement(Number(row.total)),
+        protectedCheckout: null,
+        createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+      });
+      this.orders.set(row.id, order);
     }
   }
   private readonly storefronts = new Map<string, StorefrontRecord>();
