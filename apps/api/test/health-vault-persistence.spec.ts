@@ -172,6 +172,37 @@ test('Health Vault entries persist encrypted, hydrate across service instances, 
   assert.ok(prisma.auditEvents.some((event) => event.action === 'health_vault.entry_deleted'));
 });
 
+test('Health Vault deletion is owner-scoped and supports every persisted entry type', async () => {
+  const encryption = configuredEncryption();
+  const prisma = createPrismaStub();
+  const vault = new HealthVaultService(prisma as any, encryption);
+
+  const reel = await vault.saveReel('owner-a', { reelId: 'reel-delete' });
+  const explanation = await vault.saveAiExplanation('owner-a', {});
+  const report = await vault.addReportMetadata('owner-a', { displayName: 'Blood test metadata' });
+  const milestone = await vault.addMilestone('owner-a', { title: 'Annual review' });
+
+  await assert.rejects(
+    () => vault.removeSavedAiExplanation('owner-b', explanation.id),
+    /Health Vault entry was not found/i,
+  );
+  assert.equal(prisma.entries.get(explanation.id).deletedAt, null);
+
+  await vault.removeSavedReel('owner-a', reel.id);
+  await vault.removeSavedAiExplanation('owner-a', explanation.id);
+  await vault.removeReportMetadata('owner-a', report.id);
+  await vault.removeMilestone('owner-a', milestone.id);
+
+  assert.ok([reel.id, explanation.id, report.id, milestone.id].every(
+    (id) => prisma.entries.get(id).deletedAt instanceof Date,
+  ));
+  const deletionEvents = prisma.auditEvents.filter(
+    (event) => event.action === 'health_vault.entry_deleted',
+  );
+  assert.equal(deletionEvents.length, 4);
+  assert.ok(deletionEvents.every((event) => event.actorId === 'owner-a'));
+});
+
 test('Health Vault fails closed when its server-side encryption key is missing', async () => {
   const encryption = configuredEncryption();
   const prisma = createPrismaStub();
