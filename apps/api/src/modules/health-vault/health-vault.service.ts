@@ -400,7 +400,7 @@ export class HealthVaultService {
   private assertEncryptionConfigured(): void {
     if (!this.encryption.isConfigured) {
       throw new ServiceUnavailableException(
-        'Health Vault is unavailable until its server-side encryption key is configured.',
+        'Health Vault is unavailable because its server-side encryption key is not configured.',
       );
     }
   }
