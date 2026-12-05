@@ -1185,22 +1185,14 @@ export class StorefrontService implements OnModuleInit {
       if (isPharmacyStore || restrictedProducts.length > 0) {
         if (!storefront) throw new Error('Storefront not found');
         const pharmacyRecord = await tx.pharmacyLegitimacyRecord.findFirst({
-          where: {
-            pharmacyId: order.storefrontId,
-            submittedById: storefront.ownerId,
-            status: 'approved',
-            verificationStatus: 'approved',
-            discoveryEligible: true,
-            premisesLicense: { not: null },
-            superintendentPharmacistLicense: { not: null },
-            suspendedAt: null,
-            revokedAt: null,
-            invalidatedAt: null,
-            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-          },
-          orderBy: { updatedAt: 'desc' },
+          where: { pharmacyId: order.storefrontId, submittedById: storefront.ownerId },
+          orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
         });
-        if (!pharmacyRecord) {
+        if (!pharmacyRecord || pharmacyRecord.status !== 'approved' ||
+            pharmacyRecord.verificationStatus !== 'approved' || !pharmacyRecord.discoveryEligible ||
+            !pharmacyRecord.premisesLicense || !pharmacyRecord.superintendentPharmacistLicense ||
+            pharmacyRecord.suspendedAt || pharmacyRecord.revokedAt || pharmacyRecord.invalidatedAt ||
+            (pharmacyRecord.expiresAt && pharmacyRecord.expiresAt <= new Date())) {
           throw new Error('This pharmacy does not have current approved verification');
         }
         for (const product of restrictedProducts) {
@@ -1353,21 +1345,18 @@ export class StorefrontService implements OnModuleInit {
         const storefrontMetadata = storefront?.metadata && typeof storefront.metadata === 'object' ? storefront.metadata : {};
         const currentPharmacyVerification = storefront && storefrontMetadata.type === 'pharmacy'
           ? await tx.pharmacyLegitimacyRecord.findFirst({
-              where: {
-                pharmacyId: previous.storefrontId,
-                submittedById: storefront.ownerId,
-                status: 'approved',
-                verificationStatus: 'approved',
-                discoveryEligible: true,
-                suspendedAt: null,
-                revokedAt: null,
-                invalidatedAt: null,
-                OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-              },
-              orderBy: { updatedAt: 'desc' },
+              where: { pharmacyId: previous.storefrontId, submittedById: storefront.ownerId },
+              orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
             })
           : null;
-        if (!currentPharmacyVerification) {
+        if (!currentPharmacyVerification || currentPharmacyVerification.status !== 'approved' ||
+            currentPharmacyVerification.verificationStatus !== 'approved' ||
+            !currentPharmacyVerification.discoveryEligible ||
+            !currentPharmacyVerification.premisesLicense ||
+            !currentPharmacyVerification.superintendentPharmacistLicense ||
+            currentPharmacyVerification.suspendedAt || currentPharmacyVerification.revokedAt ||
+            currentPharmacyVerification.invalidatedAt ||
+            (currentPharmacyVerification.expiresAt && currentPharmacyVerification.expiresAt <= new Date())) {
           throw new Error('Pharmacy verification is no longer current; prescription cannot be dispensed');
         }
         const dispensedAt = new Date(next.updatedAt);
