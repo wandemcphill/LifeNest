@@ -66,6 +66,88 @@ void main() {
     expect(revoked.status, 'revoked');
   });
 
+  test('loads care tasks only for the requested patient', () async {
+    final client = _FakeApiClient(
+      getBodies: {
+        LifeNestApiEndpoints.careCircleTasks: [
+          {
+            'id': 'task-1',
+            'patientId': 'patient-1',
+            'createdById': 'patient-1',
+            'title': 'Arrange transport',
+            'description': 'Confirm pickup time',
+            'status': 'open',
+            'dueAt': '2026-12-10T09:00:00.000Z',
+          },
+        ],
+      },
+    );
+    final repository = CareCircleRepository(client);
+
+    final tasks = await repository.listTasks('patient-1');
+
+    expect(client.getPaths, [LifeNestApiEndpoints.careCircleTasks]);
+    expect(client.lastQueryParameters, {'patientId': 'patient-1'});
+    expect(tasks.single.title, 'Arrange transport');
+    expect(tasks.single.status, 'open');
+    expect(tasks.single.dueAt, DateTime.parse('2026-12-10T09:00:00.000Z'));
+  });
+
+  test('creates a practical coordination task with normalized fields', () async {
+    final client = _FakeApiClient(
+      postBodies: {
+        LifeNestApiEndpoints.careCircleTasks: {
+          'id': 'task-1',
+          'patientId': 'patient-1',
+          'createdById': 'caregiver-1',
+          'title': 'Arrange transport',
+          'status': 'open',
+        },
+      },
+    );
+    final repository = CareCircleRepository(client);
+
+    final task = await repository.createTask(
+      patientId: 'patient-1',
+      title: ' Arrange transport ',
+      description: ' Confirm pickup time ',
+      dueAt: DateTime.utc(2026, 12, 10),
+    );
+
+    expect(client.postPaths, [LifeNestApiEndpoints.careCircleTasks]);
+    expect(client.lastBody, {
+      'patientId': 'patient-1',
+      'title': 'Arrange transport',
+      'description': 'Confirm pickup time',
+      'dueAt': '2026-12-10T00:00:00.000Z',
+    });
+    expect(task.id, 'task-1');
+  });
+
+  test('updates care task status through the task-specific patch route', () async {
+    final endpoint = LifeNestApiEndpoints.careCircleTaskStatus('task-1');
+    final client = _FakeApiClient(
+      patchBodies: {
+        endpoint: {
+          'id': 'task-1',
+          'patientId': 'patient-1',
+          'createdById': 'patient-1',
+          'title': 'Arrange transport',
+          'status': 'completed',
+          'completedAt': '2026-12-05T12:00:00.000Z',
+        },
+      },
+    );
+    final repository = CareCircleRepository(client);
+
+    final task = await repository.updateTaskStatus('task-1', 'completed');
+
+    expect(client.patchPaths, [endpoint]);
+    expect(client.lastBody, {'status': 'completed'});
+    expect(task.status, 'completed');
+    expect(task.completedAt, DateTime.parse('2026-12-05T12:00:00.000Z'));
+  });
+
   test('loads only appointment summaries for an authorized patient id', () async {
     final client = _FakeApiClient(
       getBodies: {
@@ -94,13 +176,15 @@ void main() {
 }
 
 class _FakeApiClient extends ApiClient {
-  _FakeApiClient({this.getBodies = const {}, this.postBodies = const {}})
+  _FakeApiClient({this.getBodies = const {}, this.postBodies = const {}, this.patchBodies = const {}})
     : super(baseUri: Uri.parse('https://api.lifenest.test'));
 
   final Map<String, Object?> getBodies;
   final Map<String, Object?> postBodies;
+  final Map<String, Object?> patchBodies;
   final getPaths = <String>[];
   final postPaths = <String>[];
+  final patchPaths = <String>[];
   Map<String, Object?>? lastQueryParameters;
   Object? lastBody;
 
@@ -127,6 +211,19 @@ class _FakeApiClient extends ApiClient {
     postPaths.add(path);
     lastBody = body;
     return _response(path, postBodies[path]);
+  }
+
+  @override
+  Future<ApiResponse> patch(
+    String path, {
+    Object? body,
+    Map<String, Object?>? queryParameters,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) async {
+    patchPaths.add(path);
+    lastBody = body;
+    return _response(path, patchBodies[path]);
   }
 
   ApiResponse _response(String path, Object? body) => ApiResponse(
