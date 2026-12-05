@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
@@ -39,7 +41,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
     text: _initialProfessionalId,
   );
   late Future<AvailabilitySnapshot> _availability = _load();
-  late final Future<void> _patientChoicesLoad;
+  ConsultationRepository? _authenticatedConsultations;
   final List<CareCircleAppointmentPatient> _appointmentPatients = [];
   ApiClient? _ownedApiClient;
   String? _currentUserId;
@@ -57,7 +59,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
     super.initState();
     _currentUserId = widget.currentUserId ?? widget.patientId;
     _selectedPatientId = widget.patientId;
-    _patientChoicesLoad = _loadAppointmentPatients();
+    unawaited(_loadAppointmentPatients());
   }
 
   String get _initialProfessionalId {
@@ -74,8 +76,18 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
     super.dispose();
   }
 
+  ConsultationRepository? get _repository =>
+      _authenticatedConsultations ?? widget.repository;
+
+  String get _selectedPatientName {
+    for (final patient in _appointmentPatients) {
+      if (patient.id == _selectedPatientId) return patient.displayName;
+    }
+    return 'your family member';
+  }
+
   Future<AvailabilitySnapshot> _load() async {
-    final repository = widget.repository;
+    final repository = _repository;
     if (repository == null) {
       return AvailabilitySnapshot.demo(professionalId: _professional.text);
     }
@@ -99,6 +111,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
             baseUri: widget.apiClient!.baseUri,
             accessToken: session.accessToken,
           );
+          _authenticatedConsultations = ConsultationRepository(_ownedApiClient!);
           repository = CareCircleRepository(_ownedApiClient!);
         }
       } catch (_) {
@@ -145,7 +158,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
   }
 
   Future<void> _book(List<ConsultationSlot> slots) async {
-    final repository = widget.repository;
+    final repository = _repository;
     if (repository == null || slots.isEmpty || _submitting) {
       setState(() {
         _message = repository == null
