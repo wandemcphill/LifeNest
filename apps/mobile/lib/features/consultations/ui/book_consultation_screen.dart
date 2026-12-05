@@ -195,14 +195,14 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Your address is shared with the assigned provider for this visit only.',
+                'Provide the address details the assigned provider needs to reach you.',
                 style: TextStyle(color: careMuted),
               ),
             ],
             const SizedBox(height: 12),
             if (_deliveryType != 'home_visit')
               Wrap(
-              spacing: 8,
+                spacing: 8,
               children: [
                 for (final mode in const ['video', 'audio', 'chat', 'in_person'])
                   ChoiceChip(
