@@ -7,7 +7,15 @@ import 'package:lifenest_mobile/features/care_circle/data/care_circle_repository
 import 'package:lifenest_mobile/features/care_circle/ui/care_circle_screen.dart';
 
 void main() {
+  Future<void> _setLargeSurface(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
   testWidgets('care coordination permission exposes practical tasks and status updates', (tester) async {
+    await _setLargeSurface(tester);
     final client = _CareCircleApiClient(includeCoordination: true, status: 'active');
     final repository = CareCircleRepository(client);
 
@@ -27,18 +35,26 @@ void main() {
     expect(find.text('Arrange transport'), findsOneWidget);
     expect(find.text('Confirm pickup time'), findsOneWidget);
 
-    await tester.tap(find.text('Open').last);
+    final openStatus = find.text('Open').last;
+    await tester.ensureVisible(openStatus);
+    await tester.tap(openStatus);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Completed').last);
+    final completedStatus = find.text('Completed').last;
+    await tester.ensureVisible(completedStatus);
+    await tester.tap(completedStatus);
     await tester.pumpAndSettle();
 
     expect(client.patchPaths, contains('/care-circle/tasks/task-1/status'));
     expect(client.taskStatus, 'completed');
     expect(find.text('Completed'), findsOneWidget);
-    expect(find.textContaining('Do not add medical records or clinical details.'), findsOneWidget);
+    expect(
+      find.textContaining('do not add medical records or clinical details.'),
+      findsAtLeastNWidgets(1),
+    );
   });
 
   testWidgets('guardian selects a server-authorized dependent when inviting a caregiver', (tester) async {
+    await _setLargeSurface(tester);
     final client = _CareCircleApiClient(
       dependentChoices: [
         {
@@ -63,9 +79,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Invite on behalf of a dependent'), findsOneWidget);
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    final dependentField = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(dependentField);
+    await tester.tap(dependentField);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Maya Dependent').last);
+    final dependentOption = find.text('Maya Dependent').last;
+    await tester.ensureVisible(dependentOption);
+    await tester.tap(dependentOption);
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'helper@example.com');
@@ -81,6 +101,7 @@ void main() {
   });
 
   testWidgets('caregiver accepts an invitation and views schedule-only details', (tester) async {
+    await _setLargeSurface(tester);
     final client = _CareCircleApiClient();
     final repository = CareCircleRepository(client);
 

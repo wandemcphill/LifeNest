@@ -1049,17 +1049,19 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
   }
 
   Widget _panel({required Widget child}) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE6EAEC)),
-        boxShadow: const [
-          BoxShadow(color: Color(0x09000000), blurRadius: 12, offset: Offset(0, 4)),
-        ],
+    return Material(
+      color: Colors.white,
+      elevation: 1.5,
+      shadowColor: const Color(0x09000000),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE6EAEC)),
+        ),
+        child: child,
       ),
-      child: child,
     );
   }
 

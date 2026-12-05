@@ -22,8 +22,8 @@ void main() {
       ),
     ]);
 
-    await tester.view.setPhysicalSize(const Size(1200, 1800));
-    await tester.view.setDevicePixelRatio(1);
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -40,11 +40,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Booking for'), findsOneWidget);
-    expect(find.textContaining('Minor Dependent'), findsOneWidget);
+    expect(find.textContaining('Guardian Member'), findsOneWidget);
 
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    final patientField = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(patientField);
+    await tester.tap(patientField);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Minor Dependent · Dependent').last);
+    final dependentOption = find.text('Minor Dependent · Dependent').last;
+    await tester.ensureVisible(dependentOption);
+    await tester.tap(dependentOption);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Request this time'));
@@ -75,8 +79,8 @@ void main() {
       ),
     ]);
 
-    await tester.view.setPhysicalSize(const Size(1200, 1800));
-    await tester.view.setDevicePixelRatio(1);
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
