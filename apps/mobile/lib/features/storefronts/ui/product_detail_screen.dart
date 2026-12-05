@@ -16,6 +16,8 @@ class ProductDetailRecord {
     required this.currency,
     this.storefrontId = 'herbalnest',
     this.storeName = 'HerbalNest',
+    this.requiresPrescription = false,
+    this.requiresNafdacVerification = false,
   });
 
   final String id;
@@ -25,6 +27,8 @@ class ProductDetailRecord {
   final String currency;
   final String storefrontId;
   final String storeName;
+  final bool requiresPrescription;
+  final bool requiresNafdacVerification;
 
   static const demos = <ProductDetailRecord>[
     ProductDetailRecord(
@@ -68,6 +72,8 @@ class ProductDetailRecord {
     String? currency,
     String? storefrontId,
     String? storeName,
+    bool? requiresPrescription,
+    bool? requiresNafdacVerification,
   }) {
     return ProductDetailRecord(
       id: id,
@@ -77,6 +83,8 @@ class ProductDetailRecord {
       currency: currency ?? this.currency,
       storefrontId: storefrontId ?? this.storefrontId,
       storeName: storeName ?? this.storeName,
+      requiresPrescription: requiresPrescription ?? this.requiresPrescription,
+      requiresNafdacVerification: requiresNafdacVerification ?? this.requiresNafdacVerification,
     );
   }
 }
@@ -180,6 +188,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ? item.storefrontId
           : (storefrontId ?? widget.storefrontId ?? ''),
       storeName: storeName,
+      requiresPrescription: item.requiresPrescription,
+      requiresNafdacVerification: item.requiresNafdacVerification,
     );
   }
 
@@ -269,6 +279,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   title: 'Price',
                   detail: '${product.price} ${product.currency}',
                 ),
+                if (product.requiresNafdacVerification)
+                  const LifeNestStatusMessage(
+                    title: 'NAFDAC verification required',
+                    body: 'This medicine is listed as requiring NAFDAC registration verification from the pharmacy.',
+                  ),
+                if (product.requiresPrescription)
+                  const LifeNestStatusMessage(
+                    title: 'Prescription required',
+                    body: 'An issued prescription for this medicine is required at checkout.',
+                  ),
                 const SizedBox(height: 8),
                 if (canAdd)
                   OutlinedButton(

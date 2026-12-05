@@ -31,6 +31,7 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
   String? _checkoutTitle;
   String? _authorizationUrl;
   List<StorefrontOrderSnapshot> _placedOrders = const [];
+  final Map<String, TextEditingController> _prescriptionControllers = {};
 
   Future<_CheckoutBoard> _load() async {
     final repository = widget.repository;
@@ -70,6 +71,16 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
         customerId.isEmpty ||
         cart.items.isEmpty ||
         _submittingStoreId != null) {
+      return;
+    }
+
+    final needsPrescription = cart.items.any((item) => item.requiresPrescription);
+    final prescriptionId = _prescriptionControllers[cart.storefrontId]?.text.trim();
+    if (needsPrescription && (prescriptionId == null || prescriptionId.isEmpty)) {
+      setState(() {
+        _checkoutTitle = 'Prescription required';
+        _checkoutNote = 'Enter the ID of an issued prescription for this account and this pharmacy before checkout.';
+      });
       return;
     }
 
@@ -122,6 +133,7 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
       final order = await repository.checkout(
         storefrontId: cart.storefrontId,
         customerId: customerId,
+        prescriptionId: prescriptionId,
       );
       if (!mounted) {
         return;
@@ -159,6 +171,21 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
         });
       }
     }
+  }
+
+  TextEditingController _prescriptionControllerFor(String storefrontId) {
+    return _prescriptionControllers.putIfAbsent(
+      storefrontId,
+      TextEditingController.new,
+    );
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _prescriptionControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
   }
 
   void _openOrderStatus(StorefrontOrderSnapshot order) {
@@ -257,6 +284,9 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
                       child: _CartSummary(
                         cart: cart,
                         submitting: _submittingStoreId == cart.storefrontId,
+                        prescriptionController: cart.items.any((item) => item.requiresPrescription)
+                            ? _prescriptionControllerFor(cart.storefrontId)
+                            : null,
                         onCheckout: cart.items.isEmpty
                             ? null
                             : () => _checkout(cart),
@@ -277,11 +307,13 @@ class _CartSummary extends StatelessWidget {
     required this.cart,
     required this.submitting,
     required this.onCheckout,
+    this.prescriptionController,
   });
 
   final StorefrontCartSnapshot cart;
   final bool submitting;
   final VoidCallback? onCheckout;
+  final TextEditingController? prescriptionController;
 
   @override
   Widget build(BuildContext context) {
@@ -298,12 +330,25 @@ class _CartSummary extends StatelessWidget {
         for (final item in cart.items)
           LifeNestRecordCard(
             title: item.name,
-            detail: '${item.quantity} × ${item.unitPrice} ${cart.currency}',
+            detail: '${item.quantity} × ${item.unitPrice} ${cart.currency}' +
+                (item.requiresPrescription ? ' · Prescription required' : '') +
+                (item.requiresNafdacVerification ? ' · NAFDAC verification' : ''),
             trailing: Text(
               '${item.lineTotal} ${cart.currency}',
               style: const TextStyle(color: _ink),
             ),
           ),
+        if (prescriptionController != null) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: prescriptionController,
+            decoration: const InputDecoration(
+              labelText: 'Prescription ID',
+              helperText: 'Required for prescribed medicines. The pharmacy and patient are checked by the server.',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ],
         LifeNestRecordCard(
           title: 'Subtotal',
           detail: '${cart.subtotalAmount} ${cart.currency}',

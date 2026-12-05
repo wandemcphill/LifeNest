@@ -1598,6 +1598,28 @@ export class ConsultationService implements OnModuleInit {
     return this.clonePrescription(updated);
   }
 
+  applyPharmacyDispense(
+    prescriptionId: string,
+    fulfillment: Readonly<Record<string, unknown>>,
+  ): ConsultationPrescription | undefined {
+    const prescription = this.prescriptions.get(prescriptionId);
+    if (!prescription) return undefined;
+    if (prescription.status !== "issued") {
+      throw new Error("Only issued prescriptions can be dispensed");
+    }
+    const updated = Object.freeze({
+      ...prescription,
+      status: "dispensed" as const,
+      pharmacyFulfillment: Object.freeze({
+        ...(prescription.pharmacyFulfillment || {}),
+        ...fulfillment,
+      }),
+      updatedAt: new Date().toISOString(),
+    });
+    this.prescriptions.set(prescriptionId, updated);
+    return this.clonePrescription(updated);
+  }
+
   listPrescriptions(
     consultationId?: string,
     patientId?: string,
