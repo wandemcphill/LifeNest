@@ -1,4 +1,5 @@
-import { Body, Controller, ForbiddenException, Get, Optional, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Optional, Param, Post, Query } from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { canAdministerPlatform } from '../../common/auth/roles';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -24,6 +25,7 @@ export class MedicalController {
     private readonly pharmacies: PharmacyVerificationService,
     private readonly professionals: ProfessionalService,
     private readonly medicalSearch: MedicalSearchService,
+    private readonly prisma: PrismaService,
     private readonly audit?: AuditService,
     @Optional() private readonly realtime?: RealtimeEventService,
   ) {}
@@ -298,7 +300,21 @@ export class MedicalController {
   @Post('pharmacies/verifications')
   @PilotFreezeCheck('disable_new_onboarding')
   async submitPharmacy(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = await this.pharmacies.submitPharmacy({ ...body, submittedBy: currentUser?.id });
+    const pharmacyId = typeof body?.pharmacyId === 'string' ? body.pharmacyId.trim() : '';
+    if (!pharmacyId) {
+      throw new BadRequestException('pharmacyId must be the ID of your pharmacy storefront');
+    }
+    const storefront = await this.prisma.storefront.findUnique({
+      where: { id: pharmacyId },
+      select: { ownerId: true, metadata: true },
+    });
+    const storefrontMetadata = storefront?.metadata && typeof storefront.metadata === 'object'
+      ? storefront.metadata : {};
+    if (!currentUser?.id || !storefront || storefront.ownerId !== currentUser.id ||
+        storefrontMetadata.type !== 'pharmacy') {
+      throw new ForbiddenException('You can only submit verification for a pharmacy storefront you own');
+    }
+    const result = await this.pharmacies.submitPharmacy({ ...body, pharmacyId, submittedBy: currentUser.id });
     this.auditMedicalAction('medical.pharmacy.submitted', currentUser, 'pharmacy_verification', result.id, {
       status: result.status,
       submittedBy: result.submittedBy,
