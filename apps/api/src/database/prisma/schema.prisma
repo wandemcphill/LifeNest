@@ -2040,9 +2040,9 @@ model ConsultationClinicalDataGovernanceRequest {
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 
-  @@index([patientId, requestType, createdAt])
+  @@index([patientId, requestType, createdAt], map: "CCDGReq_patient_req_created_idx")
   @@index([actorId, createdAt])
-  @@unique([patientId, requestType, idempotencyKey])
+  @@unique([patientId, requestType, idempotencyKey], map: "CCDGReq_patient_req_idem_key")
 }
 
 model ConsultationClinicalAttachmentAccessGrant {
@@ -2063,10 +2063,10 @@ model ConsultationClinicalAttachmentAccessGrant {
   idempotencyKey     String?
   createdAt          DateTime @default(now())
 
-  @@index([attachmentId, actorId, createdAt])
+  @@index([attachmentId, actorId, createdAt], map: "CCAttachGrant_attach_actor_created_idx")
   @@index([patientId, createdAt])
   @@index([signedUrlExpiresAt])
-  @@unique([attachmentId, actorId, idempotencyKey])
+  @@unique([attachmentId, actorId, idempotencyKey], map: "CCAttachGrant_attach_actor_idem_key")
 }
 
 model ConsultationClinicalTimelineEvent {
