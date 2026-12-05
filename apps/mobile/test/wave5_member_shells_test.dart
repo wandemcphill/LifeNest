@@ -390,7 +390,10 @@ void main() {
         MaterialApp(
           key: ValueKey(location),
           initialRoute: location,
-          onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
+          onGenerateRoute:
+              LifeNestRouteDispatcher.onGenerateRouteWithDependencies(
+                const LifeNestRouteDependencies(startSignedIn: true),
+              ),
         ),
       );
       await tester.pumpAndSettle();

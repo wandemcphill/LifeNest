@@ -48,11 +48,13 @@ class SignInScreen extends StatefulWidget {
     super.key,
     this.repository,
     this.sessionStore,
+    this.sessionController,
     this.onSignedIn,
   });
 
   final LifeNestAuthRepository? repository;
   final LifeNestAuthSessionStore? sessionStore;
+  final LifeNestAuthSessionController? sessionController;
   final ValueChanged<LifeNestAuthSession>? onSignedIn;
 
   @override
@@ -74,8 +76,9 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _submit() async {
-    final repository = widget.repository;
-    if (repository == null || _busy) {
+    final controller = widget.sessionController;
+    final repository = widget.repository ?? controller?.repository;
+    if ((controller == null && repository == null) || _busy) {
       setState(() {
         _status = 'Sign-in unavailable.';
       });
@@ -97,10 +100,13 @@ class _SignInScreenState extends State<SignInScreen> {
     });
 
     try {
-      final session = await repository.login(
-        LifeNestLoginRequest(email: email, password: password),
-      );
-      await widget.sessionStore?.write(session);
+      final request = LifeNestLoginRequest(email: email, password: password);
+      final session = controller != null
+          ? await controller.login(request)
+          : await repository!.login(request);
+      if (controller == null) {
+        await widget.sessionStore?.write(session);
+      }
       widget.onSignedIn?.call(session);
       if (!mounted) {
         return;
@@ -215,11 +221,13 @@ class CreateAccountScreen extends StatefulWidget {
     super.key,
     this.repository,
     this.sessionStore,
+    this.sessionController,
     this.onSignedIn,
   });
 
   final LifeNestAuthRepository? repository;
   final LifeNestAuthSessionStore? sessionStore;
+  final LifeNestAuthSessionController? sessionController;
   final ValueChanged<LifeNestAuthSession>? onSignedIn;
 
   @override
@@ -255,8 +263,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   }
 
   Future<void> _submit() async {
-    final repository = widget.repository;
-    if (repository == null || _busy) {
+    final controller = widget.sessionController;
+    final repository = widget.repository ?? controller?.repository;
+    if ((controller == null && repository == null) || _busy) {
       setState(() {
         _status = 'Account creation unavailable.';
       });
@@ -291,26 +300,29 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
 
     try {
       final name = _name.text.trim();
-      final session = await repository.register(
-        LifeNestRegisterRequest(
-          email: email,
-          password: password,
-          phoneNumber: phone,
-          pin: pin,
-          fullName: name.isEmpty ? null : name,
-          recoveryQuestions: [
-            LifeNestRecoveryQuestionSetup(
-              question: firstQuestion,
-              answer: _recoveryAnswer.text,
-            ),
-            LifeNestRecoveryQuestionSetup(
-              question: secondQuestion,
-              answer: _secondRecoveryAnswer.text,
-            ),
-          ],
-        ),
+      final request = LifeNestRegisterRequest(
+        email: email,
+        password: password,
+        phoneNumber: phone,
+        pin: pin,
+        fullName: name.isEmpty ? null : name,
+        recoveryQuestions: [
+          LifeNestRecoveryQuestionSetup(
+            question: firstQuestion,
+            answer: _recoveryAnswer.text,
+          ),
+          LifeNestRecoveryQuestionSetup(
+            question: secondQuestion,
+            answer: _secondRecoveryAnswer.text,
+          ),
+        ],
       );
-      await widget.sessionStore?.write(session);
+      final session = controller != null
+          ? await controller.register(request)
+          : await repository!.register(request);
+      if (controller == null) {
+        await widget.sessionStore?.write(session);
+      }
       widget.onSignedIn?.call(session);
       if (!mounted) {
         return;
@@ -466,11 +478,13 @@ class PasswordRecoveryScreen extends StatefulWidget {
     super.key,
     this.repository,
     this.sessionStore,
+    this.sessionController,
     this.onSignedIn,
   });
 
   final LifeNestAuthRepository? repository;
   final LifeNestAuthSessionStore? sessionStore;
+  final LifeNestAuthSessionController? sessionController;
   final ValueChanged<LifeNestAuthSession>? onSignedIn;
 
   @override
@@ -499,7 +513,8 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
   }
 
   Future<void> _start() async {
-    final repository = widget.repository;
+    final repository =
+        widget.repository ?? widget.sessionController?.repository;
     if (repository == null || _busy) {
       setState(() {
         _status = 'Password recovery unavailable.';
@@ -562,9 +577,12 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
   }
 
   Future<void> _complete() async {
-    final repository = widget.repository;
+    final controller = widget.sessionController;
+    final repository = widget.repository ?? controller?.repository;
     final challenge = _challenge;
-    if (repository == null || challenge == null || _busy) {
+    if ((controller == null && repository == null) ||
+        challenge == null ||
+        _busy) {
       setState(() {
         _status = 'Password recovery unavailable.';
       });
@@ -588,22 +606,25 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
     });
 
     try {
-      final session = await repository.completeRecovery(
-        LifeNestRecoveryCompleteRequest(
-          email: challenge.email.isEmpty ? _email.text.trim() : challenge.email,
-          pin: pin,
-          newPassword: _password.text,
-          answers: [
-            for (var index = 0; index < challenge.questions.length; index += 1)
-              LifeNestRecoveryAnswer(
-                questionId: challenge.questions[index].id,
-                question: challenge.questions[index].question,
-                answer: _answers[index].text,
-              ),
-          ],
-        ),
+      final request = LifeNestRecoveryCompleteRequest(
+        email: challenge.email.isEmpty ? _email.text.trim() : challenge.email,
+        pin: pin,
+        newPassword: _password.text,
+        answers: [
+          for (var index = 0; index < challenge.questions.length; index += 1)
+            LifeNestRecoveryAnswer(
+              questionId: challenge.questions[index].id,
+              question: challenge.questions[index].question,
+              answer: _answers[index].text,
+            ),
+        ],
       );
-      await widget.sessionStore?.write(session);
+      final session = controller != null
+          ? await controller.completeRecovery(request)
+          : await repository!.completeRecovery(request);
+      if (controller == null) {
+        await widget.sessionStore?.write(session);
+      }
       widget.onSignedIn?.call(session);
       if (!mounted) {
         return;

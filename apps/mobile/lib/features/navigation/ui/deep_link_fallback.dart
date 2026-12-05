@@ -14,11 +14,13 @@ class DeepLinkFallbackScreen extends StatelessWidget {
     this.fallback,
     this.attemptedLocation,
     this.reason,
+    this.signedIn = false,
   });
 
   final LifeNestDeepLinkFallback? fallback;
   final String? attemptedLocation;
   final LifeNestDeepLinkFallbackReason? reason;
+  final bool signedIn;
 
   String get _location {
     final fromFallback = fallback?.attemptedLocation.trim() ?? '';
@@ -50,6 +52,10 @@ class DeepLinkFallbackScreen extends StatelessWidget {
     Navigator.of(context).pushNamed(path);
   }
 
+  void _home(BuildContext context) {
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -68,12 +74,29 @@ class DeepLinkFallbackScreen extends StatelessWidget {
             const SizedBox(height: 12),
             LifeNestRecordCard(title: 'Attempted link', detail: _location),
             const SizedBox(height: 8),
-            LifeNestButton(
-              key: const ValueKey('deep-link-sign-in'),
-              label: 'Sign in',
-              icon: Icons.login_rounded,
-              onPressed: () => _open(context, ShellRoutes.signIn),
-            ),
+            if (signedIn)
+              LifeNestButton(
+                key: const ValueKey('deep-link-home'),
+                label: 'Home',
+                icon: Icons.home_outlined,
+                onPressed: () => _home(context),
+              )
+            else ...[
+              LifeNestButton(
+                key: const ValueKey('deep-link-sign-in'),
+                label: 'Sign in',
+                icon: Icons.login_rounded,
+                onPressed: () => _open(context, ShellRoutes.signIn),
+              ),
+              const SizedBox(height: 8),
+              LifeNestButton(
+                key: const ValueKey('deep-link-home'),
+                label: 'Home',
+                tone: LifeNestButtonTone.quiet,
+                icon: Icons.home_outlined,
+                onPressed: () => _home(context),
+              ),
+            ],
             const SizedBox(height: 8),
             LifeNestButton(
               key: const ValueKey('deep-link-welcome'),
@@ -81,14 +104,6 @@ class DeepLinkFallbackScreen extends StatelessWidget {
               tone: LifeNestButtonTone.quiet,
               icon: Icons.account_circle_outlined,
               onPressed: () => _open(context, ShellRoutes.welcome),
-            ),
-            const SizedBox(height: 8),
-            LifeNestButton(
-              key: const ValueKey('deep-link-home'),
-              label: 'Home',
-              tone: LifeNestButtonTone.quiet,
-              icon: Icons.home_outlined,
-              onPressed: () => _open(context, ShellRoutes.home),
             ),
             const SizedBox(height: 8),
             LifeNestButton(

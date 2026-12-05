@@ -61,15 +61,15 @@ void main() {
       statusCounts.update(route.effectiveStatus, (count) => count + 1);
     }
 
-    expect(summary.totalRoutes, 91);
-    expect(summary.scaffoldedRoutes, 91);
+    expect(summary.totalRoutes, 92);
+    expect(summary.scaffoldedRoutes, 92);
     expect(summary.plannedPreviewRoutes, 0);
     expect(summary.reviewGatedPlaceholderRoutes, 0);
     expect(summary.previewRoutes, 0);
     expect(summary.isComplete, isTrue);
     expect(
       summary.splitLabel,
-      '91 scaffolded / 0 planned previews / 0 review-gated',
+      '92 scaffolded / 0 planned previews / 0 review-gated',
     );
     expect(
       statusCounts[LifeNestUiRouteStatus.scaffolded],
@@ -191,6 +191,7 @@ void main() {
             LifeNestRouteDispatcher.onGenerateRouteWithDependencies(
               LifeNestRouteDependencies(
                 healthcareProviderMarketplaceRepository: repository,
+                startSignedIn: true,
               ),
             ),
       ),
@@ -237,7 +238,7 @@ void main() {
         )
         .toList(growable: false);
 
-    expect(scaffoldedRoutes, hasLength(91));
+    expect(scaffoldedRoutes, hasLength(92));
 
     for (final route in scaffoldedRoutes) {
       final resolution = LifeNestUiRouteRegistry.resolve(
@@ -576,12 +577,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         initialRoute: LifeNestRouteDispatcher.routeCatalogPath,
-        onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
+        onGenerateRoute: _previewSignedInRoutes,
       ),
     );
 
     expect(find.text('LifeNest Screen Map'), findsOneWidget);
-    expect(find.text('91-screen navigable prototype'), findsOneWidget);
+    expect(find.text('92-screen navigable prototype'), findsOneWidget);
 
     await tester.scrollUntilVisible(walletRouteCard, 400);
     final catalogScroll = find.byType(Scrollable).first;
@@ -674,7 +675,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           initialRoute: '/analytics',
-          onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
+          onGenerateRoute: _previewSignedInRoutes,
         ),
       );
 
@@ -700,7 +701,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         initialRoute: LifeNestRouteDispatcher.healthVaultPath,
-        onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
+        onGenerateRoute: _previewSignedInRoutes,
       ),
     );
 
@@ -711,7 +712,7 @@ void main() {
       MaterialApp(
         key: const ValueKey('awareness-route'),
         initialRoute: LifeNestRouteDispatcher.awarenessPath,
-        onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
+        onGenerateRoute: _previewSignedInRoutes,
       ),
     );
     await tester.pumpAndSettle();
@@ -723,13 +724,14 @@ void main() {
       MaterialApp(
         key: const ValueKey('provider-marketplace-route'),
         initialRoute: LifeNestRouteDispatcher.healthcareProviderMarketplacePath,
-        onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
+        onGenerateRoute: _previewSignedInRoutes,
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.byType(HealthcareProviderMarketplaceScreen), findsOneWidget);
-    expect(find.text('Healthcare provider profile'), findsOneWidget);
+    expect(find.text('Provider workspace unavailable'), findsOneWidget);
+    expect(find.text('Healthcare provider profile'), findsNothing);
   });
 
   testWidgets(
@@ -756,6 +758,7 @@ void main() {
               LifeNestRouteDispatcher.onGenerateRouteWithDependencies(
                 LifeNestRouteDependencies(
                   medicalProviderDiscoveryRepository: repository,
+                  startSignedIn: true,
                 ),
               ),
         ),
@@ -801,6 +804,7 @@ void main() {
               LifeNestRouteDispatcher.onGenerateRouteWithDependencies(
                 LifeNestRouteDependencies(
                   reportInterpretationRepository: repository,
+                  startSignedIn: true,
                 ),
               ),
         ),
@@ -849,6 +853,7 @@ void main() {
                 LifeNestRouteDependencies(
                   nextGenRepository: _ConsentStatusRepository(),
                   professionalReviewTriageRepository: repository,
+                  startSignedIn: true,
                 ),
               ),
         ),
@@ -945,7 +950,7 @@ void main() {
       MaterialApp(
         key: const ValueKey('notifications-route'),
         initialRoute: '/notifications',
-        onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
+        onGenerateRoute: _previewSignedInRoutes,
       ),
     );
 
@@ -957,7 +962,7 @@ void main() {
       MaterialApp(
         key: const ValueKey('creator-preview-route'),
         initialRoute: '/creators/creator_demo/preview',
-        onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
+        onGenerateRoute: _previewSignedInRoutes,
       ),
     );
     await tester.pumpAndSettle();
@@ -970,7 +975,7 @@ void main() {
       MaterialApp(
         key: const ValueKey('creator-studio-route'),
         initialRoute: '/creator/studio',
-        onGenerateRoute: LifeNestRouteDispatcher.onGenerateRoute,
+        onGenerateRoute: _previewSignedInRoutes,
       ),
     );
     await tester.pumpAndSettle();
@@ -1146,9 +1151,20 @@ MedicalProviderDiscoveryResult _providerDiscoveryResult() {
 
 RouteFactory _lockedRoutes() {
   return LifeNestRouteDispatcher.onGenerateRouteWithDependencies(
-    LifeNestRouteDependencies(nextGenRepository: _ConsentStatusRepository()),
+    LifeNestRouteDependencies(
+      nextGenRepository: _ConsentStatusRepository(),
+      startSignedIn: true,
+    ),
   );
 }
+
+final _previewSignedInRoutes =
+    LifeNestRouteDispatcher.onGenerateRouteWithDependencies(
+      LifeNestRouteDependencies.fromProviders(
+        LifeNestProviders.fromEnvironment(),
+        startSignedIn: true,
+      ),
+    );
 
 class _ConsentStatusRepository extends NextGenRepository {
   _ConsentStatusRepository()

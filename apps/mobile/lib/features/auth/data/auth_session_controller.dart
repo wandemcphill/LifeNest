@@ -63,6 +63,13 @@ class LifeNestAuthSessionController {
   final LifeNestDeviceDescriptor? device;
   final Future<void> Function()? onSessionCleared;
 
+  /// Sync snapshot of the signed-in member id for navigation gates.
+  String? _currentUserId;
+  String? get currentUserId => _currentUserId;
+
+  bool get hasSession =>
+      _currentUserId != null && _currentUserId!.trim().isNotEmpty;
+
   Future<LifeNestAuthSession> register(LifeNestRegisterRequest request) async {
     final session = await repository.register(
       LifeNestRegisterRequest(
@@ -209,6 +216,7 @@ class LifeNestAuthSessionController {
 
   Future<void> _persist(LifeNestAuthSession session) async {
     await sessionStore.write(session);
+    _currentUserId = session.user.id.trim().isEmpty ? null : session.user.id;
     apiClient.setBearerToken(session.accessToken);
     final socket = websocketClient;
     if (socket != null) {
@@ -218,6 +226,7 @@ class LifeNestAuthSessionController {
 
   Future<void> _clearLocalSession() async {
     await sessionStore.clear();
+    _currentUserId = null;
     apiClient.clearBearerToken();
     final socket = websocketClient;
     if (socket != null) {

@@ -8,6 +8,14 @@ import '../../auth/data/auth_session_controller.dart';
 import '../../../core/providers/lifenest_providers.dart';
 import '../../../navigation/app_shell.dart';
 
+String? _memberAccountId(String? raw) {
+  final id = raw?.trim() ?? '';
+  if (id.isEmpty || id == 'demo-user' || id == 'preview-user') {
+    return null;
+  }
+  return id;
+}
+
 class LifeNestEntryGate extends StatefulWidget {
   const LifeNestEntryGate({
     super.key,
@@ -76,17 +84,22 @@ class _LifeNestEntryGateState extends State<LifeNestEntryGate> {
         final session = _session;
         if (widget.startSignedIn || session != null) {
           final previewOnly = widget.startSignedIn && session == null;
-          final previewAccountId = widget.notificationUserId.trim().isEmpty
-              ? 'preview-user'
-              : widget.notificationUserId.trim();
-          final accountId = session?.user.id ??
-              (previewOnly ? previewAccountId : null);
+          final hinted = widget.notificationUserId.trim();
+          final sessionId = _memberAccountId(session?.user.id);
+          final hintedMember = _memberAccountId(hinted);
+          final accountId = sessionId ?? (previewOnly ? hintedMember : null);
+          final notificationUserId =
+              sessionId ??
+              (previewOnly
+                  ? (hinted.isEmpty ? 'preview-user' : hinted)
+                  : (hintedMember ?? ''));
           return AppShell(
             providers: widget.providers,
-            notificationUserId: accountId ?? '',
-            accountId: accountId == 'demo-user' ? null : accountId,
+            notificationUserId: notificationUserId,
+            accountId: accountId,
             accountName: session?.user.fullName,
             initialDistrict: session == null ? DistrictRegistry.vively : null,
+            startSignedIn: previewOnly,
           );
         }
 
