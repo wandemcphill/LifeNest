@@ -48,10 +48,17 @@ export class StorefrontsController {
     @Param('id') storefrontId: string,
     @Query('includeUnapproved') includeUnapproved?: string,
     @Query('includeInactive') includeInactive?: string,
+    @CurrentUser() user?: RequestUser,
   ) {
+    const requestsPrivateCatalog =
+      this.truthy(includeUnapproved) || this.truthy(includeInactive);
+    if (requestsPrivateCatalog) {
+      if (!user) throw new ForbiddenException('Sign-in is required to view private catalog entries.');
+      this.assertStorefrontManager(storefrontId, user);
+    }
     return this.storefronts.listCatalog(storefrontId, {
-      includeUnapproved: this.truthy(includeUnapproved),
-      includeInactive: this.truthy(includeInactive),
+      includeUnapproved: requestsPrivateCatalog && this.truthy(includeUnapproved),
+      includeInactive: requestsPrivateCatalog && this.truthy(includeInactive),
     });
   }
 
