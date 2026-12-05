@@ -628,6 +628,8 @@ model User {
   reviewedVerifications       VerificationRequest[]   @relation("ReviewedVerifications")
   storefronts                 Storefront[]
   storefrontCarts              StorefrontCart[]
+  prescriptionDispensesAsPatient PrescriptionDispenseReservation[] @relation("PrescriptionDispensePatient")
+  prescriptionDispensesAsPharmacist PrescriptionDispenseReservation[] @relation("PrescriptionDispensePharmacist")
   storeFollows                StoreFollower[]
   storeRatings                StoreRating[]           @relation("UserStoreRatings")
   ownerRatings                StoreRating[]           @relation("OwnerStoreRatings")
@@ -1803,6 +1805,30 @@ model Prescription {
   @@index([professionalId, createdAt])
   @@index([parentPrescriptionId])
   @@index([consultationId, idempotencyKey])
+  dispenseReservations PrescriptionDispenseReservation[]
+}
+
+model PrescriptionDispenseReservation {
+  id             String       @id @default(uuid())
+  prescriptionId String
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  orderId        String       @unique
+  order          Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  pharmacyId     String
+  pharmacy       Storefront   @relation(fields: [pharmacyId], references: [id], onDelete: Restrict)
+  patientId      String
+  patient        User         @relation("PrescriptionDispensePatient", fields: [patientId], references: [id], onDelete: Restrict)
+  pharmacistId   String?
+  pharmacist     User?        @relation("PrescriptionDispensePharmacist", fields: [pharmacistId], references: [id], onDelete: SetNull)
+  status         String       @default("reserved")
+  reservedAt     DateTime     @default(now())
+  dispensedAt    DateTime?
+  cancelledAt    DateTime?
+  metadata       Json?
+
+  @@index([prescriptionId, status])
+  @@index([pharmacyId, status, reservedAt])
+  @@index([patientId, status])
 }
 
 model MedicalTest {
@@ -2447,6 +2473,7 @@ model Storefront {
   ratings   StoreRating[]
   orders    Order[]
   carts     StorefrontCart[]
+  prescriptionDispenseRecords PrescriptionDispenseReservation[]
   metadata  Json?
 
   @@index([district, verifiedStatus])
@@ -2537,6 +2564,7 @@ model Order {
   metadata     Json?
 
   items OrderItem[]
+  prescriptionDispenseReservation PrescriptionDispenseReservation?
 
   @@index([buyerId])
   @@index([storefrontId])

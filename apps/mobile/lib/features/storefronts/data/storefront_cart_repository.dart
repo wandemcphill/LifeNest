@@ -30,6 +30,8 @@ class StorefrontCatalogItem {
     required this.currency,
     this.description = '',
     this.storefrontId = '',
+    this.requiresPrescription = false,
+    this.requiresNafdacVerification = false,
   });
 
   final String id;
@@ -38,6 +40,8 @@ class StorefrontCatalogItem {
   final String currency;
   final String description;
   final String storefrontId;
+  final bool requiresPrescription;
+  final bool requiresNafdacVerification;
 
   factory StorefrontCatalogItem.fromJson(Map<String, Object?> json) {
     return StorefrontCatalogItem(
@@ -51,6 +55,8 @@ class StorefrontCatalogItem {
             : (json['claim'] is String ? json['claim'] : null),
       ),
       storefrontId: ApiJson.stringValue(json['storefrontId']),
+      requiresPrescription: json['requiresPrescription'] == true,
+      requiresNafdacVerification: json['requiresNafdacVerification'] == true,
     );
   }
 }
@@ -62,6 +68,8 @@ class StorefrontCartLine {
     required this.quantity,
     required this.unitPrice,
     required this.lineTotal,
+    this.requiresPrescription = false,
+    this.requiresNafdacVerification = false,
   });
 
   final String productId;
@@ -69,6 +77,8 @@ class StorefrontCartLine {
   final int quantity;
   final num unitPrice;
   final num lineTotal;
+  final bool requiresPrescription;
+  final bool requiresNafdacVerification;
 
   factory StorefrontCartLine.fromJson(Map<String, Object?> json) {
     return StorefrontCartLine(
@@ -77,6 +87,8 @@ class StorefrontCartLine {
       quantity: ApiJson.intValue(json['quantity']),
       unitPrice: ApiJson.doubleValue(json['unitPrice']),
       lineTotal: ApiJson.doubleValue(json['lineTotal']),
+      requiresPrescription: json['requiresPrescription'] == true,
+      requiresNafdacVerification: json['requiresNafdacVerification'] == true,
     );
   }
 }
@@ -326,6 +338,7 @@ class StorefrontCartRepository {
     String? fulfillmentType,
     String? deliveryAddress,
     num? logisticsFee,
+    String? prescriptionId,
   }) async {
     final body = <String, Object?>{
       'customerId': customerId,
@@ -334,6 +347,8 @@ class StorefrontCartRepository {
       if (deliveryAddress != null && deliveryAddress.trim().isNotEmpty)
         'deliveryAddress': deliveryAddress.trim(),
       if (logisticsFee != null) 'logisticsFee': logisticsFee,
+      if (prescriptionId != null && prescriptionId.trim().isNotEmpty)
+        'prescriptionId': prescriptionId.trim(),
     };
     final response = await _apiClient.post(
       LifeNestApiEndpoints.storefrontCheckout(storefrontId),
