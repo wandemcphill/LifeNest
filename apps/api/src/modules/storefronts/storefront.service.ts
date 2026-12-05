@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { ConsultationService } from '../consultations/consultation.service';
+
 export type StorefrontType = 'pharmacy' | 'hospital' | 'lab' | 'professional' | 'general';
 
 export type StorefrontOrderStatus =
@@ -308,13 +308,12 @@ type StorefrontFollowers = Map<string, string>;
 @Injectable()
 export class StorefrontService implements OnModuleInit {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly consultations: ConsultationService,
+    private readonly prisma?: PrismaService,
   ) {}
 
   async onModuleInit(): Promise<void> {
     const db = this.prisma as any;
-    if (!db.storefront?.findMany) return;
+    if (!db?.storefront?.findMany) return;
     const [stores, products, follows, ratings, carts, orders] = await Promise.all([
       db.storefront.findMany(),
       db.product.findMany(),
@@ -977,12 +976,12 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: this.nextUpdatedAt(order.updatedAt),
     });
 
-    await this.persistOrderStatus(order, updated, actorId, actorRole);
-    if (nextStatus === 'fulfilled' && order.prescriptionId) {
-      this.consultations.applyPharmacyDispense(order.prescriptionId, {
-        orderId, pharmacyId: order.storefrontId, pharmacistId: actorId,
-        dispensedAt: updated.updatedAt,
-      });
+    if (this.prisma) {
+      await this.persistOrderStatus(order, updated, actorId, actorRole);
+    } else if (order.inventoryReservationStatus === 'reserved' && nextStatus === 'cancelled') {
+      this.releaseOrderInventory(order);
+    } else if (order.inventoryReservationStatus === 'reserved' && nextStatus === 'fulfilled') {
+      this.fulfillOrderInventory(order);
     }
     this.orders.set(orderId, updated);
 
@@ -1070,7 +1069,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistStorefront(record: StorefrontRecord): Promise<void> {
     const db = this.prisma as any;
-    if (!db.storefront?.upsert || record.ownerId === 'owner:demo') return;
+    if (!db?.storefront?.upsert || record.ownerId === 'owner:demo') return;
     const districtValue = this.cleanDistrict(record.district);
     const district = districtValue && ['vively', 'thrivemen', 'nextgen', 'medsphere', 'herbalnest', 'fitcircle'].includes(districtValue) ? districtValue : 'vively';
     const followerCount = db.storeFollower?.count ? await db.storeFollower.count({ where: { storefrontId: record.id } }) : record.followerCount;
@@ -1093,7 +1092,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistProduct(product: StorefrontProduct, previous?: StorefrontProduct): Promise<void> {
     const db = this.prisma as any;
-    if (!db.product?.create || this.storefronts.get(product.storefrontId)?.ownerId === 'owner:demo') return;
+    if (!db?.product?.create || this.storefronts.get(product.storefrontId)?.ownerId === 'owner:demo') return;
     if (!previous) {
       await db.product.create({
         data: {
@@ -1122,7 +1121,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistCart(cart: StorefrontCart): Promise<void> {
     const db = this.prisma as any;
-    if (!db.storefrontCart?.upsert || this.storefronts.get(cart.storefrontId)?.ownerId === 'owner:demo') return;
+    if (!db?.storefrontCart?.upsert || this.storefronts.get(cart.storefrontId)?.ownerId === 'owner:demo') return;
     await db.storefrontCart.upsert({
       where: { storefrontId_customerId: { storefrontId: cart.storefrontId, customerId: cart.customerId } },
       create: {
@@ -1135,7 +1134,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistOrder(order: StorefrontOrder): Promise<boolean> {
     const db = this.prisma as any;
-    if (!db.order?.create || this.storefronts.get(order.storefrontId)?.ownerId === 'owner:demo') return false;
+    if (!db?.order?.create || this.storefronts.get(order.storefrontId)?.ownerId === 'owner:demo') return false;
     const status = order.status === 'fulfilled' ? 'completed' : order.status;
     const data = {
       storefrontId: order.storefrontId, buyerId: order.customerId, status,
@@ -1301,7 +1300,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistOrderUpdate(order: StorefrontOrder, previous: StorefrontOrder): Promise<void> {
     const db = this.prisma as any;
-    if (!db.order?.updateMany) return;
+    if (!db?.order?.updateMany) return;
     const status = order.status === 'fulfilled' ? 'completed' : order.status;
     const changed = await db.order.updateMany({
       where: { id: order.id, updatedAt: new Date(previous.updatedAt) },
@@ -1317,7 +1316,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistOrderStatus(previous: StorefrontOrder, next: StorefrontOrder, actorId?: string, actorRole?: string): Promise<void> {
     const db = this.prisma as any;
-    if (!db.$transaction) return;
+    if (!db?.$transaction) return;
     await db.$transaction(async (tx: any) => {
       if (previous.inventoryReservationStatus === 'reserved' &&
           (next.inventoryReservationStatus === 'released' || next.inventoryReservationStatus === 'fulfilled')) {
@@ -1443,7 +1442,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistFollower(storefrontId: string, userId: string, following: boolean): Promise<void> {
     const db = this.prisma as any;
-    if (!db.storeFollower?.upsert) return;
+    if (!db?.storeFollower?.upsert) return;
     if (following) {
       await db.storeFollower.upsert({
         where: { storefrontId_userId: { storefrontId, userId } },
@@ -1456,7 +1455,7 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistRating(rating: StorefrontRating): Promise<void> {
     const db = this.prisma as any;
-    if (!db.storeRating?.create) return;
+    if (!db?.storeRating?.create) return;
     await db.$transaction(async (tx: any) => {
       await tx.storeRating.deleteMany({
         where: {

@@ -12,6 +12,7 @@ class TestLogger {
   warn() {}
 }
 const nestCommonStub = {
+  BadRequestException: class BadRequestException extends Error {},
   Body: decoratorFactory,
   Controller: decoratorFactory,
   ForbiddenException: class ForbiddenException extends Error {},

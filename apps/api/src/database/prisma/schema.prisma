@@ -639,6 +639,7 @@ model User {
   auditLogs                   AuditLog[]
   consentGrants               ConsentGrant[]
   sensitiveHealthRecords      SensitiveHealthRecord[]
+  healthVaultEntries           HealthVaultEntry[]
   coinWallet                  CoinWallet?
   healthcareRoomParticipants  HealthcareRoomParticipant[] @relation("HealthcareRoomParticipantUser")
   healthcareRoomConsentRecords HealthcareRoomConsentRecord[] @relation("HealthcareRoomConsentUser")
@@ -2729,6 +2730,24 @@ model ConsentGrant {
 
   @@unique([userId, scope])
   @@index([userId, scope])
+}
+
+model HealthVaultEntry {
+  id            String   @id
+  ownerId       String
+  owner         User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  entryType     String
+  sourceId      String?
+  encryptedData Bytes
+  dataKeyId     String
+  version       Int      @default(1)
+  expiresAt     DateTime?
+  deletedAt     DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([ownerId, entryType, deletedAt, updatedAt])
+  @@index([expiresAt])
 }
 
 model SensitiveHealthRecord {

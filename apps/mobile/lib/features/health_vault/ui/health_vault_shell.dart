@@ -61,7 +61,7 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
   HealthVaultSnapshot _startingSnapshot() {
     return widget.initialSnapshot ??
         (widget.repository == null
-            ? HealthVaultSnapshot.demo()
+            ? HealthVaultSnapshot.empty()
             : HealthVaultSnapshot.empty());
   }
 
@@ -69,6 +69,37 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
     return widget.repository != null &&
         widget.initialSnapshot == null &&
         snapshot.isOfflineFallback;
+  }
+
+  Future<void> _deleteEntry(HealthVaultView view, String id) async {
+    final repository = widget.repository;
+    if (repository == null) return;
+    try {
+      switch (view) {
+        case HealthVaultView.saved:
+          await repository.removeSavedReel(id);
+        case HealthVaultView.ai:
+          await repository.removeSavedAiExplanation(id);
+        case HealthVaultView.reports:
+          await repository.removeReportMetadata(id);
+        case HealthVaultView.milestones:
+          await repository.removeMilestone(id);
+      }
+      final refreshed = await repository.fetchSnapshot();
+      if (!mounted) return;
+      setState(() {
+        _snapshot = refreshed;
+        _snapshotFuture = Future<HealthVaultSnapshot>.value(refreshed);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Health Vault entry deleted.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not delete this entry. Please try again.')),
+      );
+    }
   }
 
   @override
@@ -164,6 +195,9 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
                   view: _view,
                   snapshot: snapshot,
                   onInterpretReport: widget.onInterpretReport,
+                  onDelete: widget.repository == null
+                      ? null
+                      : (id) => _deleteEntry(_view, id),
                 ),
               ],
             );
@@ -538,26 +572,34 @@ class _SelectedVaultSection extends StatelessWidget {
   final HealthVaultView view;
   final HealthVaultSnapshot snapshot;
   final ValueChanged<String>? onInterpretReport;
+  final Future<void> Function(String id)? onDelete;
 
   const _SelectedVaultSection({
     required this.view,
     required this.snapshot,
     this.onInterpretReport,
+    this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
     return switch (view) {
-      HealthVaultView.saved => _SavedReelsSection(items: snapshot.savedReels),
+      HealthVaultView.saved => _SavedReelsSection(
+        items: snapshot.savedReels,
+        onDelete: onDelete,
+      ),
       HealthVaultView.ai => _AiExplanationSection(
         items: snapshot.savedAiExplanations,
+        onDelete: onDelete,
       ),
       HealthVaultView.reports => _ReportsSection(
         items: snapshot.reportMetadataEntries,
         onInterpretReport: onInterpretReport,
+        onDelete: onDelete,
       ),
       HealthVaultView.milestones => _MilestonesSection(
         items: snapshot.milestones,
+        onDelete: onDelete,
       ),
     };
   }
@@ -565,8 +607,9 @@ class _SelectedVaultSection extends StatelessWidget {
 
 class _SavedReelsSection extends StatelessWidget {
   final List<HealthVaultSavedReel> items;
+  final Future<void> Function(String id)? onDelete;
 
-  const _SavedReelsSection({required this.items});
+  const _SavedReelsSection({required this.items, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -602,6 +645,11 @@ class _SavedReelsSection extends StatelessWidget {
               ),
             ],
             body: item.tags.join('  '),
+            action: IconButton(
+              tooltip: 'Delete saved reel',
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: onDelete == null ? null : () => onDelete!(item.id),
+            ),
           ),
       ],
     );
@@ -610,8 +658,9 @@ class _SavedReelsSection extends StatelessWidget {
 
 class _AiExplanationSection extends StatelessWidget {
   final List<HealthVaultSavedAiExplanation> items;
+  final Future<void> Function(String id)? onDelete;
 
-  const _AiExplanationSection({required this.items});
+  const _AiExplanationSection({required this.items, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -645,6 +694,11 @@ class _AiExplanationSection extends StatelessWidget {
                 _BadgeData('review suggested', Icons.badge_outlined),
             ],
             body: item.explanationSummary,
+            action: IconButton(
+              tooltip: 'Delete saved explanation',
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: onDelete == null ? null : () => onDelete!(item.id),
+            ),
           ),
       ],
     );
@@ -654,8 +708,13 @@ class _AiExplanationSection extends StatelessWidget {
 class _ReportsSection extends StatelessWidget {
   final List<HealthVaultReportMetadataEntry> items;
   final ValueChanged<String>? onInterpretReport;
+  final Future<void> Function(String id)? onDelete;
 
-  const _ReportsSection({required this.items, this.onInterpretReport});
+  const _ReportsSection({
+    required this.items,
+    this.onInterpretReport,
+    this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -674,17 +733,26 @@ class _ReportsSection extends StatelessWidget {
       ),
       children: [
         for (final item in items)
-          _ReportMetadataCard(item: item, onInterpretReport: onInterpretReport),
+          _ReportMetadataCard(
+            item: item,
+            onInterpretReport: onInterpretReport,
+            onDelete: onDelete,
+          ),
       ],
     );
   }
 }
 
 class _ReportMetadataCard extends StatelessWidget {
-  const _ReportMetadataCard({required this.item, this.onInterpretReport});
+  const _ReportMetadataCard({
+    required this.item,
+    this.onInterpretReport,
+    this.onDelete,
+  });
 
   final HealthVaultReportMetadataEntry item;
   final ValueChanged<String>? onInterpretReport;
+  final Future<void> Function(String id)? onDelete;
 
   bool get canInterpret => item.canRequestNonDiagnosticInterpretation;
 
@@ -718,23 +786,34 @@ class _ReportMetadataCard extends StatelessWidget {
           _BadgeData(_consentLabel(item.privacy), Icons.verified_user_outlined),
         ],
         body: item.issuerName ?? 'Issuer not added',
-        action: LifeNestButton(
-          label: 'Interpret with AI',
-          icon: canInterpret
-              ? Icons.psychology_alt_outlined
-              : Icons.lock_outline_rounded,
-          tone: LifeNestButtonTone.quiet,
-          onPressed: canInterpret
-              ? () {
-                  final handler = onInterpretReport;
-                  if (handler != null) {
-                    handler(route);
-                    return;
-                  }
-
-                  Navigator.of(context).pushNamed(route);
-                }
-              : null,
+        action: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            LifeNestButton(
+              label: 'Interpret with AI',
+              icon: canInterpret
+                  ? Icons.psychology_alt_outlined
+                  : Icons.lock_outline_rounded,
+              tone: LifeNestButtonTone.quiet,
+              onPressed: canInterpret
+                  ? () {
+                      final handler = onInterpretReport;
+                      if (handler != null) {
+                        handler(route);
+                        return;
+                      }
+                      Navigator.of(context).pushNamed(route);
+                    }
+                  : null,
+            ),
+            IconButton(
+              tooltip: 'Delete report metadata',
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: onDelete == null ? null : () => onDelete!(item.id),
+            ),
+          ],
         ),
       ),
     );
@@ -743,8 +822,9 @@ class _ReportMetadataCard extends StatelessWidget {
 
 class _MilestonesSection extends StatelessWidget {
   final List<HealthVaultMilestone> items;
+  final Future<void> Function(String id)? onDelete;
 
-  const _MilestonesSection({required this.items});
+  const _MilestonesSection({required this.items, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -780,6 +860,11 @@ class _MilestonesSection extends StatelessWidget {
               if (item.dueAt != null) _BadgeData('upcoming', Icons.event),
             ],
             body: item.noteSummary ?? 'No note added',
+            action: IconButton(
+              tooltip: 'Delete milestone',
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: onDelete == null ? null : () => onDelete!(item.id),
+            ),
           ),
       ],
     );

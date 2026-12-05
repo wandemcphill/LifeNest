@@ -99,7 +99,7 @@ export interface HealthVaultMilestone {
 
 export interface HealthVaultPolicy {
   classification: 'health_sensitive';
-  persistence: 'in_memory_until_restart';
+  persistence: 'database_encrypted' | 'disabled_missing_key';
   defaultVisibility: 'private';
   fileBodiesStored: false;
   extractedReportValuesStored: false;
