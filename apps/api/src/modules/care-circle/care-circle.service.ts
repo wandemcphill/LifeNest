@@ -10,7 +10,8 @@ export type CareCirclePermission = typeof CARE_CIRCLE_PERMISSIONS[number];
 export class CareCircleService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
-  async invite(patientId: string, input: { caregiverId: string; permissions: string[]; expiresAt?: string }) {
+  async invite(actorId: string, input: { patientId?: string; caregiverId: string; permissions: string[]; expiresAt?: string }) {
+    const patientId = input.patientId || actorId;
     if (!input.caregiverId || input.caregiverId === patientId) {
       throw new BadRequestException('Choose another registered member as caregiver.');
     }
@@ -38,10 +39,10 @@ export class CareCircleService {
     }
     const grant = await this.prisma.caregiverAccessGrant.upsert({
       where: { patientId_caregiverId: { patientId, caregiverId: caregiver.id } },
-      create: { id: randomUUID(), patientId, caregiverId: caregiver.id, invitedById: patientId, permissions, expiresAt },
-      update: { status: 'pending', permissions, invitedById: patientId, acceptedAt: null, revokedAt: null, expiresAt },
+      create: { id: randomUUID(), patientId, caregiverId: caregiver.id, invitedById: actorId, permissions, expiresAt },
+      update: { status: 'pending', permissions, invitedById: actorId, acceptedAt: null, revokedAt: null, expiresAt },
     });
-    await this.audit.logDurable({ actorId: patientId, action: 'care_circle.invitation_created', entityType: 'caregiver_access_grant', entityId: grant.id, metadata: { caregiverId: caregiver.id, permissions } });
+    await this.audit.logDurable({ actorId, action: 'care_circle.invitation_created', entityType: 'caregiver_access_grant', entityId: grant.id, metadata: { caregiverId: caregiver.id, permissions } });
     return grant;
   }
 
@@ -62,7 +63,7 @@ export class CareCircleService {
   async revoke(actorId: string, grantId: string) {
     const grant = await this.prisma.caregiverAccessGrant.findUnique({ where: { id: grantId } });
     if (!grant) throw new NotFoundException('Caregiver access was not found.');
-    if (grant.patientId !== actorId && grant.caregiverId !== actorId) {
+    if (grant.patientId !== actorId && grant.caregiverId !== actorId && grant.invitedById !== actorId) {
       throw new ForbiddenException('Only the patient or assigned caregiver can revoke this access.');
     }
     if (grant.status === 'revoked') return grant;
