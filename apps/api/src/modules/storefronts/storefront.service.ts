@@ -1303,6 +1303,71 @@ export class StorefrontService implements OnModuleInit {
           if (changed.count !== 1) throw new Error('Could not safely release or fulfill reserved inventory');
         }
       }
+      const dispenseReservation = await tx.prescriptionDispenseReservation.findUnique({
+        where: { orderId: previous.id },
+      });
+      if (dispenseReservation && next.status === 'fulfilled') {
+        if (actorRole !== 'pharmacist' && actorRole !== 'admin') {
+          throw new Error('Only an authenticated pharmacist or administrator can dispense prescription orders');
+        }
+        const dispensedAt = new Date(next.updatedAt);
+        const reservationUpdate = await tx.prescriptionDispenseReservation.updateMany({
+          where: { id: dispenseReservation.id, status: 'reserved' },
+          data: { status: 'dispensed', pharmacistId: actorId, dispensedAt },
+        });
+        if (reservationUpdate.count !== 1) {
+          throw new Error('Prescription reservation is no longer available for dispensing');
+        }
+        const prescription = await tx.prescription.findUnique({
+          where: { id: dispenseReservation.prescriptionId },
+          select: { pharmacyFulfillment: true },
+        });
+        const priorFulfillment = prescription?.pharmacyFulfillment && typeof prescription.pharmacyFulfillment === 'object'
+          ? prescription.pharmacyFulfillment : {};
+        const prescriptionUpdate = await tx.prescription.updateMany({
+          where: {
+            id: dispenseReservation.prescriptionId,
+            status: 'issued',
+            cancelledAt: null,
+          },
+          data: {
+            status: 'dispensed',
+            pharmacyFulfillment: {
+              ...priorFulfillment,
+              status: 'dispensed',
+              orderId: previous.id,
+              pharmacyId: previous.storefrontId,
+              pharmacistId: actorId,
+              dispensedAt: dispensedAt.toISOString(),
+            },
+            updatedAt: dispensedAt,
+          },
+        });
+        if (prescriptionUpdate.count !== 1) {
+          throw new Error('Prescription is no longer eligible for dispensing');
+        }
+        if (actorId) {
+          await tx.auditLog.create({
+            data: {
+              actorId,
+              action: 'pharmacy.prescription.dispensed',
+              entityId: dispenseReservation.prescriptionId,
+              entityType: 'prescription',
+              metadata: {
+                orderId: previous.id,
+                pharmacyId: previous.storefrontId,
+                reservationId: dispenseReservation.id,
+              },
+            },
+          });
+        }
+      } else if (dispenseReservation && next.status === 'cancelled') {
+        await tx.prescriptionDispenseReservation.updateMany({
+          where: { id: dispenseReservation.id, status: 'reserved' },
+          data: { status: 'cancelled', cancelledAt: new Date(next.updatedAt) },
+        });
+      }
+
       const status = next.status === 'fulfilled' ? 'completed' : next.status;
       const previousStatus = previous.status === 'fulfilled' ? 'completed' : previous.status;
       const changedOrder = await tx.order.updateMany({
