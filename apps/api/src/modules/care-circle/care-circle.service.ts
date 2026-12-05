@@ -80,7 +80,7 @@ export class CareCircleService {
 
   async list(actorId: string) {
     return this.prisma.caregiverAccessGrant.findMany({
-      where: { OR: [{ patientId: actorId }, { caregiverId: actorId }] },
+      where: { OR: [{ patientId: actorId }, { caregiverId: actorId }, { invitedById: actorId }] },
       orderBy: { updatedAt: 'desc' },
       select: {
         id: true, patientId: true, caregiverId: true, status: true, permissions: true,
