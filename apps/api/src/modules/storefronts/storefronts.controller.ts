@@ -1,11 +1,16 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
+import { Optional } from '@nestjs/common';
+import { ConsultationService } from '../consultations/consultation.service';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { StorefrontOrderStatus, StorefrontService } from './storefront.service';
 
 @Controller('storefronts')
 export class StorefrontsController {
-  constructor(private readonly storefronts: StorefrontService) {}
+  constructor(
+    private readonly storefronts: StorefrontService,
+    @Optional() private readonly consultations?: ConsultationService,
+  ) {}
 
   @Get('rules/tipping')
   tippingRule() {
@@ -220,7 +225,16 @@ export class StorefrontsController {
     @CurrentUser() user: RequestUser,
   ) {
     this.assertOrderManager(orderId, user);
-    return this.storefronts.updateOrderStatus(orderId, status, user.id, user.role);
+    const updated = await this.storefronts.updateOrderStatus(orderId, status, user.id, user.role);
+    if (status === 'fulfilled' && updated.prescriptionId) {
+      this.consultations?.applyPharmacyDispense(updated.prescriptionId, {
+        orderId: updated.id,
+        pharmacyId: updated.storefrontId,
+        pharmacistId: user.id,
+        dispensedAt: updated.updatedAt,
+      });
+    }
+    return updated;
   }
 
   @Patch('orders/:orderId/logistics')
