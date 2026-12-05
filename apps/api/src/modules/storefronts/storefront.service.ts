@@ -1151,15 +1151,17 @@ export class StorefrontService implements OnModuleInit {
         product.metadata.requiresNafdacVerification === true ||
         product.metadata.requiresPrescription === true,
       );
-      if (restrictedProducts.length > 0) {
-        const storefront = await tx.storefront.findUnique({
-          where: { id: order.storefrontId },
-          select: { ownerId: true, metadata: true },
-        });
-        const storefrontMetadata = storefront?.metadata && typeof storefront.metadata === 'object' ? storefront.metadata : {};
-        if (!storefront || storefrontMetadata.type !== 'pharmacy') {
-          throw new Error('Regulated medicines can only be purchased from a pharmacy storefront');
-        }
+      const storefront = await tx.storefront.findUnique({
+        where: { id: order.storefrontId },
+        select: { ownerId: true, metadata: true },
+      });
+      const storefrontMetadata = storefront?.metadata && typeof storefront.metadata === 'object' ? storefront.metadata : {};
+      const isPharmacyStore = storefrontMetadata.type === 'pharmacy';
+      if (restrictedProducts.length > 0 && !isPharmacyStore) {
+        throw new Error('Regulated medicines can only be purchased from a pharmacy storefront');
+      }
+      if (isPharmacyStore || restrictedProducts.length > 0) {
+        if (!storefront) throw new Error('Storefront not found');
         const pharmacyRecord = await tx.pharmacyLegitimacyRecord.findFirst({
           where: {
             pharmacyId: order.storefrontId,
