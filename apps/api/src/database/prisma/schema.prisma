@@ -360,6 +360,12 @@ enum SubscriptionTargetType {
   district
 }
 
+enum CaregiverGrantStatus {
+  pending
+  active
+  revoked
+}
+
 enum ConsultationStatus {
   requested
   confirmed
@@ -594,6 +600,8 @@ model User {
   guardianId          String?
   guardian            User?              @relation("GuardianRelationship", fields: [guardianId], references: [id], onDelete: SetNull)
   dependents          User[]             @relation("GuardianRelationship")
+  caregiverGrantsReceived CaregiverAccessGrant[] @relation("CaregiverGrantPatient")
+  caregiverGrantsGiven CaregiverAccessGrant[] @relation("CaregiverGrantCaregiver")
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
 
@@ -2715,6 +2723,26 @@ model VisitSafetyLog {
 
   @@index([sessionId, createdAt])
   @@index([eventType, createdAt])
+}
+
+model CaregiverAccessGrant {
+  id             String               @id @default(uuid())
+  patientId      String
+  patient        User                 @relation("CaregiverGrantPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  caregiverId    String
+  caregiver      User                 @relation("CaregiverGrantCaregiver", fields: [caregiverId], references: [id], onDelete: Cascade)
+  status         CaregiverGrantStatus @default(pending)
+  permissions    String[]
+  invitedById    String
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  expiresAt      DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@unique([patientId, caregiverId])
+  @@index([caregiverId, status])
+  @@index([patientId, status])
 }
 
 model ConsentGrant {
