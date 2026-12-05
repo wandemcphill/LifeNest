@@ -1,0 +1,121 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lifenest_mobile/core/network/api_client.dart';
+import 'package:lifenest_mobile/features/auth/data/auth_repository.dart';
+import 'package:lifenest_mobile/features/auth/data/auth_session_controller.dart';
+import 'package:lifenest_mobile/features/care_circle/data/care_circle_repository.dart';
+import 'package:lifenest_mobile/features/care_circle/ui/care_circle_screen.dart';
+
+void main() {
+  testWidgets('caregiver accepts an invitation and views schedule-only details', (tester) async {
+    final client = _CareCircleApiClient();
+    final repository = CareCircleRepository(client);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CareCircleScreen(
+          apiClient: ApiClient(baseUri: Uri.parse('https://api.lifenest.test')),
+          sessionStore: _EmptySessionStore(),
+          repository: repository,
+          currentUserId: 'caregiver-1',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pending'), findsOneWidget);
+    expect(find.text('Accept'), findsOneWidget);
+    expect(find.textContaining('Clinical records and Health Vault'), findsOneWidget);
+
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+
+    expect(client.postPaths, contains('/care-circle/invitations/grant-1/accept'));
+    expect(find.text('Active'), findsOneWidget);
+    expect(find.text('View appointments'), findsOneWidget);
+
+    await tester.tap(find.text('View appointments'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Appointment schedule'), findsOneWidget);
+    expect(find.textContaining('home visit'), findsOneWidget);
+    expect(find.textContaining('Clinical notes and records remain private.'), findsOneWidget);
+  });
+}
+
+class _EmptySessionStore implements LifeNestAuthSessionStore {
+  @override
+  Future<LifeNestAuthSession?> read() async => null;
+
+  @override
+  Future<void> write(LifeNestAuthSession session) async {}
+
+  @override
+  Future<void> clear() async {}
+}
+
+class _CareCircleApiClient extends ApiClient {
+  _CareCircleApiClient()
+    : super(baseUri: Uri.parse('https://api.lifenest.test'));
+
+  String status = 'pending';
+  final postPaths = <String>[];
+
+  @override
+  Future<ApiResponse> get(
+    String path, {
+    Map<String, Object?>? queryParameters,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) async {
+    if (path == '/care-circle') {
+      return _response(path, [_grant(status)]);
+    }
+    if (path == '/consultations') {
+      return _response(path, [
+        {
+          'id': 'appointment-1',
+          'professionalId': 'professional-1',
+          'scheduledFor': '2026-12-06T10:00:00.000Z',
+          'status': 'confirmed',
+          'mode': 'in_person',
+          'deliveryType': 'home_visit',
+        },
+      ]);
+    }
+    return _response(path, []);
+  }
+
+  @override
+  Future<ApiResponse> post(
+    String path, {
+    Object? body,
+    Map<String, Object?>? queryParameters,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) async {
+    postPaths.add(path);
+    if (path.endsWith('/accept')) status = 'active';
+    if (path.endsWith('/revoke')) status = 'revoked';
+    return _response(path, _grant(status));
+  }
+
+  ApiResponse _response(String path, Object? body) => ApiResponse(
+    uri: Uri.parse('https://api.lifenest.test$path'),
+    statusCode: 200,
+    headers: const {},
+    body: body,
+    rawBody: '',
+  );
+}
+
+Map<String, Object?> _grant(String status) => {
+  'id': 'grant-1',
+  'patientId': 'patient-1',
+  'caregiverId': 'caregiver-1',
+  'invitedById': 'patient-1',
+  'status': status,
+  'permissions': ['appointments'],
+  'patient': {'id': 'patient-1', 'fullName': 'Ada Patient', 'displayName': 'Ada Patient'},
+  'caregiver': {'id': 'caregiver-1', 'fullName': 'Caregiver Member', 'displayName': 'Caregiver Member'},
+};

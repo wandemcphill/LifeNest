@@ -17,6 +17,7 @@ class LifeNestApiRoutes {
   static const protectedTransactions = '/protected-transactions';
   static const visitSafety = '/visit-safety';
   static const consultations = '/consultations';
+  static const careCircle = '/care-circle';
   static const subscriptions = '/subscriptions';
   static const creatorEconomy = '/creator-economy';
   static const tipping = '/tipping';
@@ -54,6 +55,7 @@ class LifeNestApiRoutes {
     protectedTransactions,
     visitSafety,
     consultations,
+    careCircle,
     subscriptions,
     creatorEconomy,
     tipping,
@@ -424,6 +426,17 @@ class LifeNestApiEndpoints {
   }
 
   static const consultations = LifeNestApiRoutes.consultations;
+  static const careCircle = LifeNestApiRoutes.careCircle;
+  static const careCircleInvitations = '$careCircle/invitations';
+
+  static String careCircleAccept(String grantId) {
+    return '$careCircleInvitations/${_segment(grantId)}/accept';
+  }
+
+  static String careCircleRevoke(String grantId) {
+    return '$careCircle/grants/${_segment(grantId)}/revoke';
+  }
+
   static const consultationAvailability =
       '${LifeNestApiRoutes.consultations}/availability';
   static const consultationAvailabilityCheck =

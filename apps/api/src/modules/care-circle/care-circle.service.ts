@@ -10,10 +10,11 @@ export type CareCirclePermission = typeof CARE_CIRCLE_PERMISSIONS[number];
 export class CareCircleService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
-  async invite(actorId: string, input: { patientId?: string; caregiverId: string; permissions: string[]; expiresAt?: string }) {
+  async invite(actorId: string, input: { patientId?: string; caregiverId?: string; caregiverEmail?: string; permissions: string[]; expiresAt?: string }) {
     const patientId = input.patientId || actorId;
-    if (!input.caregiverId || input.caregiverId === patientId) {
-      throw new BadRequestException('Choose another registered member as caregiver.');
+    const caregiverEmail = input.caregiverEmail?.trim().toLowerCase();
+    if ((!input.caregiverId && !caregiverEmail) || (input.caregiverId && caregiverEmail)) {
+      throw new BadRequestException('Provide exactly one caregiver member id or email address.');
     }
     const permissions = [...new Set(input.permissions || [])];
     if (!permissions.length || permissions.some((p) => !CARE_CIRCLE_PERMISSIONS.includes(p as CareCirclePermission))) {
@@ -25,9 +26,15 @@ export class CareCircleService {
     }
     const [patient, caregiver] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: patientId }, select: { id: true, isMinor: true, guardianId: true } }),
-      this.prisma.user.findUnique({ where: { id: input.caregiverId }, select: { id: true } }),
+      this.prisma.user.findUnique({
+        where: input.caregiverId ? { id: input.caregiverId } : { email: caregiverEmail },
+        select: { id: true },
+      }),
     ]);
     if (!patient || !caregiver) throw new NotFoundException('Patient or caregiver account was not found.');
+    if (caregiver.id === patientId) {
+      throw new BadRequestException('A patient cannot invite themselves as their own caregiver.');
+    }
     if (patient.isMinor) {
       if (patient.guardianId !== actorId) {
         throw new ForbiddenException('Only the registered guardian can authorize caregiver access for a minor.');

@@ -936,6 +936,14 @@ class LifeNestUiRouteRegistry {
       sourceArea: 'profile/notifications',
       status: LifeNestUiRouteStatus.scaffolded,
     ),
+    LifeNestUiRoute(
+      screenId: 'S092',
+      wave: 'Wave 18',
+      screenName: 'Family Care',
+      path: '/care-circle',
+      sourceArea: 'care/family-consent',
+      status: LifeNestUiRouteStatus.scaffolded,
+    ),
   ];
 
   const LifeNestUiRouteRegistry._();
