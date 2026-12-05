@@ -8,6 +8,7 @@ class ForbiddenException extends HttpError {}
 class NotFoundException extends HttpError {}
 const nestStub = {
   Injectable: () => () => undefined,
+  Optional: () => () => undefined,
   BadRequestException,
   ForbiddenException,
   NotFoundException,
