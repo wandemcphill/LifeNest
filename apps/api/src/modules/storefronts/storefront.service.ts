@@ -639,7 +639,7 @@ export class StorefrontService implements OnModuleInit {
     const followedAt = followers.get(userId) || new Date().toISOString();
 
     const updatedStorefront = {
-      ...storefront, followerCount: followers.size, updatedAt: new Date().toISOString(),
+      ...storefront, followerCount: followers.size + (followers.has(userId) ? 0 : 1), updatedAt: new Date().toISOString(),
     };
     await this.persistFollower(storefrontId, userId, true);
     await this.persistStorefront(updatedStorefront);
@@ -662,7 +662,7 @@ export class StorefrontService implements OnModuleInit {
     const followers = this.ensureFollowers(storefrontId);
 
     const updatedStorefront = {
-      ...storefront, followerCount: followers.size, updatedAt: new Date().toISOString(),
+      ...storefront, followerCount: Math.max(0, followers.size - (followers.has(userId) ? 1 : 0)), updatedAt: new Date().toISOString(),
     };
     await this.persistFollower(storefrontId, userId, false);
     await this.persistStorefront(updatedStorefront);
