@@ -5,6 +5,7 @@ import '../data/care_record_source.dart';
 
 const carePaper = Color(0xFFF6F4F0);
 const careInk = Color(0xFF18181B);
+const careMuted = Color(0xFF71717A);
 
 const careSafetyLine =
     'These records help you reach a professional. They do not diagnose, prescribe, or replace emergency care.';
