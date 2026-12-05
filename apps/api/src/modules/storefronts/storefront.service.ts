@@ -896,8 +896,6 @@ export class StorefrontService implements OnModuleInit {
     });
 
     await this.persistOrderStatus(order, updated);
-    await this.persistOrderUpdate(updated);
-    await this.persistOrderUpdate(updated);
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
@@ -942,6 +940,7 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: new Date().toISOString(),
     });
 
+    await this.persistOrderUpdate(updated);
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
@@ -971,6 +970,7 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: new Date().toISOString(),
     });
 
+    await this.persistOrderUpdate(updated);
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
@@ -1042,12 +1042,13 @@ export class StorefrontService implements OnModuleInit {
 
   private async persistOrder(order: StorefrontOrder): Promise<void> {
     const db = this.prisma as any;
-    if (!db.order?.upsert) return;
+    if (!db.order?.create) return;
     const status = order.status === 'fulfilled' ? 'completed' : order.status;
     const data = {
       storefrontId: order.storefrontId, buyerId: order.customerId, status,
       subtotal: order.subtotalAmount, deliveryFee: order.logisticsFee,
       total: order.totalAmount, currency: order.currency, metadata: { ...order },
+      createdAt: new Date(order.createdAt), updatedAt: new Date(order.updatedAt),
     };
     await db.$transaction(async (tx: any) => {
       const quantities = new Map<string, number>();
