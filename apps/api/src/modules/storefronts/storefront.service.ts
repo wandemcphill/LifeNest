@@ -547,7 +547,7 @@ export class StorefrontService implements OnModuleInit {
     });
 
     this.products.set(productId, this.withInventoryFields(updated));
-    await this.persistProduct(this.products.get(productId) as StorefrontProduct);
+    await this.persistProduct(this.products.get(productId) as StorefrontProduct, product);
 
     return this.cloneProduct(this.products.get(productId) as StorefrontProduct);
   }
@@ -580,7 +580,7 @@ export class StorefrontService implements OnModuleInit {
     });
 
     this.products.set(productId, updated);
-    await this.persistProduct(updated);
+    await this.persistProduct(updated, product);
 
     return this.inventorySnapshot(updated);
   }
@@ -999,23 +999,33 @@ export class StorefrontService implements OnModuleInit {
     });
   }
 
-  private async persistProduct(product: StorefrontProduct): Promise<void> {
+  private async persistProduct(product: StorefrontProduct, previous?: StorefrontProduct): Promise<void> {
     const db = this.prisma as any;
     if (!db.product?.upsert) return;
-    await db.product.upsert({
-      where: { id: product.id },
-      create: {
-        id: product.id, storefrontId: product.storefrontId, name: product.name,
-        description: product.description, price: product.price, currency: product.currency,
-        stock: product.stock, reservedStock: product.reservedStock,
-        approved: product.approvedForSale, metadata: { ...product },
+    if (!previous) {
+      await db.product.create({
+        data: {
+          id: product.id, storefrontId: product.storefrontId, name: product.name,
+          description: product.description, price: product.price, currency: product.currency,
+          stock: product.stock, reservedStock: product.reservedStock,
+          approved: product.approvedForSale, metadata: { ...product },
+        },
+      });
+      return;
+    }
+    const changed = await db.product.updateMany({
+      where: {
+        id: product.id, stock: previous.stock, reservedStock: previous.reservedStock,
       },
-      update: {
+      data: {
         name: product.name, description: product.description, price: product.price,
         currency: product.currency, stock: product.stock, reservedStock: product.reservedStock,
         approved: product.approvedForSale, metadata: { ...product },
       },
     });
+    if (changed.count !== 1) {
+      throw new Error('Product inventory changed concurrently. Refresh and retry.');
+    }
   }
 
   private async persistCart(cart: StorefrontCart): Promise<void> {
@@ -1118,10 +1128,14 @@ export class StorefrontService implements OnModuleInit {
         }
       }
       const status = next.status === 'fulfilled' ? 'completed' : next.status;
-      await tx.order.update({
-        where: { id: next.id },
+      const previousStatus = previous.status === 'fulfilled' ? 'completed' : previous.status;
+      const changedOrder = await tx.order.updateMany({
+        where: { id: previous.id, status: previousStatus, updatedAt: new Date(previous.updatedAt) },
         data: { status, metadata: { ...next } },
       });
+      if (changedOrder.count !== 1) {
+        throw new Error('Order changed concurrently. Refresh before updating its status.');
+      }
     });
     for (const item of previous.items) {
       const row = await db.product.findUnique({ where: { id: item.productId } });
@@ -1255,7 +1269,7 @@ export class StorefrontService implements OnModuleInit {
         updatedAt: new Date().toISOString(),
       });
       this.products.set(targetId, updated);
-      await this.persistProduct(updated);
+      await this.persistProduct(updated, product);
     }
   }
 
@@ -1476,18 +1490,10 @@ export class StorefrontService implements OnModuleInit {
     }
 
     if (nextStatus === 'cancelled') {
-      if (order.inventoryReservationStatus === 'reserved') {
-        this.releaseOrderInventory(order);
-      }
-
       return 'released';
     }
 
     if (nextStatus === 'fulfilled') {
-      if (order.inventoryReservationStatus === 'reserved') {
-        this.fulfillOrderInventory(order);
-      }
-
       return 'fulfilled';
     }
 
