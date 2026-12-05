@@ -303,7 +303,7 @@ test('DiscoveryCoreController honors aliases, false booleans, limit, and offset 
   const { controller, storefronts } = createDiscoveryCore();
   const storefront = await storefronts.createStorefront({
     name: 'Alias Pharmacy',
-    type: 'pharmacy',
+    type: 'general',
     verified: true,
   });
   const product = await storefronts.addProduct({
@@ -567,8 +567,8 @@ test('DiscoveryCore ranking favors stronger trust and availability signals for p
 test('DiscoveryCore applies inclusive product price min and max boundaries', async () => {
   const { discovery, storefronts } = createDiscoveryCore();
   const storefront = await storefronts.createStorefront({
-    name: 'Boundary Pharmacy',
-    type: 'pharmacy',
+    name: 'Boundary Product Store',
+    type: 'general',
     verified: true,
   });
   await storefronts.addProduct({
@@ -959,6 +959,7 @@ test('DiscoveryCore surfaces verified pharmacies and products without leaking ra
     stock: 8,
     approvedForSale: true,
     requiresNafdacVerification: true,
+    nafdacRegistrationNumber: 'NAFDAC-REDACTED-789',
   });
   await storefronts.addProduct({
     storefrontId: storefront.id,
@@ -967,6 +968,7 @@ test('DiscoveryCore surfaces verified pharmacies and products without leaking ra
     price: 1200,
     stock: 4,
     approvalStatus: 'pending',
+    nafdacRegistrationNumber: 'NAFDAC-REDACTED-PENDING',
   });
 
   const response = discovery.discoverMarketplace({
@@ -1157,6 +1159,7 @@ test('DiscoveryCore exposes escrow only when backed by protected transaction pol
     price: 4500,
     stock: 5,
     approvedForSale: true,
+    nafdacRegistrationNumber: 'NAFDAC-ESCROW-THYROID',
   });
 
   let response = discovery.discoverMarketplace({
