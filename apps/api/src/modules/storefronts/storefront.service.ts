@@ -1022,13 +1022,15 @@ export class StorefrontService implements OnModuleInit {
     if (!db.storefront?.upsert || record.ownerId === 'owner:demo') return;
     const districtValue = this.cleanDistrict(record.district);
     const district = districtValue && ['vively', 'thrivemen', 'nextgen', 'medsphere', 'herbalnest', 'fitcircle'].includes(districtValue) ? districtValue : 'vively';
+    const followerCount = db.storeFollower?.count ? await db.storeFollower.count({ where: { storefrontId: record.id } }) : record.followerCount;
+    const metadata = { ...record, followerCount };
     await db.storefront.upsert({
       where: { id: record.id },
       create: {
         id: record.id, ownerId: record.ownerId, name: record.name,
         district, verifiedStatus: record.verified ? 'approved' : 'submitted',
-        followersCount: record.followerCount, storeRating: record.storeRatingAverage,
-        ownerRating: record.ownerRatingAverage, metadata: { ...record },
+        followersCount: followerCount, storeRating: record.storeRatingAverage,
+        ownerRating: record.ownerRatingAverage, metadata,
       },
       update: {
         name: record.name, district,
@@ -1210,21 +1212,23 @@ export class StorefrontService implements OnModuleInit {
   private async persistRating(rating: StorefrontRating): Promise<void> {
     const db = this.prisma as any;
     if (!db.storeRating?.create) return;
-    await db.storeRating.deleteMany({
-      where: {
-        storefrontId: rating.storefrontId, userId: rating.userId,
-        ratingType: rating.targetType,
-        ...(rating.targetType === 'product' ? { productId: rating.targetId } :
-          rating.targetType === 'owner' ? { ownerId: rating.targetId } : {}),
-      },
-    });
-    await db.storeRating.create({
-      data: {
-        id: rating.id, storefrontId: rating.storefrontId, userId: rating.userId,
-        ratingType: rating.targetType, value: rating.score, comment: rating.comment,
-        ...(rating.targetType === 'product' ? { productId: rating.targetId } :
-          rating.targetType === 'owner' ? { ownerId: rating.targetId } : {}),
-      },
+    await db.$transaction(async (tx: any) => {
+      await tx.storeRating.deleteMany({
+        where: {
+          storefrontId: rating.storefrontId, userId: rating.userId,
+          ratingType: rating.targetType,
+          ...(rating.targetType === 'product' ? { productId: rating.targetId } :
+            rating.targetType === 'owner' ? { ownerId: rating.targetId } : {}),
+        },
+      });
+      await tx.storeRating.create({
+        data: {
+          id: rating.id, storefrontId: rating.storefrontId, userId: rating.userId,
+          ratingType: rating.targetType, value: rating.score, comment: rating.comment,
+          ...(rating.targetType === 'product' ? { productId: rating.targetId } :
+            rating.targetType === 'owner' ? { ownerId: rating.targetId } : {}),
+        },
+      });
     });
   }
 
