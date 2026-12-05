@@ -35,7 +35,7 @@ function fixture() {
     ['guardian-1', { id: 'guardian-1', isMinor: false, guardianId: null }],
   ]);
   const prisma = {
-    user: { findUnique: async ({ where }: any) => [...users.values()].find((user: any) => (where.id != null && user.id === where.id) || (where.email != null && user.email === where.email)) || null },
+    user: {\n      findUnique: async ({ where }: any) => [...users.values()].find((user: any) => (where.id != null && user.id === where.id) || (where.email != null && user.email === where.email)) || null,\n      findMany: async ({ where }: any) => [...users.values()].filter((user: any) => user.guardianId === where.guardianId && user.isMinor === where.isMinor),\n    },
     caregiverAccessGrant: {
       findUnique: async ({ where }: any) => grants.get(where.id || where.patientId_caregiverId.patientId + ':' + where.patientId_caregiverId.caregiverId) || null,
       findFirst: async ({ where }: any) => {
@@ -58,7 +58,16 @@ function fixture() {
         grants.set(row.id, next);
         return next;
       },
-      findMany: async () => [...new Set(grants.values())],
+      findMany: async ({ where }: any = {}) => {
+        const rows = [...new Set(grants.values())];
+        if (!where.caregiverId) return rows;
+        return rows
+          .filter((row) => row.caregiverId === where.caregiverId &&
+            row.status === 'active' &&
+            row.permissions.includes(where.permissions.has) &&
+            (!row.expiresAt || row.expiresAt > new Date()))
+          .map((row) => ({ patient: users.get(row.patientId) }));
+      },
     },
     careCircleTask: {
       findUnique: async ({ where }: any) => tasks.get(where.id) || null,
@@ -201,4 +210,38 @@ test('care coordination tasks validate practical task fields and date values', a
     title: 'Arrange transport',
     dueAt: 'not-a-date',
   }), BadRequestException);
+});
+
+
+test('appointment authorization includes a registered guardian and appointment-scoped caregivers', async () => {
+  const { service } = fixture();
+  await service.assertAppointmentPermission('minor-1', 'guardian-1');
+  await assert.rejects(
+    () => service.assertAppointmentPermission('patient-1', 'guardian-1'),
+    ForbiddenException,
+  );
+
+  const guardianOptions = await service.listAppointmentPatients('guardian-1');
+  assert.deepEqual(
+    guardianOptions.map((option) => option.id),
+    ['guardian-1', 'minor-1'],
+  );
+  assert.equal(guardianOptions[1].relationship, 'dependent');
+
+  const invitation = await service.invite('patient-1', {
+    caregiverId: 'caregiver-1',
+    permissions: ['appointments'],
+  });
+  await service.accept('caregiver-1', invitation.id);
+  await service.assertAppointmentPermission('patient-1', 'caregiver-1');
+  const caregiverOptions = await service.listAppointmentPatients('caregiver-1');
+  assert.deepEqual(
+    caregiverOptions.map((option) => option.id),
+    ['caregiver-1', 'patient-1'],
+  );
+  assert.equal(caregiverOptions[1].relationship, 'caregiver');
+  await assert.rejects(
+    () => service.assertAppointmentPermission('minor-1', 'caregiver-1'),
+    ForbiddenException,
+  );
 });
