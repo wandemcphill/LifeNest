@@ -37,6 +37,8 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
   String? _currentUserId;
   List<CareCircleGrant> _grants = const [];
   final Map<String, List<CareCircleAppointment>> _appointments = {};
+  final Map<String, List<CareCircleTask>> _tasksByPatient = {};
+  final Set<String> _workingTaskIds = {};
   final Set<String> _expandedGrantIds = {};
   final Set<String> _loadingAppointmentGrantIds = {};
   final Set<String> _workingGrantIds = {};
@@ -82,9 +84,14 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
       }
 
       final grants = await _repository!.listGrants();
+      final taskPatientIds = _coordinationPatientIds(grants);
+      final taskResults = await _fetchTasks(taskPatientIds);
       if (!mounted) return;
       setState(() {
         _grants = grants;
+        _tasksByPatient
+          ..clear()
+          ..addAll(taskResults);
         _loading = false;
       });
     } on _CareCircleSignInRequired {
@@ -114,9 +121,14 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
     setState(() => _loading = true);
     try {
       final grants = await repository.listGrants();
+      final taskPatientIds = _coordinationPatientIds(grants);
+      final taskResults = await _fetchTasks(taskPatientIds);
       if (!mounted) return;
       setState(() {
         _grants = grants;
+        _tasksByPatient
+          ..clear()
+          ..addAll(taskResults);
         _loading = false;
         _error = null;
       });
@@ -126,6 +138,148 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
         _loading = false;
         _error = apiFailureText(error, fallback: 'Care Circle could not be refreshed.');
       });
+    }
+  }
+
+  List<String> _coordinationPatientIds(List<CareCircleGrant> grants) {
+    final userId = _currentUserId ?? '';
+    final ids = <String>{if (userId.isNotEmpty) userId};
+    for (final grant in grants) {
+      final active = grant.status == 'active' && !grant.isExpiredAt(DateTime.now());
+      final isAuthorizedActor = userId == grant.caregiverId || userId == grant.invitedById;
+      if (active && isAuthorizedActor && grant.permissions.contains('care_coordination')) {
+        ids.add(grant.patientId);
+      }
+    }
+    return ids.toList(growable: false);
+  }
+
+  Future<Map<String, List<CareCircleTask>>> _fetchTasks(
+    List<String> patientIds,
+  ) async {
+    final repository = _repository;
+    if (repository == null) return {};
+    final results = <String, List<CareCircleTask>>{};
+    for (final patientId in patientIds) {
+      try {
+        results[patientId] = await repository.listTasks(patientId);
+      } catch (_) {
+        // A patient-only task board can still render when other family
+        // members have not granted care-coordination permission.
+      }
+    }
+    return results;
+  }
+
+  Future<void> _createTask(String patientId) async {
+    final titleController = TextEditingController();
+    final descriptionController = TextEditingController();
+    DateTime? dueAt;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Add a care task'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleController,
+                  autofocus: true,
+                  maxLength: 120,
+                  decoration: const InputDecoration(
+                    labelText: 'Task',
+                    hintText: 'Arrange transport',
+                  ),
+                ),
+                TextField(
+                  controller: descriptionController,
+                  maxLength: 500,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Practical details (optional)',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      final today = DateTime.now();
+                      final selected = await showDatePicker(
+                        context: dialogContext,
+                        initialDate: dueAt ?? today,
+                        firstDate: DateTime(today.year - 1),
+                        lastDate: DateTime(today.year + 5),
+                      );
+                      if (selected != null) {
+                        setDialogState(() => dueAt = selected);
+                      }
+                    },
+                    icon: const Icon(Icons.event_outlined),
+                    label: Text(
+                      dueAt == null ? 'Add due date' : 'Due ${_formatDate(dueAt!)}',
+                    ),
+                  ),
+                ),
+                const Text(
+                  'Use tasks for practical coordination only. Do not enter diagnoses or clinical details.',
+                  style: TextStyle(color: _careCircleMuted, fontSize: 11, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (titleController.text.trim().isEmpty) return;
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text('Add task'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final title = titleController.text.trim();
+    final description = descriptionController.text.trim();
+    titleController.dispose();
+    descriptionController.dispose();
+    if (result != true || title.isEmpty || !mounted) return;
+    try {
+      await _repository!.createTask(
+        patientId: patientId,
+        title: title,
+        description: description,
+        dueAt: dueAt,
+      );
+      await _refresh();
+      if (mounted) _showMessage('Care task added.');
+    } catch (error) {
+      if (mounted) {
+        _showMessage(apiFailureText(error, fallback: 'The care task could not be created.'));
+      }
+    }
+  }
+
+  Future<void> _changeTaskStatus(CareCircleTask task, String status) async {
+    if (_workingTaskIds.contains(task.id)) return;
+    setState(() => _workingTaskIds.add(task.id));
+    try {
+      await _repository!.updateTaskStatus(task.id, status);
+      await _refresh();
+    } catch (error) {
+      if (mounted) {
+        _showMessage(apiFailureText(error, fallback: 'The task status could not be updated.'));
+      }
+    } finally {
+      if (mounted) setState(() => _workingTaskIds.remove(task.id));
     }
   }
 
