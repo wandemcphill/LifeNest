@@ -801,8 +801,6 @@ export class StorefrontService implements OnModuleInit {
       });
     });
 
-    this.assertCumulativeAvailableStock(input.storefrontId, items);
-
     const subtotalAmount = this.roundMoney(items.reduce((sum, item) => sum + item.lineTotal, 0));
     const logisticsFee = this.roundMoney(input.logisticsFee || 0);
 
@@ -981,7 +979,8 @@ export class StorefrontService implements OnModuleInit {
   private async persistStorefront(record: StorefrontRecord): Promise<void> {
     const db = this.prisma as any;
     if (!db.storefront?.upsert) return;
-    const district = this.cleanDistrict(record.district) || 'vively';
+    const districtValue = this.cleanDistrict(record.district);
+    const district = ['vively', 'thrivemen', 'nextgen', 'medsphere', 'herbalnest', 'fitcircle'].includes(districtValue || '') ? districtValue : 'vively';
     await db.storefront.upsert({
       where: { id: record.id },
       create: {
@@ -1058,9 +1057,11 @@ export class StorefrontService implements OnModuleInit {
       for (const [productId, quantity] of quantities) {
         const current = await tx.product.findUnique({
           where: { id: productId },
-          select: { storefrontId: true, stock: true, reservedStock: true },
+          select: { storefrontId: true, stock: true, reservedStock: true, approved: true, currency: true, metadata: true },
         });
-        if (!current || current.storefrontId !== order.storefrontId ||
+        const productMetadata = current?.metadata && typeof current.metadata === 'object' ? current.metadata : {};
+        if (!current || current.storefrontId !== order.storefrontId || !current.approved ||
+            productMetadata.active === false || current.currency !== order.currency ||
             current.stock - current.reservedStock < quantity) {
           throw new Error('Insufficient storefront product inventory');
         }
@@ -1105,7 +1106,7 @@ export class StorefrontService implements OnModuleInit {
       where: { id: order.id },
       data: {
         status, deliveryFee: order.logisticsFee, total: order.totalAmount,
-        metadata: { ...order },
+        metadata: { ...order }, updatedAt: new Date(order.updatedAt),
       },
     });
   }
@@ -1131,7 +1132,7 @@ export class StorefrontService implements OnModuleInit {
       const previousStatus = previous.status === 'fulfilled' ? 'completed' : previous.status;
       const changedOrder = await tx.order.updateMany({
         where: { id: previous.id, status: previousStatus, updatedAt: new Date(previous.updatedAt) },
-        data: { status, metadata: { ...next } },
+        data: { status, metadata: { ...next }, updatedAt: new Date(next.updatedAt) },
       });
       if (changedOrder.count !== 1) {
         throw new Error('Order changed concurrently. Refresh before updating its status.');
