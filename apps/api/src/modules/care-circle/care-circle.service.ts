@@ -1,0 +1,97 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+
+export const CARE_CIRCLE_PERMISSIONS = ['appointments', 'care_coordination', 'care_plan'] as const;
+export type CareCirclePermission = typeof CARE_CIRCLE_PERMISSIONS[number];
+
+@Injectable()
+export class CareCircleService {
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  async invite(patientId: string, input: { caregiverId: string; permissions: string[]; expiresAt?: string }) {
+    if (!input.caregiverId || input.caregiverId === patientId) {
+      throw new BadRequestException('Choose another registered member as caregiver.');
+    }
+    const permissions = [...new Set(input.permissions || [])];
+    if (!permissions.length || permissions.some((p) => !CARE_CIRCLE_PERMISSIONS.includes(p as CareCirclePermission))) {
+      throw new BadRequestException('Choose one or more supported care permissions.');
+    }
+    const expiresAt = input.expiresAt ? new Date(input.expiresAt) : undefined;
+    if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date())) {
+      throw new BadRequestException('Invitation expiry must be a future date.');
+    }
+    const [patient, caregiver] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: patientId }, select: { id: true, isMinor: true, guardianId: true } }),
+      this.prisma.user.findUnique({ where: { id: input.caregiverId }, select: { id: true } }),
+    ]);
+    if (!patient || !caregiver) throw new NotFoundException('Patient or caregiver account was not found.');
+    if (patient.isMinor && patient.guardianId !== patientId) {
+      throw new ForbiddenException('A minor cannot independently grant caregiver access.');
+    }
+    const existing = await this.prisma.caregiverAccessGrant.findUnique({
+      where: { patientId_caregiverId: { patientId, caregiverId: caregiver.id } },
+    });
+    if (existing?.status === 'active' && (!existing.expiresAt || existing.expiresAt > new Date())) {
+      throw new BadRequestException('This caregiver already has active access. Revoke it before creating a new invitation.');
+    }
+    const grant = await this.prisma.caregiverAccessGrant.upsert({
+      where: { patientId_caregiverId: { patientId, caregiverId: caregiver.id } },
+      create: { id: randomUUID(), patientId, caregiverId: caregiver.id, invitedById: patientId, permissions, expiresAt },
+      update: { status: 'pending', permissions, invitedById: patientId, acceptedAt: null, revokedAt: null, expiresAt },
+    });
+    await this.audit.logDurable({ actorId: patientId, action: 'care_circle.invitation_created', entityType: 'caregiver_access_grant', entityId: grant.id, metadata: { caregiverId: caregiver.id, permissions } });
+    return grant;
+  }
+
+  async accept(caregiverId: string, grantId: string) {
+    const grant = await this.prisma.caregiverAccessGrant.findUnique({ where: { id: grantId } });
+    if (!grant) throw new NotFoundException('Caregiver invitation was not found.');
+    if (grant.caregiverId !== caregiverId) throw new ForbiddenException('Only the invited caregiver can accept this invitation.');
+    if (grant.status !== 'pending' || (grant.expiresAt && grant.expiresAt <= new Date())) {
+      throw new BadRequestException('This invitation is no longer available.');
+    }
+    const updated = await this.prisma.caregiverAccessGrant.update({
+      where: { id: grantId }, data: { status: 'active', acceptedAt: new Date(), revokedAt: null },
+    });
+    await this.audit.logDurable({ actorId: caregiverId, action: 'care_circle.invitation_accepted', entityType: 'caregiver_access_grant', entityId: grantId, metadata: { patientId: grant.patientId, permissions: grant.permissions } });
+    return updated;
+  }
+
+  async revoke(actorId: string, grantId: string) {
+    const grant = await this.prisma.caregiverAccessGrant.findUnique({ where: { id: grantId } });
+    if (!grant) throw new NotFoundException('Caregiver access was not found.');
+    if (grant.patientId !== actorId && grant.caregiverId !== actorId) {
+      throw new ForbiddenException('Only the patient or assigned caregiver can revoke this access.');
+    }
+    if (grant.status === 'revoked') return grant;
+    const updated = await this.prisma.caregiverAccessGrant.update({
+      where: { id: grantId }, data: { status: 'revoked', revokedAt: new Date() },
+    });
+    await this.audit.logDurable({ actorId, action: 'care_circle.access_revoked', entityType: 'caregiver_access_grant', entityId: grantId, metadata: { patientId: grant.patientId, caregiverId: grant.caregiverId } });
+    return updated;
+  }
+
+  async list(actorId: string) {
+    return this.prisma.caregiverAccessGrant.findMany({
+      where: { OR: [{ patientId: actorId }, { caregiverId: actorId }] },
+      orderBy: { updatedAt: 'desc' },
+      select: {
+        id: true, patientId: true, caregiverId: true, status: true, permissions: true,
+        invitedById: true, acceptedAt: true, revokedAt: true, expiresAt: true, createdAt: true, updatedAt: true,
+        patient: { select: { id: true, fullName: true, displayName: true } },
+        caregiver: { select: { id: true, fullName: true, displayName: true } },
+      },
+    });
+  }
+
+  async assertPermission(patientId: string, caregiverId: string, permission: CareCirclePermission) {
+    const grant = await this.prisma.caregiverAccessGrant.findFirst({
+      where: { patientId, caregiverId, status: 'active', permissions: { has: permission }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+      select: { id: true },
+    });
+    if (!grant) throw new ForbiddenException('The patient has not granted this caregiver the required permission.');
+    return grant;
+  }
+}
