@@ -755,6 +755,7 @@ export class StorefrontService implements OnModuleInit {
     this.assertPositiveInteger(input.quantity, 'Cart item quantity');
 
     const product = this.requireSellableProduct(input.storefrontId, input.productId);
+    await this.assertPharmacyVerification(input.storefrontId, product);
     const currentCart = this.ensureCart(input.storefrontId, input.customerId);
     const existingItem = currentCart.items.find((item) => item.productId === input.productId);
     const nextQuantity = (existingItem?.quantity || 0) + input.quantity;
@@ -787,6 +788,7 @@ export class StorefrontService implements OnModuleInit {
     }
 
     const product = this.requireSellableProduct(input.storefrontId, input.productId);
+    await this.assertPharmacyVerification(input.storefrontId, product);
 
     this.assertAvailableStock(product, input.quantity);
 
@@ -820,8 +822,9 @@ export class StorefrontService implements OnModuleInit {
     }
 
     const currency = input.currency || 'NGN';
-    const items = input.items.map((item) => {
+    const items = await Promise.all(input.items.map(async (item) => {
       const product = this.requireSellableProduct(input.storefrontId, item.productId);
+      await this.assertPharmacyVerification(input.storefrontId, product);
 
       this.assertPositiveInteger(item.quantity, 'Order item quantity');
 
@@ -835,7 +838,7 @@ export class StorefrontService implements OnModuleInit {
         unitPrice: product.price,
         lineTotal: this.roundMoney(product.price * item.quantity),
       });
-    });
+    }));
 
     const subtotalAmount = this.roundMoney(items.reduce((sum, item) => sum + item.lineTotal, 0));
     const logisticsFee = this.roundMoney(input.logisticsFee || 0);
@@ -1082,6 +1085,47 @@ export class StorefrontService implements OnModuleInit {
     });
   }
 
+  private async assertPharmacyVerification(
+    storefrontId: string,
+    product: Pick<StorefrontProduct, 'requiresNafdacVerification'>,
+    client: any = this.prisma,
+  ): Promise<void> {
+    const storefrontRow = await client.storefront?.findUnique?.({
+      where: { id: storefrontId },
+      select: { metadata: true },
+    });
+    const metadata = storefrontRow?.metadata && typeof storefrontRow.metadata === 'object'
+      ? storefrontRow.metadata
+      : {};
+    const storefrontType = metadata.type || this.requireStorefront(storefrontId).type;
+    const requiresVerification =
+      storefrontType === 'pharmacy' || product.requiresNafdacVerification === true;
+
+    if (!requiresVerification) return;
+
+    if (!client.pharmacyLegitimacyRecord?.findFirst) {
+      throw new Error('Pharmacy verification is unavailable; medicine checkout is blocked.');
+    }
+
+    const verification = await client.pharmacyLegitimacyRecord.findFirst({
+      where: {
+        pharmacyId: storefrontId,
+        status: 'approved',
+        verificationStatus: 'approved',
+        discoveryEligible: true,
+        expiresAt: { gt: new Date() },
+        suspendedAt: null,
+        revokedAt: null,
+        invalidatedAt: null,
+      },
+      select: { id: true },
+    });
+
+    if (!verification) {
+      throw new Error('This pharmacy must have current approved verification before medicine can be sold.');
+    }
+  }
+
   private async persistOrder(order: StorefrontOrder): Promise<boolean> {
     const db = this.prisma as any;
     if (!db.order?.create || this.storefronts.get(order.storefrontId)?.ownerId === 'owner:demo') return false;
@@ -1108,6 +1152,11 @@ export class StorefrontService implements OnModuleInit {
             current.stock - current.reservedStock < quantity) {
           throw new Error('Insufficient storefront product inventory');
         }
+        await this.assertPharmacyVerification(
+          order.storefrontId,
+          { requiresNafdacVerification: productMetadata.requiresNafdacVerification === true },
+          tx,
+        );
         const reserved = await tx.product.updateMany({
           where: {
             id: productId, storefrontId: order.storefrontId,
