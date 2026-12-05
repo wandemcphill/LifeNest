@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { ConsultationService } from '../consultations/consultation.service';
 export type StorefrontType = 'pharmacy' | 'hospital' | 'lab' | 'professional' | 'general';
 
 export type StorefrontOrderStatus =
@@ -304,7 +305,10 @@ type StorefrontFollowers = Map<string, string>;
 
 @Injectable()
 export class StorefrontService implements OnModuleInit {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly consultations: ConsultationService,
+  ) {}
 
   async onModuleInit(): Promise<void> {
     const db = this.prisma as any;
@@ -945,7 +949,13 @@ export class StorefrontService implements OnModuleInit {
       updatedAt: this.nextUpdatedAt(order.updatedAt),
     });
 
-    await this.persistOrderStatus(order, updated);
+    await this.persistOrderStatus(order, updated, actorId, actorRole);
+    if (nextStatus === 'fulfilled' && order.prescriptionId) {
+      this.consultations.applyPharmacyDispense(order.prescriptionId, {
+        orderId, pharmacyId: order.storefrontId, pharmacistId: actorId,
+        dispensedAt: updated.updatedAt,
+      });
+    }
     this.orders.set(orderId, updated);
 
     return this.cloneOrder(updated);
@@ -1171,7 +1181,7 @@ export class StorefrontService implements OnModuleInit {
     }
   }
 
-  private async persistOrderStatus(previous: StorefrontOrder, next: StorefrontOrder): Promise<void> {
+  private async persistOrderStatus(previous: StorefrontOrder, next: StorefrontOrder, actorId?: string, actorRole?: string): Promise<void> {
     const db = this.prisma as any;
     if (!db.$transaction) return;
     await db.$transaction(async (tx: any) => {
