@@ -29,7 +29,8 @@ class CareCircleScreen extends StatefulWidget {
 
 class _CareCircleScreenState extends State<CareCircleScreen> {
   final _emailController = TextEditingController();
-  final _dependentIdController = TextEditingController();
+  List<CareCircleAppointmentPatient> _dependentChoices = const [];
+  String? _selectedDependentPatientId;
   late final Future<void> _initialLoad;
 
   CareCircleRepository? _repository;
@@ -59,7 +60,6 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
   @override
   void dispose() {
     _emailController.dispose();
-    _dependentIdController.dispose();
     _ownedClient?.close(force: true);
     super.dispose();
   }
@@ -84,11 +84,17 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
       }
 
       final grants = await _repository!.listGrants();
+      final dependentChoices = await _loadDependentChoices();
       final taskPatientIds = _coordinationPatientIds(grants);
       final taskResults = await _fetchTasks(taskPatientIds);
       if (!mounted) return;
       setState(() {
         _grants = grants;
+        _dependentChoices = dependentChoices;
+        if (_selectedDependentPatientId != null &&
+            !dependentChoices.any((patient) => patient.id == _selectedDependentPatientId)) {
+          _selectedDependentPatientId = null;
+        }
         _tasksByPatient
           ..clear()
           ..addAll(taskResults);
@@ -121,11 +127,17 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
     setState(() => _loading = true);
     try {
       final grants = await repository.listGrants();
+      final dependentChoices = await _loadDependentChoices();
       final taskPatientIds = _coordinationPatientIds(grants);
       final taskResults = await _fetchTasks(taskPatientIds);
       if (!mounted) return;
       setState(() {
         _grants = grants;
+        _dependentChoices = dependentChoices;
+        if (_selectedDependentPatientId != null &&
+            !dependentChoices.any((patient) => patient.id == _selectedDependentPatientId)) {
+          _selectedDependentPatientId = null;
+        }
         _tasksByPatient
           ..clear()
           ..addAll(taskResults);
@@ -138,6 +150,19 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
         _loading = false;
         _error = apiFailureText(error, fallback: 'Care Circle could not be refreshed.');
       });
+    }
+  }
+
+  Future<List<CareCircleAppointmentPatient>> _loadDependentChoices() async {
+    try {
+      final patients = await _repository!.listAppointmentPatients();
+      return patients
+          .where((patient) => patient.relationship == 'dependent')
+          .toList(growable: false);
+    } catch (_) {
+      // A missing dependent directory must not prevent members managing
+      // their own Care Circle grants.
+      return const [];
     }
   }
 
@@ -293,16 +318,15 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
       _showMessage('Select at least one permission.');
       return;
     }
-    final patientId = _dependentIdController.text.trim();
+    final patientId = _selectedDependentPatientId;
     setState(() => _submittingInvite = true);
     try {
       await _repository!.invite(
         caregiverEmail: email,
         permissions: _selectedPermissions.toList(growable: false),
-        patientId: patientId.isEmpty ? null : patientId,
+        patientId: patientId,
       );
       _emailController.clear();
-      _dependentIdController.clear();
       await _refresh();
       if (!mounted) return;
       _showMessage('Invitation created. The member can accept it from Family Care.');
@@ -541,17 +565,29 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          TextField(
-            controller: _dependentIdController,
-            textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(
-              labelText: 'Dependent patient ID (optional)',
-              hintText: 'Leave blank to invite for your own account',
-              helperText: 'For a minor, only the registered guardian can authorize access.',
-              prefixIcon: Icon(Icons.family_restroom_rounded),
-              border: OutlineInputBorder(),
+          if (_dependentChoices.isNotEmpty) ...[
+            DropdownButtonFormField<String>(
+              value: _selectedDependentPatientId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Invite on behalf of a dependent',
+                helperText: 'Leave unselected to invite for your own account.',
+                prefixIcon: Icon(Icons.family_restroom_rounded),
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final patient in _dependentChoices)
+                  DropdownMenuItem(
+                    value: patient.id,
+                    child: Text(patient.displayName, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: _submittingInvite
+                  ? null
+                  : (patientId) => setState(() => _selectedDependentPatientId = patientId),
             ),
-          ),
+            const SizedBox(height: 10),
+          ],
           const SizedBox(height: 14),
           const Text(
             'Permissions to grant',
