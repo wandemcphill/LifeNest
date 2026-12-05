@@ -840,7 +840,6 @@ export class StorefrontService implements OnModuleInit {
     });
 
     await this.persistOrder(order);
-    this.reserveOrderInventory(input.storefrontId, items);
     this.orders.set(order.id, order);
 
     return this.cloneOrder(order);
@@ -1071,6 +1070,16 @@ export class StorefrontService implements OnModuleInit {
         },
       });
     });
+    for (const productId of new Set(order.items.map((item) => item.productId))) {
+      const row = await db.product.findUnique({ where: { id: productId } });
+      const existing = this.products.get(productId);
+      if (row && existing) {
+        this.products.set(productId, this.withInventoryFields({
+          ...existing, stock: row.stock, reservedStock: row.reservedStock,
+          updatedAt: row.updatedAt.toISOString(),
+        }));
+      }
+    }
   }
 
   private async persistFollower(storefrontId: string, userId: string, following: boolean): Promise<void> {
