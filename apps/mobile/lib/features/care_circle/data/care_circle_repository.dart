@@ -91,6 +91,41 @@ DateTime? _date(Object? value) {
   return DateTime.tryParse(value.toString());
 }
 
+class CareCircleTask {
+  const CareCircleTask({
+    required this.id,
+    required this.patientId,
+    required this.createdById,
+    required this.title,
+    required this.status,
+    this.description,
+    this.dueAt,
+    this.completedAt,
+  });
+
+  final String id;
+  final String patientId;
+  final String createdById;
+  final String title;
+  final String status;
+  final String? description;
+  final DateTime? dueAt;
+  final DateTime? completedAt;
+
+  factory CareCircleTask.fromJson(Map<String, Object?> json) {
+    return CareCircleTask(
+      id: ApiJson.stringValue(json['id']),
+      patientId: ApiJson.stringValue(json['patientId']),
+      createdById: ApiJson.stringValue(json['createdById']),
+      title: ApiJson.stringValue(json['title']),
+      status: ApiJson.stringValue(json['status'], 'open'),
+      description: ApiJson.optionalString(json['description']),
+      dueAt: _date(json['dueAt']),
+      completedAt: _date(json['completedAt']),
+    );
+  }
+}
+
 class CareCircleRepository {
   CareCircleRepository(this.client);
 
@@ -149,6 +184,59 @@ class CareCircleRepository {
       throw StateError('Caregiver access could not be revoked.');
     }
     return grant;
+  }
+
+  Future<List<CareCircleTask>> listTasks(String patientId) async {
+    final response = await client.get(
+      LifeNestApiEndpoints.careCircleTasks,
+      queryParameters: {'patientId': patientId},
+    );
+    return ApiJson.mapList(response.body)
+        .map(CareCircleTask.fromJson)
+        .where((task) => task.id.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  Future<CareCircleTask> createTask({
+    required String patientId,
+    required String title,
+    String? description,
+    DateTime? dueAt,
+  }) async {
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty || cleanTitle.length > 120) {
+      throw ArgumentError.value(title, 'title');
+    }
+    final cleanDescription = description?.trim() ?? '';
+    if (cleanDescription.length > 500) {
+      throw ArgumentError.value(description, 'description');
+    }
+    final response = await client.post(
+      LifeNestApiEndpoints.careCircleTasks,
+      body: {
+        'patientId': patientId,
+        'title': cleanTitle,
+        if (cleanDescription.isNotEmpty) 'description': cleanDescription,
+        if (dueAt != null) 'dueAt': dueAt.toUtc().toIso8601String(),
+      },
+    );
+    final task = CareCircleTask.fromJson(ApiJson.map(response.body));
+    if (task.id.isEmpty) throw StateError('The care task was not created.');
+    return task;
+  }
+
+  Future<CareCircleTask> updateTaskStatus(String taskId, String status) async {
+    const allowed = {'open', 'in_progress', 'completed', 'cancelled'};
+    if (!allowed.contains(status)) {
+      throw ArgumentError.value(status, 'status');
+    }
+    final response = await client.patch(
+      LifeNestApiEndpoints.careCircleTaskStatus(taskId),
+      body: {'status': status},
+    );
+    final task = CareCircleTask.fromJson(ApiJson.map(response.body));
+    if (task.id.isEmpty) throw StateError('The care task status was not updated.');
+    return task;
   }
 
   Future<List<CareCircleAppointment>> listAppointments(String patientId) async {
