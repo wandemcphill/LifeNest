@@ -315,7 +315,7 @@ test('DiscoveryCoreController honors aliases, false booleans, limit, and offset 
   const { controller, storefronts } = createDiscoveryCore();
   const storefront = await storefronts.createStorefront({
     name: 'Alias Pharmacy',
-    type: 'general',
+    type: 'pharmacy',
     verified: true,
   });
   const product = await storefronts.addProduct({
@@ -325,6 +325,7 @@ test('DiscoveryCoreController honors aliases, false booleans, limit, and offset 
     price: 1500,
     stock: 3,
     approvedForSale: true,
+    nafdacRegistrationNumber: 'NAFDAC-ALIAS-001',
   });
   await storefronts.addProduct({
     storefrontId: storefront.id,
@@ -333,6 +334,7 @@ test('DiscoveryCoreController honors aliases, false booleans, limit, and offset 
     price: 2200,
     stock: 4,
     approvedForSale: true,
+    nafdacRegistrationNumber: 'NAFDAC-ALIAS-002',
   });
 
   const response = controller.marketplace(queryFromGet(
