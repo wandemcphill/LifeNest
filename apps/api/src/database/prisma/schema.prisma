@@ -2444,7 +2444,6 @@ model Storefront {
 
   products  Product[]
   followers StoreFollower[]
-  carts     StorefrontCart[]
   ratings   StoreRating[]
   orders    Order[]
   carts     StorefrontCart[]
@@ -2464,7 +2463,6 @@ model Product {
   currency     String     @default("NGN")
   stock        Int        @default(0)
   reservedStock Int       @default(0)
-  metadata     Json?
   approved     Boolean    @default(false)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
