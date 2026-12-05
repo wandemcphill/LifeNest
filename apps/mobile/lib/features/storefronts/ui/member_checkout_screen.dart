@@ -331,7 +331,8 @@ class _CartSummary extends StatelessWidget {
           LifeNestRecordCard(
             title: item.name,
             detail: '${item.quantity} × ${item.unitPrice} ${cart.currency}' +
-                (item.requiresPrescription ? ' · Prescription required' : ''),
+                (item.requiresPrescription ? ' · Prescription required' : '') +
+                (item.requiresNafdacVerification ? ' · NAFDAC verification' : ''),
             trailing: Text(
               '${item.lineTotal} ${cart.currency}',
               style: const TextStyle(color: _ink),
