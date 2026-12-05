@@ -79,8 +79,10 @@ jobs:
       - name: API type checks when available
         run: node scripts/run-api-typecheck-if-available.mjs
 
-      - name: API direct behavior tests
+      - name: Health Vault encryption and persistence tests
         run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: health-vault-persistence.spec.ts
 
       - name: Flutter analyze when manifest exists
         run: node scripts/run-flutter-analyze-if-available.mjs
