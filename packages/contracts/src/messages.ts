@@ -14,6 +14,7 @@ export interface DirectMessageThreadSummaryDto {
   id: string;
   participants: DirectMessageParticipantDto[];
   lastMessage: DirectMessageDto | null;
+  unreadCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -26,6 +27,8 @@ export interface DirectMessageThreadDetailDto {
   id: string;
   participants: DirectMessageParticipantDto[];
   messages: DirectMessageDto[];
+  unreadCount: number;
+  lastReadAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../auth/data/auth_session_controller.dart';
+import '../../consultations/ui/care_paper.dart';
 import '../data/care_circle_repository.dart';
 
 const _careCircleInk = Color(0xFF20262D);
@@ -836,6 +837,26 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
                 ],
               ),
             )),
+          if (grant.patientId.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => openCareRoute(
+                  context,
+                  carePath('/consultations/book', {
+                    'patientId': grant.patientId.trim(),
+                  }),
+                ),
+                icon: const Icon(Icons.event_available_rounded),
+                label: const Text('Book appointment for patient'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _careCircleAccent,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 5),
           const Text(
             'Only scheduling details are shown. Clinical notes and records remain private.',

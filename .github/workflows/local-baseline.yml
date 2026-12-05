@@ -93,6 +93,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: care-circle.spec.ts
 
+      - name: Direct message unread and participant isolation tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: direct-messages.spec.ts
+
       - name: Consultation DB authority tests
         run: node scripts/run-api-direct-tests.mjs
         env:

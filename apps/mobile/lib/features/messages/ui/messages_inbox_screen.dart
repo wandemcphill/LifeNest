@@ -152,14 +152,20 @@ class _MessagesInboxScreenState extends State<MessagesInboxScreen> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: LifeNestRecordCard(
-                              title: thread.title,
+                              title: thread.hasUnread
+                                  ? '${thread.title} (${thread.unreadCount} unread)'
+                                  : thread.title,
                               detail:
                                   thread.lastMessage?.body ??
                                   'No messages yet.',
-                              onTap: () {
-                                Navigator.of(context).pushNamed(
+                              onTap: () async {
+                                await Navigator.of(context).pushNamed(
                                   '/messages/${Uri.encodeComponent(thread.id)}',
                                 );
+                                if (!mounted) {
+                                  return;
+                                }
+                                setState(_load);
                               },
                             ),
                           ),

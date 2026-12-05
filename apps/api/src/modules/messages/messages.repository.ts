@@ -39,7 +39,30 @@ export class DirectMessageRepository implements DirectMessageStore {
       take: DIRECT_MESSAGE_THREAD_LIMIT,
     });
 
-    return rows.map((row: unknown) => this.mapThread(row));
+    const mapped = [];
+    for (const row of rows) {
+      const thread = this.mapThread(row);
+      const participant = (row as any).participants?.find(
+        (item: any) => `${item?.userId || ''}`.trim() === userId,
+      );
+      const lastReadAt = participant?.lastReadAt
+        ? new Date(participant.lastReadAt)
+        : null;
+      const unreadCount = await this.prisma.directMessage.count({
+        where: {
+          threadId: thread.id,
+          senderId: { not: userId },
+          ...(lastReadAt
+            ? { createdAt: { gt: lastReadAt } }
+            : {}),
+        },
+      });
+      mapped.push({
+        ...thread,
+        unreadCountForViewer: unreadCount,
+      });
+    }
+    return mapped;
   }
 
   async findById(threadId: string): Promise<StoredDirectMessageThread | undefined> {
@@ -93,9 +116,24 @@ export class DirectMessageRepository implements DirectMessageStore {
     });
   }
 
+  async markRead(threadId: string, userId: string, readAt: string): Promise<void> {
+    await this.prisma.directMessageParticipant.update({
+      where: { threadId_userId: { threadId, userId } },
+      data: { lastReadAt: new Date(readAt) },
+    });
+  }
+
   private mapThread(row: any): StoredDirectMessageThread {
     const participants = Array.isArray(row?.participants) ? row.participants : [];
     const messages = Array.isArray(row?.messages) ? row.messages : [];
+    const lastReadAtByUserId: Record<string, string | null> = {};
+    for (const participant of participants) {
+      const userId = `${participant?.userId || ''}`.trim();
+      if (!userId) continue;
+      lastReadAtByUserId[userId] = participant?.lastReadAt
+        ? toIsoTimestamp(participant.lastReadAt)
+        : null;
+    }
 
     return {
       id: `${row.id}`,
@@ -104,6 +142,7 @@ export class DirectMessageRepository implements DirectMessageStore {
         .map((participant: any) => `${participant?.userId || ''}`.trim())
         .filter((userId: string) => userId.length > 0)
         .sort(),
+      lastReadAtByUserId,
       messages: messages.map((message: any) => this.mapMessage(message)),
       createdAt: toIsoTimestamp(row.createdAt),
       updatedAt: toIsoTimestamp(row.updatedAt),

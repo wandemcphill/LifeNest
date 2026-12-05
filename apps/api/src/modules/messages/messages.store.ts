@@ -19,6 +19,13 @@ export interface StoredDirectMessageThread {
   id: string;
   participantKey: string;
   participantIds: string[];
+  /** ISO last-read timestamps keyed by userId when known. */
+  lastReadAtByUserId?: Readonly<Record<string, string | null | undefined>>;
+  /**
+   * When list queries only hydrate the latest message, repositories may
+   * attach a precomputed unread count for a specific viewer.
+   */
+  unreadCountForViewer?: number;
   messages: StoredDirectMessage[];
   createdAt: string;
   updatedAt: string;
@@ -30,6 +37,7 @@ export interface DirectMessageStore {
   findByParticipantKey(participantKey: string): Promise<StoredDirectMessageThread | undefined>;
   createThread(thread: StoredDirectMessageThread): Promise<StoredDirectMessageThread>;
   addMessage(threadId: string, message: StoredDirectMessage): Promise<void>;
+  markRead?(threadId: string, userId: string, readAt: string): Promise<void>;
 }
 
 export function directMessageParticipantKey(userIds: readonly string[]): string {

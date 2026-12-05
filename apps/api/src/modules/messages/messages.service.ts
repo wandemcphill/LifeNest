@@ -29,6 +29,7 @@ export interface DirectMessageInboxDto {
     id: string;
     participants: Array<{ userId: string }>;
     lastMessage: DirectMessageDto | null;
+    unreadCount: number;
     createdAt: string;
     updatedAt: string;
   }>;
@@ -38,6 +39,8 @@ export interface DirectMessageThreadDetailDto {
   id: string;
   participants: Array<{ userId: string }>;
   messages: DirectMessageDto[];
+  unreadCount: number;
+  lastReadAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -71,6 +74,10 @@ export class DirectMessagesService {
         id: thread.id,
         participants: toParticipants(thread.participantIds),
         lastMessage: toMessageDto(latestMessage(thread.messages)),
+        unreadCount:
+          typeof thread.unreadCountForViewer === 'number'
+            ? thread.unreadCountForViewer
+            : unreadCountForActor(thread, actorId),
         createdAt: thread.createdAt,
         updatedAt: thread.updatedAt,
       })),
@@ -84,7 +91,22 @@ export class DirectMessagesService {
     const actorId = this.requireActor(actor);
     const thread = await this.requireParticipantThread(actorId, threadId);
 
-    return toThreadDetail(thread);
+    return toThreadDetail(thread, actorId);
+  }
+
+  async markRead(
+    actor: DirectMessageActor | null | undefined,
+    threadId: string,
+  ): Promise<DirectMessageThreadDetailDto> {
+    const actorId = this.requireActor(actor);
+    const thread = await this.requireParticipantThread(actorId, threadId);
+    const readAt = new Date().toISOString();
+    if (!this.store.markRead) {
+      throw new BadRequestException('Direct message read receipts are unavailable.');
+    }
+    await this.store.markRead(thread.id, actorId, readAt);
+    const refreshed = await this.requireParticipantThread(actorId, thread.id);
+    return toThreadDetail(refreshed, actorId);
   }
 
   async openThread(
@@ -268,14 +290,34 @@ function latestMessage(messages: readonly StoredDirectMessage[]): StoredDirectMe
   return [...messages].sort(compareMessagesAscending).at(-1) ?? null;
 }
 
-function toThreadDetail(thread: StoredDirectMessageThread): DirectMessageThreadDetailDto {
+function toThreadDetail(
+  thread: StoredDirectMessageThread,
+  actorId: string,
+): DirectMessageThreadDetailDto {
+  const lastReadAt = thread.lastReadAtByUserId?.[actorId] || null;
   return {
     id: thread.id,
     participants: toParticipants(thread.participantIds),
     messages: [...thread.messages].sort(compareMessagesAscending).map((message) => toMessageDto(message)!),
+    unreadCount: unreadCountForActor(thread, actorId),
+    lastReadAt: typeof lastReadAt === 'string' ? lastReadAt : null,
     createdAt: thread.createdAt,
     updatedAt: thread.updatedAt,
   };
+}
+
+function unreadCountForActor(thread: StoredDirectMessageThread, actorId: string): number {
+  const rawCursor = thread.lastReadAtByUserId?.[actorId];
+  const cursor = typeof rawCursor === 'string' && rawCursor.trim() ? rawCursor : null;
+  return thread.messages.filter((message) => {
+    if (message.senderId === actorId) {
+      return false;
+    }
+    if (!cursor) {
+      return true;
+    }
+    return message.createdAt > cursor;
+  }).length;
 }
 
 function compareThreadsDescending(left: StoredDirectMessageThread, right: StoredDirectMessageThread): number {

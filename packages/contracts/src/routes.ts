@@ -378,6 +378,7 @@ export const API_ENDPOINTS = {
     inbox: API_ROUTES.messages,
     open: API_ROUTES.messages,
     thread: `${API_ROUTES.messages}/:threadId`,
+    markRead: `${API_ROUTES.messages}/:threadId/read`,
     send: `${API_ROUTES.messages}/:threadId/messages`,
   },
   protectedTransactions: {
