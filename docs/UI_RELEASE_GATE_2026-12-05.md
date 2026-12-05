@@ -1,29 +1,31 @@
 # LifeNest UI Release Gate - 2026-12-05
 
-Status: conditional pass after care-surface unlock
-Owner: mobile care unlock
+Status: conditional pass after care unlock + Nest/admin parity
+Owner: mobile + admin parity
 
-Superseded detail: see `UI_RELEASE_GATE_2026-12-05-care-unlock.md`.
+Detail: `UI_RELEASE_GATE_2026-12-05-care-unlock.md`, `UI_RELEASE_GATE_2026-12-05-parity.md`.
 
 ## Verified
 
-- Route split is now `85 scaffolded / 0 planned previews / 0 review-gated`.
-- All 18 former review gates are cleared; care routes no longer dispatch through `LockedCareStatusScreen`.
-- Focused Flutter suites passed for registry, dispatcher, wave1 onboarding, wave5 member shells, NextGen home, and wave12/13 crisis/leftover shells.
+- Route split is scaffolded across S001–S091 with 0 review gates.
+- AppShell opens NextGen/MedSphere/HerbalNest homes; unknown deep links use `DeepLinkFallbackScreen`.
+- Nest DMs, district homes, analytics/search/consult/LiveKit parity, and admin console pages shipped.
+- Prisma `20261205120000_direct_messages` applied on Supabase.
+- Focused Flutter suites passed for registry, dispatcher, messages, and admin strip.
 
 ## What this unlock finished
 
 - Unrestricted NextGen, parent/guardian settings, and HerbalNest storefront surfaces.
-- MedSphere + consultation directory/book/detail, facilities, content detail.
-- Prescription detail with Nest cancel lifecycle (no separate sign endpoint in contracts).
-- Clinician video lobby/session via rooms media-token (session chrome without LiveKit SDK attach).
-- Crisis support with curated Nigeria destinations, dial/open, and triage → moderation escalation.
-- Leftover splash/welcome/fallback/moderation/admin shells promoted off planned/generic AppShell.
+- MedSphere + consultation directory/book/detail, facilities, content detail, Rx issue/cancel.
+- Clinician video lobby/session with LiveKit client attach after media-token.
+- Crisis support with curated Nigeria destinations, real dial/open, and triage → moderation escalation.
+- Admin console: hospitals, finance, rooms, escalations, reports (+ prior trust queues).
+- Mobile S074 read-only ops strip with admin console deep links.
 
 ## Remaining honesty / API limits
 
 - No dedicated crisis destinations API; destinations are curated client-side.
 - No prescription GET-by-id; detail resolves by scanning consultation prescription lists.
-- No prescription sign endpoint; cancel is the live lifecycle write path.
-- Video has media-token + session controls; LiveKit SDK attach is not shipped.
-- Payment settlement, Wasm dry-run warnings, and production Postgres/Redis/worker runtime remain outside this UI unlock.
+- No prescription sign endpoint; issue/cancel are the live lifecycle write paths.
+- Payment settlement still requires real Korapay/Paystack secrets/webhooks.
+- Wasm dry-run warnings remain on web builds.
