@@ -151,7 +151,7 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
       _dependentIdController.clear();
       await _refresh();
       if (!mounted) return;
-      _showMessage('Invitation sent. Access stays pending until accepted.');
+      _showMessage('Invitation created. The member can accept it from Family Care.');
     } catch (error) {
       if (!mounted) return;
       _showMessage(apiFailureText(error, fallback: 'The invitation could not be sent.'));
@@ -363,7 +363,7 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
           ),
           const SizedBox(height: 5),
           const Text(
-            'They must have a LifeNest account and accept before any access becomes active.',
+            'They must have a LifeNest account. The request remains pending until they accept it in Family Care.',
             style: TextStyle(color: _careCircleMuted, height: 1.35, fontSize: 13),
           ),
           const SizedBox(height: 14),
@@ -426,7 +426,7 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
                   : const Icon(Icons.person_add_alt_1_rounded),
-              label: Text(_submittingInvite ? 'Sending invitation...' : 'Send invitation'),
+              label: Text(_submittingInvite ? 'Sending invitation...' : 'Create invitation'),
               style: FilledButton.styleFrom(
                 backgroundColor: _careCircleAccent,
                 foregroundColor: Colors.white,
