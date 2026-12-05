@@ -438,6 +438,13 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
               if (_error != null) _errorCard(_error!),
               if (_error != null) const SizedBox(height: 14),
               if (_error == null) ...[
+                if (_coordinationPatientIds(_grants).isNotEmpty) ...[
+                  _sectionHeader('Care coordination', _tasksByPatient.values.fold<int>(0, (sum, tasks) => sum + tasks.length)),
+                  const SizedBox(height: 10),
+                  for (final patientId in _coordinationPatientIds(_grants))
+                    _taskBoard(patientId),
+                  const SizedBox(height: 14),
+                ],
                 _invitationForm(),
                 const SizedBox(height: 22),
                 _sectionHeader('Your Care Circle', _grants.length),
@@ -782,6 +789,136 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
           const Text(
             'Only scheduling details are shown. Clinical notes and records remain private.',
             style: TextStyle(color: _careCircleMuted, fontSize: 11, height: 1.3),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _taskBoard(String patientId) {
+    final userId = _currentUserId ?? '';
+    final grant = _grants.where((item) => item.patientId == patientId).cast<CareCircleGrant?>().firstWhere(
+      (item) => item != null &&
+          item.status == 'active' &&
+          !item.isExpiredAt(DateTime.now()) &&
+          item.permissions.contains('care_coordination') &&
+          (userId == item.caregiverId || userId == item.invitedById),
+      orElse: () => null,
+    );
+    final isOwnBoard = patientId == userId;
+    final patientName = isOwnBoard
+        ? 'My care tasks'
+        : (grant?.patientName ?? 'Family member care tasks');
+    final tasks = _tasksByPatient[patientId] ?? const <CareCircleTask>[];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    patientName,
+                    style: const TextStyle(color: _careCircleInk, fontWeight: FontWeight.w900, fontSize: 15),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _loading ? null : () => _createTask(patientId),
+                  icon: const Icon(Icons.add_task_rounded, size: 18),
+                  label: const Text('Add task'),
+                ),
+              ],
+            ),
+            const Text(
+              'Practical support only — do not add medical records or clinical details.',
+              style: TextStyle(color: _careCircleMuted, fontSize: 11, height: 1.3),
+            ),
+            const SizedBox(height: 8),
+            if (tasks.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  'No care tasks yet. Add a practical task to coordinate with family.',
+                  style: TextStyle(color: _careCircleMuted, fontSize: 12),
+                ),
+              )
+            else
+              ...tasks.map(_taskTile),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _taskTile(CareCircleTask task) {
+    final working = _workingTaskIds.contains(task.id);
+    final statusColor = switch (task.status) {
+      'completed' => _careCircleAccent,
+      'in_progress' => const Color(0xFF1D64A6),
+      'cancelled' => _careCircleMuted,
+      _ => const Color(0xFF9A6700),
+    };
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F7F8),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            task.status == 'completed' ? Icons.check_circle_rounded : Icons.task_alt_rounded,
+            color: statusColor,
+            size: 19,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(task.title, style: const TextStyle(color: _careCircleInk, fontWeight: FontWeight.w800, fontSize: 13)),
+                if ((task.description ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(task.description!, style: const TextStyle(color: _careCircleMuted, fontSize: 11, height: 1.3)),
+                ],
+                if (task.dueAt != null) ...[
+                  const SizedBox(height: 4),
+                  Text('Due ${_formatDate(task.dueAt!)}', style: const TextStyle(color: _careCircleMuted, fontSize: 10)),
+                ],
+              ],
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Change task status',
+            enabled: !working,
+            onSelected: (status) => _changeTaskStatus(task, status),
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'open', child: Text('Open')),
+              PopupMenuItem(value: 'in_progress', child: Text('In progress')),
+              PopupMenuItem(value: 'completed', child: Text('Completed')),
+              PopupMenuItem(value: 'cancelled', child: Text('Cancelled')),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.only(left: 6, top: 2),
+              child: working
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : _statusBadge(
+                      switch (task.status) {
+                        'in_progress' => 'In progress',
+                        'completed' => 'Completed',
+                        'cancelled' => 'Cancelled',
+                        _ => 'Open',
+                      },
+                      statusColor,
+                    ),
+            ),
           ),
         ],
       ),
