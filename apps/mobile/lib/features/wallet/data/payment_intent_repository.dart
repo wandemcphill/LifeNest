@@ -16,6 +16,7 @@ class PaymentIntentRecord {
     this.reason = '',
     this.message = '',
     this.walletCredited = false,
+    this.settled = false,
   });
 
   final String status;
@@ -28,8 +29,11 @@ class PaymentIntentRecord {
   final String reason;
   final String message;
   final bool walletCredited;
+  final bool settled;
 
   bool get isPaid => status == 'paid';
+
+  bool get isSettled => isPaid && settled;
 
   bool get isUnavailable {
     return status == 'unavailable' ||
@@ -44,6 +48,7 @@ class PaymentIntentRecord {
       providerCheck: 'unavailable',
       message: message,
       walletCredited: false,
+      settled: false,
     );
   }
 
@@ -70,6 +75,7 @@ class PaymentIntentRecord {
       ),
       message: ApiJson.stringValue(json['message']),
       walletCredited: ApiJson.boolValue(json['walletCredited']),
+      settled: json['settled'] == true,
     );
   }
 }

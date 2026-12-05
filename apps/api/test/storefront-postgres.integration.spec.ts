@@ -219,7 +219,10 @@ test('PostgreSQL integration: storefront, pharmacy checkout/dispensing and encry
       items: [{ productId: prescriptionProduct.id, quantity: 1 }],
     });
 
-    await service.updateOrderStatus(dispensingOrder.id, 'paid', buyerId, 'user');
+    await service.markOrderPaidFromSettlement(dispensingOrder.id, {
+      paymentReference: `integration-settlement-${suffix}`,
+      settled: true,
+    });
     await service.updateOrderStatus(dispensingOrder.id, 'processing', buyerId, 'user');
     await assert.rejects(
       () => service.updateOrderStatus(dispensingOrder.id, 'fulfilled', buyerId, 'user'),

@@ -294,6 +294,8 @@ class _Carts extends StorefrontCartRepository {
     String? fulfillmentType,
     String? deliveryAddress,
     num? logisticsFee,
+    String? prescriptionId,
+    String? paymentReference,
   }) async {
     checkouts += 1;
     return const StorefrontOrderSnapshot(

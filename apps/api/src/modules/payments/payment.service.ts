@@ -328,6 +328,15 @@ export class PaymentService implements OnModuleInit {
   private protectedSettlementHandler?: ProtectedPaymentSettlementHandler;
   private protectedReversalHandler?: ProtectedPaymentReversalHandler;
   private consultationPaidHandler?: (consultationId: string) => void | Promise<void>;
+  private storefrontPaidHandler?: (proof: {
+    readonly orderId?: string;
+    readonly paymentReference: string;
+    readonly settled: true;
+    readonly amount: number;
+    readonly currency: string;
+    readonly recipientId?: string;
+    readonly customerId?: string;
+  }) => void | Promise<void>;
 
   constructor(
     private readonly wallet?: WalletService,
@@ -356,6 +365,20 @@ export class PaymentService implements OnModuleInit {
 
   registerConsultationPaidHandler(handler: (consultationId: string) => void | Promise<void>): void {
     this.consultationPaidHandler = handler;
+  }
+
+  registerStorefrontPaidHandler(
+    handler: (proof: {
+      readonly orderId?: string;
+      readonly paymentReference: string;
+      readonly settled: true;
+      readonly amount: number;
+      readonly currency: string;
+      readonly recipientId?: string;
+      readonly customerId?: string;
+    }) => void | Promise<void>,
+  ): void {
+    this.storefrontPaidHandler = handler;
   }
 
   calculateHostRevenue(amount: number): number {
@@ -1849,6 +1872,7 @@ export class PaymentService implements OnModuleInit {
     }
 
     await this.recordSettledConsultationPayment(transaction);
+    await this.recordSettledStorefrontPayment(transaction);
 
     const protectedTransactionId = this.metadataString(transaction.metadata?.protectedTransactionId);
     if (protectedTransactionId) {
@@ -2063,6 +2087,30 @@ export class PaymentService implements OnModuleInit {
     }
 
     await this.consultationPaidHandler(consultationId);
+  }
+
+  private async recordSettledStorefrontPayment(transaction: PaymentTransaction) {
+    if (transaction.purpose !== 'order' || transaction.status !== 'paid' || !this.storefrontPaidHandler) {
+      return;
+    }
+
+    const orderId =
+      this.metadataString(transaction.metadata?.orderId) ||
+      (transaction.metadata?.entityType === 'storefront_order'
+        ? this.metadataString(transaction.metadata?.entityId)
+        : undefined);
+
+    await this.storefrontPaidHandler({
+      orderId,
+      paymentReference: transaction.reference,
+      settled: true,
+      amount: transaction.amount,
+      currency: transaction.currency,
+      recipientId: transaction.recipientId,
+      customerId:
+        this.metadataString(transaction.metadata?.customerId) ||
+        this.metadataString(transaction.metadata?.userId),
+    });
   }
 
   private isSettlementPurpose(purpose: PaymentPurpose): purpose is Exclude<PaymentPurpose, 'wallet_topup' | 'other'> {

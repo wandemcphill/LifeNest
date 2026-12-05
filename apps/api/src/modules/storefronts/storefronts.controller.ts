@@ -224,6 +224,11 @@ export class StorefrontsController {
     @CurrentUser() user: RequestUser,
   ) {
     this.assertOrderManager(orderId, user);
+    if (status === 'paid') {
+      throw new ForbiddenException(
+        'Storefront payment is recorded only by the payment settlement path.',
+      );
+    }
     const updated = await this.storefronts.updateOrderStatus(orderId, status, user.id, user.role);
     if (status === 'fulfilled' && updated.prescriptionId) {
       this.consultations?.applyPharmacyDispense(updated.prescriptionId, {

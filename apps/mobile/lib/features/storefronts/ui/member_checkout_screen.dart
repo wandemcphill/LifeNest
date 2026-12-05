@@ -134,19 +134,22 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
         storefrontId: cart.storefrontId,
         customerId: customerId,
         prescriptionId: prescriptionId,
+        paymentReference: intent.reference,
       );
       if (!mounted) {
         return;
       }
+      final orderPaidBySettlement = order.paymentSettled && order.status == 'paid';
+      final settled = intent.isSettled && orderPaidBySettlement;
       setState(() {
         _placedOrders = [..._placedOrders, order];
         _authorizationUrl = checkoutUrl.isEmpty ? null : checkoutUrl;
-        _checkoutTitle = intent.isPaid
-            ? 'Payment paid'
-            : 'Payment not completed';
-        _checkoutNote = intent.isPaid
-            ? 'Nest reported the payment as paid. The order stays at the status Nest returned.'
-            : 'Payment status is ${intent.status}. The order was not marked paid.';
+        _checkoutTitle = settled ? 'Payment settled' : 'Payment not settled';
+        _checkoutNote = settled
+            ? 'Nest settled this payment and the order record is paid.'
+            : intent.isPaid
+            ? 'Payment status is ${intent.status} without settlement. The order was not marked paid.'
+            : 'Payment status is ${intent.status}. It is not settled, so the order was not marked paid.';
         _board = _load();
       });
     } on ApiRequestException catch (error) {
@@ -225,7 +228,7 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
                 const LifeNestPageHeader(
                   title: 'Checkout',
                   line:
-                      'A payment intent is created before the order. The order stays unpaid unless Nest reports the payment as paid.',
+                      'A payment intent is created before the order. The order stays unpaid until Nest settles the payment.',
                 ),
                 if (widget.payments == null) ...[
                   const SizedBox(height: 12),
@@ -376,10 +379,13 @@ String _placedOrderDetail(StorefrontOrderSnapshot order) {
   if (!order.hasOrderId) {
     return 'No order id was returned, so order status cannot be opened. Status $status. Payment was not completed.';
   }
-  if (order.status == 'paid') {
-    return 'The order record reports paid. Open order status to reload it.';
+  if (order.paymentSettled && order.status == 'paid') {
+    return 'Settlement recorded this order as paid. Open order status to reload it.';
   }
-  return 'Order status $status. This is not a paid confirmation unless Nest reported the payment as paid.';
+  if (order.status == 'paid') {
+    return 'The checkout response said paid without settlement. This is not a paid confirmation.';
+  }
+  return 'Order status $status. This is not a paid confirmation.';
 }
 
 String _checkoutFailure(ApiRequestException error) {
