@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit, Optional } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 interface ConsultationDispenseSync {
   applyPharmacyDispense(
