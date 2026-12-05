@@ -25,9 +25,9 @@ export class MedicalController {
     private readonly pharmacies: PharmacyVerificationService,
     private readonly professionals: ProfessionalService,
     private readonly medicalSearch: MedicalSearchService,
-    private readonly prisma: PrismaService,
     private readonly audit?: AuditService,
     @Optional() private readonly realtime?: RealtimeEventService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   @Get('search-documents')
@@ -304,6 +304,7 @@ export class MedicalController {
     if (!pharmacyId) {
       throw new BadRequestException('pharmacyId must be the ID of your pharmacy storefront');
     }
+    if (!this.prisma) throw new BadRequestException('Pharmacy storefront verification is unavailable');
     const storefront = await this.prisma.storefront.findUnique({
       where: { id: pharmacyId },
       select: { ownerId: true, metadata: true },
@@ -314,7 +315,8 @@ export class MedicalController {
         storefrontMetadata.type !== 'pharmacy') {
       throw new ForbiddenException('You can only submit verification for a pharmacy storefront you own');
     }
-    const result = await this.pharmacies.submitPharmacy({ ...body, pharmacyId, submittedBy: currentUser.id });
+    const result = this.pharmacies.submitPharmacy({ ...body, pharmacyId, submittedBy: currentUser.id });
+    await this.pharmacies.persistDurably(result);
     this.auditMedicalAction('medical.pharmacy.submitted', currentUser, 'pharmacy_verification', result.id, {
       status: result.status,
       submittedBy: result.submittedBy,
@@ -325,7 +327,8 @@ export class MedicalController {
   @Roles('admin')
   @Post('pharmacies/verifications/:id/review')
   async reviewPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = await this.pharmacies.beginReview(id, this.reviewBody(body, currentUser));
+    const result = this.pharmacies.beginReview(id, this.reviewBody(body, currentUser));
+    await this.pharmacies.persistDurably(result);
     this.auditMedicalAction('medical.pharmacy.in_review', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       notePresent: Boolean(body?.note),
@@ -336,7 +339,8 @@ export class MedicalController {
   @Roles('admin')
   @Post('pharmacies/verifications/:id/approve')
   async approvePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = await this.pharmacies.approve(id, this.reviewBody(body, currentUser));
+    const result = this.pharmacies.approve(id, this.reviewBody(body, currentUser));
+    await this.pharmacies.persistDurably(result);
     this.auditMedicalAction('medical.pharmacy.approved', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       notePresent: Boolean(body?.note),
@@ -364,7 +368,8 @@ export class MedicalController {
   @Roles('admin')
   @Post('pharmacies/verifications/:id/reject')
   async rejectPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = await this.pharmacies.reject(id, this.reviewBody(body, currentUser));
+    const result = this.pharmacies.reject(id, this.reviewBody(body, currentUser));
+    await this.pharmacies.persistDurably(result);
     this.auditMedicalAction('medical.pharmacy.rejected', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       notePresent: Boolean(body?.note),
@@ -375,7 +380,8 @@ export class MedicalController {
   @Roles('admin')
   @Post('pharmacies/verifications/:id/suspend')
   async suspendPharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = await this.pharmacies.suspend(id, this.reviewBody(body, currentUser));
+    const result = this.pharmacies.suspend(id, this.reviewBody(body, currentUser));
+    await this.pharmacies.persistDurably(result);
     this.auditMedicalAction('medical.pharmacy.suspended', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       notePresent: Boolean(body?.note),
@@ -387,7 +393,8 @@ export class MedicalController {
   @Roles('admin')
   @Post('pharmacies/verifications/:id/revoke')
   async revokePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = await this.pharmacies.revoke(id, this.reviewBody(body, currentUser));
+    const result = this.pharmacies.revoke(id, this.reviewBody(body, currentUser));
+    await this.pharmacies.persistDurably(result);
     this.auditMedicalAction('medical.pharmacy.revoked', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       notePresent: Boolean(body?.note),
@@ -399,7 +406,8 @@ export class MedicalController {
   @Roles('admin')
   @Post('pharmacies/verifications/:id/expire')
   async expirePharmacy(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser?: RequestUser) {
-    const result = await this.pharmacies.expire(id, this.reviewBody(body, currentUser));
+    const result = this.pharmacies.expire(id, this.reviewBody(body, currentUser));
+    await this.pharmacies.persistDurably(result);
     this.auditMedicalAction('medical.pharmacy.expired', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       invalidatedAt: result.invalidatedAt,
@@ -416,7 +424,8 @@ export class MedicalController {
   ) {
     const record = this.pharmacies.getPharmacyVerification(id);
     this.assertCanManageOwnedRecord(record?.submittedBy, currentUser);
-    const result = await this.pharmacies.resubmit(id, body);
+    const result = this.pharmacies.resubmit(id, body);
+    await this.pharmacies.persistDurably(result);
     this.auditMedicalAction('medical.pharmacy.resubmitted', currentUser, 'pharmacy_verification', id, {
       status: result.status,
       submittedBy: result.submittedBy,

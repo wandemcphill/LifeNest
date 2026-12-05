@@ -59,6 +59,14 @@ export class HealthVaultController {
     return this.healthVault.saveAiExplanation(this.owner(currentUser), body);
   }
 
+  @Delete('ai-explanations/:id')
+  removeAiExplanation(
+    @Param('id') id: string,
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    return this.healthVault.removeSavedAiExplanation(this.owner(currentUser), id);
+  }
+
   @Get('reports')
   reportMetadata(@CurrentUser() currentUser?: RequestUser) {
     return this.healthVault.listReportMetadata(this.owner(currentUser));
@@ -72,6 +80,14 @@ export class HealthVaultController {
     return this.healthVault.addReportMetadata(this.owner(currentUser), body);
   }
 
+  @Delete('reports/:id')
+  removeReportMetadata(
+    @Param('id') id: string,
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    return this.healthVault.removeReportMetadata(this.owner(currentUser), id);
+  }
+
   @Get('milestones')
   milestones(@CurrentUser() currentUser?: RequestUser) {
     return this.healthVault.listMilestones(this.owner(currentUser));
@@ -83,6 +99,14 @@ export class HealthVaultController {
     @CurrentUser() currentUser?: RequestUser,
   ) {
     return this.healthVault.addMilestone(this.owner(currentUser), body);
+  }
+
+  @Delete('milestones/:id')
+  removeMilestone(
+    @Param('id') id: string,
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    return this.healthVault.removeMilestone(this.owner(currentUser), id);
   }
 
   private owner(currentUser?: RequestUser) {

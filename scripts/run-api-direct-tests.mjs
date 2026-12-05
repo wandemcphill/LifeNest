@@ -51,7 +51,15 @@ function compiledPath(sourceFile) {
   return resolve(outDir, relativePath.slice(0, -extname(relativePath).length) + '.js');
 }
 
-const testFiles = collectTestFiles(testDir);
+const requestedFilter = process.env.API_DIRECT_TEST_FILTER?.trim();
+const allTestFiles = collectTestFiles(testDir);
+const testFiles = requestedFilter
+  ? allTestFiles.filter((file) => file.endsWith(requestedFilter))
+  : allTestFiles;
+
+if (requestedFilter && testFiles.length === 0) {
+  finish(`No API direct spec matched API_DIRECT_TEST_FILTER=${requestedFilter}`);
+}
 
 if (testFiles.length === 0) {
   console.log('No API direct specs found; skipping.');
