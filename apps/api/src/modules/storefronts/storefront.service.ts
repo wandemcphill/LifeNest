@@ -1194,8 +1194,12 @@ export class StorefrontService implements OnModuleInit {
         }
         for (const product of restrictedProducts) {
           if (product.metadata.requiresNafdacVerification === true) {
-            const registrationNumber = String(product.metadata.nafdacRegistrationNumber || '').trim();
-            if (!registrationNumber || !pharmacyRecord.nafdacRegistrationNumbers.includes(registrationNumber)) {
+            const normalizeRegistration = (value: unknown) => String(value || '').replace(/\\s+/g, '').toUpperCase();
+            const registrationNumber = normalizeRegistration(product.metadata.nafdacRegistrationNumber);
+            const registeredNumbers = Array.isArray(pharmacyRecord.nafdacRegistrationNumbers)
+              ? pharmacyRecord.nafdacRegistrationNumbers.map(normalizeRegistration)
+              : [];
+            if (!registrationNumber || !registeredNumbers.includes(registrationNumber)) {
               throw new Error('The product NAFDAC registration is not covered by this pharmacy verification');
             }
           }
