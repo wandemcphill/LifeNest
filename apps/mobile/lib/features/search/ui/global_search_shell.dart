@@ -2251,33 +2251,6 @@ class _PreviewDiscoveryCard {
   final IconData icon;
   final Color color;
   final List<String> badges;
-
-  static const defaults = <_PreviewDiscoveryCard>[
-    _PreviewDiscoveryCard(
-      title: 'Verified physiotherapist nearby',
-      subtitle:
-          'Approved provider card with rating, distance, and availability signals.',
-      icon: Icons.badge_outlined,
-      color: Color(0xFF18181B),
-      badges: ['Verified provider', 'Moderation-safe', 'Remote consult'],
-    ),
-    _PreviewDiscoveryCard(
-      title: 'Escrow-enabled pharmacy',
-      subtitle:
-          'Escrow appears only when a supported hold and release lifecycle exists.',
-      icon: Icons.local_pharmacy_outlined,
-      color: Color(0xFF1A5F7A),
-      badges: ['Verified pharmacy', 'Secure checkout'],
-    ),
-    _PreviewDiscoveryCard(
-      title: 'Dementia caregiver tonight',
-      subtitle:
-          'Emergency, night, home visit, and response speed indicators stay visible.',
-      icon: Icons.home_outlined,
-      color: Color(0xFF18181B),
-      badges: ['Verified provider', 'Emergency', 'Home visits'],
-    ),
-  ];
 }
 
 String _kindLabel(String kind) {
