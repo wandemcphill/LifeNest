@@ -93,11 +93,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(client.postPaths, contains('/care-circle/invitations'));
-    expect(client.lastPostBody, {
-      'caregiverEmail': 'helper@example.com',
-      'permissions': ['appointments'],
-      'patientId': 'minor-1',
-    });
+    expect(client.lastPostBody?['caregiverEmail'], 'helper@example.com');
+    expect(client.lastPostBody?['permissions'], ['appointments']);
+    expect(client.lastPostBody?['patientId'], 'minor-1');
+    expect(client.lastPostBody?['expiresAt'], isA<String>());
+    expect(
+      DateTime.tryParse('${client.lastPostBody?['expiresAt']}'),
+      isNotNull,
+    );
   });
 
   testWidgets('caregiver accepts an invitation and views schedule-only details', (tester) async {
