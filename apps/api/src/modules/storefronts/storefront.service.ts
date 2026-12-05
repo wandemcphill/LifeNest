@@ -937,6 +937,17 @@ export class StorefrontService implements OnModuleInit {
     }
 
     const nextStatus = this.assertOrderStatus(status);
+    if (nextStatus === order.status) return this.cloneOrder(order);
+    const allowedTransitions: Record<StorefrontOrderStatus, StorefrontOrderStatus[]> = {
+      pending_payment: ['paid', 'processing', 'cancelled'],
+      paid: ['processing', 'fulfilled', 'cancelled'],
+      processing: ['fulfilled', 'cancelled'],
+      fulfilled: [],
+      cancelled: [],
+    };
+    if (!allowedTransitions[order.status].includes(nextStatus)) {
+      throw new Error('Storefront order status transition is not allowed');
+    }
     const inventoryReservationStatus = this.nextInventoryReservationStatus(order, nextStatus);
     const logisticsStatus = this.logisticsStatusForOrderStatus(order.logistics.status, nextStatus);
     const updated = Object.freeze({
