@@ -842,7 +842,6 @@ export class StorefrontService implements OnModuleInit {
     await this.persistOrder(order);
     this.reserveOrderInventory(input.storefrontId, items);
     this.orders.set(order.id, order);
-    for (const item of items) await this.persistProduct(this.requireProductRecord(input.storefrontId, item.productId));
 
     return this.cloneOrder(order);
   }
@@ -1038,16 +1037,38 @@ export class StorefrontService implements OnModuleInit {
       total: order.totalAmount, currency: order.currency, metadata: { ...order },
     };
     await db.$transaction(async (tx: any) => {
-      await tx.order.upsert({
-        where: { id: order.id },
-        create: {
+      const quantities = new Map<string, number>();
+      for (const item of order.items) {
+        quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
+      }
+      for (const [productId, quantity] of quantities) {
+        const current = await tx.product.findUnique({
+          where: { id: productId },
+          select: { storefrontId: true, stock: true, reservedStock: true },
+        });
+        if (!current || current.storefrontId !== order.storefrontId ||
+            current.stock - current.reservedStock < quantity) {
+          throw new Error('Insufficient storefront product inventory');
+        }
+        const reserved = await tx.product.updateMany({
+          where: {
+            id: productId, storefrontId: order.storefrontId,
+            stock: current.stock, reservedStock: current.reservedStock,
+          },
+          data: { reservedStock: { increment: quantity } },
+        });
+        if (reserved.count !== 1) {
+          throw new Error('Inventory changed during checkout. Please retry.');
+        }
+      }
+      await tx.order.create({
+        data: {
           id: order.id, ...data,
           items: { create: order.items.map((item) => ({
             productId: item.productId, quantity: item.quantity,
             unitPrice: item.unitPrice, total: item.lineTotal,
           })) },
         },
-        update: data,
       });
     });
   }
