@@ -395,7 +395,16 @@ export class StorefrontService implements OnModuleInit {
       }));
     }
     for (const row of carts) {
-      const cart = this.buildCart(row.storefrontId, row.customerId, Array.isArray(row.items) ? row.items as StorefrontCartItem[] : []);
+      const storedItems = Array.isArray(row.items) ? row.items as StorefrontCartItem[] : [];
+      const cartItems = storedItems.map((item) => {
+        const product = this.products.get(item.productId);
+        return {
+          ...item,
+          requiresPrescription: item.requiresPrescription ?? product?.requiresPrescription ?? false,
+          requiresNafdacVerification: item.requiresNafdacVerification ?? product?.requiresNafdacVerification ?? false,
+        };
+      });
+      const cart = this.buildCart(row.storefrontId, row.customerId, cartItems);
       const hydrated = Object.freeze({ ...cart, id: row.id, updatedAt: row.updatedAt.toISOString(), currency: row.currency, subtotalAmount: Number(row.subtotal) });
       this.carts.set(this.cartKey(row.storefrontId, row.customerId), hydrated);
     }
