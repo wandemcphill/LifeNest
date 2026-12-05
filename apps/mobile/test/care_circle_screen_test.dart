@@ -7,6 +7,37 @@ import 'package:lifenest_mobile/features/care_circle/data/care_circle_repository
 import 'package:lifenest_mobile/features/care_circle/ui/care_circle_screen.dart';
 
 void main() {
+  testWidgets('care coordination permission exposes practical tasks and status updates', (tester) async {
+    final client = _CareCircleApiClient(includeCoordination: true);
+    final repository = CareCircleRepository(client);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CareCircleScreen(
+          apiClient: ApiClient(baseUri: Uri.parse('https://api.lifenest.test')),
+          sessionStore: _EmptySessionStore(),
+          repository: repository,
+          currentUserId: 'caregiver-1',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Care coordination'), findsOneWidget);
+    expect(find.text('Arrange transport'), findsOneWidget);
+    expect(find.text('Confirm pickup time'), findsOneWidget);
+
+    await tester.tap(find.text('Open').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Completed').last);
+    await tester.pumpAndSettle();
+
+    expect(client.patchPaths, contains('/care-circle/tasks/task-1/status'));
+    expect(client.taskStatus, 'completed');
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.textContaining('Do not add medical records or clinical details.'), findsOneWidget);
+  });
+
   testWidgets('caregiver accepts an invitation and views schedule-only details', (tester) async {
     final client = _CareCircleApiClient();
     final repository = CareCircleRepository(client);
@@ -55,11 +86,14 @@ class _EmptySessionStore implements LifeNestAuthSessionStore {
 }
 
 class _CareCircleApiClient extends ApiClient {
-  _CareCircleApiClient()
+  _CareCircleApiClient({this.includeCoordination = false})
     : super(baseUri: Uri.parse('https://api.lifenest.test'));
 
+  final bool includeCoordination;
   String status = 'pending';
+  String taskStatus = 'open';
   final postPaths = <String>[];
+  final patchPaths = <String>[];
 
   @override
   Future<ApiResponse> get(
@@ -71,7 +105,7 @@ class _CareCircleApiClient extends ApiClient {
     if (path == '/care-circle') {
       return _response(path, [_grant(status)]);
     }
-    if (path == '/consultations') {
+    if (path == '/care-circle/tasks') {\n      if (queryParameters?['patientId'] == 'patient-1') {\n        return _response(path, [_task(taskStatus)]);\n      }\n      return _response(path, []);\n    }\n    if (path == '/consultations') {
       return _response(path, [
         {
           'id': 'appointment-1',
@@ -97,10 +131,7 @@ class _CareCircleApiClient extends ApiClient {
     postPaths.add(path);
     if (path.endsWith('/accept')) status = 'active';
     if (path.endsWith('/revoke')) status = 'revoked';
-    return _response(path, _grant(status));
-  }
-
-  ApiResponse _response(String path, Object? body) => ApiResponse(
+    return _response(path, _grant(status, includeCoordination: includeCoordination));\n  }\n\n  @override\n  Future<ApiResponse> patch(\n    String path, {\n    Object? body,\n    Map<String, Object?>? queryParameters,\n    Map<String, String>? headers,\n    Duration? timeout,\n  }) async {\n    patchPaths.add(path);\n    taskStatus = (body as Map)['status'].toString();\n    return _response(path, _task(taskStatus));\n  }\n\n  ApiResponse _response(String path, Object? body) => ApiResponse(
     uri: Uri.parse('https://api.lifenest.test$path'),
     statusCode: 200,
     headers: const {},
@@ -109,13 +140,23 @@ class _CareCircleApiClient extends ApiClient {
   );
 }
 
-Map<String, Object?> _grant(String status) => {
+Map<String, Object?> _grant(String status, {bool includeCoordination = false}) => {
   'id': 'grant-1',
   'patientId': 'patient-1',
   'caregiverId': 'caregiver-1',
   'invitedById': 'patient-1',
   'status': status,
-  'permissions': ['appointments'],
+  'permissions': ['appointments', if (includeCoordination) 'care_coordination'],
   'patient': {'id': 'patient-1', 'fullName': 'Ada Patient', 'displayName': 'Ada Patient'},
   'caregiver': {'id': 'caregiver-1', 'fullName': 'Caregiver Member', 'displayName': 'Caregiver Member'},
+};
+
+Map<String, Object?> _task(String status) => {
+  'id': 'task-1',
+  'patientId': 'patient-1',
+  'createdById': 'patient-1',
+  'title': 'Arrange transport',
+  'description': 'Confirm pickup time',
+  'status': status,
+  'dueAt': '2026-12-10T09:00:00.000Z',
 };
