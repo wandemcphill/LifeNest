@@ -83,10 +83,16 @@ function user(id: string, role = 'user') {
   return { id, email: `${id}@example.com`, role, verified: true };
 }
 
-test('consultation reads and lifecycle stay with the patient or professional', () => {
+const careCircleStub = {
+  async assertAppointmentPermission() {
+    throw new TestForbiddenException('no care circle permission');
+  },
+};
+
+test('consultation reads and lifecycle stay with the patient or professional', async () => {
   const consultations = new ConsultationService(professionalsWithPrice(15000) as any);
-  const controller = new ConsultationsController(consultations);
-  const booking = consultations.bookConsultation({
+  const controller = new ConsultationsController(consultations, careCircleStub as any);
+  const booking = await consultations.bookConsultation({
     patientId: 'patient-1',
     professionalId: 'pro-1',
     scheduledFor,
@@ -97,33 +103,33 @@ test('consultation reads and lifecycle stay with the patient or professional', (
 
   assert.equal(booking.amount, 15000);
   assert.equal(booking.currency, 'NGN');
-  assert.equal(controller.list(undefined, patient as any).length, 1);
+  assert.equal((await controller.list(undefined, patient as any)).length, 1);
   assert.equal(controller.get(booking.id, patient as any).id, booking.id);
-  assert.equal(controller.list(undefined, professional as any)[0].id, booking.id);
-  assert.throws(() => controller.list(undefined, undefined), TestForbiddenException);
-  assert.equal(controller.list(undefined, stranger as any).length, 0);
-  assert.throws(() => controller.list('patient-1', user('moderator-1', 'moderator') as any), TestForbiddenException);
-  assert.equal(controller.list('patient-1', user('admin-1', 'admin') as any).length, 1);
+  assert.equal((await controller.list(undefined, professional as any))[0].id, booking.id);
+  await assert.rejects(() => controller.list(undefined, undefined), TestForbiddenException);
+  assert.equal((await controller.list(undefined, stranger as any)).length, 0);
+  await assert.rejects(() => controller.list('patient-1', user('moderator-1', 'moderator') as any), TestForbiddenException);
+  assert.equal((await controller.list('patient-1', user('admin-1', 'admin') as any)).length, 1);
   assert.throws(() => controller.get(booking.id, user('moderator-1', 'moderator') as any), TestForbiddenException);
   assert.equal(controller.get(booking.id, user('admin-1', 'admin') as any).id, booking.id);
   assert.throws(() => controller.get(booking.id, stranger as any), TestForbiddenException);
-  assert.throws(() => controller.confirm(booking.id, stranger as any), TestForbiddenException);
-  assert.throws(() => controller.cancel(booking.id, 'no', stranger as any), TestForbiddenException);
+  await assert.rejects(() => controller.confirm(booking.id, stranger as any), TestForbiddenException);
+  await assert.rejects(() => controller.cancel(booking.id, 'no', stranger as any), TestForbiddenException);
   assert.throws(() => controller.start(booking.id, stranger as any), TestForbiddenException);
   assert.throws(() => controller.start(booking.id, patient as any), TestForbiddenException);
   assert.throws(() => controller.markPaid(booking.id), TestForbiddenException);
   assert.equal(consultations.getConsultation(booking.id)?.paymentStatus, 'pending');
 
-  const confirmed = controller.confirm(booking.id, patient as any);
+  const confirmed = await controller.confirm(booking.id, patient as any);
   assert.equal(confirmed.status, 'confirmed');
   const live = controller.start(booking.id, professional as any);
   assert.equal(live.status, 'live');
 });
 
-test('a client amount of zero does not replace the professional offering price', () => {
+test('a client amount of zero does not replace the professional offering price', async () => {
   const consultations = new ConsultationService(professionalsWithPrice(15000) as any);
 
-  assert.throws(
+  await assert.rejects(
     () =>
       consultations.bookConsultation({
         patientId: 'patient-1',
@@ -135,7 +141,7 @@ test('a client amount of zero does not replace the professional offering price',
     TestBadRequestException,
   );
 
-  const booked = consultations.bookConsultation({
+  const booked = await consultations.bookConsultation({
     patientId: 'patient-1',
     professionalId: 'pro-1',
     scheduledFor,

@@ -25,11 +25,11 @@ moduleWithLoad._load = function loadWithNestCommonStub(
 const { ConsultationService } = require("../src/modules/consultations/consultation.service") as
   typeof import("../src/modules/consultations/consultation.service");
 
-test("home visits require an address and in-person delivery", () => {
+test("home visits require an address and in-person delivery", async () => {
   const service = new ConsultationService();
   const scheduledFor = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
-  assert.throws(
+  await assert.rejects(
     () => service.bookConsultation({
       patientId: "patient-home-1",
       professionalId: "provider-home-1",
@@ -40,7 +40,7 @@ test("home visits require an address and in-person delivery", () => {
     /complete home-visit address and country are required/i,
   );
 
-  assert.throws(
+  await assert.rejects(
     () => service.bookConsultation({
       patientId: "patient-home-1",
       professionalId: "provider-home-1",
@@ -52,7 +52,7 @@ test("home visits require an address and in-person delivery", () => {
     /home visits must use in-person delivery mode/i,
   );
 
-  const booking = service.bookConsultation({
+  const booking = await service.bookConsultation({
     patientId: "patient-home-1",
     professionalId: "provider-home-1",
     scheduledFor,
@@ -66,11 +66,11 @@ test("home visits require an address and in-person delivery", () => {
   assert.equal(booking.homeVisitAddress?.address, "12 Example Street, Ikeja, Lagos");
 });
 
-test("home-visit slot holds require an address before reserving availability", () => {
+test("home-visit slot holds require an address before reserving availability", async () => {
   const service = new ConsultationService();
   const scheduledFor = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
 
-  assert.throws(
+  await assert.rejects(
     () => service.createSlotHold({
       patientId: "patient-home-2",
       professionalId: "provider-home-2",
@@ -81,7 +81,7 @@ test("home-visit slot holds require an address before reserving availability", (
     /complete home-visit address and country are required/i,
   );
 
-  const hold = service.createSlotHold({
+  const hold = await service.createSlotHold({
     patientId: "patient-home-2",
     professionalId: "provider-home-2",
     scheduledFor,

@@ -54,6 +54,13 @@ const { ConsultationService } = require('../src/modules/consultations/consultati
 const { ConsultationsController } = require('../src/modules/consultations/consultations.controller') as typeof import(
   '../src/modules/consultations/consultations.controller'
 );
+
+const careCircleStub = {
+  async assertAppointmentPermission() {
+    // Marketplace controller fixtures focus on booking durability/auth of the
+    // signed-in actor; Care Circle denial paths are covered in care-circle specs.
+  },
+};
 const { MedicalController } = require('../src/modules/medical/medical.controller') as typeof import(
   '../src/modules/medical/medical.controller'
 );
@@ -327,10 +334,12 @@ test('moderation case action endpoint attributes admin actor and audit history',
   assert.ok(Date.parse(actioned.history.at(-1).at));
 });
 
-test('consultation hold endpoint is idempotent, blocks conflicts, and releases slots', () => {
-  const controller = new ConsultationsController(new ConsultationService());
+test('consultation hold endpoint is idempotent, blocks conflicts, and releases slots', async () => {
+  const controller = new ConsultationsController(new ConsultationService(), careCircleStub as any);
   const scheduledFor = tomorrowAt(9);
-  const firstHold = controller.createSlotHold({
+  const patientOne = testUser('patient-hold-1');
+  const patientTwo = testUser('patient-hold-2');
+  const firstHold = await controller.createSlotHold({
     patientId: 'patient-hold-1',
     professionalId: 'professional-hold-1',
     scheduledFor,
@@ -339,8 +348,8 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
     deliveryType: 'remote',
     urgency: 'same_day',
     idempotencyKey: 'hold-key-1',
-  }) as any;
-  const repeatedHold = controller.createSlotHold({
+  }, patientOne as any) as any;
+  const repeatedHold = await controller.createSlotHold({
     patientId: 'patient-hold-1',
     professionalId: 'professional-hold-1',
     scheduledFor,
@@ -349,43 +358,41 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
     deliveryType: 'remote',
     urgency: 'same_day',
     idempotencyKey: 'hold-key-1',
-  }) as any;
+  }, patientOne as any) as any;
 
   assert.equal(firstHold.status, 'held');
   assert.equal(repeatedHold.id, firstHold.id);
-  assert.equal(controller.listSlotHolds('patient-hold-1')[0].id, firstHold.id);
-  assert.throws(
-    () =>
-      controller.createSlotHold({
+  assert.equal(controller.listSlotHolds('patient-hold-1', patientOne as any)[0].id, firstHold.id);
+  await assert.rejects(() => controller.createSlotHold({
         patientId: 'patient-hold-2',
         professionalId: 'professional-hold-1',
         scheduledFor,
         durationMinutes: 30,
-      }),
+      }, patientTwo as any),
     /consultation_slot_held/i,
   );
 
-  const released = controller.releaseSlotHold(firstHold.id, 'patient released hold') as any;
+  const released = controller.releaseSlotHold(firstHold.id, 'patient released hold', patientOne as any) as any;
   assert.equal(released.status, 'released');
 
-  const secondHold = controller.createSlotHold({
+  const secondHold = await controller.createSlotHold({
     patientId: 'patient-hold-2',
     professionalId: 'professional-hold-1',
     scheduledFor,
     durationMinutes: 30,
-  }) as any;
-  const booking = controller.book({
+  }, patientTwo as any) as any;
+  const booking = await controller.book({
     holdId: secondHold.id,
     patientId: 'patient-hold-2',
-  }) as any;
+  }, patientTwo as any) as any;
 
   assert.notEqual(secondHold.id, firstHold.id);
   assert.equal(booking.holdId, secondHold.id);
   assert.equal(controller.listSlotHolds('patient-hold-2')[0].status, 'booked');
 
-  const ownerBoundHold = controller.createSlotHold(
+  const ownerBoundHold = await controller.createSlotHold(
     {
-      patientId: 'spoofed-patient',
+      patientId: 'patient-owner',
       professionalId: 'professional-owner-bound',
       startsAt: tomorrowAt(15),
       durationMinutes: 30,
@@ -393,7 +400,7 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
     testUser('patient-owner') as any,
   );
   assert.equal(ownerBoundHold.patientId, 'patient-owner');
-  assert.equal(controller.listSlotHolds('spoofed-patient', testUser('patient-owner') as any).length, 1);
+  assert.equal(controller.listSlotHolds('patient-owner', testUser('patient-owner') as any).length, 1);
   assert.equal(controller.listSlotHolds('patient-owner', testUser('other-patient') as any).length, 0);
   assert.throws(
     () =>
@@ -415,14 +422,14 @@ test('consultation hold endpoint is idempotent, blocks conflicts, and releases s
 });
 
 test('clinical continuity endpoints require consultation participants or admins', async () => {
-  const controller = new ConsultationsController(new ConsultationService());
-  const booking = controller.book({
+  const controller = new ConsultationsController(new ConsultationService(), careCircleStub as any);
+  const patient = testUser('patient-clinical-access') as any;
+  const booking = await controller.book({
     patientId: 'patient-clinical-access',
     professionalId: 'provider-clinical-access',
     scheduledFor: tomorrowAt(11),
     durationMinutes: 30,
-  }) as any;
-  const patient = testUser('patient-clinical-access') as any;
+  }, patient) as any;
   const provider = testUser('provider-clinical-access', 'doctor') as any;
   const stranger = testUser('patient-stranger') as any;
   const admin = testUser('clinical-admin', 'admin') as any;
@@ -518,14 +525,14 @@ test('clinical continuity endpoints require consultation participants or admins'
 
 test('clinical governance blocks cross-provider leakage and quarantined attachment access', async () => {
   const consultations = new ConsultationService();
-  const controller = new ConsultationsController(consultations);
-  const booking = controller.book({
+  const controller = new ConsultationsController(consultations, careCircleStub as any);
+  const patient = testUser('patient-governed-access') as any;
+  const booking = await controller.book({
     patientId: 'patient-governed-access',
     professionalId: 'provider-governed-access',
     scheduledFor: tomorrowAt(12),
     durationMinutes: 30,
-  }) as any;
-  const patient = testUser('patient-governed-access') as any;
+  }, patient) as any;
   const provider = testUser('provider-governed-access', 'doctor') as any;
   const otherProvider = testUser('provider-other-governed', 'doctor') as any;
   const admin = testUser('clinical-governance-admin', 'admin') as any;

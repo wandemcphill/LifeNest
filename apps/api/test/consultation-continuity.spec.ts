@@ -56,6 +56,32 @@ class MemoryClinicalPersistence {
     return { persisted: true };
   }
 
+  async listConsultationBookings({ patientId }: { patientId?: string } = {}) {
+    return [...this.consultations.values()].filter(
+      (booking) => !patientId || booking.patientId === patientId,
+    );
+  }
+
+  async findActiveConsultationConflict(input: {
+    professionalId: string;
+    startsAt: string;
+    endsAt: string;
+    excludeConsultationId?: string;
+  }) {
+    const start = new Date(input.startsAt).getTime();
+    const end = new Date(input.endsAt).getTime();
+    return [...this.consultations.values()].find((booking) => {
+      if (booking.id === input.excludeConsultationId) return false;
+      if (booking.professionalId !== input.professionalId) return false;
+      if (booking.status === 'cancelled' || booking.status === 'completed') {
+        return false;
+      }
+      const bookingStart = new Date(booking.scheduledFor).getTime();
+      const bookingEnd = new Date(booking.endsAt).getTime();
+      return start < bookingEnd && end > bookingStart;
+    });
+  }
+
   async persistConsultationPrescription(prescription: any) {
     this.prescriptions.set(prescription.id, this.clone(prescription));
     return { persisted: true };
@@ -192,7 +218,7 @@ test("consultation intake, prescription lineage, and timeline hydrate after rest
     persistence as any,
     audit as any,
   );
-  const booking = consultations.bookConsultation({
+  const booking = await consultations.bookConsultation({
     patientId: "patient-continuity",
     professionalId: "provider-continuity",
     scheduledFor: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -373,7 +399,7 @@ test("consultation intake, prescription lineage, and timeline hydrate after rest
 test("clinical attachment governance suppresses quarantine and replays safely", async () => {
   const persistence = new MemoryClinicalPersistence();
   const consultations = new ConsultationService(undefined, persistence as any);
-  const booking = consultations.bookConsultation({
+  const booking = await consultations.bookConsultation({
     patientId: "patient-attachment-governance",
     professionalId: "provider-attachment-governance",
     scheduledFor: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -468,7 +494,7 @@ test("clinical attachment governance suppresses quarantine and replays safely", 
 
 test("clinical attachment signed URL policy expires and revokes on quarantine", async () => {
   const consultations = new ConsultationService();
-  const booking = consultations.bookConsultation({
+  const booking = await consultations.bookConsultation({
     patientId: "patient-url-governance",
     professionalId: "provider-url-governance",
     scheduledFor: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -513,7 +539,7 @@ test("clinical attachment signed URL policy expires and revokes on quarantine", 
 
 test("clinical attachment legal hold blocks destructive lifecycle changes", async () => {
   const consultations = new ConsultationService();
-  const booking = consultations.bookConsultation({
+  const booking = await consultations.bookConsultation({
     patientId: "patient-legal-hold",
     professionalId: "provider-legal-hold",
     scheduledFor: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -551,7 +577,7 @@ test("clinical attachment legal hold blocks destructive lifecycle changes", asyn
 test("clinical attachment retention expiry and orphan tracking survive hydration", async () => {
   const persistence = new MemoryClinicalPersistence();
   const consultations = new ConsultationService(undefined, persistence as any);
-  const booking = consultations.bookConsultation({
+  const booking = await consultations.bookConsultation({
     patientId: "patient-retention",
     professionalId: "provider-retention",
     scheduledFor: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -597,7 +623,7 @@ test("clinical attachment retention expiry and orphan tracking survive hydration
 test("durable clinical wrappers persist lab rows and timeline rows in one bundle", async () => {
   const persistence = new MemoryClinicalPersistence();
   const consultations = new ConsultationService(undefined, persistence as any);
-  const booking = consultations.bookConsultation({
+  const booking = await consultations.bookConsultation({
     patientId: "patient-bundle",
     professionalId: "provider-bundle",
     scheduledFor: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
@@ -626,7 +652,7 @@ test("durable clinical wrappers persist lab rows and timeline rows in one bundle
 test("clinical attachment governance blocks quarantined object access and preserves expired grants", async () => {
   const persistence = new MemoryClinicalPersistence();
   const consultations = new ConsultationService(undefined, persistence as any);
-  const booking = consultations.bookConsultation({
+  const booking = await consultations.bookConsultation({
     patientId: "patient-attachment-governance",
     professionalId: "provider-attachment-governance",
     scheduledFor: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
@@ -682,7 +708,7 @@ test("clinical attachment governance blocks quarantined object access and preser
 test("emergency access, clinical lineage, and data governance hydrate after restart", async () => {
   const persistence = new MemoryClinicalPersistence();
   const consultations = new ConsultationService(undefined, persistence as any);
-  const booking = consultations.bookConsultation({
+  const booking = await consultations.bookConsultation({
     patientId: "patient-governance",
     professionalId: "provider-governance",
     scheduledFor: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(),

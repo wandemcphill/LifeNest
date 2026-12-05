@@ -723,7 +723,35 @@ export class ConsultationService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.hydrateDurableState().catch(() => undefined);
+    try {
+      const report = await this.hydrateDurableState();
+      if (!report.hydrated && this.marketplacePersistence) {
+        const message =
+          "Consultation continuity hydration did not load durable state.";
+        this.persistenceWarnings.push(message);
+        logRuntimeEvent({
+          level: "error",
+          event: "clinical_continuity.hydration_failed",
+          metadata: {
+            warning: message,
+            consultationCount: report.consultationCount,
+          },
+        });
+      }
+    } catch (error) {
+      const reason =
+        error instanceof Error && error.message
+          ? error.message
+          : "consultation_hydration_failed";
+      this.persistenceWarnings.push(reason);
+      logRuntimeEvent({
+        level: "error",
+        event: "clinical_continuity.hydration_failed",
+        metadata: { reason },
+        error,
+      });
+      throw error;
+    }
   }
 
   async hydrateDurableState(): Promise<ConsultationDurableHydrationReport> {
@@ -957,7 +985,9 @@ export class ConsultationService implements OnModuleInit {
     return grant;
   }
 
-  bookConsultation(input: ConsultationBookingInput = {}): ConsultationBooking {
+  async bookConsultation(
+    input: ConsultationBookingInput = {},
+  ): Promise<ConsultationBooking> {
     const now = new Date().toISOString();
     const hold = input.holdId
       ? this.requireActiveHold(input.holdId)
@@ -980,7 +1010,7 @@ export class ConsultationService implements OnModuleInit {
       }
     }
     const urgency = hold?.urgency || input.urgency || "routine";
-    const availability = this.checkAvailability({
+    const availability = await this.checkAvailabilityAuthoritative({
       professionalId,
       scheduledFor,
       durationMinutes,
@@ -1040,16 +1070,29 @@ export class ConsultationService implements OnModuleInit {
     });
 
     this.consultations.set(booking.id, booking);
+    let bookedHold: ConsultationSlotHold | undefined;
     if (hold) {
-      const bookedHold = this.cloneHold({
+      bookedHold = this.cloneHold({
         ...hold,
         status: "booked",
         updatedAt: now,
       });
       this.slotHolds.set(hold.id, bookedHold);
-      this.persistSlotHold(bookedHold);
     }
-    this.persistBooking(booking);
+
+    try {
+      if (bookedHold) {
+        await this.awaitRequiredSlotHoldPersist(bookedHold);
+      }
+      await this.awaitRequiredBookingPersist(booking);
+    } catch (error) {
+      this.consultations.delete(booking.id);
+      if (hold) {
+        this.slotHolds.set(hold.id, hold);
+      }
+      throw error;
+    }
+
     this.recordClinicalTimelineEvent({
       consultationId: booking.id,
       patientId: booking.patientId,
@@ -1072,7 +1115,9 @@ export class ConsultationService implements OnModuleInit {
     return this.cloneBooking(booking);
   }
 
-  createSlotHold(input: ConsultationSlotHoldInput = {}): ConsultationSlotHold {
+  async createSlotHold(
+    input: ConsultationSlotHoldInput = {},
+  ): Promise<ConsultationSlotHold> {
     const now = new Date();
     const professionalId = input.professionalId || "professional:demo";
     const scheduledFor = input.scheduledFor || input.startsAt || now.toISOString();
@@ -1107,7 +1152,7 @@ export class ConsultationService implements OnModuleInit {
       return this.cloneHold(existing);
     }
 
-    const availability = this.checkAvailability({
+    const availability = await this.checkAvailabilityAuthoritative({
       professionalId,
       scheduledFor,
       durationMinutes,
@@ -1154,7 +1199,12 @@ export class ConsultationService implements OnModuleInit {
     });
 
     this.slotHolds.set(hold.id, hold);
-    this.persistSlotHold(hold);
+    try {
+      await this.awaitRequiredSlotHoldPersist(hold);
+    } catch (error) {
+      this.slotHolds.delete(hold.id);
+      throw error;
+    }
 
     return this.cloneHold(hold);
   }
@@ -1190,8 +1240,8 @@ export class ConsultationService implements OnModuleInit {
     );
   }
 
-  confirmConsultation(consultationId: string): ConsultationBooking {
-    return this.transition(consultationId, "confirmed", ["booked"]);
+  async confirmConsultation(consultationId: string): Promise<ConsultationBooking> {
+    return this.transitionAuthoritative(consultationId, "confirmed", ["booked"]);
   }
 
   markConsultationPaid(consultationId: string): ConsultationBooking {
@@ -1270,17 +1320,17 @@ export class ConsultationService implements OnModuleInit {
     return this.transition(consultationId, "completed", ["live"]);
   }
 
-  cancelConsultation(
+  async cancelConsultation(
     consultationId: string,
     reason?: string,
-  ): ConsultationBooking {
+  ): Promise<ConsultationBooking> {
     const booking = this.requireBooking(consultationId);
 
     if (booking.status === "completed" || booking.status === "cancelled") {
       throw new Error("Only active consultation bookings can be cancelled");
     }
 
-    const updated = this.saveBooking({
+    const updated = await this.saveBookingAuthoritative({
       ...booking,
       status: "cancelled",
       cancelledReason: reason,
@@ -1301,17 +1351,17 @@ export class ConsultationService implements OnModuleInit {
     return updated;
   }
 
-  rescheduleConsultation(
+  async rescheduleConsultation(
     consultationId: string,
     scheduledFor: string,
-  ): ConsultationBooking {
+  ): Promise<ConsultationBooking> {
     const booking = this.requireBooking(consultationId);
 
     if (booking.status === "completed" || booking.status === "cancelled") {
       throw new Error("Only active consultation bookings can be rescheduled");
     }
 
-    const availability = this.checkAvailability({
+    const availability = await this.checkAvailabilityAuthoritative({
       professionalId: booking.professionalId,
       scheduledFor,
       durationMinutes: booking.durationMinutes,
@@ -1325,7 +1375,7 @@ export class ConsultationService implements OnModuleInit {
       );
     }
 
-    const updated = this.saveBooking({
+    const updated = await this.saveBookingAuthoritative({
       ...booking,
       scheduledFor: availability.startsAt,
       endsAt: availability.endsAt,
@@ -2889,6 +2939,105 @@ export class ConsultationService implements OnModuleInit {
     return updated;
   }
 
+  private async transitionAuthoritative(
+    consultationId: string,
+    nextStatus: ConsultationStatus,
+    allowedFrom: ConsultationStatus[],
+  ): Promise<ConsultationBooking> {
+    const booking = this.requireBooking(consultationId);
+
+    if (allowedFrom.indexOf(booking.status) < 0) {
+      throw new Error(
+        `Cannot move consultation from ${booking.status} to ${nextStatus}`,
+      );
+    }
+
+    const updated = await this.saveBookingAuthoritative({
+      ...booking,
+      status: nextStatus,
+      updatedAt: new Date().toISOString(),
+    });
+    this.recordClinicalTimelineEvent({
+      consultationId: updated.id,
+      patientId: updated.patientId,
+      professionalId: updated.professionalId,
+      eventType: `consultation_${nextStatus}`,
+      actorId: updated.professionalId,
+      actorRole: "provider",
+      entityType: "consultation",
+      entityId: updated.id,
+      idempotencyKey: `consultation_${nextStatus}:${updated.id}`,
+      payload: {
+        previousStatus: booking.status,
+        status: updated.status,
+      },
+    });
+    return updated;
+  }
+
+  async checkAvailabilityAuthoritative(
+    input: ConsultationAvailabilityCheckInput = {},
+  ): Promise<ProfessionalAvailabilityDecision> {
+    const decision = this.checkAvailability(input);
+    if (!decision.available) {
+      return decision;
+    }
+
+    const professionalId = input.professionalId || "professional:demo";
+    const durationMinutes = this.normalizeDuration(input.durationMinutes);
+    const startsAt = decision.startsAt;
+    const dbConflict =
+      await this.marketplacePersistence?.findActiveConsultationConflict?.({
+        professionalId,
+        startsAt,
+        endsAt: decision.endsAt,
+        excludeConsultationId: input.excludeConsultationId,
+      });
+
+    if (dbConflict) {
+      // Keep the in-memory cache coherent for subsequent reads.
+      this.consultations.set(dbConflict.id, this.cloneBooking(dbConflict));
+      return Object.freeze({
+        ...decision,
+        available: false,
+        reason: "consultation_already_booked",
+      });
+    }
+
+    // Re-check memory conflicts in case another write landed after the sync path.
+    const memoryConflict = this.findConflictingBooking(
+      professionalId,
+      startsAt,
+      durationMinutes,
+      input.excludeConsultationId,
+    );
+    if (memoryConflict) {
+      return Object.freeze({
+        ...decision,
+        available: false,
+        reason: "consultation_already_booked",
+      });
+    }
+
+    return decision;
+  }
+
+  async listConsultationsAuthoritative(
+    patientId?: string,
+  ): Promise<ReadonlyArray<ConsultationBooking>> {
+    const rows =
+      await this.marketplacePersistence?.listConsultationBookings?.({
+        patientId,
+      });
+    if (rows) {
+      for (const booking of rows) {
+        this.consultations.set(booking.id, this.cloneBooking(booking));
+      }
+      return Object.freeze(rows.map((booking) => this.cloneBooking(booking)));
+    }
+    return this.listConsultations(patientId);
+  }
+
   private requireBooking(consultationId: string): ConsultationBooking {
     const booking = this.consultations.get(consultationId);
 
@@ -2935,10 +3084,23 @@ export class ConsultationService implements OnModuleInit {
 
   private saveBooking(booking: ConsultationBooking): ConsultationBooking {
     const frozen = Object.freeze({ ...booking });
-
     this.consultations.set(booking.id, frozen);
+    // Fire-and-forget path retained for non-authoritative clinical side writes.
     this.persistBooking(frozen);
+    return this.cloneBooking(frozen);
+  }
 
+  private async saveBookingAuthoritative(
+    booking: ConsultationBooking,
+  ): Promise<ConsultationBooking> {
+    const frozen = Object.freeze({ ...booking });
+    this.consultations.set(booking.id, frozen);
+    try {
+      await this.awaitRequiredBookingPersist(frozen);
+    } catch (error) {
+      this.consultations.delete(booking.id);
+      throw error;
+    }
     return this.cloneBooking(frozen);
   }
 
@@ -3087,6 +3249,46 @@ export class ConsultationService implements OnModuleInit {
       professional,
     );
     this.trackPersistence(persistence, "consultation_persistence_failed");
+  }
+
+  private async awaitRequiredBookingPersist(
+    booking: ConsultationBooking,
+  ): Promise<void> {
+    const persistence = this.marketplacePersistence;
+    if (!persistence?.persistConsultationBooking) {
+      // No durable store is wired (unit fixtures). Production always injects one.
+      return;
+    }
+    const professional = this.professionals?.getProfessional(booking.professionalId);
+    const result = await persistence.persistConsultationBooking(
+      booking,
+      professional,
+    );
+    if (!result?.persisted) {
+      throw new Error(
+        `Consultation booking could not be persisted${
+          result?.skippedReason ? `: ${result.skippedReason}` : "."
+        }`,
+      );
+    }
+  }
+
+  private async awaitRequiredSlotHoldPersist(
+    hold: ConsultationSlotHold,
+  ): Promise<void> {
+    const persistence = this.marketplacePersistence;
+    if (!persistence?.persistSlotHold) {
+      // No durable store is wired (unit fixtures). Production always injects one.
+      return;
+    }
+    const result = await persistence.persistSlotHold(hold);
+    if (!result?.persisted) {
+      throw new Error(
+        `Consultation slot hold could not be persisted${
+          result?.skippedReason ? `: ${result.skippedReason}` : "."
+        }`,
+      );
+    }
   }
 
   private persistPrescription(prescription: ConsultationPrescription): void {
