@@ -15,6 +15,11 @@ export class DirectMessagesController {
     return this.messages.listInbox(this.requireUser(currentUser));
   }
 
+  @Get('unread-count')
+  unreadCount(@CurrentUser() currentUser?: RequestUser) {
+    return this.messages.unreadTotal(this.requireUser(currentUser));
+  }
+
   @Post()
   openThread(@Body() body: OpenDirectMessageThreadDto = {}, @CurrentUser() currentUser?: RequestUser) {
     return this.messages.openThread(this.requireUser(currentUser), body || {});

@@ -871,6 +871,8 @@ class LifeNestApiEndpoints {
   }
 
   static const directMessages = LifeNestApiRoutes.messages;
+  static const directMessageUnreadCount =
+      '${LifeNestApiRoutes.messages}/unread-count';
 
   static String directMessageThread(String threadId) {
     return '${LifeNestApiRoutes.messages}/${_segment(threadId)}';

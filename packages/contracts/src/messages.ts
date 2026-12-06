@@ -23,6 +23,10 @@ export interface DirectMessageInboxDto {
   threads: DirectMessageThreadSummaryDto[];
 }
 
+export interface DirectMessageUnreadCountDto {
+  unread: number;
+}
+
 export interface DirectMessageThreadDetailDto {
   id: string;
   participants: DirectMessageParticipantDto[];
