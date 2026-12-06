@@ -3631,6 +3631,9 @@ export class PaymentService implements OnModuleInit {
         this.storeRefund(byReference);
         return { kind: 'matched', refund: byReference };
       }
+      // Explicit merchant/provider refund reference that does not resolve must not
+      // fall through to ambiguous amount-based correlation against another refund.
+      return { kind: 'unknown' };
     }
 
     if (!input.paymentReference) {
