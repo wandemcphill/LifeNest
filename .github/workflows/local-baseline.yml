@@ -325,3 +325,10 @@ jobs:
         run: node scripts/run-api-direct-tests.mjs
         env:
           API_DIRECT_TEST_FILTER: wallet-debit-cas-postgres.integration.spec.ts
+
+      - name: Payment refund aggregate PostgreSQL multi-instance tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: payment-refund-aggregate-postgres.integration.spec.ts
+          PAYSTACK_SECRET_KEY: test-paystack-secret-key
+          KORAPAY_SECRET_KEY: test-korapay-merchant-secret

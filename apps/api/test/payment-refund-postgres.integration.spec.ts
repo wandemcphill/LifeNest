@@ -321,16 +321,19 @@ test('PostgreSQL integration: cross-instance refund webhook correlation', {
 }, async () => {
   assertDisposableDatabase();
   process.env.PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || 'test-paystack-secret-key';
-  const prisma = new PrismaClient();
+  const prismaA = new PrismaClient();
+  const prismaB = new PrismaClient();
   const suffix = randomUUID().slice(0, 8);
   const paymentReference = `LN-REFUND-XINST-${suffix}`;
   let refundId: string | undefined;
+  let refundReference: string | undefined;
 
   try {
-    await prisma.$connect();
-    await seedPaidPayment(prisma, { reference: paymentReference, amount: 7500 });
+    await prismaA.$connect();
+    await prismaB.$connect();
+    await seedPaidPayment(prismaA, { reference: paymentReference, amount: 7500 });
 
-    const instanceA = new PaymentService(undefined, prisma as any);
+    const instanceA = new PaymentService(undefined, prismaA as any);
     await instanceA.onModuleInit();
     (instanceA as any).paystackProvider.createRefund = async (input: any) => ({
       status: true,
@@ -342,10 +345,16 @@ test('PostgreSQL integration: cross-instance refund webhook correlation', {
       amount: 2500,
     });
     refundId = created.id;
+    refundReference = created.refundReference;
 
-    // Fresh instance with empty in-memory maps must correlate from PostgreSQL.
-    const instanceB = new PaymentService(undefined, prisma as any);
-    await instanceB.onModuleInit();
+    // Instance B must NOT hydrate the refund into memory before the webhook.
+    // Use a separate Prisma client and skip onModuleInit.
+    const instanceB = new PaymentService(undefined, prismaB as any);
+    assert.equal(
+      (instanceB as any).refundsByReference?.get?.(created.refundReference),
+      undefined,
+      'instance B must start without the refund cached',
+    );
     const payload = {
       event: 'refund.processed',
       data: {
@@ -374,16 +383,61 @@ test('PostgreSQL integration: cross-instance refund webhook correlation', {
     assert.equal(result.refund?.status, 'succeeded');
     assert.equal(result.refund?.refundReference, created.refundReference);
 
-    const durable = await prisma.paymentRefund.findUnique({
+    const durable = await prismaA.paymentRefund.findUnique({
       where: { refundReference: created.refundReference },
     });
     assert.equal(durable?.status, 'succeeded');
     assert.equal(String(durable?.providerRefundId), '88001');
+
+    // Replay is idempotent.
+    const replay = await instanceB.processWebhook({
+      provider: 'paystack',
+      eventId: `evt-xinst-replay-${suffix}`,
+      event: 'refund.processed',
+      reference: paymentReference,
+      payload,
+      signature,
+      headers: { 'x-paystack-signature': signature },
+    });
+    assert.equal(replay.accepted, true);
+    assert.equal(replay.refund?.status, 'succeeded');
+
+    // Mismatched provider refund reference must not resolve an unrelated refund.
+    const mismatchPayload = {
+      event: 'refund.processed',
+      data: {
+        id: 99999,
+        status: 'processed',
+        transaction_reference: paymentReference,
+        amount: 250000,
+        currency: 'NGN',
+        refund_reference: `LN-REFUND-OTHER-${suffix}`,
+      },
+    };
+    const mismatchSig = createHmac('sha512', process.env.PAYSTACK_SECRET_KEY!)
+      .update(JSON.stringify(mismatchPayload))
+      .digest('hex');
+    const mismatch = await instanceB.processWebhook({
+      provider: 'paystack',
+      eventId: `evt-xinst-mismatch-${suffix}`,
+      event: 'refund.processed',
+      reference: paymentReference,
+      payload: mismatchPayload,
+      signature: mismatchSig,
+      headers: { 'x-paystack-signature': mismatchSig },
+    });
+    assert.equal(mismatch.accepted, false);
   } finally {
     if (refundId) {
-      await prisma.paymentRefund.deleteMany({ where: { id: refundId } });
+      await prismaA.paymentRefund.deleteMany({ where: { id: refundId } });
     }
-    await prisma.paymentTransaction.deleteMany({ where: { reference: paymentReference } });
-    await prisma.$disconnect();
+    if (refundReference) {
+      await prismaA.paymentRefundReconciliationCase.deleteMany({
+        where: { refundReference },
+      }).catch(() => undefined);
+    }
+    await prismaA.paymentTransaction.deleteMany({ where: { reference: paymentReference } });
+    await prismaA.$disconnect();
+    await prismaB.$disconnect();
   }
 });
