@@ -213,7 +213,7 @@ test('refund controller rejects non-admins and ignores body requestedByUserId', 
   assert.equal(created.requestedByUserId, 'admin-1');
   assert.notEqual(created.requestedByUserId, 'attacker');
 
-  assert.throws(
+  await assert.rejects(
     () => controller.listUnresolvedRefunds(user('user-2', 'user')),
     TestForbiddenException,
   );
