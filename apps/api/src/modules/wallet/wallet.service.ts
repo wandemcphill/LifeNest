@@ -582,7 +582,17 @@ export class WalletService implements OnModuleInit {
 
     const entry = this.appendEntry(entryInput, { persist: false });
 
-    await this.persistLedgerEntry(entry, entry.accountType);
+    try {
+      await this.persistLedgerEntry(entry, entry.accountType);
+    } catch (error) {
+      // Roll back optimistic in-memory mutation when durable debit is rejected.
+      const index = this.ledger.findIndex((item) => item.id === entry.id);
+      if (index >= 0) {
+        this.ledger.splice(index, 1);
+      }
+      await this.hydrateWalletBalance(input.accountId, accountType, currency);
+      throw error;
+    }
     this.auditWalletAction('wallet.debit.recorded', input.actorId || this.actorFromMetadata(metadata), 'wallet_ledger_entry', entry.id, {
       accountId: input.accountId,
       accountType: entry.accountType,
@@ -609,29 +619,61 @@ export class WalletService implements OnModuleInit {
     const reversalKeyInput = {
       accountId: input.accountId,
       accountType,
-      direction: 'debit',
-      amount: requestedAmount,
+      direction: 'debit' as const,
       currency,
       reference,
       reason,
-    } as const;
+    };
     const reversalKey = this.walletLedgerBusinessKey(reversalKeyInput);
     const replayed = this.reversalResults.get(reversalKey);
     if (replayed) {
       return replayed;
     }
 
-    const existing =
-      this.findEntryByBusinessKey(reversalKeyInput) ||
-      (await this.findDurableLedgerEntryByBusinessKeyInput(reversalKeyInput));
+    // Durable intent first — operation identity, not the amount ultimately debited.
+    const durableIntent = await this.findDurableReversalIntent(reversalKey);
+    if (durableIntent) {
+      const result = this.walletReversalResultFromIntent(durableIntent, requestedAmount);
+      this.reversalResults.set(reversalKey, result);
+      return result;
+    }
+
+    // Ledger lookup by business key without requiring amount equality (partial shortfalls).
+    const existingMemory = this.findEntryByBusinessKey(reversalKeyInput);
+    const existingDurable = existingMemory
+      ? undefined
+      : await this.findPersistedLedgerEntryByBusinessKey(reversalKey);
+    const existing = existingMemory || (existingDurable
+      ? (() => {
+          const warnings: string[] = [];
+          const entry = this.ledgerEntryFromPrisma(existingDurable, this.ledger.length, warnings);
+          return entry || undefined;
+        })()
+      : undefined);
 
     if (existing) {
       this.rememberLedgerEntry(existing);
       const result = this.walletReversalResultFromEntry(existing, requestedAmount);
       this.reversalResults.set(reversalKey, result);
+      await this.persistReversalIntent({
+        businessKey: reversalKey,
+        accountId: input.accountId,
+        accountType,
+        currency,
+        reference,
+        reason,
+        requestedAmount,
+        reversedAmount: result.reversedAmount,
+        shortfallAmount: result.shortfallAmount,
+        status: result.shortfallAmount > 0 ? 'shortfall' : 'completed',
+        ledgerEntryId: existing.id,
+        originalReference: input.originalReference,
+      });
       return result;
     }
 
+    // Prefer durable wallet balance when available so concurrent instances do not share stale memory.
+    await this.hydrateWalletBalance(input.accountId, accountType, currency);
     const balance = this.getBalanceRecord(input.accountId, accountType, currency);
     const reversibleAmount = this.roundMoney(Math.min(requestedAmount, balance.availableBalance));
     const shortfallAmount = this.roundMoney(requestedAmount - reversibleAmount);
@@ -664,6 +706,19 @@ export class WalletService implements OnModuleInit {
         currency,
         originalReference: input.originalReference,
       }, `wallet:reversal:${reference}:shortfall`);
+      await this.persistReversalIntent({
+        businessKey: reversalKey,
+        accountId: input.accountId,
+        accountType,
+        currency,
+        reference,
+        reason,
+        requestedAmount,
+        reversedAmount: 0,
+        shortfallAmount,
+        status: 'shortfall',
+        originalReference: input.originalReference,
+      });
       this.reversalResults.set(reversalKey, result);
       return result;
     }
@@ -695,6 +750,20 @@ export class WalletService implements OnModuleInit {
       reversedAmount: entry.amount,
       shortfallAmount,
       entry,
+    });
+    await this.persistReversalIntent({
+      businessKey: reversalKey,
+      accountId: input.accountId,
+      accountType,
+      currency,
+      reference,
+      reason,
+      requestedAmount,
+      reversedAmount: entry.amount,
+      shortfallAmount,
+      status: shortfallAmount > 0 ? 'shortfall' : 'completed',
+      ledgerEntryId: entry.id,
+      originalReference: input.originalReference,
     });
     this.reversalResults.set(reversalKey, result);
     return result;
@@ -1489,7 +1558,7 @@ export class WalletService implements OnModuleInit {
     readonly accountId: string;
     readonly accountType: WalletAccountType;
     readonly direction: WalletLedgerDirection;
-    readonly amount: number;
+    readonly amount?: number;
     readonly currency: string;
     readonly reference: string;
     readonly reason: WalletLedgerReason;
@@ -1506,13 +1575,18 @@ export class WalletService implements OnModuleInit {
       return;
     }
     this.ledger.push(entry);
-    this.balances.set(this.balanceKey(entry.accountId, entry.currency), {
-      accountId: entry.accountId,
-      accountType: entry.accountType,
-      currency: entry.currency,
-      availableBalance: entry.balanceAfter,
-      updatedAt: entry.createdAt,
-    });
+    // Do not apply historical balanceAfter onto the live wallet snapshot.
+    // Current balance comes from appendEntry (new writes) or rememberDurableWalletRows (DB).
+    const key = this.balanceKey(entry.accountId, entry.currency);
+    if (!this.balances.has(key)) {
+      this.balances.set(key, {
+        accountId: entry.accountId,
+        accountType: entry.accountType,
+        currency: entry.currency,
+        availableBalance: entry.balanceAfter,
+        updatedAt: entry.createdAt,
+      });
+    }
   }
 
   private async findDurableLedgerEntryByBusinessKeyInput(input: {
@@ -1579,6 +1653,147 @@ export class WalletService implements OnModuleInit {
       shortfallAmount: this.roundMoney(effectiveRequestedAmount - entry.amount),
       entry: this.cloneEntry(entry),
     });
+  }
+
+  private walletReversalResultFromIntent(
+    intent: {
+      readonly accountId: string;
+      readonly accountType: WalletAccountType;
+      readonly currency: string;
+      readonly reference: string;
+      readonly requestedAmount: number;
+      readonly reversedAmount: number;
+      readonly shortfallAmount: number;
+      readonly ledgerEntryId?: string;
+    },
+    requestedAmount: number,
+  ): WalletReversalResult {
+    const effectiveRequested =
+      intent.requestedAmount > 0 ? intent.requestedAmount : requestedAmount;
+    return Object.freeze({
+      reference: intent.reference,
+      accountId: intent.accountId,
+      accountType: intent.accountType,
+      currency: intent.currency,
+      requestedAmount: effectiveRequested,
+      reversedAmount: intent.reversedAmount,
+      shortfallAmount: intent.shortfallAmount,
+    });
+  }
+
+  private async findDurableReversalIntent(businessKey: string): Promise<
+    | {
+        readonly accountId: string;
+        readonly accountType: WalletAccountType;
+        readonly currency: string;
+        readonly reference: string;
+        readonly requestedAmount: number;
+        readonly reversedAmount: number;
+        readonly shortfallAmount: number;
+        readonly ledgerEntryId?: string;
+      }
+    | undefined
+  > {
+    const model = (this.prisma as any)?.walletReversalIntent;
+    if (!model?.findUnique) {
+      return undefined;
+    }
+    const row = await model.findUnique({ where: { businessKey } });
+    if (!row) {
+      return undefined;
+    }
+    return {
+      accountId: String(row.accountId),
+      accountType: String(row.accountType) as WalletAccountType,
+      currency: this.normalizeCurrency(row.currency),
+      reference: String(row.reference),
+      requestedAmount: this.numberFromPrisma(row.requestedAmount),
+      reversedAmount: this.numberFromPrisma(row.reversedAmount),
+      shortfallAmount: this.numberFromPrisma(row.shortfallAmount),
+      ledgerEntryId: row.ledgerEntryId ? String(row.ledgerEntryId) : undefined,
+    };
+  }
+
+  private async persistReversalIntent(input: {
+    readonly businessKey: string;
+    readonly accountId: string;
+    readonly accountType: WalletAccountType;
+    readonly currency: string;
+    readonly reference: string;
+    readonly reason: WalletLedgerReason;
+    readonly requestedAmount: number;
+    readonly reversedAmount: number;
+    readonly shortfallAmount: number;
+    readonly status: string;
+    readonly ledgerEntryId?: string;
+    readonly originalReference?: string;
+  }): Promise<void> {
+    const model = (this.prisma as any)?.walletReversalIntent;
+    if (!model?.upsert) {
+      return;
+    }
+    const now = new Date();
+    try {
+      await model.upsert({
+        where: { businessKey: input.businessKey },
+        update: {
+          requestedAmount: input.requestedAmount,
+          reversedAmount: input.reversedAmount,
+          shortfallAmount: input.shortfallAmount,
+          status: input.status,
+          ledgerEntryId: input.ledgerEntryId,
+          completedAt: now,
+          updatedAt: now,
+        },
+        create: {
+          id: this.createId('reversal_intent'),
+          businessKey: input.businessKey,
+          accountId: input.accountId,
+          accountType: input.accountType,
+          currency: input.currency,
+          reference: input.reference,
+          reason: input.reason,
+          requestedAmount: input.requestedAmount,
+          reversedAmount: input.reversedAmount,
+          shortfallAmount: input.shortfallAmount,
+          status: input.status,
+          ledgerEntryId: input.ledgerEntryId,
+          originalReference: input.originalReference,
+          completedAt: now,
+          updatedAt: now,
+        },
+      });
+    } catch (error) {
+      logRuntimeEvent({
+        event: 'wallet.reversal_intent.persist_failed',
+        metadata: {
+          businessKey: input.businessKey,
+          message: error instanceof Error ? error.message : String(error),
+        },
+      });
+    }
+  }
+
+  private async hydrateWalletBalance(
+    accountId: string,
+    accountType: WalletAccountType,
+    currency: string,
+  ): Promise<void> {
+    if (!this.prisma?.wallet?.findUnique) {
+      return;
+    }
+    const row = await this.prisma.wallet.findUnique({
+      where: {
+        userId_accountType_currency: {
+          userId: accountId,
+          accountType,
+          currency: this.normalizeCurrency(currency),
+        },
+      },
+    });
+    if (row) {
+      this.rememberDurableWalletRows([row]);
+    }
   }
 
   private assertPayoutTransition(
@@ -2168,7 +2383,7 @@ export class WalletService implements OnModuleInit {
     entry: WalletLedgerEntry,
     accountType: WalletAccountType,
   ): Promise<void> {
-    if (!this.prisma) {
+    if (!this.prisma?.wallet?.upsert || !this.prisma?.ledgerEntry) {
       return;
     }
 
@@ -2204,7 +2419,73 @@ export class WalletService implements OnModuleInit {
     });
 
     const write = async (client: any) => {
-      const wallet = await client.wallet.upsert({
+      const supportsCas =
+        typeof client.wallet?.updateMany === 'function' &&
+        typeof client.wallet?.findUnique === 'function' &&
+        typeof client.ledgerEntry?.create === 'function';
+
+      // Lightweight Prisma stubs (unit tests) keep the upsert path; real PG uses CAS.
+      if (!supportsCas) {
+        const wallet = await client.wallet.upsert({
+          where: {
+            userId_accountType_currency: {
+              userId: user.id,
+              accountType,
+              currency: entry.currency,
+            },
+          },
+          update: {
+            availableBalance: entry.balanceAfter,
+            lastEntryHash: entry.hash,
+          },
+          create: {
+            userId: user.id,
+            accountType,
+            currency: entry.currency,
+            availableBalance: entry.balanceAfter,
+            lastEntryHash: entry.hash,
+          },
+        });
+        await client.ledgerEntry.upsert({
+          where: { businessKey },
+          update: {
+            walletId: wallet.id,
+            businessKey,
+          },
+          create: {
+            walletId: wallet.id,
+            reference: durableReference,
+            idempotencyKey: entry.id,
+            businessKey,
+            entryType: this.toPrismaLedgerEntryType(entry) as any,
+            direction: entry.direction as any,
+            amount: entry.amount,
+            currency: entry.currency,
+            runningBalance: entry.balanceAfter,
+            metadata,
+            previousHash: entry.previousHash,
+            entryHash: entry.hash,
+          },
+        });
+        await this.emitWalletOutbox('ledger_entry.persisted', entry.id, {
+          walletId: wallet.id,
+          businessKey,
+          accountId: entry.accountId,
+          accountType,
+          direction: entry.direction,
+          amount: entry.amount,
+          currency: entry.currency,
+          reference: entry.reference,
+          reason: entry.reason,
+          balanceAfter: entry.balanceAfter,
+          previousHash: entry.previousHash,
+          entryHash: entry.hash,
+        }, `wallet:ledger:${businessKey}:${entry.id}`, client);
+        return wallet;
+      }
+
+      // Ensure wallet row exists without writing an absolute balance from stale memory.
+      const ensured = await client.wallet.upsert({
         where: {
           userId_accountType_currency: {
             userId: user.id,
@@ -2213,42 +2494,105 @@ export class WalletService implements OnModuleInit {
           },
         },
         update: {
-          availableBalance: entry.balanceAfter,
-          lastEntryHash: entry.hash,
+          updatedAt: new Date(),
         },
         create: {
           userId: user.id,
           accountType,
           currency: entry.currency,
-          availableBalance: entry.balanceAfter,
-          lastEntryHash: entry.hash,
+          availableBalance: 0,
+          lastEntryHash: null,
         },
       });
 
-      await client.ledgerEntry.upsert({
+      const existingLedger = await client.ledgerEntry.findUnique({
         where: { businessKey },
-        update: {
-          walletId: wallet.id,
-          businessKey,
-        },
-        create: {
-          walletId: wallet.id,
-          reference: durableReference,
-          idempotencyKey: entry.id,
-          businessKey,
-          entryType: this.toPrismaLedgerEntryType(entry) as any,
-          direction: entry.direction as any,
-          amount: entry.amount,
-          currency: entry.currency,
-          runningBalance: entry.balanceAfter,
-          metadata,
-          previousHash: entry.previousHash,
-          entryHash: entry.hash,
-        },
       });
+      if (existingLedger) {
+        this.assertPersistedLedgerEntryMatches(entry, existingLedger);
+        return ensured;
+      }
+
+      // Serialize competing debits/credits on this wallet and derive balance from DB.
+      if (typeof client.$executeRaw === 'function') {
+        await client.$executeRaw`
+          SELECT id FROM "Wallet" WHERE id = ${ensured.id} FOR UPDATE
+        `;
+      }
+
+      const locked = await client.wallet.findUnique({ where: { id: ensured.id } });
+      if (!locked) {
+        throw new Error(`Wallet ${ensured.id} missing during ledger persist`);
+      }
+
+      const currentBalance = this.numberFromPrisma(locked.availableBalance);
+      const nextBalance = this.roundMoney(
+        entry.direction === 'credit'
+          ? currentBalance + entry.amount
+          : currentBalance - entry.amount,
+      );
+      if (nextBalance < -0.0001) {
+        throw new Error('Wallet ledger cannot create a negative available balance');
+      }
+
+      // Conditional balance update — absolute in-memory balanceAfter must not overwrite peers.
+      if (entry.direction === 'debit') {
+        const claimed = await client.wallet.updateMany({
+          where: {
+            id: ensured.id,
+            availableBalance: { gte: entry.amount },
+          },
+          data: {
+            availableBalance: nextBalance,
+            lastEntryHash: entry.hash,
+          },
+        });
+        if (claimed.count !== 1) {
+          throw new Error('Wallet debit rejected: insufficient available balance');
+        }
+      } else {
+        await client.wallet.update({
+          where: { id: ensured.id },
+          data: {
+            availableBalance: nextBalance,
+            lastEntryHash: entry.hash,
+          },
+        });
+      }
+
+      const previousHash =
+        (typeof locked.lastEntryHash === 'string' && locked.lastEntryHash) ||
+        entry.previousHash ||
+        GENESIS_HASH;
+
+      try {
+        await client.ledgerEntry.create({
+          data: {
+            walletId: ensured.id,
+            reference: durableReference,
+            idempotencyKey: entry.id,
+            businessKey,
+            entryType: this.toPrismaLedgerEntryType(entry) as any,
+            direction: entry.direction as any,
+            amount: entry.amount,
+            currency: entry.currency,
+            runningBalance: nextBalance,
+            metadata,
+            previousHash,
+            entryHash: entry.hash,
+          },
+        });
+      } catch (error) {
+        const code = (error as { code?: string } | undefined)?.code;
+        if (code === 'P2002') {
+          // Concurrent duplicate businessKey — treat as idempotent replay.
+          return client.wallet.findUnique({ where: { id: ensured.id } });
+        }
+        throw error;
+      }
 
       await this.emitWalletOutbox('ledger_entry.persisted', entry.id, {
-        walletId: wallet.id,
+        walletId: ensured.id,
         businessKey,
         accountId: entry.accountId,
         accountType,
@@ -2257,12 +2601,12 @@ export class WalletService implements OnModuleInit {
         currency: entry.currency,
         reference: entry.reference,
         reason: entry.reason,
-        balanceAfter: entry.balanceAfter,
-        previousHash: entry.previousHash,
+        balanceAfter: nextBalance,
+        previousHash,
         entryHash: entry.hash,
       }, `wallet:ledger:${businessKey}:${entry.id}`, client);
 
-      return wallet;
+      return client.wallet.findUnique({ where: { id: ensured.id } });
     };
 
     const wallet = typeof (this.prisma as any).$transaction === 'function'

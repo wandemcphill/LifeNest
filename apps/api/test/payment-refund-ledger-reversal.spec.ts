@@ -186,7 +186,7 @@ test('fresh WalletService instance replays durable reverseCredit by business key
     amount: 4000,
     currency: 'NGN',
     reference: 'LN-REV-RESTART',
-    reason: 'topup',
+    reason: 'manual_credit',
   });
   const first = await walletA.reverseCredit({
     accountId: 'cust-rev-restart',
@@ -208,7 +208,7 @@ test('fresh WalletService instance replays durable reverseCredit by business key
     amount: 2500,
     currency: 'NGN',
     reference: 'LN-REV-RESTART-SEED',
-    reason: 'topup',
+    reason: 'manual_credit',
   });
   const second = await walletB.reverseCredit({
     accountId: 'cust-rev-restart',
