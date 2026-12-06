@@ -30,18 +30,19 @@ const { PaymentService } = require('../src/modules/payments/payment.service') as
 const { createHmac } = require('node:crypto') as typeof import('node:crypto');
 
 function webhookMaterial(provider: string, payload: any) {
-  if (Buffer.isBuffer(payload) || typeof payload === 'string') {
-    return payload;
+  if (provider === 'korapay') {
+    let record = payload;
+    if (Buffer.isBuffer(payload) || typeof payload === 'string') {
+      record = JSON.parse(Buffer.isBuffer(payload) ? payload.toString('utf8') : payload);
+    }
+    if (!record || typeof record.data !== 'object' || !record.data || Array.isArray(record.data)) {
+      throw new Error('Korapay webhook fixture requires a data object');
+    }
+    return JSON.stringify(record.data);
   }
 
-  if (
-    provider === 'korapay' &&
-    payload &&
-    typeof payload.data === 'object' &&
-    payload.data &&
-    !Array.isArray(payload.data)
-  ) {
-    return JSON.stringify(payload.data);
+  if (Buffer.isBuffer(payload) || typeof payload === 'string') {
+    return payload;
   }
 
   return JSON.stringify(payload ?? {});
@@ -68,7 +69,7 @@ function signPaymentWebhook(input: any) {
       ? process.env.KORAPAY_WEBHOOK_SECRET ||
         process.env.KORAPAY_SECRET_KEY ||
         process.env.KORA_SECRET_KEY
-      : process.env.PAYSTACK_WEBHOOK_SECRET || process.env.PAYSTACK_SECRET_KEY);
+      : process.env.PAYSTACK_SECRET_KEY);
   if (!secret) {
     return input;
   }
@@ -85,8 +86,11 @@ function signPaymentWebhook(input: any) {
 }
 
 function installSignedPaymentWebhooks(service: { prototype: { processWebhook: Function } }) {
-  if (!process.env.PAYSTACK_WEBHOOK_SECRET && !process.env.PAYSTACK_SECRET_KEY) {
-    process.env.PAYSTACK_WEBHOOK_SECRET = 'test-paystack-webhook-secret';
+  if (!process.env.PAYSTACK_SECRET_KEY) {
+    process.env.PAYSTACK_SECRET_KEY = 'test-paystack-secret-key';
+  }
+  if (!process.env.PAYSTACK_WEBHOOK_SECRET) {
+    process.env.PAYSTACK_WEBHOOK_SECRET = 'whsec_test_paystack_webhook_secret';
   }
   if (
     !process.env.KORAPAY_WEBHOOK_SECRET &&

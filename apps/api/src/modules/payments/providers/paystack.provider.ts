@@ -35,7 +35,15 @@ export interface PaystackWebhookSignatureInput {
   readonly payload: Buffer | string | Record<string, unknown>;
   readonly signature?: string | string[];
   readonly secret: string;
+  /** Optional modern Paystack-Signature header (t=...,v1=whk_...:hex). */
+  readonly signedHeader?: string | string[];
+  /** Unix seconds used for timestamp skew checks (defaults to Date.now()/1000). */
+  readonly nowSeconds?: number;
+  /** Allowed skew for Paystack-Signature timestamps (defaults to 300s). */
+  readonly toleranceSeconds?: number;
 }
+
+const PAYSTACK_SIGNATURE_TOLERANCE_SECONDS = 300;
 
 export class PaystackProvider {
   constructor(private readonly options: PaystackProviderOptions = {}) {}
@@ -161,14 +169,109 @@ export class PaystackProvider {
     return createHmac('sha512', secret).update(this.serializePayload(payload)).digest('hex');
   }
 
+  /**
+   * Verifies either the modern `Paystack-Signature` header (preferred when present)
+   * or the legacy `x-paystack-signature` HMAC over the raw body.
+   *
+   * Modern signing uses the dedicated webhook signing secret (`whsec_...`).
+   * Legacy signing uses the API secret key and must not reuse `whsec_`.
+   */
   verifyWebhookSignature(input: PaystackWebhookSignatureInput): boolean {
-    const signature = this.normalizeSignature(input.signature);
+    const signedHeader = this.headerString(input.signedHeader);
+    if (signedHeader) {
+      return this.verifySignedHeader({
+        payload: input.payload,
+        header: signedHeader,
+        secret: input.secret,
+        nowSeconds: input.nowSeconds,
+        toleranceSeconds: input.toleranceSeconds,
+      });
+    }
 
-    if (!signature || !input.secret) {
+    const signature = this.normalizeSignature(input.signature);
+    if (!signature || !input.secret || input.secret.trim().startsWith('whsec_')) {
       return false;
     }
 
-    return this.safeCompare(signature, this.createWebhookSignature(input.payload, input.secret));
+    return this.safeCompareHex(
+      signature,
+      this.createWebhookSignature(input.payload, input.secret),
+    );
+  }
+
+  createSignedHeader(input: {
+    payload: PaystackWebhookSignatureInput['payload'];
+    secret: string;
+    timestampSeconds: number;
+    keyId?: string;
+  }): string {
+    const hex = this.createTimestampedSignature(
+      input.payload,
+      input.secret,
+      input.timestampSeconds,
+    );
+    const kid = (input.keyId || 'whk_test').trim() || 'whk_test';
+    return `t=${input.timestampSeconds},v1=${kid}:${hex}`;
+  }
+
+  private verifySignedHeader(input: {
+    payload: PaystackWebhookSignatureInput['payload'];
+    header: string;
+    secret: string;
+    nowSeconds?: number;
+    toleranceSeconds?: number;
+  }): boolean {
+    if (!input.secret?.trim()) {
+      return false;
+    }
+
+    let timestamp: number | null = null;
+    const signatures: string[] = [];
+    for (const part of input.header.split(',')) {
+      const separator = part.indexOf('=');
+      if (separator < 0) continue;
+      const key = part.slice(0, separator).trim();
+      const value = part.slice(separator + 1).trim();
+      if (key === 't') {
+        if (timestamp !== null || !/^[0-9]+$/.test(value)) {
+          return false;
+        }
+        timestamp = Number(value);
+      } else if (key === 'v1') {
+        const colon = value.indexOf(':');
+        const hex = colon >= 0 ? value.slice(colon + 1).trim() : value.trim();
+        if (/^[0-9a-f]{128}$/i.test(hex)) {
+          signatures.push(hex.toLowerCase());
+        }
+      }
+    }
+
+    if (timestamp === null || signatures.length === 0) {
+      return false;
+    }
+
+    const now = Number.isFinite(input.nowSeconds)
+      ? Number(input.nowSeconds)
+      : Math.floor(Date.now() / 1000);
+    const tolerance = Number.isFinite(input.toleranceSeconds)
+      ? Math.max(0, Number(input.toleranceSeconds))
+      : PAYSTACK_SIGNATURE_TOLERANCE_SECONDS;
+    if (Math.abs(now - timestamp) > tolerance) {
+      return false;
+    }
+
+    const expected = this.createTimestampedSignature(input.payload, input.secret, timestamp);
+    return signatures.some((candidate) => this.safeCompareHex(candidate, expected));
+  }
+
+  private createTimestampedSignature(
+    payload: PaystackWebhookSignatureInput['payload'],
+    secret: string,
+    timestampSeconds: number,
+  ): string {
+    const body = this.serializePayload(payload);
+    const prefix = `${timestampSeconds}.`;
+    return createHmac('sha512', secret).update(prefix).update(body).digest('hex');
   }
 
   private serializePayload(payload: PaystackWebhookSignatureInput['payload']): Buffer | string {
@@ -179,12 +282,18 @@ export class PaystackProvider {
     return JSON.stringify(payload);
   }
 
+  private headerString(value?: string | string[]): string | undefined {
+    const raw = Array.isArray(value) ? value[0] : value;
+    const text = typeof raw === 'string' ? raw.trim() : '';
+    return text || undefined;
+  }
+
   private normalizeSignature(signature?: string | string[]): string | undefined {
     const value = Array.isArray(signature) ? signature[0] : signature;
     return value ? value.trim().toLowerCase().replace(/^sha512=/, '') : undefined;
   }
 
-  private safeCompare(received: string, expected: string): boolean {
+  private safeCompareHex(received: string, expected: string): boolean {
     try {
       const receivedBuffer = Buffer.from(received, 'hex');
       const expectedBuffer = Buffer.from(expected, 'hex');

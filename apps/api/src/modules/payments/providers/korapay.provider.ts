@@ -172,17 +172,38 @@ export class KorapayProvider {
       return false;
     }
 
-    return this.safeCompare(signature, this.createWebhookSignature(input.payload, input.secret));
+    try {
+      return this.safeCompare(signature, this.createWebhookSignature(input.payload, input.secret));
+    } catch {
+      return false;
+    }
   }
 
   private serializeDataPayload(payload: KorapayWebhookSignatureInput['payload']): Buffer | string {
+    // Korapay signs only the JSON-serialized `data` object, never the full envelope.
     if (Buffer.isBuffer(payload) || typeof payload === 'string') {
-      return payload;
+      const parsed = this.parseJsonRecord(payload);
+      if (!parsed || !this.isRecord(parsed.data)) {
+        throw new Error('Korapay webhook payload must contain a JSON data object');
+      }
+      return JSON.stringify(parsed.data);
     }
 
-    const candidate = this.isRecord(payload.data) ? payload.data : payload;
+    if (!this.isRecord(payload.data)) {
+      throw new Error('Korapay webhook payload must contain a JSON data object');
+    }
 
-    return JSON.stringify(candidate);
+    return JSON.stringify(payload.data);
+  }
+
+  private parseJsonRecord(payload: Buffer | string): Record<string, unknown> | null {
+    try {
+      const text = Buffer.isBuffer(payload) ? payload.toString('utf8') : payload;
+      const parsed = JSON.parse(text);
+      return this.isRecord(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
   }
 
   private isRecord(value: unknown): value is Record<string, unknown> {
