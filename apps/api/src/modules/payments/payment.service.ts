@@ -3707,6 +3707,38 @@ export class PaymentService implements OnModuleInit {
     return { amount, currency };
   }
 
+  /**
+   * Protected/escrow handlers must return an explicit success signal.
+   * Vague or empty objects are treated as unsuccessful (fail closed).
+   */
+  private isSuccessfulProtectedReversalResult(
+    result: PaymentReversalAccountingResult | undefined,
+  ): boolean {
+    if (!result || typeof result !== 'object') {
+      return false;
+    }
+    const record = result as Record<string, unknown>;
+    if (record.ok === false || record.success === false || record.reversed === false) {
+      return false;
+    }
+    if (record.ok === true || record.success === true || record.reversed === true) {
+      return true;
+    }
+    if (record.completed === true) {
+      return true;
+    }
+    if (typeof record.reversedAmount === 'number') {
+      return true;
+    }
+    if (record.platform && typeof record.platform === 'object') {
+      return true;
+    }
+    if (record.recipient && typeof record.recipient === 'object') {
+      return true;
+    }
+    return false;
+  }
+
   private async reverseRefundAmount(
     transaction: PaymentTransaction,
     refund: PaymentRefundRecord,
@@ -3721,9 +3753,54 @@ export class PaymentService implements OnModuleInit {
     const reversalStatus: Extract<PaymentStatus, 'refunded' | 'reversed'> = 'refunded';
     const protectedTransactionId = this.metadataString(transaction.metadata?.protectedTransactionId);
     if (protectedTransactionId) {
-      const reversal = this.protectedReversalHandler
-        ? await this.protectedReversalHandler(transaction, reversalStatus)
-        : undefined;
+      // Fail closed: protected/escrow funds must never mark ledger reversal complete
+      // without an explicit successful handler result. Do not fall back to wallet debit.
+      if (!this.protectedReversalHandler) {
+        await this.recordRefundStatusConflict({
+          refund,
+          incomingStatus: refund.status,
+          eventId: `protected-reversal-missing:${refund.refundReference}`,
+          provider: refund.provider,
+          payload: { protectedTransactionId },
+          classification: 'wallet_reversal_failure',
+        });
+        throw new Error(
+          `Protected reversal handler is required for protectedTransactionId=${protectedTransactionId}`,
+        );
+      }
+
+      let reversal: PaymentReversalAccountingResult | undefined;
+      try {
+        reversal = await this.protectedReversalHandler(transaction, reversalStatus);
+      } catch (error) {
+        await this.recordRefundStatusConflict({
+          refund,
+          incomingStatus: refund.status,
+          eventId: `protected-reversal-error:${refund.refundReference}`,
+          provider: refund.provider,
+          payload: {
+            protectedTransactionId,
+            message: error instanceof Error ? error.message : String(error),
+          },
+          classification: 'wallet_reversal_failure',
+        });
+        throw error;
+      }
+
+      if (!this.isSuccessfulProtectedReversalResult(reversal)) {
+        await this.recordRefundStatusConflict({
+          refund,
+          incomingStatus: refund.status,
+          eventId: `protected-reversal-incomplete:${refund.refundReference}`,
+          provider: refund.provider,
+          payload: { protectedTransactionId, reversed: false },
+          classification: 'wallet_reversal_failure',
+        });
+        throw new Error(
+          `Protected reversal handler returned an unsuccessful result for ${protectedTransactionId}`,
+        );
+      }
+
       await this.markRefundLedgerReversalCompleted(refund);
       await this.emitPaymentOutbox(
         'protected_reversal.delegated',
@@ -3733,7 +3810,7 @@ export class PaymentService implements OnModuleInit {
           protectedTransactionId,
           reversalStatus,
           refundReference: refund.refundReference,
-          reversed: Boolean(reversal),
+          reversed: true,
         },
         `payment:${transaction.reference}:refund:${refund.refundReference}:protected_reversal`,
       );

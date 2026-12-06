@@ -1060,6 +1060,31 @@ model LedgerEntry {
   @@index([walletId, createdAt])
 }
 
+/// Durable wallet reversal operation identity (requested vs reversed vs shortfall).
+/// Keys by operation business key so partial shortfalls remain identifiable after restart.
+model WalletReversalIntent {
+  id               String   @id @default(uuid())
+  businessKey      String   @unique
+  accountId        String
+  accountType      String
+  currency         String   @default("NGN")
+  reference        String
+  reason           String
+  requestedAmount  Decimal  @db.Decimal(20, 2)
+  reversedAmount   Decimal  @db.Decimal(20, 2)
+  shortfallAmount  Decimal  @db.Decimal(20, 2)
+  status           String
+  ledgerEntryId    String?
+  originalReference String?
+  metadata         Json?
+  createdAt        DateTime @default(now())
+  completedAt      DateTime?
+  updatedAt        DateTime @updatedAt
+
+  @@index([accountId, currency, createdAt])
+  @@index([reference])
+}
+
 model Tip {
   id            String           @id @default(uuid())
   senderId      String
