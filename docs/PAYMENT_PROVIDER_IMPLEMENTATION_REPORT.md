@@ -29,7 +29,7 @@ No escrow/payment split math was changed.
 - Normalized response stores checkout URL, provider reference, request summary, and `providerExecution: "live"`.
 - Transaction verification is available through `GET /api/v1/charges/:reference`.
 - Refund creation is available through `POST /api/v1/refunds/initiate`.
-- Webhook signature verification remains HMAC-SHA256 over the provider `data` payload using `KORAPAY_WEBHOOK_SECRET`, `KORAPAY_SECRET_KEY`, or `KORA_SECRET_KEY`.
+- Webhook signature verification is HMAC-SHA256 over the provider `data` payload using the merchant secret (`KORAPAY_SECRET_KEY` / `KORA_SECRET_KEY`), with optional `KORAPAY_WEBHOOK_SECRET` only as an explicit alias.
 
 ## Flow coverage
 
