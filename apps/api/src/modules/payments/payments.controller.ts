@@ -1,12 +1,13 @@
-import { Body, Controller, ForbiddenException, Get, Headers, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Headers, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { canAdministerPlatform } from '../../common/auth/roles';
 import { Public } from '../../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/guards/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { PaymentProviderName, PaymentService, PaymentStatus, PaymentTransaction } from './payment.service';
+import { PaymentProviderName, PaymentService, PaymentStatus, PaymentTransaction, RefundStatus } from './payment.service';
 import { InitializePaymentDto } from './dto/initialize-payment.dto';
+import { InitiateRefundDto } from './dto/initiate-refund.dto';
 
 @Controller('payments')
 export class PaymentsController {
@@ -82,6 +83,53 @@ export class PaymentsController {
   @Get('reconciliation-reports/:reportId')
   getReconciliationReport(@Param('reportId') reportId: string) {
     return this.payments.getReconciliationReport(reportId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Post('refunds')
+  async initiateRefund(@Body() body: InitiateRefundDto, @CurrentUser() currentUser?: RequestUser) {
+    return this.payments.initiateRefund({
+      paymentReference: body.paymentReference,
+      idempotencyKey: body.idempotencyKey,
+      amount: body.amount,
+      reason: body.reason,
+      requestedByUserId: currentUser?.id,
+      metadata: body.metadata,
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Get('refunds')
+  listRefunds(
+    @Query('paymentReference') paymentReference?: string,
+    @Query('provider') provider?: PaymentProviderName,
+    @Query('status') status?: RefundStatus,
+  ) {
+    return this.payments.listRefunds({ paymentReference, provider, status });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Get('refunds/accounting/:paymentReference')
+  async getRefundAccounting(@Param('paymentReference') paymentReference: string) {
+    const accounting = await this.payments.getRefundAccounting(paymentReference);
+    if (!accounting) {
+      throw new NotFoundException(`Payment transaction ${paymentReference} not found`);
+    }
+    return accounting;
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Get('refunds/:refundReference')
+  async getRefund(@Param('refundReference') refundReference: string) {
+    const refund = await this.payments.getRefundResolved(refundReference);
+    if (!refund) {
+      throw new NotFoundException(`Refund ${refundReference} not found`);
+    }
+    return refund;
   }
 
   @Get(':reference')

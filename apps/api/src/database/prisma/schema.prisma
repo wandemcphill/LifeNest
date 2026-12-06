@@ -247,6 +247,13 @@ enum WebhookProcessingStatus {
   retryable
 }
 
+enum RefundStatus {
+  pending
+  processing
+  succeeded
+  failed
+}
+
 enum RoomType {
   broadcast_room
   support_room
@@ -1129,10 +1136,36 @@ model PaymentTransaction {
   verifiedAt  DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
+  refunds     PaymentRefund[]
 
   @@index([userId])
   @@index([walletId])
   @@index([status])
+}
+
+model PaymentRefund {
+  id                   String              @id @default(uuid())
+  refundReference      String              @unique
+  idempotencyKey       String              @unique
+  paymentReference     String
+  paymentTransactionId String?
+  paymentTransaction   PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: SetNull)
+  provider             PaymentProvider
+  amount               Decimal             @db.Decimal(20, 2)
+  currency             String              @default("NGN")
+  status               RefundStatus        @default(pending)
+  reason               String?
+  providerRefundId     String?
+  providerPayload      Json?
+  requestedByUserId    String?
+  failureReason        String?
+  metadata             Json?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  @@index([paymentReference])
+  @@index([status])
+  @@index([provider, createdAt])
 }
 
 model PaymentWebhookReceipt {
