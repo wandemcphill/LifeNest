@@ -173,11 +173,23 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
       settled: true,
     });
 
-    // Persist a genuinely stale createdAt in PostgreSQL (not only one in-memory map).
+    // Persist a genuinely stale createdAt in PostgreSQL (column + metadata snapshot),
+    // because hydrate prefers metadata.createdAt when the order snapshot is stored there.
     const staleCreatedAt = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    const persisted = await prisma.order.findUnique({ where: { id: order.id } });
+    const metadata =
+      persisted?.metadata && typeof persisted.metadata === 'object' && !Array.isArray(persisted.metadata)
+        ? { ...(persisted.metadata as Record<string, unknown>) }
+        : {};
     await prisma.order.update({
       where: { id: order.id },
-      data: { createdAt: staleCreatedAt },
+      data: {
+        createdAt: staleCreatedAt,
+        metadata: {
+          ...metadata,
+          createdAt: staleCreatedAt.toISOString(),
+        },
+      },
     });
 
     const serviceA = new StorefrontService(prisma as any);
