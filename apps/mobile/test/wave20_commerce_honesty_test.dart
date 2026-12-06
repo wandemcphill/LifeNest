@@ -138,10 +138,51 @@ void main() {
     // Order is created then cancelled when payment cannot start — no lasting paid order.
     expect(carts.checkouts, 1);
     expect(carts.cancels, 1);
+    expect(payments.providers, ['korapay']);
     expect(find.text('Payment unavailable'), findsWidgets);
     expect(find.textContaining('not placed'), findsOneWidget);
     expect(find.text('Payment paid'), findsNothing);
     expect(find.text('Wallet credit recorded'), findsNothing);
+  });
+
+  testWidgets('checkout sends the selected Paystack or Korapay provider code', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final carts = _Carts();
+    final payments = _ScriptedPayments(
+      PaymentIntentRecord.unavailable('Provider fixture blocked settlement.'),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MemberCheckoutScreen(
+          repository: carts,
+          payments: payments,
+          customerId: 'account-1',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('checkout-provider-korapay')), findsOneWidget);
+    expect(find.byKey(const ValueKey('checkout-provider-paystack')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('checkout-provider-paystack')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Place order'));
+    await tester.pumpAndSettle();
+    expect(payments.providers, ['paystack']);
+
+    await tester.tap(find.byKey(const ValueKey('checkout-provider-korapay')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Place order'));
+    await tester.pumpAndSettle();
+    expect(payments.providers, ['paystack', 'korapay']);
   });
 
   testWidgets('herbal catalog keeps pharmacy and demo products out', (
@@ -237,6 +278,7 @@ class _ScriptedPayments extends PaymentIntentRepository {
 
   final PaymentIntentRecord intent;
   int creates = 0;
+  final List<String> providers = <String>[];
 
   @override
   Future<PaymentIntentRecord> createIntent({
@@ -250,6 +292,7 @@ class _ScriptedPayments extends PaymentIntentRepository {
     Map<String, Object?>? metadata,
   }) async {
     creates += 1;
+    providers.add(provider);
     return intent;
   }
 }
