@@ -1166,6 +1166,7 @@ model PaymentRefund {
   @@index([paymentReference])
   @@index([status])
   @@index([provider, createdAt])
+  @@index([provider, providerRefundId])
 }
 
 model PaymentWebhookReceipt {

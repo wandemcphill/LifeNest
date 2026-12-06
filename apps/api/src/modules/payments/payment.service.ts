@@ -1989,6 +1989,7 @@ export class PaymentService implements OnModuleInit {
         `Refund amount exceeds remaining refundable balance (${accounting.remainingAmount})`,
       );
     }
+    this.assertProtectedRefundPolicy(transaction, amount, accounting.remainingAmount);
 
     const reason = `${input.reason || ''}`.trim() || undefined;
     const now = new Date().toISOString();
@@ -2077,6 +2078,7 @@ export class PaymentService implements OnModuleInit {
           `Refund amount exceeds remaining refundable balance (${remainingAmount})`,
         );
       }
+      this.assertProtectedRefundPolicy(transaction, amount, remainingAmount);
 
       const reason = `${input.reason || ''}`.trim() || undefined;
       const now = new Date();
@@ -2740,13 +2742,38 @@ export class PaymentService implements OnModuleInit {
     const transaction = paymentReference
       ? await this.getTransactionResolved(paymentReference)
       : undefined;
-    const refund = this.correlatePaymentRefund({
+    const correlationResult = await this.correlatePaymentRefundResolved({
       provider: input.provider,
       paymentReference,
       payload: input.payload,
     });
 
-    if (!refund) {
+    if (correlationResult.kind === 'ambiguous') {
+      await this.markWebhookFailed(input.receipt, new Error('refund_ambiguous'));
+      this.audit?.log({
+        action: 'payment.webhook.refund_ambiguous',
+        entityType: 'payment_webhook',
+        entityId: input.eventId,
+        metadata: {
+          ...input.correlation,
+          provider: input.provider,
+          paymentReference,
+          event: input.event,
+          refundOutcome: input.refundOutcome,
+          candidateCount: correlationResult.candidateCount,
+        },
+      });
+      return Object.freeze({
+        accepted: false,
+        duplicate: false,
+        reason: 'refund_ambiguous',
+        signature: input.signature,
+        receipt: input.receipt,
+        transaction,
+      });
+    }
+
+    if (correlationResult.kind !== 'matched') {
       await this.markWebhookFailed(input.receipt, new Error('refund_unknown'));
       this.audit?.log({
         action: 'payment.webhook.refund_unknown',
@@ -2769,6 +2796,8 @@ export class PaymentService implements OnModuleInit {
         transaction,
       });
     }
+
+    const refund = correlationResult.refund;
 
     if (refund.provider !== input.provider) {
       await this.markWebhookFailed(input.receipt, new Error('refund_provider_mismatch'));
@@ -2830,11 +2859,28 @@ export class PaymentService implements OnModuleInit {
 
     const providerRefundId =
       this.extractProviderRefundId(input.payload) ||
-      this.extractWebhookRefundReference(input.payload) ||
       refund.providerRefundId;
 
+    const desiredStatus: RefundStatus = input.refundOutcome;
+    const transitionAllowed = this.canApplyRefundStatus(refund.status, desiredStatus);
     let updated = refund;
-    if (input.refundOutcome === 'failed') {
+
+    if (!transitionAllowed && refund.status !== desiredStatus) {
+      this.recordRefundStatusConflict({
+        refund,
+        incomingStatus: desiredStatus,
+        eventId: input.eventId,
+        provider: input.provider,
+        payload: input.payload,
+      });
+      if (providerRefundId && !refund.providerRefundId) {
+        updated = this.replaceRefund(refund, {
+          providerRefundId,
+          providerPayload: input.payload,
+        });
+        await this.persistRefund(updated);
+      }
+    } else if (desiredStatus === 'failed' && transitionAllowed) {
       updated = this.replaceRefund(refund, {
         status: 'failed',
         failureReason:
@@ -2844,34 +2890,74 @@ export class PaymentService implements OnModuleInit {
         providerRefundId,
         providerPayload: input.payload,
       });
-    } else if (input.refundOutcome === 'processing') {
-      if (refund.status !== 'succeeded' && refund.status !== 'failed') {
-        updated = this.replaceRefund(refund, {
-          status: 'processing',
-          providerRefundId,
-          providerPayload: input.payload,
-        });
-      }
-    } else if (refund.status !== 'succeeded') {
+      await this.persistRefund(updated);
+    } else if (desiredStatus === 'processing' && transitionAllowed) {
       updated = this.replaceRefund(refund, {
-        status: 'succeeded',
-        failureReason: undefined,
+        status: 'processing',
         providerRefundId,
         providerPayload: input.payload,
       });
+      await this.persistRefund(updated);
+    } else if (desiredStatus === 'succeeded' && transitionAllowed) {
+      if (refund.status !== 'succeeded') {
+        updated = this.replaceRefund(refund, {
+          status: 'succeeded',
+          failureReason: undefined,
+          providerRefundId,
+          providerPayload: input.payload,
+        });
+      } else if (providerRefundId && !refund.providerRefundId) {
+        updated = this.replaceRefund(refund, {
+          providerRefundId,
+          providerPayload: input.payload,
+        });
+      } else {
+        updated = this.replaceRefund(refund, {
+          providerPayload: input.payload,
+        });
+      }
+      await this.persistRefund(updated);
     } else if (providerRefundId && !refund.providerRefundId) {
       updated = this.replaceRefund(refund, {
         providerRefundId,
         providerPayload: input.payload,
       });
+      await this.persistRefund(updated);
     }
-
-    await this.persistRefund(updated);
 
     let payment = transaction;
     let reversal: PaymentReversalAccountingResult | undefined;
-    if (input.refundOutcome === 'succeeded' && payment) {
-      reversal = await this.reverseRefundAmount(payment, updated);
+    if (
+      desiredStatus === 'succeeded' &&
+      transitionAllowed &&
+      updated.status === 'succeeded' &&
+      payment
+    ) {
+      if (this.isProtectedPayment(payment)) {
+        const accounting = this.buildRefundAccounting(payment);
+        // Option A: protected reversals only for full covered amount with no open pendings.
+        if (
+          accounting.pendingAmount > 0.0001 ||
+          accounting.succeededAmount + 0.0001 < payment.amount
+        ) {
+          this.audit?.log({
+            action: 'payment.refund.protected_partial_reversal_blocked',
+            entityType: 'payment_refund',
+            entityId: updated.id,
+            metadata: {
+              paymentReference: payment.reference,
+              refundReference: updated.refundReference,
+              succeededAmount: accounting.succeededAmount,
+              pendingAmount: accounting.pendingAmount,
+              paymentAmount: payment.amount,
+            },
+          });
+        } else {
+          reversal = await this.reverseRefundAmount(payment, updated);
+        }
+      } else {
+        reversal = await this.reverseRefundAmount(payment, updated);
+      }
       payment = (await this.maybeMarkPaymentFullyRefunded(payment)) || payment;
     }
 
@@ -2903,36 +2989,48 @@ export class PaymentService implements OnModuleInit {
     });
   }
 
-  private correlatePaymentRefund(input: {
+  private async correlatePaymentRefundResolved(input: {
     readonly provider: PaymentProviderName;
     readonly paymentReference?: string;
     readonly payload: Record<string, unknown>;
-  }): PaymentRefundRecord | undefined {
+  }): Promise<
+    | { readonly kind: 'matched'; readonly refund: PaymentRefundRecord }
+    | { readonly kind: 'unknown' }
+    | { readonly kind: 'ambiguous'; readonly candidateCount: number }
+  > {
     const providerRefundId = this.extractProviderRefundId(input.payload);
     const webhookRefundReference = this.extractWebhookRefundReference(input.payload);
 
     if (providerRefundId) {
-      const byProviderId = Array.from(this.refundsByReference.values()).find(
-        (refund) => refund.providerRefundId === providerRefundId,
-      );
+      const byProviderId =
+        Array.from(this.refundsByReference.values()).find(
+          (refund) =>
+            refund.provider === input.provider &&
+            refund.providerRefundId === providerRefundId,
+        ) ||
+        (await this.findPersistedRefundByProviderRefundId(input.provider, providerRefundId));
       if (byProviderId) {
-        return byProviderId;
+        this.storeRefund(byProviderId);
+        return { kind: 'matched', refund: byProviderId };
       }
     }
 
     if (webhookRefundReference) {
-      const byReference = this.refundsByReference.get(
-        this.normalizeReference(webhookRefundReference),
-      );
+      const normalizedRef = this.normalizeReference(webhookRefundReference);
+      const byReference =
+        this.refundsByReference.get(normalizedRef) ||
+        (await this.findPersistedRefundByReference(normalizedRef));
       if (byReference) {
-        return byReference;
+        this.storeRefund(byReference);
+        return { kind: 'matched', refund: byReference };
       }
     }
 
     if (!input.paymentReference) {
-      return undefined;
+      return { kind: 'unknown' };
     }
 
+    await this.hydrateRefundsForPayment(input.paymentReference);
     const candidates = this.listRefunds({
       paymentReference: input.paymentReference,
       provider: input.provider,
@@ -2941,6 +3039,7 @@ export class PaymentService implements OnModuleInit {
       input.payload,
       input.provider,
     );
+
     if (typeof amountCurrency.amount === 'number') {
       const amountMatches = candidates.filter(
         (refund) => this.roundMoney(refund.amount) === amountCurrency.amount,
@@ -2949,13 +3048,19 @@ export class PaymentService implements OnModuleInit {
         (refund) => refund.status === 'pending' || refund.status === 'processing',
       );
       if (openAmountMatches.length === 1) {
-        return openAmountMatches[0];
+        return { kind: 'matched', refund: openAmountMatches[0] };
+      }
+      if (openAmountMatches.length > 1) {
+        return { kind: 'ambiguous', candidateCount: openAmountMatches.length };
       }
       const succeededAmountMatches = amountMatches.filter(
         (refund) => refund.status === 'succeeded',
       );
       if (succeededAmountMatches.length === 1) {
-        return succeededAmountMatches[0];
+        return { kind: 'matched', refund: succeededAmountMatches[0] };
+      }
+      if (succeededAmountMatches.length > 1) {
+        return { kind: 'ambiguous', candidateCount: succeededAmountMatches.length };
       }
     }
 
@@ -2963,10 +3068,77 @@ export class PaymentService implements OnModuleInit {
       (refund) => refund.status === 'pending' || refund.status === 'processing',
     );
     if (open.length === 1) {
-      return open[0];
+      return { kind: 'matched', refund: open[0] };
+    }
+    if (open.length > 1) {
+      return { kind: 'ambiguous', candidateCount: open.length };
     }
 
-    return undefined;
+    return { kind: 'unknown' };
+  }
+
+  private canApplyRefundStatus(current: RefundStatus, next: RefundStatus): boolean {
+    if (current === next) {
+      return true;
+    }
+    // Terminal states are sticky; contradictory webhooks must not downgrade or reopen.
+    if (current === 'succeeded' || current === 'failed') {
+      return false;
+    }
+    if (current === 'pending') {
+      return next === 'processing' || next === 'succeeded' || next === 'failed';
+    }
+    if (current === 'processing') {
+      return next === 'succeeded' || next === 'failed';
+    }
+    return false;
+  }
+
+  private isProtectedPayment(transaction: PaymentTransaction): boolean {
+    return Boolean(
+      this.metadataString(transaction.metadata?.protectedTransactionId) ||
+        transaction.metadata?.protectedCheckout === true,
+    );
+  }
+
+  private assertProtectedRefundPolicy(
+    transaction: PaymentTransaction,
+    amount: number,
+    remainingAmount: number,
+  ): void {
+    if (!this.isProtectedPayment(transaction)) {
+      return;
+    }
+    // Option A: reject partial protected/escrow refunds before provider submission.
+    if (this.roundMoney(amount) !== this.roundMoney(remainingAmount)) {
+      throw new Error(
+        'Protected/escrow payments only allow a full remaining refund; partial protected refunds are not supported',
+      );
+    }
+  }
+
+  private recordRefundStatusConflict(input: {
+    readonly refund: PaymentRefundRecord;
+    readonly incomingStatus: RefundStatus;
+    readonly eventId: string;
+    readonly provider: PaymentProviderName;
+    readonly payload: Record<string, unknown>;
+  }): void {
+    this.audit?.log({
+      action: 'payment.refund.status_conflict',
+      entityType: 'payment_refund',
+      entityId: input.refund.id,
+      metadata: {
+        refundReference: input.refund.refundReference,
+        paymentReference: input.refund.paymentReference,
+        currentStatus: input.refund.status,
+        incomingStatus: input.incomingStatus,
+        provider: input.provider,
+        eventId: input.eventId,
+        providerRefundId:
+          this.extractProviderRefundId(input.payload) || input.refund.providerRefundId,
+      },
+    });
   }
 
   private extractWebhookRefundReference(payload: Record<string, unknown>): string | undefined {
@@ -2974,12 +3146,19 @@ export class PaymentService implements OnModuleInit {
       payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)
         ? (payload.data as Record<string, unknown>)
         : payload;
-    return (
+    const preferred =
       this.metadataString(data.refund_reference) ||
       this.metadataString(data.merchant_reference) ||
-      this.metadataString(data.reference) ||
-      this.metadataString(payload.refund_reference)
-    );
+      this.metadataString(payload.refund_reference);
+    if (preferred) {
+      return preferred;
+    }
+    const reference = this.metadataString(data.reference);
+    // Prefer merchant refund references; avoid treating original payment references as refund refs.
+    if (reference && /^LN-REFUND-/i.test(reference)) {
+      return reference;
+    }
+    return reference;
   }
 
   private extractRefundWebhookAmountCurrency(
@@ -3613,6 +3792,23 @@ export class PaymentService implements OnModuleInit {
     }
     const row = await this.prisma.paymentRefund.findUnique({
       where: { refundReference },
+    });
+    return row ? this.refundFromPrisma(row) : undefined;
+  }
+
+  private async findPersistedRefundByProviderRefundId(
+    provider: PaymentProviderName,
+    providerRefundId: string,
+  ): Promise<PaymentRefundRecord | undefined> {
+    if (!this.prisma?.paymentRefund?.findFirst) {
+      return undefined;
+    }
+    const row = await this.prisma.paymentRefund.findFirst({
+      where: {
+        provider: provider as any,
+        providerRefundId,
+      },
+      orderBy: { createdAt: 'asc' },
     });
     return row ? this.refundFromPrisma(row) : undefined;
   }
