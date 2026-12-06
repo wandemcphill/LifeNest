@@ -3569,12 +3569,20 @@ export class PaymentService implements OnModuleInit {
     transaction: PaymentTransaction,
     refund: PaymentRefundRecord,
   ): Promise<PaymentReversalAccountingResult | undefined> {
+    if (
+      refund.metadata?.ledgerReversalCompleted === true ||
+      this.metadataString(refund.metadata?.ledgerReversalCompleted) === 'true'
+    ) {
+      return undefined;
+    }
+
     const reversalStatus: Extract<PaymentStatus, 'refunded' | 'reversed'> = 'refunded';
     const protectedTransactionId = this.metadataString(transaction.metadata?.protectedTransactionId);
     if (protectedTransactionId) {
       const reversal = this.protectedReversalHandler
         ? await this.protectedReversalHandler(transaction, reversalStatus)
         : undefined;
+      await this.markRefundLedgerReversalCompleted(refund);
       await this.emitPaymentOutbox(
         'protected_reversal.delegated',
         transaction.id,
@@ -3622,6 +3630,10 @@ export class PaymentService implements OnModuleInit {
           paymentReversalStatus: reversalStatus,
         },
       });
+      await this.markRefundLedgerReversalCompleted(refund, {
+        reversalReference: reversal.reference,
+        ledgerEntryId: reversal.entry?.id,
+      });
       await this.emitPaymentOutbox(
         'wallet_topup.reversed',
         transaction.id,
@@ -3667,6 +3679,11 @@ export class PaymentService implements OnModuleInit {
         paymentReversalStatus: reversalStatus,
       },
     });
+    await this.markRefundLedgerReversalCompleted(refund, {
+      reversalReference: reversal.reversalReference,
+      platformLedgerEntryId: reversal.platformEntry?.id,
+      recipientLedgerEntryId: reversal.recipientEntry?.id,
+    });
     await this.emitPaymentOutbox(
       'settlement.reversed',
       transaction.id,
@@ -3687,6 +3704,29 @@ export class PaymentService implements OnModuleInit {
       `payment:${transaction.reference}:refund:${refund.refundReference}:settlement_reversed`,
     );
     return reversal;
+  }
+
+  private async markRefundLedgerReversalCompleted(
+    refund: PaymentRefundRecord,
+    details: Record<string, unknown> = {},
+  ): Promise<PaymentRefundRecord> {
+    const updated = this.withRefundSubmitMetadata(refund, {
+      ledgerReversalCompleted: true,
+      ledgerReversalCompletedAt: new Date().toISOString(),
+      ...details,
+    });
+    await this.persistRefund(updated);
+    await this.emitPaymentOutbox(
+      'refund.ledger_reversal_completed',
+      updated.id,
+      {
+        refundReference: updated.refundReference,
+        paymentReference: updated.paymentReference,
+        ...details,
+      },
+      `payment:refund:${updated.refundReference}:ledger_reversal_completed`,
+    );
+    return updated;
   }
 
   private async maybeMarkPaymentFullyRefunded(

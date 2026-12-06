@@ -553,9 +553,12 @@ export class WalletService implements OnModuleInit {
       reason,
       metadata,
     };
-    const existing = this.findEntryByBusinessKey(entryInput);
+    const existing =
+      this.findEntryByBusinessKey(entryInput) ||
+      (await this.findDurableLedgerEntryByBusinessKeyInput(entryInput));
 
     if (existing) {
+      this.rememberLedgerEntry(existing);
       this.assertSameLedgerEntry(existing, entryInput);
       await this.persistLedgerEntry(existing, existing.accountType);
       logRuntimeEvent({
@@ -618,9 +621,12 @@ export class WalletService implements OnModuleInit {
       return replayed;
     }
 
-    const existing = this.findEntryByBusinessKey(reversalKeyInput);
+    const existing =
+      this.findEntryByBusinessKey(reversalKeyInput) ||
+      (await this.findDurableLedgerEntryByBusinessKeyInput(reversalKeyInput));
 
     if (existing) {
+      this.rememberLedgerEntry(existing);
       const result = this.walletReversalResultFromEntry(existing, requestedAmount);
       this.reversalResults.set(reversalKey, result);
       return result;
@@ -1490,6 +1496,46 @@ export class WalletService implements OnModuleInit {
   }): WalletLedgerEntry | undefined {
     const businessKey = this.walletLedgerBusinessKey(input);
     return this.ledger.find((entry) => this.walletLedgerBusinessKey(entry) === businessKey);
+  }
+
+  private rememberLedgerEntry(entry: WalletLedgerEntry): void {
+    if (this.ledger.some((existing) => existing.id === entry.id)) {
+      return;
+    }
+    if (this.findEntryByBusinessKey(entry)) {
+      return;
+    }
+    this.ledger.push(entry);
+    this.balances.set(this.balanceKey(entry.accountId, entry.currency), {
+      accountId: entry.accountId,
+      accountType: entry.accountType,
+      currency: entry.currency,
+      availableBalance: entry.balanceAfter,
+      updatedAt: entry.createdAt,
+    });
+  }
+
+  private async findDurableLedgerEntryByBusinessKeyInput(input: {
+    readonly accountId: string;
+    readonly accountType: WalletAccountType;
+    readonly direction: WalletLedgerDirection;
+    readonly amount: number;
+    readonly currency: string;
+    readonly reference: string;
+    readonly reason: WalletLedgerReason;
+  }): Promise<WalletLedgerEntry | undefined> {
+    const businessKey = this.walletLedgerBusinessKey(input);
+    const row = await this.findPersistedLedgerEntryByBusinessKey(businessKey);
+    if (!row) {
+      return undefined;
+    }
+    const warnings: string[] = [];
+    const entry = this.ledgerEntryFromPrisma(row, this.ledger.length, warnings);
+    if (!entry) {
+      return undefined;
+    }
+    this.assertSameLedgerEntry(entry, input);
+    return entry;
   }
 
   private assertSameLedgerEntry(
