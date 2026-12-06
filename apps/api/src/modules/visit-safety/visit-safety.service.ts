@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -169,8 +169,7 @@ export class VisitSafetyService implements OnModuleInit {
     input: VisitSafetyLocationInput & { actorId?: string; metadata?: Record<string, unknown> } = {},
   ) {
     const session = this.requireSession(sessionId);
-    const actorId = input.actorId || session.participantId;
-
+    const actorId = this.requiredString(input.actorId, 'actorId');
     this.assertSessionActor(session, actorId);
 
     if (session.status === 'checked_in') {
@@ -203,8 +202,7 @@ export class VisitSafetyService implements OnModuleInit {
     input: VisitSafetyLocationInput & { actorId?: string; metadata?: Record<string, unknown> } = {},
   ) {
     const session = this.requireSession(sessionId);
-    const actorId = input.actorId || session.participantId;
-
+    const actorId = this.requiredString(input.actorId, 'actorId');
     this.assertSessionActor(session, actorId);
 
     if (session.status !== 'checked_in' && session.status !== 'suspicious') {
@@ -226,8 +224,7 @@ export class VisitSafetyService implements OnModuleInit {
     input: VisitSafetyLocationInput & { actorId?: string; metadata?: Record<string, unknown> } = {},
   ) {
     const session = this.requireSession(sessionId);
-    const actorId = input.actorId || session.participantId;
-
+    const actorId = this.requiredString(input.actorId, 'actorId');
     this.assertSessionActor(session, actorId);
 
     if (!session.checkedInAt) {
@@ -351,10 +348,15 @@ export class VisitSafetyService implements OnModuleInit {
   }
 
   listSessions(status?: VisitSafetySessionStatus, actorId?: string, actorRole?: string) {
+    const privileged = this.isPrivilegedRole(actorRole);
+    // Fail closed: unsigned callers must not receive the full session catalog.
+    if (!privileged && !`${actorId || ''}`.trim()) {
+      return Object.freeze([]);
+    }
     return Object.freeze(
       Array.from(this.sessions.values())
         .filter((session) => !status || session.status === status)
-        .filter((session) => this.isPrivilegedRole(actorRole) || !actorId || this.isSessionParticipant(session, actorId))
+        .filter((session) => privileged || this.isSessionParticipant(session, actorId))
         .map((session) => this.cloneSession(session)),
     );
   }
@@ -540,7 +542,8 @@ export class VisitSafetyService implements OnModuleInit {
       return;
     }
 
-    throw new ForbiddenException('Visit safety session is not available to this actor.');
+    // Same NotFound as a missing session so strangers cannot probe visit existence.
+    throw new NotFoundException('Visit safety session was not found.');
   }
 
   private assertSessionVisible(
@@ -552,7 +555,7 @@ export class VisitSafetyService implements OnModuleInit {
       return;
     }
 
-    throw new ForbiddenException('Visit safety session is not visible to this actor.');
+    throw new NotFoundException('Visit safety session was not found.');
   }
 
   private isSessionParticipant(session: VisitSafetySessionRecord, actorId?: string): boolean {
