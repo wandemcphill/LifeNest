@@ -18,7 +18,7 @@ No escrow/payment split math was changed.
 - Customer email, local reference, callback URL, and metadata are forwarded.
 - Normalized response stores authorization URL, access code, provider reference, request summary, and `providerExecution: "live"`.
 - Transaction verification is available through `GET /transaction/verify/:reference`.
-- Refund creation is available through `POST /refund`.
+- Refund creation is available through `POST /refund`, including the official merchant `reference` field for LifeNest `LN-REFUND-…` correlation, plus `GET /refund?reference=` lookup for submission recovery.
 - Webhook signature verification remains HMAC-SHA512 using `PAYSTACK_WEBHOOK_SECRET` or `PAYSTACK_SECRET_KEY`.
 
 ### Korapay
@@ -82,7 +82,7 @@ No escrow/payment split math was changed.
 - Sandbox provider certification was run via `npm run certify:payments:sandbox` (see `docs/SANDBOX_PAYMENT_PROVIDER_CERTIFICATION.md`): Paystack test initialize/verify/legacy webhook HMAC passed; Korapay blocked without sandbox secrets; modern Paystack `whsec_` header and public webhook delivery remain outstanding.
 - Default webhook URL generation depends on `PAYMENT_WEBHOOK_BASE_URL`, `PUBLIC_API_BASE_URL`, or `API_PUBLIC_URL`; deployment must ensure the value includes the externally routable API prefix used by provider dashboards.
 - Chargeback handling is state-machine ready and maps dispute/chargeback events to reversed, but provider-specific operational chargeback workflows still need live provider-event mapping during staging certification.
-- **Refund workflow status: orchestration + webhook lifecycle landed; live refund certification still outstanding.** Admin `POST /payments/refunds` creates durable `PaymentRefund` rows (idempotency, `LN-REFUND-…`, pending/processing/succeeded/failed). Inbound refund webhooks correlate to those rows (not substring-normalized into payment `refunded`); `refund.failed` cannot mark a payment refunded; success applies amount-scoped ledger reversal and marks the payment refunded only when succeeded refunds cover the full amount. Chargebacks/disputes still reverse at payment level. Paid webhooks also require `transaction.provider` to match the webhook URL provider. Do not treat live provider refunds as certified until sandbox/staging refund certification runs.
+- **Refund workflow status: orchestration + integrity hardening landed; live refund certification still outstanding.** Admin `POST /payments/refunds` creates durable `PaymentRefund` rows (idempotency, `LN-REFUND-…`, pending/processing/succeeded/failed). Refund status transitions are monotonic (succeeded/failed terminals cannot be downgraded by delayed webhooks; conflicts are audited). Webhook correlation is PostgreSQL-authoritative across instances. Provider submit claims use durable CAS + reconcile (no blind resubmit); Paystack merchant `reference` is sent. Idempotent retries return the original record even after the payment is fully refunded. Protected/escrow payments reject partial refunds (Option A). Wallet/settlement reversals are keyed by durable ledger business keys with `ledgerReversalCompleted` markers. Admin `GET /payments/refunds/unresolved` and `POST /payments/refunds/:ref/reconcile` support safe reconciliation only. Do not treat live provider refunds as certified until sandbox/staging refund certification runs.
 - Existing `/tips` and legacy `tip` purpose compatibility remains until backend/mobile aliases can migrate safely to durable Appreciation naming.
 
 ## References
