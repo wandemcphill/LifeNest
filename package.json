@@ -34,6 +34,7 @@
     "check:api": "node scripts/run-api-typecheck-if-available.mjs",
     "check:api:strict": "node scripts/run-api-typecheck-if-available.mjs --strict",
     "check:api:direct": "node scripts/run-api-direct-tests.mjs",
+    "certify:payments:sandbox": "node scripts/sandbox-payment-provider-certification.mjs",
     "check:flutter": "node scripts/run-flutter-analyze-if-available.mjs",
     "check:flutter:strict": "node scripts/run-flutter-analyze-if-available.mjs --strict",
     "check:mobile-ui": "node scripts/run-mobile-ui-checks.mjs",
