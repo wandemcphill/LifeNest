@@ -120,7 +120,11 @@ export class DirectMessagesService {
     const thread = await this.reuseOrCreate(participantIds, participantKey);
 
     if (body) {
-      await this.store.addMessage(thread.id, this.newMessage(thread.id, actorId, body));
+      const latest = latestMessage(thread.messages);
+      await this.store.addMessage(
+        thread.id,
+        this.newMessage(thread.id, actorId, body, latest),
+      );
     }
 
     return this.getThread({ id: actorId }, thread.id);
@@ -134,7 +138,7 @@ export class DirectMessagesService {
     const actorId = this.requireActor(actor);
     const thread = await this.requireParticipantThread(actorId, threadId);
     const body = this.requiredBody(input.body);
-    const message = this.newMessage(thread.id, actorId, body);
+    const message = this.newMessage(thread.id, actorId, body, latestMessage(thread.messages));
     await this.store.addMessage(thread.id, message);
 
     const sent = toMessageDto(message);
@@ -253,13 +257,21 @@ export class DirectMessagesService {
     return body;
   }
 
-  private newMessage(threadId: string, senderId: string, body: string): StoredDirectMessage {
+  private newMessage(
+    threadId: string,
+    senderId: string,
+    body: string,
+    previous?: StoredDirectMessage | null,
+  ): StoredDirectMessage {
+    const now = Date.now();
+    const previousMs = previous ? new Date(previous.createdAt).getTime() : Number.NaN;
+    const createdAtMs = Number.isFinite(previousMs) ? Math.max(now, previousMs + 1) : now;
     return {
       id: randomUUID(),
       threadId,
       senderId,
       body,
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(createdAtMs).toISOString(),
     };
   }
 }
