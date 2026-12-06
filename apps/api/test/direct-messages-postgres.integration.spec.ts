@@ -155,7 +155,10 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
       items: [{ productId: product.id, quantity: 1 }],
     });
     assert.equal(order.status, 'pending_payment');
-    assert.equal(service.listInventory(store.id).find((item) => item.id === product.id)?.reservedStock, 1);
+    assert.equal(
+      service.listInventory(store.id).find((item) => item.productId === product.id)?.reservedStock,
+      1,
+    );
 
     const stale = service.getOrder(order.id);
     (service as any).orders.set(
