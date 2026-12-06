@@ -38,10 +38,11 @@ export class CareCircleService {
     }
     if (patient.isMinor) {
       if (patient.guardianId !== actorId) {
-        throw new ForbiddenException('Only the registered guardian can authorize caregiver access for a minor.');
+        // Same response as a missing patient so strangers cannot probe dependent accounts.
+        throw new NotFoundException('Patient or caregiver account was not found.');
       }
     } else if (patientId !== actorId) {
-      throw new ForbiddenException('Only the patient can authorize caregiver access for an adult.');
+      throw new NotFoundException('Patient or caregiver account was not found.');
     }
     const existing = await this.prisma.caregiverAccessGrant.findUnique({
       where: { patientId_caregiverId: { patientId, caregiverId: caregiver.id } },
@@ -60,8 +61,10 @@ export class CareCircleService {
 
   async accept(caregiverId: string, grantId: string) {
     const grant = await this.prisma.caregiverAccessGrant.findUnique({ where: { id: grantId } });
-    if (!grant) throw new NotFoundException('Caregiver invitation was not found.');
-    if (grant.caregiverId !== caregiverId) throw new ForbiddenException('Only the invited caregiver can accept this invitation.');
+    // Unauthorized acceptors get the same NotFound as a missing id (no grant oracle).
+    if (!grant || grant.caregiverId !== caregiverId) {
+      throw new NotFoundException('Caregiver invitation was not found.');
+    }
     if (grant.status !== 'pending' || (grant.expiresAt && grant.expiresAt <= new Date())) {
       throw new BadRequestException('This invitation is no longer available.');
     }
@@ -74,9 +77,11 @@ export class CareCircleService {
 
   async revoke(actorId: string, grantId: string) {
     const grant = await this.prisma.caregiverAccessGrant.findUnique({ where: { id: grantId } });
-    if (!grant) throw new NotFoundException('Caregiver access was not found.');
-    if (grant.patientId !== actorId && grant.caregiverId !== actorId && grant.invitedById !== actorId) {
-      throw new ForbiddenException('Only the patient or assigned caregiver can revoke this access.');
+    if (
+      !grant ||
+      (grant.patientId !== actorId && grant.caregiverId !== actorId && grant.invitedById !== actorId)
+    ) {
+      throw new NotFoundException('Caregiver access was not found.');
     }
     if (grant.status === 'revoked') return grant;
     const updated = await this.prisma.caregiverAccessGrant.update({
@@ -171,7 +176,14 @@ export class CareCircleService {
     }
     const existing = await this.prisma.careCircleTask.findUnique({ where: { id: taskId } });
     if (!existing) throw new NotFoundException('Care task was not found.');
-    await this.assertCanCoordinate(actorId, existing.patientId);
+    try {
+      await this.assertCanCoordinate(actorId, existing.patientId);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new NotFoundException('Care task was not found.');
+      }
+      throw error;
+    }
     const normalizedStatus = status as CareCircleTaskStatus;
     const completedAt = normalizedStatus === 'completed' ? (existing.completedAt || new Date()) : null;
     const task = await this.prisma.careCircleTask.update({
@@ -209,7 +221,14 @@ export class CareCircleService {
     if (patientId === actorId || (patient.isMinor && patient.guardianId === actorId)) {
       return;
     }
-    await this.assertPermission(patientId, actorId, 'care_coordination');
+    try {
+      await this.assertPermission(patientId, actorId, 'care_coordination');
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        throw new NotFoundException('Patient account was not found.');
+      }
+      throw error;
+    }
   }
 
   private normalizeTaskText(
@@ -244,7 +263,14 @@ export class CareCircleService {
     if (patientId === actorId || (patient.isMinor && patient.guardianId === actorId)) {
       return;
     }
-    await this.assertPermission(patientId, actorId, 'appointments');
+    try {
+      await this.assertPermission(patientId, actorId, 'appointments');
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        throw new NotFoundException('Patient account was not found.');
+      }
+      throw error;
+    }
   }
 
   async listAppointmentPatients(actorId: string) {

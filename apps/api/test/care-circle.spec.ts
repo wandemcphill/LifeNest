@@ -102,7 +102,8 @@ test('caregiver access starts pending and becomes active only after caregiver ac
   });
   assert.equal(invitation.status, 'pending');
   await assert.rejects(() => service.assertPermission('patient-1', 'caregiver-1', 'appointments'), ForbiddenException);
-  await assert.rejects(() => service.accept('intruder', invitation.id), ForbiddenException);
+  await assert.rejects(() => service.accept('intruder', invitation.id), NotFoundException);
+  await assert.rejects(() => service.accept('intruder', 'missing-grant'), NotFoundException);
   const accepted = await service.accept('caregiver-1', invitation.id);
   assert.equal(accepted.status, 'active');
   await service.assertPermission('patient-1', 'caregiver-1', 'appointments');
@@ -142,7 +143,11 @@ test('expired grants and unauthorized patient ids cannot escalate appointments p
   );
   await assert.rejects(
     () => service.assertAppointmentPermission('patient-1', 'intruder'),
-    ForbiddenException,
+    NotFoundException,
+  );
+  await assert.rejects(
+    () => service.assertAppointmentPermission('missing-patient', 'intruder'),
+    NotFoundException,
   );
 });
 
@@ -169,7 +174,7 @@ test('patients cannot grant access to themselves or use unsupported permissions'
   }), BadRequestException);
   await assert.rejects(() => service.invite('minor-1', {
     caregiverId: 'caregiver-1', permissions: ['appointments'],
-  }), ForbiddenException);
+  }), NotFoundException);
 });
 
 test('caregiver invitations can resolve an existing account by email', async () => {
@@ -193,13 +198,13 @@ test('care coordination tasks require a live care_coordination grant and support
   assert.equal(created.title, 'Arrange transport');
   assert.equal(created.status, 'open');
 
-  await assert.rejects(() => service.listTasks('caregiver-1', 'patient-1'), ForbiddenException);
+  await assert.rejects(() => service.listTasks('caregiver-1', 'patient-1'), NotFoundException);
   const invitation = await service.invite('patient-1', {
     caregiverId: 'caregiver-1',
     permissions: ['appointments'],
   });
   await service.accept('caregiver-1', invitation.id);
-  await assert.rejects(() => service.listTasks('caregiver-1', 'patient-1'), ForbiddenException);
+  await assert.rejects(() => service.listTasks('caregiver-1', 'patient-1'), NotFoundException);
 
   const coordinationInvitation = await service.invite('patient-1', {
     caregiverId: 'caregiver-1',
@@ -232,11 +237,26 @@ test('registered guardian can coordinate tasks for a minor but unrelated members
   assert.equal(task.patientId, 'minor-1');
   const guardianTasks = await service.listTasks('guardian-1', 'minor-1');
   assert.equal(guardianTasks.length, 1);
-  await assert.rejects(() => service.listTasks('caregiver-1', 'minor-1'), ForbiddenException);
+  await assert.rejects(() => service.listTasks('caregiver-1', 'minor-1'), NotFoundException);
   await assert.rejects(() => service.createTask('caregiver-1', {
     patientId: 'minor-1',
     title: 'Unapproved task',
-  }), ForbiddenException);
+  }), NotFoundException);
+});
+
+test('strangers cannot distinguish missing grants or tasks from unauthorized ones', async () => {
+  const { service } = fixture();
+  const invitation = await service.invite('patient-1', {
+    caregiverId: 'caregiver-1',
+    permissions: ['care_coordination'],
+  });
+  await service.accept('caregiver-1', invitation.id);
+  const task = await service.createTask('patient-1', { title: 'Private care task' });
+
+  await assert.rejects(() => service.revoke('intruder', invitation.id), NotFoundException);
+  await assert.rejects(() => service.revoke('intruder', 'missing-grant'), NotFoundException);
+  await assert.rejects(() => service.updateTaskStatus('intruder', task.id, 'completed'), NotFoundException);
+  await assert.rejects(() => service.updateTaskStatus('intruder', 'missing-task', 'completed'), NotFoundException);
 });
 
 test('care coordination tasks validate practical task fields and date values', async () => {
@@ -259,7 +279,7 @@ test('appointment authorization includes a registered guardian and appointment-s
   await service.assertAppointmentPermission('minor-1', 'guardian-1');
   await assert.rejects(
     () => service.assertAppointmentPermission('patient-1', 'guardian-1'),
-    ForbiddenException,
+    NotFoundException,
   );
 
   const guardianOptions = await service.listAppointmentPatients('guardian-1');
@@ -283,6 +303,6 @@ test('appointment authorization includes a registered guardian and appointment-s
   assert.equal(caregiverOptions[1].relationship, 'caregiver');
   await assert.rejects(
     () => service.assertAppointmentPermission('minor-1', 'caregiver-1'),
-    ForbiddenException,
+    NotFoundException,
   );
 });
