@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import Module = require('node:module');
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
@@ -274,6 +274,79 @@ test('PostgreSQL integration: refund reservation concurrency and recovery', {
     await prisma.paymentTransaction.deleteMany({
       where: { reference: { in: Object.values(refs) } },
     });
+    await prisma.$disconnect();
+  }
+});
+
+test('PostgreSQL integration: cross-instance refund webhook correlation', {
+  skip: !enabled,
+  timeout: 120_000,
+}, async () => {
+  assertDisposableDatabase();
+  process.env.PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || 'test-paystack-secret-key';
+  const prisma = new PrismaClient();
+  const suffix = randomUUID().slice(0, 8);
+  const paymentReference = `LN-REFUND-XINST-${suffix}`;
+  let refundId: string | undefined;
+
+  try {
+    await prisma.$connect();
+    await seedPaidPayment(prisma, { reference: paymentReference, amount: 7500 });
+
+    const instanceA = new PaymentService(undefined, prisma as any);
+    await instanceA.onModuleInit();
+    (instanceA as any).paystackProvider.createRefund = async (input: any) => ({
+      status: true,
+      data: { id: 88001, status: 'pending', reference: input.reference },
+    });
+    const created = await instanceA.initiateRefund({
+      paymentReference,
+      idempotencyKey: `xinst-${suffix}`,
+      amount: 2500,
+    });
+    refundId = created.id;
+
+    // Fresh instance with empty in-memory maps must correlate from PostgreSQL.
+    const instanceB = new PaymentService(undefined, prisma as any);
+    await instanceB.onModuleInit();
+    const payload = {
+      event: 'refund.processed',
+      data: {
+        id: 88001,
+        status: 'processed',
+        transaction_reference: paymentReference,
+        amount: 250000,
+        currency: 'NGN',
+        refund_reference: created.refundReference,
+      },
+    };
+    const signature = createHmac('sha512', process.env.PAYSTACK_SECRET_KEY!)
+      .update(JSON.stringify(payload))
+      .digest('hex');
+    const result = await instanceB.processWebhook({
+      provider: 'paystack',
+      eventId: `evt-xinst-${suffix}`,
+      event: 'refund.processed',
+      reference: paymentReference,
+      payload,
+      signature,
+      headers: { 'x-paystack-signature': signature },
+    });
+    assert.equal(result.accepted, true);
+    assert.equal(result.reason, undefined);
+    assert.equal(result.refund?.status, 'succeeded');
+    assert.equal(result.refund?.refundReference, created.refundReference);
+
+    const durable = await prisma.paymentRefund.findUnique({
+      where: { refundReference: created.refundReference },
+    });
+    assert.equal(durable?.status, 'succeeded');
+    assert.equal(String(durable?.providerRefundId), '88001');
+  } finally {
+    if (refundId) {
+      await prisma.paymentRefund.deleteMany({ where: { id: refundId } });
+    }
+    await prisma.paymentTransaction.deleteMany({ where: { reference: paymentReference } });
     await prisma.$disconnect();
   }
 });
