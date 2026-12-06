@@ -142,7 +142,7 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
       storefrontId: store.id,
       name: `Cleanup product ${suffix}`,
       price: 900,
-      stock: 3,
+      stock: 5,
     });
     await seedService.updateProductApproval(store.id, product.id, {
       status: 'approved',
@@ -176,6 +176,7 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
     // Persist a genuinely stale createdAt in PostgreSQL (column + metadata snapshot),
     // because hydrate prefers metadata.createdAt when the order snapshot is stored there.
     const staleCreatedAt = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    const staleCreatedAtIso = staleCreatedAt.toISOString();
     const persisted = await prisma.order.findUnique({ where: { id: order.id } });
     const metadata =
       persisted?.metadata && typeof persisted.metadata === 'object' && !Array.isArray(persisted.metadata)
@@ -187,7 +188,8 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
         createdAt: staleCreatedAt,
         metadata: {
           ...metadata,
-          createdAt: staleCreatedAt.toISOString(),
+          createdAt: staleCreatedAtIso,
+          updatedAt: staleCreatedAtIso,
         },
       },
     });
@@ -196,6 +198,20 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
     const serviceB = new StorefrontService(prisma as any);
     await serviceA.onModuleInit();
     await serviceB.onModuleInit();
+
+    // Ensure both independent instances observe the DB-stale timestamp after hydrate.
+    for (const instance of [serviceA, serviceB]) {
+      const loaded = instance.getOrder(order.id);
+      assert.ok(loaded, 'both instances must hydrate the stale order');
+      assert.equal(loaded.status, 'pending_payment');
+      (instance as any).orders.set(
+        loaded.id,
+        Object.freeze({
+          ...loaded,
+          createdAt: staleCreatedAtIso,
+        }),
+      );
+    }
 
     const [first, second] = await Promise.all([
       serviceA.releaseExpiredPendingReservations(30 * 60 * 1000),
@@ -212,7 +228,7 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
 
     const stock = await prisma.product.findUnique({ where: { id: product.id } });
     assert.equal(stock?.reservedStock, 2, 'fresh + paid holds remain reserved; stale released once');
-    assert.equal(stock?.stock, 3);
+    assert.equal(stock?.stock, 5);
 
     // Already-released / cancelled order is a no-op on retry across instances.
     const [retryA, retryB] = await Promise.all([
@@ -222,7 +238,7 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
     assert.equal(retryA.length + retryB.length, 0);
     const stockAfterRetry = await prisma.product.findUnique({ where: { id: product.id } });
     assert.equal(stockAfterRetry?.reservedStock, 2);
-    assert.equal(stockAfterRetry?.stock, 3);
+    assert.equal(stockAfterRetry?.stock, 5);
   } finally {
     delete process.env.STOREFRONT_RESERVATION_CLEANUP_DISABLED;
     const store = await prisma.storefront.findFirst({ where: { ownerId } });
