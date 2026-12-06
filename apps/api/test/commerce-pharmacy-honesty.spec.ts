@@ -562,3 +562,206 @@ test('prescription fulfill requires pharmacist owner at the controller boundary'
   );
   assert.equal(service.getOrder(order.id).status, 'processing');
 });
+
+function approvedPharmacyRecord(overrides: Record<string, unknown> = {}) {
+  return {
+    status: 'approved',
+    verificationStatus: 'approved',
+    discoveryEligible: true,
+    premisesLicense: 'PL-1',
+    superintendentPharmacistLicense: 'SPL-1',
+    nafdacRegistrationNumbers: ['NAFDAC-1'],
+    suspendedAt: null,
+    revokedAt: null,
+    invalidatedAt: null,
+    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    updatedAt: new Date(),
+    createdAt: new Date(),
+    ...overrides,
+  };
+}
+
+async function pharmacyCheckoutService(record: Record<string, unknown>) {
+  const service = new StorefrontService();
+  const store = await service.createStorefront({
+    ownerId: 'owner-1',
+    name: 'Verified Pharmacy',
+    type: 'pharmacy',
+  });
+  const product = await service.addProduct({
+    storefrontId: store.id,
+    name: 'OTC medicine',
+    price: 100,
+    stock: 5,
+    nafdacRegistrationNumber: 'NAFDAC-1',
+  });
+  await service.updateProductApproval(store.id, product.id, {
+    status: 'approved',
+    reviewerId: 'admin-1',
+  });
+
+  let reservedStock = product.reservedStock;
+  const tx = {
+    product: {
+      async findUnique() {
+        return {
+          id: product.id,
+          storefrontId: store.id,
+          stock: product.stock,
+          reservedStock,
+          approved: true,
+          currency: 'NGN',
+          name: product.name,
+          metadata: {
+            requiresNafdacVerification: true,
+            requiresPrescription: false,
+            nafdacRegistrationNumber: 'NAFDAC-1',
+            active: true,
+          },
+        };
+      },
+      async updateMany() {
+        reservedStock += 1;
+        return { count: 1 };
+      },
+    },
+    storefront: {
+      async findUnique() {
+        return { ownerId: 'owner-1', metadata: { type: 'pharmacy' } };
+      },
+    },
+    pharmacyLegitimacyRecord: {
+      async findFirst() {
+        return record;
+      },
+    },
+    order: {
+      async create() {
+        return {};
+      },
+    },
+    prescriptionDispenseReservation: {
+      async create() {
+        return {};
+      },
+    },
+  };
+
+  (service as any).prisma = {
+    order: { create: async () => ({}) },
+    async $transaction(work: (client: typeof tx) => Promise<void>) {
+      const reservedBefore = reservedStock;
+      try {
+        await work(tx);
+      } catch (error) {
+        reservedStock = reservedBefore;
+        throw error;
+      }
+    },
+  };
+
+  return { service, store, product };
+}
+
+test('pharmacy checkout fails closed for suspended, revoked, and expired verification', async () => {
+  const cases = [
+    { label: 'suspended', record: approvedPharmacyRecord({ suspendedAt: new Date() }) },
+    { label: 'revoked', record: approvedPharmacyRecord({ revokedAt: new Date() }) },
+    {
+      label: 'expired',
+      record: approvedPharmacyRecord({ expiresAt: new Date(Date.now() - 60_000) }),
+    },
+  ] as const;
+
+  for (const entry of cases) {
+    const { service, store, product } = await pharmacyCheckoutService(entry.record);
+    await assert.rejects(
+      () =>
+        service.createOrder({
+          storefrontId: store.id,
+          customerId: 'buyer-1',
+          items: [{ productId: product.id, quantity: 1 }],
+        }),
+      /does not have current approved verification/,
+      `expected ${entry.label} pharmacy checkout to fail closed`,
+    );
+    assert.equal(service.listOrders(store.id).length, 0);
+    assert.equal(service.listInventory(store.id)[0]?.reservedStock, 0);
+  }
+});
+
+test('prescription dispense fails closed when pharmacy verification lapses', async () => {
+  const rows = hydratedRows('processing');
+  let stock = 5;
+  let reservedStock = 1;
+  const tx = {
+    product: {
+      async updateMany() {
+        stock -= 1;
+        reservedStock -= 1;
+        return { count: 1 };
+      },
+      async findUnique() {
+        return { id: 'med-1', stock, reservedStock };
+      },
+    },
+    prescriptionDispenseReservation: {
+      async findUnique() {
+        return { id: 'res-1', orderId: 'order-rx', prescriptionId: 'rx-1', status: 'reserved' };
+      },
+      async updateMany() {
+        return { count: 1 };
+      },
+    },
+    user: {
+      async findUnique() {
+        return { role: 'pharmacist' };
+      },
+    },
+    storefront: {
+      async findUnique() {
+        return { ownerId: 'owner-1', metadata: { type: 'pharmacy' } };
+      },
+    },
+    pharmacyLegitimacyRecord: {
+      async findFirst() {
+        return approvedPharmacyRecord({ suspendedAt: new Date() });
+      },
+    },
+    prescription: {
+      async findUnique() {
+        return { pharmacyFulfillment: {} };
+      },
+      async updateMany() {
+        return { count: 1 };
+      },
+    },
+    auditLog: { async create() { return {}; } },
+    order: { async updateMany() { return { count: 1 }; } },
+  };
+  const db = {
+    ...reader('processing'),
+    async $transaction(work: (client: typeof tx) => Promise<void>) {
+      const stockBefore = stock;
+      const reservedBefore = reservedStock;
+      try {
+        await work(tx);
+      } catch (error) {
+        stock = stockBefore;
+        reservedStock = reservedBefore;
+        throw error;
+      }
+    },
+  };
+  const service = new StorefrontService(db as any);
+  await service.onModuleInit();
+
+  await assert.rejects(
+    () => service.updateOrderStatus('order-rx', 'fulfilled', 'pharmacist-1', 'pharmacist'),
+    /Pharmacy verification is no longer current/,
+  );
+  assert.equal(stock, 5);
+  assert.equal(reservedStock, 1);
+  assert.equal(service.listOrders('pharm-1')[0]?.status, 'processing');
+  assert.equal(rows.products[0]?.reservedStock, 1);
+});

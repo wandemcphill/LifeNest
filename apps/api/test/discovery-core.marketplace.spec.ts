@@ -4,6 +4,13 @@ import test from 'node:test';
 
 const noopDecorator = () => undefined;
 const decoratorFactory = () => noopDecorator;
+class TestServiceUnavailableException extends Error {
+  constructor(message?: string) {
+    super(message);
+    this.name = 'ServiceUnavailableException';
+  }
+}
+
 const nestCommonStub = {
   Body: decoratorFactory,
   Controller: decoratorFactory,
@@ -14,6 +21,7 @@ const nestCommonStub = {
   Param: decoratorFactory,
   Post: decoratorFactory,
   Query: decoratorFactory,
+  ServiceUnavailableException: TestServiceUnavailableException,
   SetMetadata: decoratorFactory,
   createParamDecorator: () => decoratorFactory,
 };

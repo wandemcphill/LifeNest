@@ -279,7 +279,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         'Active rooms were not loaded from a durable source.',
                     failed: 'Active rooms could not be loaded.',
                     metricKey: 'admin-active-rooms',
-                    metricLabel: 'Process-local active rooms',
+                    metricLabel: 'Active rooms',
                     count: (rooms) =>
                         rooms.where((room) => room.id.trim().isNotEmpty).length,
                     copyKey: 'admin-copy-rooms',

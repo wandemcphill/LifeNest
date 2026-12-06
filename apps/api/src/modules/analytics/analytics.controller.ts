@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, ServiceUnavailableException } from '@nestjs/common';
 import {
   AnalyticsEntityType,
   AnalyticsEventFilter,
@@ -81,7 +81,9 @@ export class AnalyticsController {
   }
 
   @Get('active/rooms')
+  @Roles('admin', 'moderator')
   activeRooms(@Query('district') district?: string, @Query('limit') limit?: string) {
+    this.assertDurableActiveRankings();
     return this.analytics.activeRooms({
       district,
       limit: this.toPositiveInt(limit, 10),
@@ -89,11 +91,22 @@ export class AnalyticsController {
   }
 
   @Get('active/replays')
+  @Roles('admin', 'moderator')
   activeReplays(@Query('district') district?: string, @Query('limit') limit?: string) {
+    this.assertDurableActiveRankings();
     return this.analytics.activeReplays({
       district,
       limit: this.toPositiveInt(limit, 10),
     });
+  }
+
+  private assertDurableActiveRankings() {
+    if (`${process.env.LIFENEST_ANALYTICS_DURABLE || ''}`.trim() === '1') {
+      return;
+    }
+    throw new ServiceUnavailableException(
+      'Active room and replay rankings are unavailable without a durable analytics source.',
+    );
   }
 
   @Get('retention')
