@@ -674,6 +674,27 @@ export class WalletService implements OnModuleInit {
 
     // Prefer durable wallet balance when available so concurrent instances do not share stale memory.
     await this.hydrateWalletBalance(input.accountId, accountType, currency);
+
+    // Re-check durable intent/ledger after hydration so a concurrent winner is observed
+    // before we compute shortfall from a stale empty cache.
+    const intentAfterHydrate = await this.findDurableReversalIntent(reversalKey);
+    if (intentAfterHydrate) {
+      const result = this.walletReversalResultFromIntent(intentAfterHydrate, requestedAmount);
+      this.reversalResults.set(reversalKey, result);
+      return result;
+    }
+    const ledgerAfterHydrate = await this.findPersistedLedgerEntryByBusinessKey(reversalKey);
+    if (ledgerAfterHydrate) {
+      const warnings: string[] = [];
+      const entry = this.ledgerEntryFromPrisma(ledgerAfterHydrate, this.ledger.length, warnings);
+      if (entry) {
+        this.rememberLedgerEntry(entry);
+        const result = this.walletReversalResultFromEntry(entry, requestedAmount);
+        this.reversalResults.set(reversalKey, result);
+        return result;
+      }
+    }
+
     const balance = this.getBalanceRecord(input.accountId, accountType, currency);
     const reversibleAmount = this.roundMoney(Math.min(requestedAmount, balance.availableBalance));
     const shortfallAmount = this.roundMoney(requestedAmount - reversibleAmount);
