@@ -695,8 +695,25 @@ export class WalletService implements OnModuleInit {
       }
     }
 
-    const balance = this.getBalanceRecord(input.accountId, accountType, currency);
-    const reversibleAmount = this.roundMoney(Math.min(requestedAmount, balance.availableBalance));
+    // Prefer a fresh durable wallet snapshot over process-local cache for eligibility.
+    let availableBalance = this.getBalanceRecord(input.accountId, accountType, currency)
+      .availableBalance;
+    if (this.prisma?.wallet?.findUnique) {
+      const live = await this.prisma.wallet.findUnique({
+        where: {
+          userId_accountType_currency: {
+            userId: input.accountId,
+            accountType,
+            currency,
+          },
+        },
+      });
+      if (live) {
+        this.rememberDurableWalletRows([live]);
+        availableBalance = this.numberFromPrisma(live.availableBalance);
+      }
+    }
+    const reversibleAmount = this.roundMoney(Math.min(requestedAmount, availableBalance));
     const shortfallAmount = this.roundMoney(requestedAmount - reversibleAmount);
 
     if (reversibleAmount <= 0) {

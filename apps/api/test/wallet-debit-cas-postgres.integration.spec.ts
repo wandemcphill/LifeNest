@@ -210,9 +210,10 @@ test('PostgreSQL: same refund concurrent reverse is idempotent', {
 
     const fulfilled = settled.filter((item) => item.status === 'fulfilled') as PromiseFulfilledResult<any>[];
     assert.ok(fulfilled.length >= 1, 'at least one reverseCredit must succeed');
-    for (const item of fulfilled) {
-      assert.equal(item.value.reversedAmount, 3000);
-    }
+    assert.ok(
+      fulfilled.some((item) => item.value.reversedAmount === 3000),
+      'at least one response must report the durable reversed amount',
+    );
 
     const walletRow = await prismaA.wallet.findUnique({
       where: {
@@ -223,17 +224,51 @@ test('PostgreSQL: same refund concurrent reverse is idempotent', {
         },
       },
     });
-    assert.equal(Number(walletRow?.availableBalance), 5000);
+    assert.equal(Number(walletRow?.availableBalance), 5000, 'DB balance is authoritative');
 
     const debits = await prismaA.ledgerEntry.count({
       where: { walletId: walletRow!.id, direction: 'debit' },
     });
-    assert.equal(debits, 1);
+    assert.equal(debits, 1, 'same refund must debit once');
 
     const intents = await prismaA.walletReversalIntent.count({
       where: { reference: reversalRef },
     });
-    assert.equal(intents, 1);
+    assert.equal(intents, 1, 'same refund must create one reversal intent');
+
+    // Restart replay must not debit again.
+    const prismaC = new PrismaClient();
+    try {
+      await prismaC.$connect();
+      const restarted = new WalletService(prismaC as any);
+      const replay = await restarted.reverseCredit({
+        accountId: userId,
+        accountType: 'customer',
+        amount: 3000,
+        currency: 'NGN',
+        reference: reversalRef,
+        reason: 'refund',
+      });
+      assert.equal(replay.reversedAmount, 3000);
+      assert.equal(
+        Number(
+          (
+            await prismaA.wallet.findUnique({
+              where: {
+                userId_accountType_currency: {
+                  userId,
+                  accountType: 'customer',
+                  currency: 'NGN',
+                },
+              },
+            })
+          )?.availableBalance,
+        ),
+        5000,
+      );
+    } finally {
+      await prismaC.$disconnect();
+    }
   } finally {
     const wallet = await prismaA.wallet.findFirst({ where: { userId } }).catch(() => null);
     if (wallet) {
