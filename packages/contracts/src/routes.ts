@@ -377,6 +377,7 @@ export const API_ENDPOINTS = {
   messages: {
     inbox: API_ROUTES.messages,
     open: API_ROUTES.messages,
+    unreadCount: `${API_ROUTES.messages}/unread-count`,
     thread: `${API_ROUTES.messages}/:threadId`,
     markRead: `${API_ROUTES.messages}/:threadId/read`,
     send: `${API_ROUTES.messages}/:threadId/messages`,

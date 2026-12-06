@@ -172,6 +172,8 @@ test('direct messages stay inside the participant set and ignore a forged sender
   assert.ok(marked.lastReadAt);
   assert.equal((await messages.listInbox({ id: 'user-2' })).threads[0]?.unreadCount, 0);
   assert.equal((await messages.listInbox({ id: 'user-1' })).threads[0]?.unreadCount, 1);
+  assert.deepEqual(await messages.unreadTotal({ id: 'user-1' }), { unread: 1 });
+  assert.deepEqual(await messages.unreadTotal({ id: 'user-2' }), { unread: 0 });
 
   const outsider = { id: 'user-3' };
   await assert.rejects(
@@ -183,6 +185,32 @@ test('direct messages stay inside the participant set and ignore a forged sender
     (error: unknown) => error instanceof nestCommonStub.NotFoundException,
   );
   assert.deepEqual(await messages.listInbox(outsider), { threads: [] });
+  assert.deepEqual(await messages.unreadTotal(outsider), { unread: 0 });
+});
+
+test('unread total sums across threads for the signed-in participant only', async () => {
+  const messages = service();
+  const withTwo = await messages.openThread(
+    { id: 'user-1' },
+    { recipientId: 'user-2', body: 'Hello A' },
+  );
+  const withThree = await messages.openThread(
+    { id: 'user-1' },
+    { recipientId: 'user-3', body: 'Hello B' },
+  );
+  await messages.sendMessage({ id: 'user-2' }, withTwo.id, { body: 'Reply A1' });
+  await messages.sendMessage({ id: 'user-2' }, withTwo.id, { body: 'Reply A2' });
+  await messages.sendMessage({ id: 'user-3' }, withThree.id, { body: 'Reply B1' });
+
+  const inbox = await messages.listInbox({ id: 'user-1' });
+  const expected = inbox.threads.reduce((sum, thread) => sum + thread.unreadCount, 0);
+  assert.equal(expected, 3);
+  assert.deepEqual(await messages.unreadTotal({ id: 'user-1' }), { unread: expected });
+  assert.equal((await messages.listInbox({ id: 'user-2' })).threads.length, 1);
+
+  await messages.markRead({ id: 'user-1' }, withTwo.id);
+  assert.deepEqual(await messages.unreadTotal({ id: 'user-1' }), { unread: 1 });
+  assert.deepEqual(await messages.unreadTotal({ id: 'user-3' }), { unread: 1 });
 });
 
 test('opening the same participants reuses the thread and rejects empty text', async () => {

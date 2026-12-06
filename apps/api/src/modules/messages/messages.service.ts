@@ -84,6 +84,13 @@ export class DirectMessagesService {
     };
   }
 
+  async unreadTotal(actor?: DirectMessageActor | null): Promise<{ unread: number }> {
+    const inbox = await this.listInbox(actor);
+    return {
+      unread: inbox.threads.reduce((sum, thread) => sum + Math.max(0, thread.unreadCount || 0), 0),
+    };
+  }
+
   async getThread(
     actor: DirectMessageActor | null | undefined,
     threadId: string,
