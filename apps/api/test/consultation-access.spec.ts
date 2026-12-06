@@ -110,12 +110,13 @@ test('consultation reads and lifecycle stay with the patient or professional', a
   assert.equal((await controller.list(undefined, stranger as any)).length, 0);
   await assert.rejects(() => controller.list('patient-1', user('moderator-1', 'moderator') as any), TestForbiddenException);
   assert.equal((await controller.list('patient-1', user('admin-1', 'admin') as any)).length, 1);
-  await assert.rejects(() => controller.get(booking.id, user('moderator-1', 'moderator') as any), TestForbiddenException);
+  await assert.rejects(() => controller.get(booking.id, user('moderator-1', 'moderator') as any), TestNotFoundException);
   assert.equal((await controller.get(booking.id, user('admin-1', 'admin') as any)).id, booking.id);
-  await assert.rejects(() => controller.get(booking.id, stranger as any), TestForbiddenException);
-  await assert.rejects(() => controller.confirm(booking.id, stranger as any), TestForbiddenException);
-  await assert.rejects(() => controller.cancel(booking.id, 'no', stranger as any), TestForbiddenException);
-  await assert.rejects(() => controller.start(booking.id, stranger as any), TestForbiddenException);
+  await assert.rejects(() => controller.get(booking.id, stranger as any), TestNotFoundException);
+  await assert.rejects(() => controller.get('missing-booking', stranger as any), TestNotFoundException);
+  await assert.rejects(() => controller.confirm(booking.id, stranger as any), TestNotFoundException);
+  await assert.rejects(() => controller.cancel(booking.id, 'no', stranger as any), TestNotFoundException);
+  await assert.rejects(() => controller.start(booking.id, stranger as any), TestNotFoundException);
   await assert.rejects(() => controller.start(booking.id, patient as any), TestForbiddenException);
   assert.throws(() => controller.markPaid(booking.id), TestForbiddenException);
   assert.equal(consultations.getConsultation(booking.id)?.paymentStatus, 'pending');
@@ -252,6 +253,10 @@ test('appointment-granted caregivers can manage schedule only and receive redact
   assert.equal(viewed.paymentStatus, undefined);
   await assert.rejects(
     () => controller.cancel(booking.id, 'no', user('stranger') as any),
-    TestForbiddenException,
+    TestNotFoundException,
+  );
+  await assert.rejects(
+    () => controller.get('missing-booking', user('stranger') as any),
+    TestNotFoundException,
   );
 });

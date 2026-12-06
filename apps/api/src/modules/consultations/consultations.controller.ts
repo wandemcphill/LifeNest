@@ -676,18 +676,46 @@ export class ConsultationsController {
       return { booking, redacted: false };
     }
     if (options?.allowAppointmentCaregiver) {
-      await this.careCircle.assertAppointmentPermission(booking.patientId, currentUser.id);
-      return { booking, redacted: true };
+      try {
+        await this.careCircle.assertAppointmentPermission(booking.patientId, currentUser.id);
+        return { booking, redacted: true };
+      } catch (error) {
+        if (error instanceof ForbiddenException || error instanceof NotFoundException) {
+          throw new NotFoundException('Consultation was not found.');
+        }
+        throw error;
+      }
     }
-    throw new ForbiddenException('You do not have access to this clinical consultation.');
+    // Same NotFound as a missing id so strangers cannot probe clinical booking existence.
+    throw new NotFoundException('Consultation was not found.');
   }
 
   private async requireProfessionalBooking(id: string, currentUser?: RequestUser): Promise<ConsultationBooking> {
-    const access = await this.requireParticipantBooking(id, currentUser);
-    if (currentUser?.id !== access.booking.professionalId) {
+    this.assertSignedInConsultationActor(currentUser);
+    const booking = await this.consultations.getConsultationAuthoritative(id);
+    if (!booking) {
+      throw new NotFoundException('Consultation was not found.');
+    }
+    if (currentUser.id === booking.professionalId) {
+      return booking;
+    }
+
+    let knownScheduleActor =
+      currentUser.id === booking.patientId || canAdministerPlatform(currentUser.role);
+    if (!knownScheduleActor) {
+      try {
+        await this.careCircle.assertAppointmentPermission(booking.patientId, currentUser.id);
+        knownScheduleActor = true;
+      } catch (error) {
+        if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) {
+          throw error;
+        }
+      }
+    }
+    if (knownScheduleActor) {
       throw new ForbiddenException('Only the consultation provider can perform this clinical action.');
     }
-    return access.booking;
+    throw new NotFoundException('Consultation was not found.');
   }
 
   private async assertCanManageHold(holdId: string, currentUser?: RequestUser) {
