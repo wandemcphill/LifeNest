@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { RequiresConsent } from '../../common/decorators/requires-consent.decorator';
 import { Roles } from '../auth/guards/roles.decorator';
@@ -11,9 +11,10 @@ export class VisitSafetyController {
   @Post('sessions')
   @RequiresConsent('visit_safety_location')
   createSession(@Body() body: any = {}, @CurrentUser() currentUser?: RequestUser) {
+    const participantId = this.requireActorId(currentUser);
     return this.visitSafety.createSession({
       ...body,
-      participantId: currentUser?.id || body.participantId,
+      participantId,
       expectedDurationMinutes:
         body.expectedDurationMinutes === undefined
           ? undefined
@@ -61,7 +62,7 @@ export class VisitSafetyController {
   ) {
     return this.visitSafety.checkIn(id, {
       ...body,
-      actorId: currentUser?.id || body.actorId,
+      actorId: this.requireActorId(currentUser),
       latitude: body.latitude === undefined ? undefined : Number(body.latitude),
       longitude: body.longitude === undefined ? undefined : Number(body.longitude),
       accuracyMeters:
@@ -78,7 +79,7 @@ export class VisitSafetyController {
   ) {
     return this.visitSafety.logGps(id, {
       ...body,
-      actorId: currentUser?.id || body.actorId,
+      actorId: this.requireActorId(currentUser),
       latitude: body.latitude === undefined ? undefined : Number(body.latitude),
       longitude: body.longitude === undefined ? undefined : Number(body.longitude),
       accuracyMeters:
@@ -95,7 +96,7 @@ export class VisitSafetyController {
   ) {
     return this.visitSafety.checkOut(id, {
       ...body,
-      actorId: currentUser?.id || body.actorId,
+      actorId: this.requireActorId(currentUser),
       latitude: body.latitude === undefined ? undefined : Number(body.latitude),
       longitude: body.longitude === undefined ? undefined : Number(body.longitude),
       accuracyMeters:
@@ -112,7 +113,15 @@ export class VisitSafetyController {
   ) {
     return this.visitSafety.addAdminNote(id, {
       ...body,
-      actorId: currentUser?.id || body.actorId,
+      actorId: this.requireActorId(currentUser),
     });
+  }
+
+  private requireActorId(currentUser?: RequestUser): string {
+    const id = `${currentUser?.id || ''}`.trim();
+    if (!id) {
+      throw new ForbiddenException('Visit safety actions require a signed-in user.');
+    }
+    return id;
   }
 }

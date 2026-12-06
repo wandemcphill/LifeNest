@@ -1102,11 +1102,11 @@ test('visit safety GPS, admin notes, and participant visibility preserve privacy
 
   assert.throws(
     () => visitSafety.getSession(session.id, 'outsider-gps'),
-    /not visible/,
+    TestNotFoundException,
   );
   assert.throws(
     () => visitSafety.checkIn(session.id, { actorId: 'outsider-gps' }),
-    /not available/,
+    TestNotFoundException,
   );
 
   visitSafety.checkIn(session.id, {
