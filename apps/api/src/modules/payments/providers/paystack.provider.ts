@@ -141,6 +141,7 @@ export class PaystackProvider {
     readonly transaction: string;
     readonly amount?: number;
     readonly currency?: string;
+    readonly reference?: string;
     readonly customerNote?: string;
     readonly merchantNote?: string;
   }) {
@@ -151,6 +152,8 @@ export class PaystackProvider {
         ? { amount: this.toSubunitAmount(input.amount) }
         : {}),
       ...(input.currency ? { currency: input.currency.trim().toUpperCase() } : {}),
+      // Official Paystack Create Refund supports merchant `reference` (8–64 chars).
+      ...(input.reference ? { reference: input.reference.trim() } : {}),
       ...(input.customerNote ? { customer_note: input.customerNote } : {}),
       ...(input.merchantNote ? { merchant_note: input.merchantNote } : {}),
     };
@@ -161,6 +164,31 @@ export class PaystackProvider {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(requestBody),
+    });
+    return this.parseResponse(response);
+  }
+
+  /**
+   * Look up an existing refund by merchant reference or provider id.
+   * GET /refund?reference=… is the documented recovery path after a 409 conflict.
+   */
+  async fetchRefund(input: { readonly reference?: string; readonly id?: string | number }) {
+    const secretKey = this.secretKey();
+    const reference = input.reference?.trim();
+    const id = input.id != null ? String(input.id).trim() : '';
+    const url = reference
+      ? `${this.baseUrl()}/refund?reference=${encodeURIComponent(reference)}`
+      : id
+        ? `${this.baseUrl()}/refund/${encodeURIComponent(id)}`
+        : (() => {
+            throw new Error('Paystack refund lookup requires reference or id');
+          })();
+    const response = await this.fetchImpl()(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/json',
+      },
     });
     return this.parseResponse(response);
   }

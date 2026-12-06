@@ -331,6 +331,10 @@ interface ProviderClient {
     readonly customerNote?: string;
     readonly merchantNote?: string;
   }): Promise<Readonly<Record<string, unknown>>>;
+  fetchRefund?(input: {
+    readonly reference?: string;
+    readonly id?: string | number;
+  }): Promise<Readonly<Record<string, unknown>>>;
   verifyTransaction?(reference: string): Promise<unknown>;
 }
 
@@ -1855,6 +1859,7 @@ export class PaymentService implements OnModuleInit {
       throw new Error('Idempotency key is required');
     }
     this.assertRefundMetadata(input.metadata);
+    this.assertRefundPersistenceReady();
 
     const paymentReference = this.normalizeReference(input.paymentReference);
     if (!paymentReference) {
@@ -1867,6 +1872,20 @@ export class PaymentService implements OnModuleInit {
         : await this.reserveRefundInMemory(input, paymentReference, idempotencyKey);
 
     if (reserved.existing) {
+      // Idempotent retry: reconcile unresolved submissions; never blind-resubmit.
+      if (
+        reserved.refund.status === 'pending' ||
+        reserved.refund.status === 'processing'
+      ) {
+        const transaction =
+          reserved.transaction ||
+          (await this.getTransactionResolved(reserved.refund.paymentReference));
+        if (transaction) {
+          return this.cloneRefund(
+            await this.recoverReservedRefundSubmission(reserved.refund, transaction),
+          );
+        }
+      }
       return this.cloneRefund(reserved.refund);
     }
 
@@ -1915,6 +1934,18 @@ export class PaymentService implements OnModuleInit {
     );
   }
 
+  private assertRefundPersistenceReady(): void {
+    // Unit tests may run without Prisma. If Prisma is injected, reservation must be DB-authoritative.
+    if (!this.prisma) {
+      return;
+    }
+    if (!this.canReserveRefundInDatabase()) {
+      throw new ServiceUnavailableException(
+        'Authoritative refund persistence is unavailable',
+      );
+    }
+  }
+
   private assertRefundMetadata(metadata?: Record<string, unknown>): void {
     if (!metadata) {
       return;
@@ -1959,6 +1990,27 @@ export class PaymentService implements OnModuleInit {
     const existing =
       this.refundsByIdempotency.get(idempotencyKey) ||
       (await this.findPersistedRefundByIdempotency(idempotencyKey));
+    if (existing) {
+      this.assertIdempotentRefundMatch(existing, {
+        paymentReference,
+        amount: input.amount,
+        currency: existing.currency,
+      });
+      const existingTx =
+        (await this.getTransactionResolved(existing.paymentReference)) ||
+        (await this.getTransactionResolved(paymentReference));
+      if (!existingTx) {
+        throw new Error(`Payment transaction ${paymentReference} not found`);
+      }
+      this.assertIdempotentRefundMatch(existing, {
+        paymentReference: existingTx.reference,
+        amount: input.amount,
+        currency: existingTx.currency,
+      });
+      this.storeRefund(existing);
+      return { existing: true, refund: existing, transaction: existingTx };
+    }
+
     const transaction = await this.getTransactionResolved(paymentReference);
     if (!transaction) {
       throw new Error(`Payment transaction ${paymentReference} not found`);
@@ -1967,16 +2019,6 @@ export class PaymentService implements OnModuleInit {
       throw new Error(
         `Payment ${transaction.reference} is not refundable from status ${transaction.status}`,
       );
-    }
-
-    if (existing) {
-      this.assertIdempotentRefundMatch(existing, {
-        paymentReference: transaction.reference,
-        amount: input.amount,
-        currency: transaction.currency,
-      });
-      this.storeRefund(existing);
-      return { existing: true, refund: existing, transaction };
     }
 
     await this.hydrateRefundsForPayment(transaction.reference);
@@ -2027,6 +2069,32 @@ export class PaymentService implements OnModuleInit {
   }> {
     const prisma = this.prisma!;
     return prisma.$transaction(async (tx: any) => {
+      // Idempotency lookup first so retries succeed after the payment becomes refunded.
+      const existingRow = await tx.paymentRefund.findUnique({ where: { idempotencyKey } });
+      if (existingRow) {
+        const existing = this.refundFromPrisma(existingRow);
+        this.assertIdempotentRefundMatch(existing, {
+          paymentReference,
+          amount: input.amount,
+          currency: existing.currency,
+        });
+        const existingPaymentRow = await tx.paymentTransaction.findUnique({
+          where: { reference: existing.paymentReference },
+        });
+        if (!existingPaymentRow) {
+          throw new Error(`Payment transaction ${existing.paymentReference} not found`);
+        }
+        const existingTx = this.transactionFromPrisma(existingPaymentRow);
+        this.assertIdempotentRefundMatch(existing, {
+          paymentReference: existingTx.reference,
+          amount: input.amount,
+          currency: existingTx.currency,
+        });
+        this.transactions.set(existingTx.reference, existingTx);
+        this.storeRefund(existing);
+        return { existing: true, refund: existing, transaction: existingTx };
+      }
+
       await tx.$executeRaw`
         SELECT id FROM "PaymentTransaction"
         WHERE reference = ${paymentReference}
@@ -2045,18 +2113,6 @@ export class PaymentService implements OnModuleInit {
         throw new Error(
           `Payment ${transaction.reference} is not refundable from status ${transaction.status}`,
         );
-      }
-
-      const existingRow = await tx.paymentRefund.findUnique({ where: { idempotencyKey } });
-      if (existingRow) {
-        const existing = this.refundFromPrisma(existingRow);
-        this.assertIdempotentRefundMatch(existing, {
-          paymentReference: transaction.reference,
-          amount: input.amount,
-          currency: transaction.currency,
-        });
-        this.storeRefund(existing);
-        return { existing: true, refund: existing, transaction };
       }
 
       const openRows = await tx.paymentRefund.findMany({
@@ -2129,6 +2185,29 @@ export class PaymentService implements OnModuleInit {
     });
   }
 
+  private isProviderSubmitClaimed(refund: PaymentRefundRecord): boolean {
+    return (
+      this.metadataString(refund.metadata?.providerSubmitClaimed) === 'true' ||
+      refund.metadata?.providerSubmitClaimed === true
+    );
+  }
+
+  private withRefundSubmitMetadata(
+    refund: PaymentRefundRecord,
+    patch: Record<string, unknown>,
+  ): PaymentRefundRecord {
+    const updated = Object.freeze({
+      ...refund,
+      metadata: Object.freeze({
+        ...(refund.metadata || {}),
+        ...patch,
+      }),
+      updatedAt: new Date().toISOString(),
+    });
+    this.storeRefund(updated);
+    return updated;
+  }
+
   private async submitReservedRefundToProvider(
     refund: PaymentRefundRecord,
     transaction: PaymentTransaction,
@@ -2137,34 +2216,28 @@ export class PaymentService implements OnModuleInit {
     if (refund.status === 'succeeded' || refund.status === 'failed') {
       return refund;
     }
-    if (
-      this.metadataString(refund.metadata?.providerSubmitClaimed) === 'true' ||
-      refund.metadata?.providerSubmitClaimed === true
-    ) {
-      // Ambiguous prior submit — do not issue a second provider refund.
-      if (refund.status === 'pending') {
-        const processing = this.replaceRefund(refund, { status: 'processing' });
-        await this.persistRefund(processing);
-        return processing;
-      }
-      return refund;
+    if (this.isProviderSubmitClaimed(refund)) {
+      return this.recoverReservedRefundSubmission(refund, transaction);
     }
 
     const reason = `${reasonInput || refund.reason || ''}`.trim() || undefined;
+    const now = new Date();
+    const attemptCount =
+      Number(refund.metadata?.providerSubmitAttemptCount || 0) + 1;
     let claimed = this.replaceRefund(refund, {
       status: 'processing',
       providerPayload: {
         ...(refund.providerPayload || {}),
       },
     });
-    claimed = Object.freeze({
-      ...claimed,
-      metadata: Object.freeze({
-        ...(claimed.metadata || {}),
-        providerSubmitClaimed: true,
-      }),
+    claimed = this.withRefundSubmitMetadata(claimed, {
+      providerSubmitClaimed: true,
+      providerSubmitClaimedAt: now.toISOString(),
+      providerSubmitAttemptCount: attemptCount,
+      providerSubmitLeaseUntil: new Date(now.getTime() + 15 * 60_000).toISOString(),
+      providerSubmitMayHaveAccepted: false,
+      lastReconcileOutcome: undefined,
     });
-    this.storeRefund(claimed);
     await this.persistRefund(claimed);
 
     const providerClient = this.providerFor(transaction.provider);
@@ -2188,11 +2261,18 @@ export class PaymentService implements OnModuleInit {
         merchantNote: reason,
       });
       const nextStatus = this.refundStatusFromProviderPayload(providerPayload);
-      const updated = this.replaceRefund(claimed, {
+      let updated = this.replaceRefund(claimed, {
         status: nextStatus.status,
         failureReason: nextStatus.failureReason,
         providerPayload,
         providerRefundId: this.extractProviderRefundId(providerPayload),
+      });
+      updated = this.withRefundSubmitMetadata(updated, {
+        providerSubmitMayHaveAccepted: nextStatus.status !== 'failed',
+        providerSubmitLeaseUntil: undefined,
+        lastReconcileAt: new Date().toISOString(),
+        lastReconcileOutcome: nextStatus.status,
+        providerSubmitErrorClass: nextStatus.failureReason,
       });
       await this.persistRefund(updated);
       await this.emitPaymentOutbox(
@@ -2213,9 +2293,15 @@ export class PaymentService implements OnModuleInit {
       return updated;
     } catch (error) {
       if (this.isAmbiguousProviderRefundError(error)) {
-        const ambiguous = this.replaceRefund(claimed, {
+        let ambiguous = this.replaceRefund(claimed, {
           status: 'processing',
           failureReason: 'provider_response_ambiguous',
+        });
+        ambiguous = this.withRefundSubmitMetadata(ambiguous, {
+          providerSubmitMayHaveAccepted: true,
+          lastReconcileOutcome: 'ambiguous',
+          providerSubmitErrorClass: 'ambiguous_transport',
+          lastReconcileAt: new Date().toISOString(),
         });
         await this.persistRefund(ambiguous);
         return ambiguous;
@@ -2227,6 +2313,13 @@ export class PaymentService implements OnModuleInit {
         });
         await this.persistRefund(failed);
         throw error;
+      }
+      // Paystack returns 409 when the merchant reference already exists — reconcile, do not fail.
+      if (this.isProviderRefundConflictError(error)) {
+        return this.reconcileRefundSubmission(claimed, transaction, {
+          actorId: 'system',
+          reason: 'provider_reference_conflict',
+        });
       }
       const failed = this.replaceRefund(claimed, {
         status: 'failed',
@@ -2251,6 +2344,181 @@ export class PaymentService implements OnModuleInit {
     }
   }
 
+  private async recoverReservedRefundSubmission(
+    refund: PaymentRefundRecord,
+    transaction: PaymentTransaction,
+  ): Promise<PaymentRefundRecord> {
+    if (refund.status === 'succeeded' || refund.status === 'failed') {
+      return refund;
+    }
+    if (!this.isProviderSubmitClaimed(refund)) {
+      // Claimed never set — safe to submit once.
+      return this.submitReservedRefundToProvider(refund, transaction, refund.reason);
+    }
+    // Prior claim exists: reconcile only; never blind-resubmit.
+    return this.reconcileRefundSubmission(refund, transaction, {
+      actorId: 'system',
+      reason: 'idempotent_recovery',
+    });
+  }
+
+  async reconcileRefundSubmission(
+    refundOrReference: PaymentRefundRecord | string,
+    transactionHint?: PaymentTransaction,
+    options?: { readonly actorId?: string; readonly reason?: string },
+  ): Promise<PaymentRefundRecord> {
+    const refund =
+      typeof refundOrReference === 'string'
+        ? await this.getRefundResolved(refundOrReference)
+        : refundOrReference;
+    if (!refund) {
+      throw new Error('Refund not found for reconciliation');
+    }
+    if (refund.status === 'succeeded' || refund.status === 'failed') {
+      return this.cloneRefund(refund);
+    }
+
+    const transaction =
+      transactionHint ||
+      (await this.getTransactionResolved(refund.paymentReference));
+    if (!transaction) {
+      throw new Error(`Payment transaction ${refund.paymentReference} not found`);
+    }
+
+    const providerClient = this.providerFor(transaction.provider);
+    let lookupPayload: Readonly<Record<string, unknown>> | undefined;
+    let lookupOutcome: 'success' | 'failed' | 'pending' | 'unavailable' | 'not_found' =
+      'unavailable';
+
+    if (providerClient.fetchRefund) {
+      try {
+        lookupPayload = await providerClient.fetchRefund({
+          reference: refund.refundReference,
+          id: refund.providerRefundId,
+        });
+        const normalized = this.refundStatusFromProviderPayload(lookupPayload);
+        if (normalized.status === 'succeeded') {
+          lookupOutcome = 'success';
+        } else if (normalized.status === 'failed') {
+          lookupOutcome = 'failed';
+        } else {
+          lookupOutcome = 'pending';
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (/not found|404|no refund/i.test(message)) {
+          lookupOutcome = 'not_found';
+        } else {
+          lookupOutcome = 'unavailable';
+        }
+      }
+    }
+
+    let updated = refund;
+    if (lookupOutcome === 'success' && lookupPayload) {
+      const next = this.refundStatusFromProviderPayload(lookupPayload);
+      if (this.canApplyRefundStatus(refund.status, 'succeeded')) {
+        updated = this.replaceRefund(refund, {
+          status: 'succeeded',
+          failureReason: undefined,
+          providerPayload: lookupPayload,
+          providerRefundId:
+            this.extractProviderRefundId(lookupPayload) || refund.providerRefundId,
+        });
+      }
+      updated = this.withRefundSubmitMetadata(updated, {
+        lastReconcileAt: new Date().toISOString(),
+        lastReconcileOutcome: 'succeeded',
+        providerSubmitMayHaveAccepted: true,
+        providerSubmitLeaseUntil: undefined,
+        providerSubmitErrorClass: undefined,
+      });
+      await this.persistRefund(updated);
+      await this.reverseRefundAmount(transaction, updated);
+      await this.maybeMarkPaymentFullyRefunded(transaction);
+    } else if (lookupOutcome === 'failed' && lookupPayload) {
+      if (this.canApplyRefundStatus(refund.status, 'failed')) {
+        updated = this.replaceRefund(refund, {
+          status: 'failed',
+          failureReason:
+            this.refundStatusFromProviderPayload(lookupPayload).failureReason ||
+            'provider_refund_failed',
+          providerPayload: lookupPayload,
+          providerRefundId:
+            this.extractProviderRefundId(lookupPayload) || refund.providerRefundId,
+        });
+      }
+      updated = this.withRefundSubmitMetadata(updated, {
+        lastReconcileAt: new Date().toISOString(),
+        lastReconcileOutcome: 'failed',
+        providerSubmitLeaseUntil: undefined,
+      });
+      await this.persistRefund(updated);
+    } else {
+      // Keep reservation; expose reconciliation-required without resubmitting.
+      updated = this.replaceRefund(refund, {
+        status: 'processing',
+        failureReason:
+          lookupOutcome === 'not_found'
+            ? 'reconciliation_required_not_found'
+            : lookupOutcome === 'pending'
+              ? 'reconciliation_pending'
+              : 'reconciliation_required',
+      });
+      updated = this.withRefundSubmitMetadata(updated, {
+        lastReconcileAt: new Date().toISOString(),
+        lastReconcileOutcome: lookupOutcome,
+        providerSubmitMayHaveAccepted:
+          lookupOutcome === 'pending' ||
+          lookupOutcome === 'unavailable' ||
+          this.metadataString(refund.metadata?.providerSubmitMayHaveAccepted) === 'true' ||
+          refund.metadata?.providerSubmitMayHaveAccepted === true,
+      });
+      await this.persistRefund(updated);
+    }
+
+    this.audit?.log({
+      actorId: options?.actorId,
+      action: 'payment.refund.reconciled',
+      entityType: 'payment_refund',
+      entityId: updated.id,
+      metadata: {
+        refundReference: updated.refundReference,
+        paymentReference: updated.paymentReference,
+        status: updated.status,
+        lookupOutcome,
+        reason: options?.reason,
+        providerRefundId: updated.providerRefundId,
+      },
+    });
+    await this.emitPaymentOutbox(
+      'refund.reconciled',
+      updated.id,
+      {
+        refundReference: updated.refundReference,
+        paymentReference: updated.paymentReference,
+        status: updated.status,
+        lookupOutcome,
+        reason: options?.reason,
+      },
+      `payment:refund:${updated.refundReference}:reconciled:${lookupOutcome}`,
+    );
+    return this.cloneRefund(updated);
+  }
+
+  listUnresolvedRefunds(): PaymentRefundRecord[] {
+    return this.listRefunds().filter((refund) => {
+      if (refund.status !== 'pending' && refund.status !== 'processing') {
+        return false;
+      }
+      return (
+        this.isProviderSubmitClaimed(refund) ||
+        Boolean(refund.failureReason?.includes('reconcil')) ||
+        refund.failureReason === 'provider_response_ambiguous'
+      );
+    });
+  }
+
   private isAmbiguousProviderRefundError(error: unknown): boolean {
     if (!(error instanceof Error)) {
       return false;
@@ -2258,6 +2526,13 @@ export class PaymentService implements OnModuleInit {
     return /timeout|timed out|network|ECONNRESET|ECONNABORTED|socket hang up|fetch failed/i.test(
       error.message,
     );
+  }
+
+  private isProviderRefundConflictError(error: unknown): boolean {
+    if (!(error instanceof Error)) {
+      return false;
+    }
+    return /409|already exists|duplicate.*reference|refund with reference/i.test(error.message);
   }
 
   private async hydrateRefundsForPayment(paymentReference: string): Promise<void> {
