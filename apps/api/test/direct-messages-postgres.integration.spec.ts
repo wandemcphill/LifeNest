@@ -200,6 +200,10 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
     await serviceB.onModuleInit();
 
     // Ensure both independent instances observe the DB-stale timestamp after hydrate.
+    // Align updatedAt with the DB column so optimistic persistOrderStatus locks match.
+    const dbOrder = await prisma.order.findUnique({ where: { id: order.id } });
+    assert.ok(dbOrder);
+    const dbUpdatedAtIso = dbOrder.updatedAt.toISOString();
     for (const instance of [serviceA, serviceB]) {
       const loaded = instance.getOrder(order.id);
       assert.ok(loaded, 'both instances must hydrate the stale order');
@@ -209,6 +213,7 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
         Object.freeze({
           ...loaded,
           createdAt: staleCreatedAtIso,
+          updatedAt: dbUpdatedAtIso,
         }),
       );
     }
