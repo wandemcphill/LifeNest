@@ -945,10 +945,97 @@ export class PaymentService implements OnModuleInit {
     readonly secret?: string;
   }): WebhookSignatureVerification {
     const provider = this.assertAllowedProvider(input.provider);
+    const required = true;
+    const algorithm = provider === 'paystack' ? 'hmac-sha512' : 'hmac-sha256';
+    const payloadScope = provider === 'paystack' ? 'body' : 'data';
+
+    if (provider === 'paystack') {
+      const modernHeader =
+        this.headerValue(input.headers, 'paystack-signature') ||
+        this.headerValue(input.headers, 'Paystack-Signature');
+      const legacySignature =
+        input.signature || this.headerValue(input.headers, 'x-paystack-signature');
+      const modernSecret = (process.env.PAYSTACK_WEBHOOK_SECRET || '').trim();
+      const legacySecret = (process.env.PAYSTACK_SECRET_KEY || '').trim();
+
+      if (modernHeader) {
+        if (!modernSecret) {
+          return Object.freeze({
+            provider,
+            required,
+            verified: false,
+            signatureHeader: 'paystack-signature',
+            algorithm,
+            payloadScope,
+            checkedAt: new Date().toISOString(),
+            reason: 'secret_not_configured' as const,
+          });
+        }
+        const verified = this.paystackProvider.verifyWebhookSignature({
+          payload: input.payload,
+          signedHeader: modernHeader,
+          secret: modernSecret,
+        });
+        return Object.freeze({
+          provider,
+          required,
+          verified,
+          signatureHeader: 'paystack-signature',
+          algorithm,
+          payloadScope,
+          checkedAt: new Date().toISOString(),
+          reason: verified ? undefined : ('invalid_signature' as const),
+        });
+      }
+
+      // Legacy HMAC must use the API secret key, never a whsec_ signing secret.
+      const secret = (input.secret || legacySecret).trim();
+      if (!secret || secret.startsWith('whsec_')) {
+        return Object.freeze({
+          provider,
+          required,
+          verified: false,
+          signatureHeader: 'x-paystack-signature',
+          algorithm,
+          payloadScope,
+          checkedAt: new Date().toISOString(),
+          reason: 'secret_not_configured' as const,
+        });
+      }
+
+      if (!legacySignature) {
+        return Object.freeze({
+          provider,
+          required,
+          verified: false,
+          signatureHeader: 'x-paystack-signature',
+          algorithm,
+          payloadScope,
+          checkedAt: new Date().toISOString(),
+          reason: 'signature_missing' as const,
+        });
+      }
+
+      const verified = this.paystackProvider.verifyWebhookSignature({
+        payload: input.payload,
+        signature: legacySignature,
+        secret,
+      });
+      return Object.freeze({
+        provider,
+        required,
+        verified,
+        signatureHeader: 'x-paystack-signature',
+        algorithm,
+        payloadScope,
+        checkedAt: new Date().toISOString(),
+        reason: verified ? undefined : ('invalid_signature' as const),
+      });
+    }
+
     const signatureHeader = this.signatureHeaderFor(provider);
     const signature = input.signature || this.headerValue(input.headers, signatureHeader);
     const secret = input.secret || this.webhookSecretFor(provider);
-    const required = true;
 
     if (!secret) {
       return Object.freeze({
@@ -956,8 +1043,8 @@ export class PaymentService implements OnModuleInit {
         required,
         verified: false,
         signatureHeader,
-        algorithm: provider === 'paystack' ? 'hmac-sha512' : 'hmac-sha256',
-        payloadScope: provider === 'paystack' ? 'body' : 'data',
+        algorithm,
+        payloadScope,
         checkedAt: new Date().toISOString(),
         reason: 'secret_not_configured' as const,
       });
@@ -969,33 +1056,26 @@ export class PaymentService implements OnModuleInit {
         required,
         verified: false,
         signatureHeader,
-        algorithm: provider === 'paystack' ? 'hmac-sha512' : 'hmac-sha256',
-        payloadScope: provider === 'paystack' ? 'body' : 'data',
+        algorithm,
+        payloadScope,
         checkedAt: new Date().toISOString(),
         reason: 'signature_missing' as const,
       });
     }
 
-    const verified =
-      provider === 'paystack'
-        ? this.paystackProvider.verifyWebhookSignature({
-            payload: input.payload,
-            signature,
-            secret,
-          })
-        : this.korapayProvider.verifyWebhookSignature({
-            payload: input.payload,
-            signature,
-            secret,
-          });
+    const verified = this.korapayProvider.verifyWebhookSignature({
+      payload: input.payload,
+      signature,
+      secret,
+    });
 
     return Object.freeze({
       provider,
       required,
       verified,
       signatureHeader,
-      algorithm: provider === 'paystack' ? 'hmac-sha512' : 'hmac-sha256',
-      payloadScope: provider === 'paystack' ? 'body' : 'data',
+      algorithm,
+      payloadScope,
       checkedAt: new Date().toISOString(),
       reason: verified ? undefined : ('invalid_signature' as const),
     });
@@ -1670,7 +1750,11 @@ export class PaymentService implements OnModuleInit {
       return undefined;
     }
 
-    return `${explicit.replace(/\/+$/, '')}/payments/webhooks/${provider}`;
+    // Nest serves payments under the global `/api` prefix. Normalize so origin-only
+    // bases become `…/api/payments/webhooks/{provider}` without doubling `/api`.
+    const trimmed = explicit.trim().replace(/\/+$/, '');
+    const withApi = /\/api$/i.test(trimmed) ? trimmed : `${trimmed}/api`;
+    return `${withApi}/payments/webhooks/${provider}`;
   }
 
   private normalizeInitializeInput(input: number | InitializePaymentInput): InitializePaymentInput {
@@ -2877,7 +2961,13 @@ export class PaymentService implements OnModuleInit {
 
   private webhookSecretFor(provider: PaymentProviderName): string | undefined {
     if (provider === 'paystack') {
-      return process.env.PAYSTACK_WEBHOOK_SECRET || process.env.PAYSTACK_SECRET_KEY;
+      // Prefer dedicated signing secret for modern headers; callers that need the
+      // legacy API secret read PAYSTACK_SECRET_KEY directly.
+      return (
+        process.env.PAYSTACK_WEBHOOK_SECRET?.trim() ||
+        process.env.PAYSTACK_SECRET_KEY?.trim() ||
+        undefined
+      );
     }
 
     return (

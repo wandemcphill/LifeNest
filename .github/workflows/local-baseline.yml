@@ -143,6 +143,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: payment-webhook-inbox.spec.ts
 
+      - name: Paystack and Korapay webhook signature tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: paystack-korapay-webhook-signatures.spec.ts
+
       - name: Wave20 payments honesty tests
         run: node scripts/run-api-direct-tests.mjs
         env:
