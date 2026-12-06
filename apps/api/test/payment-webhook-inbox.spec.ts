@@ -462,14 +462,35 @@ test('payment state machine ignores regressions and allows explicit refund linea
   });
   assert.equal(payments.getTransaction('pay-monotonic')?.status, 'paid');
 
+  (payments as any).paystackProvider.createRefund = async (input: any) => ({
+    status: true,
+    data: { id: 42, status: 'pending', transaction: input.transaction },
+  });
+  const initiated = await payments.initiateRefund({
+    paymentReference: 'pay-monotonic',
+    idempotencyKey: 'monotonic-refund-1',
+  });
+  const refundPayload = {
+    event: 'refund.processed',
+    data: {
+      id: 42,
+      status: 'processed',
+      transaction_reference: 'pay-monotonic',
+      amount: 1000000,
+      currency: 'NGN',
+      refund_reference: initiated.refundReference,
+    },
+  };
   await payments.processWebhook({
     provider: 'paystack',
     eventId: 'evt-monotonic-refund',
     reference: 'pay-monotonic',
-    status: 'refunded',
-    payload: {},
+    event: 'refund.processed',
+    status: 'processed',
+    payload: refundPayload,
   });
   assert.equal(payments.getTransaction('pay-monotonic')?.status, 'refunded');
+  assert.equal((await payments.getRefundResolved(initiated.refundReference))?.status, 'succeeded');
 
   await payments.processWebhook({
     provider: 'paystack',
