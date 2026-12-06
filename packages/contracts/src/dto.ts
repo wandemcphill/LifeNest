@@ -38,6 +38,8 @@ import type {
   PaymentPurpose,
   PaymentRecipientType,
   PaymentStatus,
+  RefundReconciliationCaseStatus,
+  RefundStatus,
   PatientGroupSpecialization,
   EscrowDisputeSeverity,
   EscrowDisputeStatus,
@@ -1022,6 +1024,68 @@ export interface PaymentReconciliationReportDto {
   unmatchedProviderRecords: ReadonlyArray<PaymentReconciliationProviderRecordDto>;
   mismatches: ReadonlyArray<PaymentReconciliationMismatchDto>;
   records: ReadonlyArray<PaymentReconciliationReportRecordDto>;
+}
+
+export interface InitiateRefundDto {
+  paymentReference: string;
+  idempotencyKey: string;
+  amount?: number;
+  reason?: string;
+  metadata?: JsonObject;
+}
+
+export interface PaymentRefundDto {
+  id: string;
+  refundReference: string;
+  idempotencyKey: string;
+  paymentReference: string;
+  paymentTransactionId?: string;
+  provider: PaymentProvider;
+  amount: number;
+  currency: string;
+  status: RefundStatus;
+  reason?: string;
+  providerRefundId?: string;
+  providerPayload?: Readonly<JsonObject>;
+  requestedByUserId?: string;
+  failureReason?: string;
+  createdAt: string;
+  updatedAt: string;
+  metadata?: Readonly<JsonObject>;
+}
+
+export interface PaymentRefundReconciliationCaseDto {
+  id: string;
+  paymentReference: string;
+  refundReference: string;
+  provider: string;
+  previousStatus?: string;
+  incomingStatus?: string;
+  classification: string;
+  status: RefundReconciliationCaseStatus | string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** HTTP response for GET /payments/refunds/unresolved — never a bare array. */
+export interface UnresolvedRefundsResponseDto {
+  refunds: ReadonlyArray<PaymentRefundDto>;
+  reconciliationCases: ReadonlyArray<PaymentRefundReconciliationCaseDto>;
+}
+
+export interface ReconcileRefundInputDto {
+  allowAuthoritativeNotFoundRetry?: boolean;
+}
+
+export interface PaymentRefundAccountingDto {
+  paymentReference: string;
+  paymentAmount: number;
+  currency: string;
+  committedAmount: number;
+  succeededAmount: number;
+  pendingAmount: number;
+  remainingAmount: number;
+  refunds: ReadonlyArray<PaymentRefundDto>;
 }
 
 export interface AnalyticsEventDto {

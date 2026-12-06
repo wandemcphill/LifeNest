@@ -84,6 +84,11 @@ import type {
   ModerationCaseStatus,
   PaymentReconciliationInputDto,
   PaymentReconciliationReportDto,
+  PaymentRefundAccountingDto,
+  PaymentRefundDto,
+  InitiateRefundDto,
+  ReconcileRefundInputDto,
+  UnresolvedRefundsResponseDto,
   ProfessionalLicenseVerificationDto,
   ProtectedCheckoutInputDto,
   ProtectedTransactionDto,
@@ -1143,6 +1148,62 @@ export function createAdminFinanceApi(client = defaultAdminApiClient) {
           method: 'POST',
           body: input,
           timeoutMs: 30000,
+        },
+      );
+    },
+
+    listUnresolvedRefunds() {
+      return client.request<UnresolvedRefundsResponseDto>(API_ENDPOINTS.payments.refundsUnresolved, {
+        method: 'GET',
+        retry: true,
+      });
+    },
+
+    listRefunds(query: {
+      paymentReference?: string;
+      provider?: string;
+      status?: string;
+    } = {}) {
+      return client.request<ReadonlyArray<PaymentRefundDto>>(API_ENDPOINTS.payments.refunds, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+
+    getRefund(refundReference: string) {
+      return client.request<PaymentRefundDto | undefined>(
+        pathWithParams(API_ENDPOINTS.payments.refundDetail, { refundReference }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+
+    getRefundAccounting(paymentReference: string) {
+      return client.request<PaymentRefundAccountingDto | undefined>(
+        pathWithParams(API_ENDPOINTS.payments.refundAccounting, { paymentReference }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+
+    initiateRefund(input: InitiateRefundDto) {
+      return client.request<PaymentRefundDto, InitiateRefundDto>(API_ENDPOINTS.payments.refunds, {
+        method: 'POST',
+        body: input,
+      });
+    },
+
+    reconcileRefund(refundReference: string, input: ReconcileRefundInputDto = {}) {
+      return client.request<PaymentRefundDto, ReconcileRefundInputDto>(
+        pathWithParams(API_ENDPOINTS.payments.refundReconcile, { refundReference }),
+        {
+          method: 'POST',
+          body: input,
         },
       );
     },
