@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 export type StorefrontType = 'pharmacy' | 'hospital' | 'lab' | 'professional' | 'general';
@@ -310,12 +310,16 @@ interface RatingBucket {
 type StorefrontFollowers = Map<string, string>;
 
 @Injectable()
-export class StorefrontService implements OnModuleInit {
+export class StorefrontService implements OnModuleInit, OnModuleDestroy {
+  private reservationCleanupTimer?: NodeJS.Timeout;
+  private reservationCleanupRunning = false;
+
   constructor(
     private readonly prisma?: PrismaService,
   ) {}
 
   async onModuleInit(): Promise<void> {
+    this.startReservationCleanupScheduler();
     const db = this.prisma as any;
     if (!db?.storefront?.findMany) return;
     const [stores, products, follows, ratings, carts, orders] = await Promise.all([
@@ -447,6 +451,14 @@ export class StorefrontService implements OnModuleInit {
       this.orders.set(row.id, order);
     }
   }
+
+  onModuleDestroy(): void {
+    if (this.reservationCleanupTimer) {
+      clearInterval(this.reservationCleanupTimer);
+      this.reservationCleanupTimer = undefined;
+    }
+  }
+
   private readonly storefronts = new Map<string, StorefrontRecord>();
   private readonly products = new Map<string, StorefrontProduct>();
   private readonly followers = new Map<string, StorefrontFollowers>();
@@ -1220,21 +1232,113 @@ export class StorefrontService implements OnModuleInit {
 
   /**
    * Cancels unpaid orders older than maxAgeMs and releases reserved stock.
-   * Safe to call from a scheduler; no production side effects without being invoked.
+   * Safe for repeated/concurrent scheduler ticks: skips paid, fulfilled, already
+   * released, or non-pending orders and re-checks status before each cancel.
    */
   async releaseExpiredPendingReservations(maxAgeMs = 30 * 60 * 1000): Promise<ReadonlyArray<StorefrontOrder>> {
-    const cutoff = Date.now() - Math.max(60_000, maxAgeMs);
-    const expired = Array.from(this.orders.values()).filter(
-      (order) =>
-        order.status === 'pending_payment' &&
-        order.inventoryReservationStatus === 'reserved' &&
-        new Date(order.createdAt).getTime() <= cutoff,
-    );
-    const released: StorefrontOrder[] = [];
-    for (const order of expired) {
-      released.push(await this.commitOrderStatus(order.id, 'cancelled'));
+    if (this.reservationCleanupRunning) {
+      return Object.freeze([]);
     }
-    return Object.freeze(released.map((order) => this.cloneOrder(order)));
+    this.reservationCleanupRunning = true;
+    try {
+      const cutoff = Date.now() - Math.max(60_000, maxAgeMs);
+      const expired = Array.from(this.orders.values()).filter((order) =>
+        this.isExpiredPendingReservation(order, cutoff),
+      );
+      const released: StorefrontOrder[] = [];
+      for (const candidate of expired) {
+        const current = this.orders.get(candidate.id);
+        if (!current || !this.isExpiredPendingReservation(current, cutoff)) {
+          continue;
+        }
+        if (current.paymentSettled || current.status === 'paid' || current.status === 'fulfilled') {
+          continue;
+        }
+        try {
+          released.push(await this.commitOrderStatus(current.id, 'cancelled'));
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              service: 'lifenest-api',
+              event: 'storefront_reservation_cleanup_failed',
+              orderId: current.id,
+              error: error instanceof Error ? error.message : `${error || 'unknown'}`,
+            }),
+          );
+        }
+      }
+      if (released.length > 0) {
+        console.info(
+          JSON.stringify({
+            service: 'lifenest-api',
+            event: 'storefront_reservation_cleanup',
+            releasedCount: released.length,
+            orderIds: released.map((order) => order.id),
+          }),
+        );
+      }
+      return Object.freeze(released.map((order) => this.cloneOrder(order)));
+    } finally {
+      this.reservationCleanupRunning = false;
+    }
+  }
+
+  private startReservationCleanupScheduler(): void {
+    if (this.reservationCleanupDisabled()) {
+      return;
+    }
+    const intervalMs = this.positiveEnvNumber(
+      'STOREFRONT_RESERVATION_CLEANUP_INTERVAL_MS',
+      60_000,
+    );
+    const maxAgeMs = this.positiveEnvNumber(
+      'STOREFRONT_RESERVATION_MAX_AGE_MS',
+      30 * 60_000,
+    );
+    this.reservationCleanupTimer = setInterval(() => {
+      void this.releaseExpiredPendingReservations(maxAgeMs).catch((error) => {
+        console.error(
+          JSON.stringify({
+            service: 'lifenest-api',
+            event: 'storefront_reservation_cleanup_tick_failed',
+            error: error instanceof Error ? error.message : `${error || 'unknown'}`,
+          }),
+        );
+      });
+    }, intervalMs);
+    this.reservationCleanupTimer.unref?.();
+  }
+
+  private reservationCleanupDisabled(): boolean {
+    const raw = `${process.env.STOREFRONT_RESERVATION_CLEANUP_DISABLED || ''}`.trim().toLowerCase();
+    if (raw === '1' || raw === 'true' || raw === 'yes') {
+      return true;
+    }
+    // Keep disposable test processes free of background timers unless explicitly enabled.
+    if (`${process.env.NODE_ENV || ''}`.trim().toLowerCase() === 'test') {
+      const enable = `${process.env.STOREFRONT_RESERVATION_CLEANUP_ENABLE_IN_TEST || ''}`
+        .trim()
+        .toLowerCase();
+      return enable !== '1' && enable !== 'true' && enable !== 'yes';
+    }
+    return false;
+  }
+
+  private positiveEnvNumber(name: string, fallback: number): number {
+    const parsed = Number(`${process.env[name] || ''}`.trim());
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      return fallback;
+    }
+    return Math.floor(parsed);
+  }
+
+  private isExpiredPendingReservation(order: StorefrontOrder, cutoffMs: number): boolean {
+    return (
+      order.status === 'pending_payment' &&
+      order.inventoryReservationStatus === 'reserved' &&
+      order.paymentSettled !== true &&
+      new Date(order.createdAt).getTime() <= cutoffMs
+    );
   }
 
   async attachProtectedCheckoutMetadata(
