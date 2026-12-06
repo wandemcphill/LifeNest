@@ -79,7 +79,7 @@ No escrow/payment split math was changed.
 
 ## Remaining payment gaps
 
-- Live staging smoke tests with real Paystack and Korapay credentials were not run in this environment. The implementation is provider-backed in code and validated with mocked provider HTTP responses.
+- Sandbox provider certification was run via `npm run certify:payments:sandbox` (see `docs/SANDBOX_PAYMENT_PROVIDER_CERTIFICATION.md`): Paystack test initialize/verify/legacy webhook HMAC passed; Korapay blocked without sandbox secrets; modern Paystack `whsec_` header and public webhook delivery remain outstanding.
 - Default webhook URL generation depends on `PAYMENT_WEBHOOK_BASE_URL`, `PUBLIC_API_BASE_URL`, or `API_PUBLIC_URL`; deployment must ensure the value includes the externally routable API prefix used by provider dashboards.
 - Chargeback handling is state-machine ready and maps dispute/chargeback events to reversed, but provider-specific operational chargeback workflows still need live provider-event mapping during staging certification.
 - **Refund workflow status: adapter-only (outstanding).** Paystack and Korapay provider classes expose low-level `createRefund()` methods, and inbound refund/chargeback webhooks can move a paid transaction to `refunded`/`reversed` with ledger reversal. There is still no admin-authorized refund orchestration API (idempotency key, durable refund reference, pending/processing/success/failed states, partial-refund accounting, or controller entrypoint). Do not describe refunds as a complete product workflow until that orchestration lands.
