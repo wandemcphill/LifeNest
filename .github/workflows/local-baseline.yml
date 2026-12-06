@@ -253,3 +253,8 @@ jobs:
         run: node scripts/run-api-direct-tests.mjs
         env:
           API_DIRECT_TEST_FILTER: storefront-postgres.integration.spec.ts
+
+      - name: Direct message and reservation concurrency PostgreSQL tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: direct-messages-postgres.integration.spec.ts
