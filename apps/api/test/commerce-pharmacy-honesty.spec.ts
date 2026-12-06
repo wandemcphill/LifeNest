@@ -507,6 +507,63 @@ test('buyer cancel releases reserved stock; expiry release cancels stale holds',
   assert.equal(released.length, 1);
   assert.equal(released[0]?.status, 'cancelled');
   assert.equal(again.service.listInventory(again.order.storefrontId)[0]?.reservedStock, 0);
+
+  // Retry after interrupted processing is a no-op once inventory is released.
+  const retry = await again.service.releaseExpiredPendingReservations(30 * 60 * 1000);
+  assert.equal(retry.length, 0);
+});
+
+test('reservation cleanup skips paid and active holds and is concurrent-safe', async () => {
+  const paidFixture = await sellableGeneralStore();
+  await paidFixture.service.attachPaymentReference(
+    paidFixture.order.id,
+    'buyer-1',
+    'pay_active_hold',
+  );
+  await paidFixture.service.markOrderPaidFromSettlement(paidFixture.order.id, {
+    paymentReference: 'pay_active_hold',
+    settled: true,
+  });
+  const paid = paidFixture.service.getOrder(paidFixture.order.id);
+  (paidFixture.service as any).orders.set(
+    paid.id,
+    Object.freeze({
+      ...paid,
+      createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    }),
+  );
+
+  const active = await sellableGeneralStore();
+  const activeOrder = active.service.getOrder(active.order.id);
+  assert.equal(activeOrder.status, 'pending_payment');
+
+  const stale = await sellableGeneralStore();
+  const staleOrder = stale.service.getOrder(stale.order.id);
+  (stale.service as any).orders.set(
+    staleOrder.id,
+    Object.freeze({
+      ...staleOrder,
+      createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    }),
+  );
+
+  // Paid and fresh active holds must survive; only the stale pending hold releases.
+  const paidCleanup = await paidFixture.service.releaseExpiredPendingReservations(30 * 60 * 1000);
+  assert.equal(paidCleanup.length, 0);
+  assert.equal(paidFixture.service.getOrder(paid.id).status, 'paid');
+
+  const activeCleanup = await active.service.releaseExpiredPendingReservations(30 * 60 * 1000);
+  assert.equal(activeCleanup.length, 0);
+  assert.equal(active.service.getOrder(activeOrder.id).status, 'pending_payment');
+  assert.equal(active.service.listInventory(activeOrder.storefrontId)[0]?.reservedStock, 1);
+
+  const [first, second] = await Promise.all([
+    stale.service.releaseExpiredPendingReservations(30 * 60 * 1000),
+    stale.service.releaseExpiredPendingReservations(30 * 60 * 1000),
+  ]);
+  assert.equal(first.length + second.length, 1);
+  assert.equal(stale.service.getOrder(staleOrder.id).status, 'cancelled');
+  assert.equal(stale.service.listInventory(staleOrder.storefrontId)[0]?.reservedStock, 0);
 });
 
 test('prescription fulfill requires pharmacist owner at the controller boundary', async () => {
