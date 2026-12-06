@@ -10,6 +10,7 @@ import {
   ProfessionalService,
 } from "../professionals/professional.service";
 import { HealthcareMarketplacePersistenceService } from "../healthcare-marketplace/healthcare-marketplace-persistence.service";
+import { NotificationService } from "../notifications/notification.service";
 
 export type ConsultationMode = "video" | "audio" | "chat" | "in_person";
 export type ConsultationDeliveryType = "remote" | "facility" | "home_visit";
@@ -721,6 +722,8 @@ export class ConsultationService implements OnModuleInit {
     private readonly audit?: AuditService,
     @Optional()
     private readonly realtime?: RealtimeEventService,
+    @Optional()
+    private readonly notifications?: NotificationService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -1112,6 +1115,7 @@ export class ConsultationService implements OnModuleInit {
         deliveryType: booking.deliveryType,
       },
     });
+    await this.notifyConsultationLifecycle(booking, "booked");
 
     return this.cloneBooking(booking);
   }
@@ -1351,6 +1355,7 @@ export class ConsultationService implements OnModuleInit {
       idempotencyKey: `consultation_cancelled:${updated.id}`,
       payload: { reason },
     });
+    await this.notifyConsultationLifecycle(updated, "declined");
     return updated;
   }
 
@@ -3035,7 +3040,53 @@ export class ConsultationService implements OnModuleInit {
         status: updated.status,
       },
     });
+    const stage =
+      nextStatus === "confirmed"
+        ? "accepted"
+        : nextStatus === "live"
+          ? "starting"
+          : nextStatus === "completed"
+            ? "completed"
+            : undefined;
+    if (stage) {
+      await this.notifyConsultationLifecycle(updated, stage);
+    }
     return updated;
+  }
+
+  private async notifyConsultationLifecycle(
+    booking: ConsultationBooking,
+    stage: "booked" | "accepted" | "declined" | "starting" | "completed",
+  ): Promise<void> {
+    if (!this.notifications) {
+      return;
+    }
+    const payload = {
+      consultationId: booking.id,
+      status: booking.status,
+      scheduledFor: booking.scheduledFor,
+      professionalId: booking.professionalId,
+      patientId: booking.patientId,
+    };
+    const recipients = [...new Set([booking.patientId, booking.professionalId].filter(Boolean))];
+    await Promise.all(
+      recipients.map(async (userId) => {
+        try {
+          await this.notifications!.createConsultationNotification(userId, stage, payload);
+        } catch (error) {
+          logRuntimeEvent({
+            level: "warn",
+            event: "consultation.notification_enqueue_failed",
+            metadata: {
+              consultationId: booking.id,
+              userId,
+              stage,
+              message: error instanceof Error ? error.message : "unknown",
+            },
+          });
+        }
+      }),
+    );
   }
 
   async checkAvailabilityAuthoritative(
