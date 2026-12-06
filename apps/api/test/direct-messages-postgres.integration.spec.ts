@@ -106,17 +106,19 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
   timeout: 120_000,
 }, async () => {
   assertDisposableDatabase();
-  const prisma = new PrismaClient();
+  // Separate Prisma clients (independent connections) against the same disposable database.
+  const prismaA = new PrismaClient();
+  const prismaB = new PrismaClient();
   const suffix = randomUUID();
   const ownerId = randomUUID();
   const buyerId = randomUUID();
-  const seedService = new StorefrontService(prisma as any);
+  const seedService = new StorefrontService(prismaA as any);
 
   try {
-    await prisma.$connect();
+    await Promise.all([prismaA.$connect(), prismaB.$connect()]);
     await Promise.all(
       [ownerId, buyerId].map((id) =>
-        prisma.user.create({
+        prismaA.user.create({
           data: {
             id,
             email: `${id}@cleanup-integration.invalid`,
@@ -177,12 +179,12 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
     // because hydrate prefers metadata.createdAt when the order snapshot is stored there.
     const staleCreatedAt = new Date(Date.now() - 2 * 60 * 60 * 1000);
     const staleCreatedAtIso = staleCreatedAt.toISOString();
-    const persisted = await prisma.order.findUnique({ where: { id: order.id } });
+    const persisted = await prismaA.order.findUnique({ where: { id: order.id } });
     const metadata =
       persisted?.metadata && typeof persisted.metadata === 'object' && !Array.isArray(persisted.metadata)
         ? { ...(persisted.metadata as Record<string, unknown>) }
         : {};
-    await prisma.order.update({
+    await prismaA.order.update({
       where: { id: order.id },
       data: {
         createdAt: staleCreatedAt,
@@ -194,14 +196,14 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
       },
     });
 
-    const serviceA = new StorefrontService(prisma as any);
-    const serviceB = new StorefrontService(prisma as any);
+    const serviceA = new StorefrontService(prismaA as any);
+    const serviceB = new StorefrontService(prismaB as any);
     await serviceA.onModuleInit();
     await serviceB.onModuleInit();
 
     // Ensure both independent instances observe the DB-stale timestamp after hydrate.
     // Align updatedAt with the DB column so optimistic persistOrderStatus locks match.
-    const dbOrder = await prisma.order.findUnique({ where: { id: order.id } });
+    const dbOrder = await prismaA.order.findUnique({ where: { id: order.id } });
     assert.ok(dbOrder);
     const dbUpdatedAtIso = dbOrder.updatedAt.toISOString();
     for (const instance of [serviceA, serviceB]) {
@@ -224,14 +226,15 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
     ]);
     assert.equal(first.length + second.length, 1, 'exactly one multi-instance cleanup should cancel');
 
-    const cancelled = await prisma.order.findUnique({ where: { id: order.id } });
+    // Final assertions read through both connections to prove durable agreement.
+    const cancelled = await prismaB.order.findUnique({ where: { id: order.id } });
     assert.equal(cancelled?.status, 'cancelled');
-    const fresh = await prisma.order.findUnique({ where: { id: freshOrder.id } });
+    const fresh = await prismaA.order.findUnique({ where: { id: freshOrder.id } });
     assert.equal(fresh?.status, 'pending_payment');
-    const paid = await prisma.order.findUnique({ where: { id: paidOrder.id } });
+    const paid = await prismaB.order.findUnique({ where: { id: paidOrder.id } });
     assert.ok(paid?.status === 'paid' || paid?.status === 'completed');
 
-    const stock = await prisma.product.findUnique({ where: { id: product.id } });
+    const stock = await prismaA.product.findUnique({ where: { id: product.id } });
     assert.equal(stock?.reservedStock, 2, 'fresh + paid holds remain reserved; stale released once');
     assert.equal(stock?.stock, 5);
 
@@ -241,18 +244,21 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
       serviceB.releaseExpiredPendingReservations(30 * 60 * 1000),
     ]);
     assert.equal(retryA.length + retryB.length, 0);
-    const stockAfterRetry = await prisma.product.findUnique({ where: { id: product.id } });
+    const stockAfterRetry = await prismaB.product.findUnique({ where: { id: product.id } });
     assert.equal(stockAfterRetry?.reservedStock, 2);
     assert.equal(stockAfterRetry?.stock, 5);
   } finally {
     delete process.env.STOREFRONT_RESERVATION_CLEANUP_DISABLED;
-    const store = await prisma.storefront.findFirst({ where: { ownerId } });
-    if (store) {
-      await prisma.order.deleteMany({ where: { storefrontId: store.id } });
-      await prisma.product.deleteMany({ where: { storefrontId: store.id } });
-      await prisma.storefront.delete({ where: { id: store.id } });
+    try {
+      const store = await prismaA.storefront.findFirst({ where: { ownerId } });
+      if (store) {
+        await prismaA.order.deleteMany({ where: { storefrontId: store.id } });
+        await prismaA.product.deleteMany({ where: { storefrontId: store.id } });
+        await prismaA.storefront.delete({ where: { id: store.id } });
+      }
+      await prismaA.user.deleteMany({ where: { id: { in: [ownerId, buyerId] } } });
+    } finally {
+      await Promise.allSettled([prismaA.$disconnect(), prismaB.$disconnect()]);
     }
-    await prisma.user.deleteMany({ where: { id: { in: [ownerId, buyerId] } } });
-    await prisma.$disconnect();
   }
 });
