@@ -91,14 +91,12 @@ export class PaymentsController {
     @CurrentUser() currentUser?: RequestUser,
   ) {
     const shouldVerify = verify === '1' || `${verify || ''}`.toLowerCase() === 'true';
-    if (shouldVerify) {
-      const refreshed = await this.payments.refreshPaymentStatus(reference);
-      this.assertCanAccessTransaction(refreshed.transaction, currentUser);
-      return refreshed;
-    }
-
+    // Authorize before any live provider verification round-trip.
     const transaction = await this.payments.getTransactionResolved(reference);
     this.assertCanAccessTransaction(transaction, currentUser);
+    if (shouldVerify) {
+      return this.payments.refreshPaymentStatus(reference);
+    }
     return transaction;
   }
 

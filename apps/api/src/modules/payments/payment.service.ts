@@ -664,6 +664,16 @@ export class PaymentService implements OnModuleInit {
       };
     }
 
+    const mismatch = this.providerVerifyMismatch(existing, verified);
+    if (mismatch) {
+      return {
+        transaction: existing,
+        providerCheck: 'not_confirmed',
+        walletCredited: false,
+        reason: mismatch,
+      };
+    }
+
     const transaction =
       nextStatus === existing.status
         ? existing
@@ -2687,19 +2697,12 @@ export class PaymentService implements OnModuleInit {
   }
 
   private statusFromProviderVerify(body: unknown): PaymentStatus | undefined {
-    if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return undefined;
-    }
-
-    const record = body as Record<string, unknown>;
-    const data =
-      record.data && typeof record.data === 'object' && !Array.isArray(record.data)
-        ? (record.data as Record<string, unknown>)
-        : undefined;
+    const data = this.providerVerifyData(body);
     if (!data) {
       return undefined;
     }
 
+    const record = body as Record<string, unknown>;
     const providerOk =
       record.status === true || record.status === 'true' || record.status === 'success';
     const raw = `${data.status || data.transaction_status || ''}`.trim().toLowerCase();
@@ -2722,6 +2725,51 @@ export class PaymentService implements OnModuleInit {
       return 'abandoned';
     }
 
+    return undefined;
+  }
+
+  private providerVerifyMismatch(
+    local: PaymentTransaction,
+    body: unknown,
+  ): string | undefined {
+    const data = this.providerVerifyData(body);
+    if (!data) {
+      return 'provider_payload_invalid';
+    }
+
+    const providerReference = `${data.reference || data.payment_reference || data.tx_ref || ''}`.trim();
+    if (providerReference && providerReference !== local.reference) {
+      return 'provider_reference_mismatch';
+    }
+
+    const providerCurrency = this.firstString(data.currency, data.currency_code);
+    if (
+      providerCurrency &&
+      this.normalizeCurrency(providerCurrency) !== this.normalizeCurrency(local.currency)
+    ) {
+      return 'provider_currency_mismatch';
+    }
+
+    const rawAmount = data.amount ?? data.paid_amount ?? data.amount_paid;
+    if (typeof rawAmount === 'number' && Number.isFinite(rawAmount)) {
+      const normalized =
+        local.provider === 'paystack' ? this.roundMoney(rawAmount / 100) : this.roundMoney(rawAmount);
+      if (normalized !== this.roundMoney(local.amount)) {
+        return 'provider_amount_mismatch';
+      }
+    }
+
+    return undefined;
+  }
+
+  private providerVerifyData(body: unknown): Record<string, unknown> | undefined {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return undefined;
+    }
+    const record = body as Record<string, unknown>;
+    if (record.data && typeof record.data === 'object' && !Array.isArray(record.data)) {
+      return record.data as Record<string, unknown>;
+    }
     return undefined;
   }
 

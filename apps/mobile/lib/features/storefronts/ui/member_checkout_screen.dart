@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
+import '../../../core/config/lifenest_ui_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../wallet/data/payment_intent_repository.dart';
 import '../data/storefront_cart_repository.dart';
@@ -30,8 +31,10 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
   String? _checkoutNote;
   String? _checkoutTitle;
   String? _authorizationUrl;
+  String? _pendingPaymentReference;
   List<StorefrontOrderSnapshot> _placedOrders = const [];
   final Map<String, TextEditingController> _prescriptionControllers = {};
+  String _providerCode = LifeNestUiConfig.paymentProviders.first.code;
 
   Future<_CheckoutBoard> _load() async {
     final repository = widget.repository;
@@ -94,11 +97,22 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
       return;
     }
 
+    final selectedProvider = _providerCode.trim().toLowerCase();
+    if (!LifeNestUiConfig.isSupportedPaymentProviderCode(selectedProvider)) {
+      setState(() {
+        _checkoutTitle = 'Payment provider unavailable';
+        _checkoutNote =
+            'Choose Korapay or Paystack before placing the order. Nothing was charged.';
+      });
+      return;
+    }
+
     setState(() {
       _submittingStoreId = cart.storefrontId;
       _checkoutNote = null;
       _checkoutTitle = null;
       _authorizationUrl = null;
+      _pendingPaymentReference = null;
     });
 
     // Order-first: reserve stock and get server-authoritative total, then charge that amount.
@@ -115,7 +129,7 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
 
       final intent = await payments.createIntent(
         amount: pendingOrder.totalAmount,
-        provider: 'paystack',
+        provider: selectedProvider,
         purpose: 'order',
         currency: pendingOrder.currency,
         recipientType: 'store',
@@ -127,6 +141,7 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
           'purpose': 'order',
           'entityType': 'storefront_order',
           'entityId': pendingOrder.id,
+          'paymentProvider': selectedProvider,
         },
       );
       if (!mounted) {
@@ -162,6 +177,9 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
       setState(() {
         _placedOrders = [..._placedOrders, linked];
         _authorizationUrl = checkoutUrl.isEmpty ? null : checkoutUrl;
+        _pendingPaymentReference = intent.reference.trim().isEmpty
+            ? null
+            : intent.reference.trim();
         _checkoutTitle = settled ? 'Payment settled' : 'Payment not settled';
         _checkoutNote = settled
             ? 'Nest settled this payment and the order record is paid.'
@@ -228,6 +246,39 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
     );
   }
 
+  Future<void> _checkPendingPaymentStatus() async {
+    final payments = widget.payments;
+    final reference = _pendingPaymentReference?.trim() ?? '';
+    if (payments == null || reference.isEmpty || _submittingStoreId != null) {
+      return;
+    }
+
+    setState(() {
+      _submittingStoreId = '__payment_status__';
+      _checkoutNote = null;
+      _checkoutTitle = null;
+    });
+
+    final status = await payments.readStatus(reference);
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _submittingStoreId = null;
+      _checkoutTitle = status.isSettled
+          ? 'Payment settled'
+          : status.isUnavailable
+          ? 'Payment status unavailable'
+          : 'Payment not settled';
+      _checkoutNote = status.isSettled
+          ? 'Nest verified this payment. Opening the order status confirms whether the order is paid.'
+          : status.isUnavailable
+          ? status.message
+          : 'Provider status is ${status.status}. Returning from checkout alone does not mark the order paid.';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -266,6 +317,29 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
                         'No payment service is connected. Placing an order is blocked so nothing is marked paid.',
                   ),
                 ],
+                if (widget.payments != null) ...[
+                  const SizedBox(height: 16),
+                  LifeNestSection(
+                    title: 'Payment provider',
+                    child: Column(
+                      children: [
+                        for (final provider in LifeNestUiConfig.paymentProviders)
+                          LifeNestRecordCard(
+                            key: ValueKey('checkout-provider-${provider.code}'),
+                            kicker: _providerCode == provider.code ? 'Selected' : null,
+                            title: provider.label,
+                            detail:
+                                'Selecting ${provider.label} does not settle payment by itself.',
+                            onTap: () {
+                              setState(() {
+                                _providerCode = provider.code;
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (carts.isNotEmpty && !hasItems) ...[
                   const SizedBox(height: 12),
                   const LifeNestStatusMessage(
@@ -287,6 +361,17 @@ class _MemberCheckoutScreenState extends State<MemberCheckoutScreen> {
                           _authorizationUrl!,
                         ),
                         child: const Text('Open checkout'),
+                      ),
+                    ),
+                  if ((_pendingPaymentReference ?? '').isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        key: const ValueKey('checkout-check-payment-status'),
+                        onPressed: _submittingStoreId == null
+                            ? _checkPendingPaymentStatus
+                            : null,
+                        child: const Text('Check payment status'),
                       ),
                     ),
                 ],
