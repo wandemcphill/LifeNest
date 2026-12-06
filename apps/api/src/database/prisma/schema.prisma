@@ -2998,6 +2998,8 @@ model NestPulseVisibilityState {
 model DirectMessageThread {
   id             String                     @id @default(uuid())
   participantKey String                     @unique
+  /// Next monotonic message sequence to allocate for this thread.
+  nextSequence   BigInt                     @default(1)
   createdAt      DateTime                   @default(now())
   updatedAt      DateTime                   @updatedAt
   participants   DirectMessageParticipant[]
@@ -3007,11 +3009,13 @@ model DirectMessageThread {
 }
 
 model DirectMessageParticipant {
-  threadId   String
-  userId     String
-  joinedAt   DateTime            @default(now())
-  lastReadAt DateTime?
-  thread     DirectMessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId         String
+  userId           String
+  joinedAt         DateTime            @default(now())
+  lastReadAt       DateTime?
+  /// Monotonic read cursor; messages with sequence greater than this remain unread.
+  lastReadSequence BigInt?
+  thread           DirectMessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
   @@id([threadId, userId])
   @@index([userId])
@@ -3023,8 +3027,12 @@ model DirectMessage {
   thread    DirectMessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
   senderId  String
   body      String
+  /// Database-authoritative per-thread chronological order (allocated from DirectMessageThread.nextSequence).
+  sequence  BigInt
   createdAt DateTime            @default(now())
 
+  @@unique([threadId, sequence])
   @@index([threadId, createdAt])
+  @@index([threadId, sequence])
   @@index([senderId])
 }

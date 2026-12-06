@@ -6,13 +6,14 @@ import {
   type DirectMessageStore,
   type StoredDirectMessage,
   type StoredDirectMessageThread,
+  serializeMessageSequence,
   toIsoTimestamp,
 } from './messages.store';
 
 const threadInclude = {
   participants: true,
   messages: {
-    orderBy: { createdAt: 'desc' as const },
+    orderBy: [{ sequence: 'desc' as const }, { createdAt: 'desc' as const }, { id: 'desc' as const }],
     take: DIRECT_MESSAGE_HISTORY_LIMIT,
   },
 };
@@ -31,7 +32,7 @@ export class DirectMessageRepository implements DirectMessageStore {
       include: {
         participants: true,
         messages: {
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ sequence: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
           take: 1,
         },
       },
@@ -42,36 +43,33 @@ export class DirectMessageRepository implements DirectMessageStore {
     const mapped = [];
     for (const row of rows) {
       const thread = this.mapThread(row);
-      const participant = (row as any).participants?.find(
-        (item: any) => `${item?.userId || ''}`.trim() === userId,
-      );
-      const lastReadAt = participant?.lastReadAt
-        ? new Date(participant.lastReadAt)
-        : null;
-      const unreadCount = await this.prisma.directMessage.count({
-        where: {
-          threadId: thread.id,
-          senderId: { not: userId },
-          ...(lastReadAt
-            ? { createdAt: { gt: lastReadAt } }
-            : {}),
-        },
-      });
       mapped.push({
         ...thread,
-        unreadCountForViewer: unreadCount,
+        unreadCountForViewer: await this.countUnread(thread.id, userId, row.participants),
       });
     }
     return mapped;
   }
 
-  async findById(threadId: string): Promise<StoredDirectMessageThread | undefined> {
+  async findById(threadId: string, viewerId?: string): Promise<StoredDirectMessageThread | undefined> {
     const row = await this.prisma.directMessageThread.findUnique({
       where: { id: threadId },
       include: threadInclude,
     });
 
-    return row ? this.mapThread(row) : undefined;
+    if (!row) {
+      return undefined;
+    }
+
+    const thread = this.mapThread(row);
+    if (!viewerId) {
+      return thread;
+    }
+
+    return {
+      ...thread,
+      unreadCountForViewer: await this.countUnread(thread.id, viewerId, row.participants),
+    };
   }
 
   async findByParticipantKey(participantKey: string): Promise<StoredDirectMessageThread | undefined> {
@@ -88,6 +86,7 @@ export class DirectMessageRepository implements DirectMessageStore {
       data: {
         id: thread.id,
         participantKey: thread.participantKey,
+        nextSequence: BigInt(1),
         createdAt: new Date(thread.createdAt),
         updatedAt: new Date(thread.updatedAt),
         participants: {
@@ -100,26 +99,81 @@ export class DirectMessageRepository implements DirectMessageStore {
     return this.mapThread(row);
   }
 
-  async addMessage(threadId: string, message: StoredDirectMessage): Promise<void> {
-    await this.prisma.directMessage.create({
-      data: {
-        id: message.id,
-        threadId,
-        senderId: message.senderId,
-        body: message.body,
-        createdAt: new Date(message.createdAt),
-      },
+  async addMessage(threadId: string, message: StoredDirectMessage): Promise<StoredDirectMessage> {
+    const created = await this.prisma.$transaction(async (tx) => {
+      const thread = await tx.directMessageThread.findUnique({
+        where: { id: threadId },
+        select: { id: true, nextSequence: true },
+      });
+      if (!thread) {
+        throw new Error('Direct message thread was not found.');
+      }
+
+      const sequence = thread.nextSequence;
+      const row = await tx.directMessage.create({
+        data: {
+          id: message.id,
+          threadId,
+          senderId: message.senderId,
+          body: message.body,
+          sequence,
+          createdAt: new Date(message.createdAt),
+        },
+      });
+      await tx.directMessageThread.update({
+        where: { id: threadId },
+        data: {
+          nextSequence: sequence + BigInt(1),
+          updatedAt: new Date(message.createdAt),
+        },
+      });
+      return row;
     });
-    await this.prisma.directMessageThread.update({
-      where: { id: threadId },
-      data: { updatedAt: new Date(message.createdAt) },
+
+    return this.mapMessage(created);
+  }
+
+  async markRead(
+    threadId: string,
+    userId: string,
+    readAt: string,
+    lastReadSequence: string,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const latest = await tx.directMessage.findFirst({
+        where: { threadId },
+        orderBy: [{ sequence: 'desc' }, { id: 'desc' }],
+        select: { sequence: true },
+      });
+      const requested = BigInt(lastReadSequence);
+      const durable = latest && latest.sequence > requested ? latest.sequence : requested;
+      await tx.directMessageParticipant.update({
+        where: { threadId_userId: { threadId, userId } },
+        data: {
+          lastReadAt: new Date(readAt),
+          lastReadSequence: durable,
+        },
+      });
     });
   }
 
-  async markRead(threadId: string, userId: string, readAt: string): Promise<void> {
-    await this.prisma.directMessageParticipant.update({
-      where: { threadId_userId: { threadId, userId } },
-      data: { lastReadAt: new Date(readAt) },
+  private async countUnread(
+    threadId: string,
+    userId: string,
+    participants: ReadonlyArray<{ userId?: string | null; lastReadSequence?: bigint | null }>,
+  ): Promise<number> {
+    const participant = participants.find((item) => `${item?.userId || ''}`.trim() === userId);
+    const cursor =
+      participant?.lastReadSequence === null || participant?.lastReadSequence === undefined
+        ? null
+        : participant.lastReadSequence;
+
+    return this.prisma.directMessage.count({
+      where: {
+        threadId,
+        senderId: { not: userId },
+        ...(cursor === null ? {} : { sequence: { gt: cursor } }),
+      },
     });
   }
 
@@ -127,12 +181,17 @@ export class DirectMessageRepository implements DirectMessageStore {
     const participants = Array.isArray(row?.participants) ? row.participants : [];
     const messages = Array.isArray(row?.messages) ? row.messages : [];
     const lastReadAtByUserId: Record<string, string | null> = {};
+    const lastReadSequenceByUserId: Record<string, string | null> = {};
     for (const participant of participants) {
       const userId = `${participant?.userId || ''}`.trim();
       if (!userId) continue;
       lastReadAtByUserId[userId] = participant?.lastReadAt
         ? toIsoTimestamp(participant.lastReadAt)
         : null;
+      lastReadSequenceByUserId[userId] =
+        participant?.lastReadSequence === null || participant?.lastReadSequence === undefined
+          ? null
+          : serializeMessageSequence(participant.lastReadSequence);
     }
 
     return {
@@ -143,6 +202,7 @@ export class DirectMessageRepository implements DirectMessageStore {
         .filter((userId: string) => userId.length > 0)
         .sort(),
       lastReadAtByUserId,
+      lastReadSequenceByUserId,
       messages: messages.map((message: any) => this.mapMessage(message)),
       createdAt: toIsoTimestamp(row.createdAt),
       updatedAt: toIsoTimestamp(row.updatedAt),
@@ -155,6 +215,7 @@ export class DirectMessageRepository implements DirectMessageStore {
       threadId: `${row.threadId}`,
       senderId: `${row.senderId}`,
       body: `${row.body || ''}`,
+      sequence: serializeMessageSequence(row.sequence),
       createdAt: toIsoTimestamp(row.createdAt),
     };
   }
