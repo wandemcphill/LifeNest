@@ -153,6 +153,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: payment-refresh-verification.spec.ts
 
+      - name: Payment refund orchestration tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: payment-refund-orchestration.spec.ts
+
       - name: Wave20 payments honesty tests
         run: node scripts/run-api-direct-tests.mjs
         env:

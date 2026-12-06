@@ -312,8 +312,58 @@ interface ProviderClient {
     readonly webhookUrl?: string;
     readonly metadata?: Record<string, unknown>;
   }): Promise<Readonly<Record<string, unknown>>>;
-  createRefund?(input: Record<string, unknown>): Promise<unknown>;
+  createRefund?(input: {
+    readonly transaction: string;
+    readonly amount?: number;
+    readonly currency?: string;
+    readonly reason?: string;
+    readonly reference?: string;
+    readonly customerNote?: string;
+    readonly merchantNote?: string;
+  }): Promise<Readonly<Record<string, unknown>>>;
   verifyTransaction?(reference: string): Promise<unknown>;
+}
+
+export type RefundStatus = 'pending' | 'processing' | 'succeeded' | 'failed';
+
+export interface InitiateRefundInput {
+  readonly paymentReference: string;
+  readonly idempotencyKey: string;
+  readonly amount?: number;
+  readonly reason?: string;
+  readonly requestedByUserId?: string;
+  readonly metadata?: Record<string, unknown>;
+}
+
+export interface PaymentRefundRecord {
+  readonly id: string;
+  readonly refundReference: string;
+  readonly idempotencyKey: string;
+  readonly paymentReference: string;
+  readonly paymentTransactionId?: string;
+  readonly provider: PaymentProviderName;
+  readonly amount: number;
+  readonly currency: string;
+  readonly status: RefundStatus;
+  readonly reason?: string;
+  readonly providerRefundId?: string;
+  readonly providerPayload?: Readonly<Record<string, unknown>>;
+  readonly requestedByUserId?: string;
+  readonly failureReason?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+export interface PaymentRefundAccounting {
+  readonly paymentReference: string;
+  readonly paymentAmount: number;
+  readonly currency: string;
+  readonly committedAmount: number;
+  readonly succeededAmount: number;
+  readonly pendingAmount: number;
+  readonly remainingAmount: number;
+  readonly refunds: ReadonlyArray<PaymentRefundRecord>;
 }
 
 const ALLOWED_PROVIDERS: PaymentProviderName[] = ['paystack', 'korapay'];
@@ -334,6 +384,8 @@ export class PaymentService implements OnModuleInit {
   private readonly transactions = new Map<string, PaymentTransaction>();
   private readonly webhookReceipts = new Map<string, WebhookReceipt>();
   private readonly reconciliationReports = new Map<string, PaymentReconciliationReport>();
+  private readonly refundsByReference = new Map<string, PaymentRefundRecord>();
+  private readonly refundsByIdempotency = new Map<string, PaymentRefundRecord>();
   private protectedSettlementHandler?: ProtectedPaymentSettlementHandler;
   private protectedReversalHandler?: ProtectedPaymentReversalHandler;
   private consultationPaidHandler?: (consultationId: string) => void | Promise<void>;
@@ -1762,12 +1814,219 @@ export class PaymentService implements OnModuleInit {
     return report ? this.cloneReconciliationReport(report) : undefined;
   }
 
+  async initiateRefund(input: InitiateRefundInput): Promise<PaymentRefundRecord> {
+    const idempotencyKey = `${input.idempotencyKey || ''}`.trim();
+    if (!idempotencyKey) {
+      throw new Error('Idempotency key is required');
+    }
+
+    const existing =
+      this.refundsByIdempotency.get(idempotencyKey) ||
+      (await this.findPersistedRefundByIdempotency(idempotencyKey));
+    if (existing) {
+      this.storeRefund(existing);
+      return this.cloneRefund(existing);
+    }
+
+    const paymentReference = this.normalizeReference(input.paymentReference);
+    const transaction = await this.getTransactionResolved(paymentReference);
+    if (!transaction) {
+      throw new Error(`Payment transaction ${paymentReference} not found`);
+    }
+    if (transaction.status !== 'paid') {
+      throw new Error(
+        `Payment ${transaction.reference} is not refundable from status ${transaction.status}`,
+      );
+    }
+
+    const accounting = this.buildRefundAccounting(transaction);
+    const amount =
+      typeof input.amount === 'number' ? this.roundMoney(input.amount) : accounting.remainingAmount;
+    this.assertPositiveAmount(amount);
+    if (amount - accounting.remainingAmount > 0.0001) {
+      throw new Error(
+        `Refund amount exceeds remaining refundable balance (${accounting.remainingAmount})`,
+      );
+    }
+
+    const reason = `${input.reason || ''}`.trim() || undefined;
+    const now = new Date().toISOString();
+    let refund: PaymentRefundRecord = Object.freeze({
+      id: this.createId('refund'),
+      refundReference: this.generateRefundReference(),
+      idempotencyKey,
+      paymentReference: transaction.reference,
+      paymentTransactionId: transaction.id,
+      provider: transaction.provider,
+      amount,
+      currency: transaction.currency,
+      status: 'pending' as const,
+      reason,
+      requestedByUserId: input.requestedByUserId,
+      createdAt: now,
+      updatedAt: now,
+      metadata: input.metadata ? Object.freeze({ ...input.metadata }) : undefined,
+    });
+
+    this.storeRefund(refund);
+    await this.persistRefund(refund);
+    await this.emitPaymentOutbox(
+      'refund.initiated',
+      refund.id,
+      {
+        refundReference: refund.refundReference,
+        paymentReference: refund.paymentReference,
+        provider: refund.provider,
+        amount: refund.amount,
+        currency: refund.currency,
+        status: refund.status,
+        idempotencyKey: refund.idempotencyKey,
+      },
+      `payment:refund:${refund.refundReference}:initiated`,
+    );
+
+    const providerClient = this.providerFor(transaction.provider);
+    if (!providerClient.createRefund) {
+      refund = this.replaceRefund(refund, {
+        status: 'failed',
+        failureReason: 'provider_refund_unsupported',
+      });
+      await this.persistRefund(refund);
+      return this.cloneRefund(refund);
+    }
+
+    try {
+      const providerPayload = await providerClient.createRefund({
+        transaction: transaction.reference,
+        amount,
+        currency: transaction.currency,
+        reason,
+        reference: refund.refundReference,
+        customerNote: reason,
+        merchantNote: reason,
+      });
+      const nextStatus = this.refundStatusFromProviderPayload(providerPayload);
+      refund = this.replaceRefund(refund, {
+        status: nextStatus.status,
+        failureReason: nextStatus.failureReason,
+        providerPayload,
+        providerRefundId: this.extractProviderRefundId(providerPayload),
+      });
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) {
+        refund = this.replaceRefund(refund, {
+          status: 'failed',
+          failureReason: 'provider_unavailable',
+        });
+        await this.persistRefund(refund);
+        throw error;
+      }
+      refund = this.replaceRefund(refund, {
+        status: 'failed',
+        failureReason: error instanceof Error ? error.message : 'provider_refund_failed',
+      });
+    }
+
+    await this.persistRefund(refund);
+    await this.emitPaymentOutbox(
+      'refund.status_changed',
+      refund.id,
+      {
+        refundReference: refund.refundReference,
+        paymentReference: refund.paymentReference,
+        provider: refund.provider,
+        amount: refund.amount,
+        currency: refund.currency,
+        status: refund.status,
+        failureReason: refund.failureReason,
+        providerRefundId: refund.providerRefundId,
+      },
+      `payment:refund:${refund.refundReference}:status:${refund.status}`,
+    );
+    this.audit?.log({
+      actorId: input.requestedByUserId,
+      action: 'payment.refund.initiated',
+      entityType: 'payment_refund',
+      entityId: refund.id,
+      metadata: {
+        refundReference: refund.refundReference,
+        paymentReference: refund.paymentReference,
+        provider: refund.provider,
+        amount: refund.amount,
+        currency: refund.currency,
+        status: refund.status,
+        failureReason: refund.failureReason,
+      },
+    });
+
+    return this.cloneRefund(refund);
+  }
+
+  async getRefundResolved(refundReference: string): Promise<PaymentRefundRecord | undefined> {
+    const normalized = this.normalizeReference(refundReference);
+    const existing = this.refundsByReference.get(normalized);
+    if (existing) {
+      return this.cloneRefund(existing);
+    }
+
+    const persisted = await this.findPersistedRefundByReference(normalized);
+    if (!persisted) {
+      return undefined;
+    }
+
+    this.storeRefund(persisted);
+    return this.cloneRefund(persisted);
+  }
+
+  listRefunds(filters?: {
+    readonly paymentReference?: string;
+    readonly provider?: PaymentProviderName;
+    readonly status?: RefundStatus;
+  }): PaymentRefundRecord[] {
+    const paymentReference = filters?.paymentReference
+      ? this.normalizeReference(filters.paymentReference)
+      : undefined;
+    return Array.from(this.refundsByReference.values())
+      .filter((refund) => {
+        if (paymentReference && refund.paymentReference !== paymentReference) {
+          return false;
+        }
+        if (filters?.provider && refund.provider !== filters.provider) {
+          return false;
+        }
+        if (filters?.status && refund.status !== filters.status) {
+          return false;
+        }
+        return true;
+      })
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .map((refund) => this.cloneRefund(refund));
+  }
+
+  async getRefundAccounting(paymentReference: string): Promise<PaymentRefundAccounting | undefined> {
+    const transaction = await this.getTransactionResolved(paymentReference);
+    if (!transaction) {
+      return undefined;
+    }
+    return this.buildRefundAccounting(transaction);
+  }
+
   generateTransactionReference(): string {
     let reference = '';
 
     do {
       reference = `LN-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
     } while (this.transactions.has(reference));
+
+    return reference;
+  }
+
+  generateRefundReference(): string {
+    let reference = '';
+
+    do {
+      reference = `LN-REFUND-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    } while (this.refundsByReference.has(reference));
 
     return reference;
   }
@@ -2283,6 +2542,7 @@ export class PaymentService implements OnModuleInit {
     await this.hydrateTransactionsFromPrisma().catch(() => undefined);
     await this.hydrateWebhookReceiptsFromPrisma().catch(() => undefined);
     await this.hydrateReconciliationReportsFromPrisma().catch(() => undefined);
+    await this.hydrateRefundsFromPrisma().catch(() => undefined);
   }
 
   private async hydrateTransactionsFromPrisma(): Promise<void> {
@@ -2365,6 +2625,262 @@ export class PaymentService implements OnModuleInit {
         );
       }
     }
+  }
+
+  private async hydrateRefundsFromPrisma(): Promise<void> {
+    const model = this.prisma?.paymentRefund;
+    if (!model?.findMany) {
+      return;
+    }
+
+    const rows = await model.findMany({ orderBy: { createdAt: 'asc' } });
+    for (const row of Array.isArray(rows) ? rows : []) {
+      this.storeRefund(this.refundFromPrisma(row));
+    }
+  }
+
+  private storeRefund(refund: PaymentRefundRecord): void {
+    this.refundsByReference.set(refund.refundReference, refund);
+    this.refundsByIdempotency.set(refund.idempotencyKey, refund);
+  }
+
+  private replaceRefund(
+    current: PaymentRefundRecord,
+    patch: Partial<
+      Pick<
+        PaymentRefundRecord,
+        'status' | 'failureReason' | 'providerPayload' | 'providerRefundId'
+      >
+    >,
+  ): PaymentRefundRecord {
+    const updated = Object.freeze({
+      ...current,
+      ...patch,
+      providerPayload: patch.providerPayload
+        ? Object.freeze({ ...patch.providerPayload })
+        : current.providerPayload,
+      updatedAt: new Date().toISOString(),
+    });
+    this.storeRefund(updated);
+    return updated;
+  }
+
+  private cloneRefund(refund: PaymentRefundRecord): PaymentRefundRecord {
+    return Object.freeze({
+      ...refund,
+      providerPayload: refund.providerPayload
+        ? Object.freeze({ ...refund.providerPayload })
+        : undefined,
+      metadata: refund.metadata ? Object.freeze({ ...refund.metadata }) : undefined,
+    });
+  }
+
+  private buildRefundAccounting(transaction: PaymentTransaction): PaymentRefundAccounting {
+    const refunds = this.listRefunds({ paymentReference: transaction.reference });
+    let committedAmount = 0;
+    let succeededAmount = 0;
+    let pendingAmount = 0;
+
+    for (const refund of refunds) {
+      if (refund.status === 'failed') {
+        continue;
+      }
+      committedAmount = this.roundMoney(committedAmount + refund.amount);
+      if (refund.status === 'succeeded') {
+        succeededAmount = this.roundMoney(succeededAmount + refund.amount);
+      } else {
+        pendingAmount = this.roundMoney(pendingAmount + refund.amount);
+      }
+    }
+
+    const remainingAmount = this.roundMoney(Math.max(0, transaction.amount - committedAmount));
+    return Object.freeze({
+      paymentReference: transaction.reference,
+      paymentAmount: transaction.amount,
+      currency: transaction.currency,
+      committedAmount,
+      succeededAmount,
+      pendingAmount,
+      remainingAmount,
+      refunds,
+    });
+  }
+
+  private refundStatusFromProviderPayload(payload: Readonly<Record<string, unknown>>): {
+    readonly status: RefundStatus;
+    readonly failureReason?: string;
+  } {
+    const topStatus = `${payload.status ?? ''}`.trim().toLowerCase();
+    if (topStatus === 'false' || topStatus === 'failed' || topStatus === 'error') {
+      return {
+        status: 'failed',
+        failureReason:
+          this.metadataString(payload.message) ||
+          this.metadataString(payload.error) ||
+          'provider_refund_rejected',
+      };
+    }
+
+    const data =
+      payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)
+        ? (payload.data as Record<string, unknown>)
+        : payload;
+    const dataStatus = `${data.status ?? data.refund_status ?? ''}`.trim().toLowerCase();
+    if (
+      dataStatus === 'success' ||
+      dataStatus === 'succeeded' ||
+      dataStatus === 'processed' ||
+      dataStatus === 'completed' ||
+      dataStatus === 'true'
+    ) {
+      return { status: 'succeeded' };
+    }
+    if (dataStatus === 'failed' || dataStatus === 'declined' || dataStatus === 'error') {
+      return {
+        status: 'failed',
+        failureReason:
+          this.metadataString(data.message) ||
+          this.metadataString(payload.message) ||
+          'provider_refund_failed',
+      };
+    }
+
+    return { status: 'processing' };
+  }
+
+  private extractProviderRefundId(
+    payload: Readonly<Record<string, unknown>>,
+  ): string | undefined {
+    const data =
+      payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)
+        ? (payload.data as Record<string, unknown>)
+        : payload;
+    const candidates = [data.id, data.refund_id, data.reference, payload.id];
+    for (const candidate of candidates) {
+      if (typeof candidate === 'number' && Number.isFinite(candidate)) {
+        return String(candidate);
+      }
+      const asText = this.metadataString(candidate);
+      if (asText) {
+        return asText;
+      }
+    }
+    return undefined;
+  }
+
+  private refundFromPrisma(row: any): PaymentRefundRecord {
+    return Object.freeze({
+      id: String(row.id),
+      refundReference: this.normalizeReference(row.refundReference),
+      idempotencyKey: `${row.idempotencyKey || ''}`.trim(),
+      paymentReference: this.normalizeReference(row.paymentReference),
+      paymentTransactionId: row.paymentTransactionId
+        ? String(row.paymentTransactionId)
+        : undefined,
+      provider: this.assertAllowedProvider(String(row.provider) as PaymentProviderName),
+      amount: this.numberFromPrisma(row.amount),
+      currency: this.normalizeCurrency(row.currency),
+      status: this.fromPrismaRefundStatus(row.status),
+      reason: row.reason ? String(row.reason) : undefined,
+      providerRefundId: row.providerRefundId ? String(row.providerRefundId) : undefined,
+      providerPayload: this.recordFromJson(row.providerPayload) || undefined,
+      requestedByUserId: row.requestedByUserId ? String(row.requestedByUserId) : undefined,
+      failureReason: row.failureReason ? String(row.failureReason) : undefined,
+      createdAt: new Date(row.createdAt).toISOString(),
+      updatedAt: new Date(row.updatedAt).toISOString(),
+      metadata: this.recordFromJson(row.metadata) || undefined,
+    });
+  }
+
+  private fromPrismaRefundStatus(status: unknown): RefundStatus {
+    const normalized = `${status || ''}`.trim().toLowerCase();
+    if (
+      normalized === 'pending' ||
+      normalized === 'processing' ||
+      normalized === 'succeeded' ||
+      normalized === 'failed'
+    ) {
+      return normalized;
+    }
+    return 'pending';
+  }
+
+  private async findPersistedRefundByIdempotency(
+    idempotencyKey: string,
+  ): Promise<PaymentRefundRecord | undefined> {
+    if (!this.prisma?.paymentRefund?.findUnique) {
+      return undefined;
+    }
+    const row = await this.prisma.paymentRefund.findUnique({ where: { idempotencyKey } });
+    return row ? this.refundFromPrisma(row) : undefined;
+  }
+
+  private async findPersistedRefundByReference(
+    refundReference: string,
+  ): Promise<PaymentRefundRecord | undefined> {
+    if (!this.prisma?.paymentRefund?.findUnique) {
+      return undefined;
+    }
+    const row = await this.prisma.paymentRefund.findUnique({
+      where: { refundReference },
+    });
+    return row ? this.refundFromPrisma(row) : undefined;
+  }
+
+  private async persistRefund(refund: PaymentRefundRecord): Promise<void> {
+    if (!this.prisma?.paymentRefund?.upsert) {
+      return;
+    }
+
+    let paymentTransactionId = refund.paymentTransactionId;
+    if (paymentTransactionId && this.prisma.paymentTransaction?.findUnique) {
+      const linked = await this.prisma.paymentTransaction.findUnique({
+        where: { id: paymentTransactionId },
+        select: { id: true },
+      });
+      if (!linked) {
+        paymentTransactionId = undefined;
+      }
+    }
+
+    await this.prisma.paymentRefund.upsert({
+      where: { refundReference: refund.refundReference },
+      update: {
+        status: refund.status as any,
+        reason: refund.reason,
+        providerRefundId: refund.providerRefundId,
+        providerPayload: refund.providerPayload
+          ? this.jsonObject(refund.providerPayload)
+          : undefined,
+        failureReason: refund.failureReason,
+        metadata: refund.metadata ? this.jsonObject(refund.metadata) : undefined,
+        amount: refund.amount,
+        currency: refund.currency,
+        paymentTransactionId,
+        updatedAt: new Date(refund.updatedAt),
+      },
+      create: {
+        id: refund.id,
+        refundReference: refund.refundReference,
+        idempotencyKey: refund.idempotencyKey,
+        paymentReference: refund.paymentReference,
+        paymentTransactionId,
+        provider: refund.provider as any,
+        amount: refund.amount,
+        currency: refund.currency,
+        status: refund.status as any,
+        reason: refund.reason,
+        providerRefundId: refund.providerRefundId,
+        providerPayload: refund.providerPayload
+          ? this.jsonObject(refund.providerPayload)
+          : undefined,
+        requestedByUserId: refund.requestedByUserId,
+        failureReason: refund.failureReason,
+        metadata: refund.metadata ? this.jsonObject(refund.metadata) : undefined,
+        createdAt: new Date(refund.createdAt),
+        updatedAt: new Date(refund.updatedAt),
+      },
+    });
   }
 
   private transactionFromPrisma(row: any): PaymentTransaction {

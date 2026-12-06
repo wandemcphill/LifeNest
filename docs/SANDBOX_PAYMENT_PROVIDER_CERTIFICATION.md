@@ -49,7 +49,7 @@ Run id: sandbox-20261206023130
 - Configure a dedicated Paystack dashboard `whsec_` value as `PAYSTACK_WEBHOOK_SECRET` to certify the modern `Paystack-Signature` path against a real signing secret (legacy HMAC was still checked with the API test secret).
 - Dashboard webhook delivery to a publicly reachable `/api/payments/webhooks/{provider}` URL was not exercised here (no tunnel/deploy).
 - Full paid→settled lifecycle still requires a manual sandbox card checkout + webhook delivery.
-- Admin refund orchestration remains **adapter-only** (follow-on); not part of sandbox certification.
+- Admin refund orchestration API exists in-app; live provider refund calls were **not** exercised in this sandbox cert run.
 
 ## Command
 
