@@ -13,6 +13,7 @@ import {
   type DirectMessageStore,
   type StoredDirectMessage,
   type StoredDirectMessageThread,
+  compareMessageSequences,
   directMessageParticipantKey,
 } from './messages.store';
 
@@ -21,6 +22,8 @@ export interface DirectMessageDto {
   threadId: string;
   senderId: string;
   body: string;
+  /** Decimal string so BigInt sequences serialize safely at the API boundary. */
+  sequence: string;
   createdAt: string;
 }
 
@@ -41,6 +44,7 @@ export interface DirectMessageThreadDetailDto {
   messages: DirectMessageDto[];
   unreadCount: number;
   lastReadAt: string | null;
+  lastReadSequence: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -107,18 +111,17 @@ export class DirectMessagesService {
   ): Promise<DirectMessageThreadDetailDto> {
     const actorId = this.requireActor(actor);
     const thread = await this.requireParticipantThread(actorId, threadId);
-    // Monotonic message timestamps can sit slightly ahead of wall clock; advance the
-    // read cursor to cover the latest message so mark-read clears the thread.
     const latest = latestMessage(thread.messages);
     const nowMs = Date.now();
     const latestMs = latest ? new Date(latest.createdAt).getTime() : Number.NaN;
     const readAt = new Date(
       Number.isFinite(latestMs) ? Math.max(nowMs, latestMs) : nowMs,
     ).toISOString();
+    const lastReadSequence = latest?.sequence ?? '0';
     if (!this.store.markRead) {
       throw new BadRequestException('Direct message read receipts are unavailable.');
     }
-    await this.store.markRead(thread.id, actorId, readAt);
+    await this.store.markRead(thread.id, actorId, readAt, lastReadSequence);
     const refreshed = await this.requireParticipantThread(actorId, thread.id);
     return toThreadDetail(refreshed, actorId);
   }
@@ -134,11 +137,8 @@ export class DirectMessagesService {
     const thread = await this.reuseOrCreate(participantIds, participantKey);
 
     if (body) {
-      const latest = latestMessage(thread.messages);
-      await this.store.addMessage(
-        thread.id,
-        this.newMessage(thread.id, actorId, body, latest),
-      );
+      const draft = this.newMessageDraft(thread.id, actorId, body);
+      await this.store.addMessage(thread.id, draft);
     }
 
     return this.getThread({ id: actorId }, thread.id);
@@ -152,10 +152,9 @@ export class DirectMessagesService {
     const actorId = this.requireActor(actor);
     const thread = await this.requireParticipantThread(actorId, threadId);
     const body = this.requiredBody(input.body);
-    const message = this.newMessage(thread.id, actorId, body, latestMessage(thread.messages));
-    await this.store.addMessage(thread.id, message);
-
-    const sent = toMessageDto(message);
+    const draft = this.newMessageDraft(thread.id, actorId, body);
+    const stored = await this.store.addMessage(thread.id, draft);
+    const sent = toMessageDto(stored);
     if (!sent) {
       throw new BadRequestException('A direct message needs text.');
     }
@@ -203,7 +202,7 @@ export class DirectMessagesService {
       throw new NotFoundException('Direct message thread was not found.');
     }
 
-    const thread = await this.store.findById(id);
+    const thread = await this.store.findById(id, actorId);
     if (!thread || !thread.participantIds.includes(actorId)) {
       throw new NotFoundException('Direct message thread was not found.');
     }
@@ -271,21 +270,19 @@ export class DirectMessagesService {
     return body;
   }
 
-  private newMessage(
+  private newMessageDraft(
     threadId: string,
     senderId: string,
     body: string,
-    previous?: StoredDirectMessage | null,
   ): StoredDirectMessage {
-    const now = Date.now();
-    const previousMs = previous ? new Date(previous.createdAt).getTime() : Number.NaN;
-    const createdAtMs = Number.isFinite(previousMs) ? Math.max(now, previousMs + 1) : now;
+    // Sequence is allocated authoritatively by the store/repository.
     return {
       id: randomUUID(),
       threadId,
       senderId,
       body,
-      createdAt: new Date(createdAtMs).toISOString(),
+      sequence: '0',
+      createdAt: new Date().toISOString(),
     };
   }
 }
@@ -304,6 +301,7 @@ function toMessageDto(message: StoredDirectMessage | null): DirectMessageDto | n
     threadId: message.threadId,
     senderId: message.senderId,
     body: message.body,
+    sequence: message.sequence,
     createdAt: message.createdAt,
   };
 }
@@ -321,20 +319,25 @@ function toThreadDetail(
   actorId: string,
 ): DirectMessageThreadDetailDto {
   const lastReadAt = thread.lastReadAtByUserId?.[actorId] || null;
+  const lastReadSequence = thread.lastReadSequenceByUserId?.[actorId] || null;
   return {
     id: thread.id,
     participants: toParticipants(thread.participantIds),
     messages: [...thread.messages].sort(compareMessagesAscending).map((message) => toMessageDto(message)!),
-    unreadCount: unreadCountForActor(thread, actorId),
+    unreadCount:
+      typeof thread.unreadCountForViewer === 'number'
+        ? thread.unreadCountForViewer
+        : unreadCountForActor(thread, actorId),
     lastReadAt: typeof lastReadAt === 'string' ? lastReadAt : null,
+    lastReadSequence: typeof lastReadSequence === 'string' ? lastReadSequence : null,
     createdAt: thread.createdAt,
     updatedAt: thread.updatedAt,
   };
 }
 
 function unreadCountForActor(thread: StoredDirectMessageThread, actorId: string): number {
-  const rawCursor = thread.lastReadAtByUserId?.[actorId];
-  const cursor = typeof rawCursor === 'string' && rawCursor.trim() ? rawCursor : null;
+  const rawCursor = thread.lastReadSequenceByUserId?.[actorId];
+  const cursor = typeof rawCursor === 'string' && /^\d+$/.test(rawCursor.trim()) ? rawCursor.trim() : null;
   return thread.messages.filter((message) => {
     if (message.senderId === actorId) {
       return false;
@@ -342,7 +345,7 @@ function unreadCountForActor(thread: StoredDirectMessageThread, actorId: string)
     if (!cursor) {
       return true;
     }
-    return message.createdAt > cursor;
+    return compareMessageSequences(message.sequence, cursor) > 0;
   }).length;
 }
 
@@ -356,6 +359,11 @@ function compareThreadsDescending(left: StoredDirectMessageThread, right: Stored
 }
 
 function compareMessagesAscending(left: StoredDirectMessage, right: StoredDirectMessage): number {
+  const bySequence = compareMessageSequences(left.sequence, right.sequence);
+  if (bySequence !== 0) {
+    return bySequence;
+  }
+
   const byTime = left.createdAt.localeCompare(right.createdAt);
   if (byTime !== 0) {
     return byTime;
