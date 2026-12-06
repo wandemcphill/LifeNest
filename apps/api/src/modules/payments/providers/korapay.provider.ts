@@ -161,6 +161,86 @@ export class KorapayProvider {
     return this.parseResponse(response);
   }
 
+  /**
+   * Official Korapay refund lookup: GET /merchant/api/v1/refunds/:reference
+   * Uses the merchant refund reference persisted at submission time.
+   * Distinguishes authoritative not-found from auth/network/malformed failures.
+   */
+  async fetchRefund(input: { readonly reference?: string; readonly id?: string | number }) {
+    const reference = this.requiredText(
+      input.reference || (input.id != null ? String(input.id) : ''),
+      'Korapay refund reference',
+    );
+    let response: Awaited<ReturnType<ProviderFetch>>;
+    try {
+      response = await this.fetchImpl()(
+        `${this.baseUrl()}/api/v1/refunds/${encodeURIComponent(reference)}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${this.secretKey()}`,
+            'Content-Type': 'application/json',
+          },
+        },
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Korapay refund lookup network error: ${message}`);
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Korapay refund lookup authentication failed');
+    }
+    if (response.status === 404) {
+      throw new Error('Korapay refund not found');
+    }
+    if (response.status >= 500) {
+      throw new Error(`Korapay refund lookup provider outage (${response.status})`);
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      const parsed = await response.json();
+      if (!this.isRecord(parsed)) {
+        throw new Error('Korapay refund lookup returned non-object JSON');
+      }
+      body = parsed;
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('non-object')) {
+        throw error;
+      }
+      throw new Error('Korapay refund lookup returned invalid JSON');
+    }
+
+    if (body.status === false) {
+      const message = this.stringValue(body, 'message') || '';
+      if (/not found/i.test(message)) {
+        throw new Error('Korapay refund not found');
+      }
+      throw new Error(`Korapay refund lookup failed: ${message || 'unknown provider error'}`);
+    }
+
+    const data = this.recordValue(body, 'data') || body;
+    const returnedReference =
+      this.stringValue(data, 'reference') || this.stringValue(data, 'refund_reference');
+    if (!returnedReference) {
+      throw new Error('Korapay refund lookup missing reference');
+    }
+    if (returnedReference !== reference) {
+      throw new Error('Korapay refund lookup reference mismatch');
+    }
+
+    const status = `${this.stringValue(data, 'status') || ''}`.trim().toLowerCase();
+    if (status && !['processing', 'success', 'failed', 'pending'].includes(status)) {
+      throw new Error(`Korapay refund lookup unknown status: ${status}`);
+    }
+
+    return Object.freeze({
+      ...body,
+      data: Object.freeze({ ...data }),
+    });
+  }
+
   createWebhookSignature(payload: KorapayWebhookSignatureInput['payload'], secret: string): string {
     return createHmac('sha256', secret).update(this.serializeDataPayload(payload)).digest('hex');
   }

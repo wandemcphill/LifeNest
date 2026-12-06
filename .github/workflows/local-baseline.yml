@@ -188,6 +188,21 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: payment-refund-ledger-reversal.spec.ts
 
+      - name: Payment refund state machine tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: payment-refund-state-machine.spec.ts
+
+      - name: Payment refund submit recovery tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: payment-refund-submit-recovery.spec.ts
+
+      - name: Korapay fetchRefund adapter tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: korapay-fetch-refund.spec.ts
+
       - name: Wave20 payments honesty tests
         run: node scripts/run-api-direct-tests.mjs
         env:
