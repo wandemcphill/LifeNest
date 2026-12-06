@@ -110,7 +110,7 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
   const suffix = randomUUID();
   const ownerId = randomUUID();
   const buyerId = randomUUID();
-  const service = new StorefrontService(prisma as any);
+  const seedService = new StorefrontService(prisma as any);
 
   try {
     await prisma.$connect();
@@ -129,57 +129,88 @@ test('PostgreSQL integration: concurrent reservation cleanup releases stock once
     );
 
     process.env.STOREFRONT_RESERVATION_CLEANUP_DISABLED = 'true';
-    await service.onModuleInit();
-    await service.createStorefront({
+    await seedService.onModuleInit();
+    await seedService.createStorefront({
       ownerId,
       name: `Cleanup Store ${suffix}`,
       type: 'general',
     });
-    const store = service.listStorefronts().find((item) => item.ownerId === ownerId);
+    const store = seedService.listStorefronts().find((item) => item.ownerId === ownerId);
     assert.ok(store);
 
-    const product = await service.addProduct({
+    const product = await seedService.addProduct({
       storefrontId: store.id,
       name: `Cleanup product ${suffix}`,
       price: 900,
       stock: 3,
     });
-    await service.updateProductApproval(store.id, product.id, {
+    await seedService.updateProductApproval(store.id, product.id, {
       status: 'approved',
       reviewerId: ownerId,
     });
 
-    const order = await service.createOrder({
+    const order = await seedService.createOrder({
       storefrontId: store.id,
       customerId: buyerId,
       items: [{ productId: product.id, quantity: 1 }],
     });
     assert.equal(order.status, 'pending_payment');
-    assert.equal(
-      service.listInventory(store.id).find((item) => item.productId === product.id)?.reservedStock,
-      1,
-    );
 
-    const stale = service.getOrder(order.id);
-    (service as any).orders.set(
-      stale.id,
-      Object.freeze({
-        ...stale,
-        createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-      }),
-    );
+    const freshOrder = await seedService.createOrder({
+      storefrontId: store.id,
+      customerId: buyerId,
+      items: [{ productId: product.id, quantity: 1 }],
+    });
+    assert.equal(freshOrder.status, 'pending_payment');
+
+    const paidOrder = await seedService.createOrder({
+      storefrontId: store.id,
+      customerId: buyerId,
+      items: [{ productId: product.id, quantity: 1 }],
+    });
+    await seedService.markOrderPaidFromSettlement(paidOrder.id, {
+      paymentReference: `LN-CLEANUP-PAID-${suffix}`,
+      settled: true,
+    });
+
+    // Persist a genuinely stale createdAt in PostgreSQL (not only one in-memory map).
+    const staleCreatedAt = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { createdAt: staleCreatedAt },
+    });
+
+    const serviceA = new StorefrontService(prisma as any);
+    const serviceB = new StorefrontService(prisma as any);
+    await serviceA.onModuleInit();
+    await serviceB.onModuleInit();
 
     const [first, second] = await Promise.all([
-      service.releaseExpiredPendingReservations(30 * 60 * 1000),
-      service.releaseExpiredPendingReservations(30 * 60 * 1000),
+      serviceA.releaseExpiredPendingReservations(30 * 60 * 1000),
+      serviceB.releaseExpiredPendingReservations(30 * 60 * 1000),
     ]);
-    assert.equal(first.length + second.length, 1, 'exactly one cleanup worker should cancel the order');
-    assert.equal(service.getOrder(order.id).status, 'cancelled');
-    assert.equal(service.getOrder(order.id).inventoryReservationStatus, 'released');
+    assert.equal(first.length + second.length, 1, 'exactly one multi-instance cleanup should cancel');
+
+    const cancelled = await prisma.order.findUnique({ where: { id: order.id } });
+    assert.equal(cancelled?.status, 'cancelled');
+    const fresh = await prisma.order.findUnique({ where: { id: freshOrder.id } });
+    assert.equal(fresh?.status, 'pending_payment');
+    const paid = await prisma.order.findUnique({ where: { id: paidOrder.id } });
+    assert.ok(paid?.status === 'paid' || paid?.status === 'completed');
 
     const stock = await prisma.product.findUnique({ where: { id: product.id } });
-    assert.equal(stock?.reservedStock, 0);
+    assert.equal(stock?.reservedStock, 2, 'fresh + paid holds remain reserved; stale released once');
     assert.equal(stock?.stock, 3);
+
+    // Already-released / cancelled order is a no-op on retry across instances.
+    const [retryA, retryB] = await Promise.all([
+      serviceA.releaseExpiredPendingReservations(30 * 60 * 1000),
+      serviceB.releaseExpiredPendingReservations(30 * 60 * 1000),
+    ]);
+    assert.equal(retryA.length + retryB.length, 0);
+    const stockAfterRetry = await prisma.product.findUnique({ where: { id: product.id } });
+    assert.equal(stockAfterRetry?.reservedStock, 2);
+    assert.equal(stockAfterRetry?.stock, 3);
   } finally {
     delete process.env.STOREFRONT_RESERVATION_CLEANUP_DISABLED;
     const store = await prisma.storefront.findFirst({ where: { ownerId } });
