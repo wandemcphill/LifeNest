@@ -252,6 +252,10 @@ test('PostgreSQL integration: refund reservation concurrency and recovery', {
       timeoutCalls += 1;
       throw new Error('fetch failed: network timeout');
     };
+    (serviceA as any).paystackProvider.fetchRefund = async () => ({
+      status: true,
+      data: { id: 66, status: 'pending', reference: `timeout-${suffix}` },
+    });
     const timedOut = await serviceA.initiateRefund({
       paymentReference: refs.timeout,
       idempotencyKey: `timeout-${suffix}`,
@@ -266,7 +270,40 @@ test('PostgreSQL integration: refund reservation concurrency and recovery', {
     });
     assert.equal(again.refundReference, timedOut.refundReference);
     assert.equal(timeoutCalls, 1, 'must not issue a second provider refund after ambiguous timeout');
+    assert.match(String(again.failureReason || ''), /reconcil|pending/i);
     refundIds.push(timedOut.id);
+
+    // Scenario G — idempotent retry after payment marked refunded
+    const refundedRef = `LN-REFUND-REPLAY-${suffix}`;
+    await seedPaidPayment(prisma, { reference: refundedRef, amount: 6000 });
+    (serviceA as any).paystackProvider.createRefund = async (input: any) => ({
+      status: true,
+      data: { id: 77, status: 'processed', reference: input.reference },
+    });
+    const beforeRefunded = await serviceA.initiateRefund({
+      paymentReference: refundedRef,
+      idempotencyKey: `replay-${suffix}`,
+      amount: 6000,
+    });
+    await prisma.paymentTransaction.update({
+      where: { reference: refundedRef },
+      data: { status: 'refunded' },
+    });
+    await prisma.paymentRefund.update({
+      where: { refundReference: beforeRefunded.refundReference },
+      data: { status: 'succeeded' },
+    });
+    const serviceReplay = new PaymentService(undefined, prisma as any);
+    await serviceReplay.onModuleInit();
+    const replayed = await serviceReplay.initiateRefund({
+      paymentReference: refundedRef,
+      idempotencyKey: `replay-${suffix}`,
+      amount: 6000,
+    });
+    assert.equal(replayed.refundReference, beforeRefunded.refundReference);
+    assert.equal(replayed.status, 'succeeded');
+    refundIds.push(beforeRefunded.id);
+    await prisma.paymentTransaction.deleteMany({ where: { reference: refundedRef } });
   } finally {
     if (refundIds.length) {
       await prisma.paymentRefund.deleteMany({ where: { id: { in: refundIds } } });

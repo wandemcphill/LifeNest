@@ -212,4 +212,15 @@ test('refund controller rejects non-admins and ignores body requestedByUserId', 
   );
   assert.equal(created.requestedByUserId, 'admin-1');
   assert.notEqual(created.requestedByUserId, 'attacker');
+
+  assert.throws(
+    () => controller.listUnresolvedRefunds(user('user-2', 'user')),
+    TestForbiddenException,
+  );
+  await assert.rejects(
+    () => controller.reconcileRefund(created.refundReference, user('creator-1', 'creator')),
+    TestForbiddenException,
+  );
+  const unresolved = controller.listUnresolvedRefunds(user('admin-1', 'admin'));
+  assert.ok(Array.isArray(unresolved));
 });

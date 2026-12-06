@@ -149,6 +149,38 @@ export class PaymentsController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
+  @Get('refunds/unresolved')
+  listUnresolvedRefunds(@CurrentUser() currentUser?: RequestUser) {
+    if (!canAdministerPlatform(currentUser?.role)) {
+      throw new ForbiddenException('Administrator access is required for refunds.');
+    }
+    return this.payments.listUnresolvedRefunds().map((refund) => this.sanitizeRefund(refund));
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Post('refunds/:refundReference/reconcile')
+  async reconcileRefund(
+    @Param('refundReference') refundReference: string,
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    if (!canAdministerPlatform(currentUser?.role)) {
+      throw new ForbiddenException('Administrator access is required for refunds.');
+    }
+    const existing = await this.payments.getRefundResolved(refundReference);
+    if (!existing) {
+      throw new NotFoundException(`Refund ${refundReference} not found`);
+    }
+    // Safe reconciliation only — never a blind provider resubmit.
+    const refund = await this.payments.reconcileRefundSubmission(existing, undefined, {
+      actorId: currentUser?.id,
+      reason: 'admin_reconcile',
+    });
+    return this.sanitizeRefund(refund);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   @Get('refunds/:refundReference')
   async getRefund(
     @Param('refundReference') refundReference: string,

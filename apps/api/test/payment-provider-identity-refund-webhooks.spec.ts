@@ -490,11 +490,13 @@ test('Paystack and Korapay createRefund serialize expected payloads', async () =
     transaction: 'LN-1',
     amount: 12.5,
     currency: 'NGN',
+    reference: 'LN-REFUND-TEST-1',
     customerNote: 'note',
   });
   assert.equal(paystackCalls[0].url, 'https://paystack.test/refund');
   assert.equal(paystackCalls[0].body.transaction, 'LN-1');
   assert.equal(paystackCalls[0].body.amount, 1250);
+  assert.equal(paystackCalls[0].body.reference, 'LN-REFUND-TEST-1');
   assert.equal(paystackCalls[0].headers.Authorization, 'Bearer sk_test_paystack');
 
   const koraCalls: any[] = [];
