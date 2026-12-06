@@ -107,7 +107,14 @@ export class DirectMessagesService {
   ): Promise<DirectMessageThreadDetailDto> {
     const actorId = this.requireActor(actor);
     const thread = await this.requireParticipantThread(actorId, threadId);
-    const readAt = new Date().toISOString();
+    // Monotonic message timestamps can sit slightly ahead of wall clock; advance the
+    // read cursor to cover the latest message so mark-read clears the thread.
+    const latest = latestMessage(thread.messages);
+    const nowMs = Date.now();
+    const latestMs = latest ? new Date(latest.createdAt).getTime() : Number.NaN;
+    const readAt = new Date(
+      Number.isFinite(latestMs) ? Math.max(nowMs, latestMs) : nowMs,
+    ).toISOString();
     if (!this.store.markRead) {
       throw new BadRequestException('Direct message read receipts are unavailable.');
     }
