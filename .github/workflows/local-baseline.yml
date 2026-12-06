@@ -108,6 +108,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: consultation-access.spec.ts
 
+      - name: Consultation notification wiring tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: consultation-notifications.spec.ts
+
       - name: Runtime env placeholder strictness tests
         run: node scripts/run-api-direct-tests.mjs
         env:

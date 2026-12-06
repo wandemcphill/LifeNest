@@ -497,11 +497,16 @@ export class NotificationService {
     payload: Record<string, unknown> = {},
   ) {
     const type = `consultation_${stage}` as NotificationType;
+    const consultationId =
+      typeof payload.consultationId === 'string' ? payload.consultationId.trim() : '';
     return this.enqueueDurable(this.domainNotification(userId, type, {
       title: 'Consultation update',
       body: this.consultationBody(stage),
       tags: ['consultation'],
       payload,
+      dedupeKey: consultationId
+        ? `consultation:${stage}:${consultationId}:${userId}`
+        : undefined,
     }));
   }
 
