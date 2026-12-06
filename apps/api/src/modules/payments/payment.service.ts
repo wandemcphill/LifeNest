@@ -2312,8 +2312,8 @@ export class PaymentService implements OnModuleInit {
       }),
       metadata,
     );
-    await this.persistRefund(claimed);
-    return claimed;
+    const persisted = await this.persistRefund(claimed);
+    return persisted.applied ? persisted.refund : undefined;
   }
 
   private async submitReservedRefundToProvider(
@@ -2515,7 +2515,6 @@ export class PaymentService implements OnModuleInit {
 
     let updated = refund;
     if (lookupOutcome === 'success' && lookupPayload) {
-      const next = this.refundStatusFromProviderPayload(lookupPayload);
       if (this.canApplyRefundStatus(refund.status, 'succeeded')) {
         updated = this.replaceRefund(refund, {
           status: 'succeeded',
@@ -2532,9 +2531,21 @@ export class PaymentService implements OnModuleInit {
         providerSubmitLeaseUntil: undefined,
         providerSubmitErrorClass: undefined,
       });
-      await this.persistRefund(updated);
-      await this.reverseRefundAmount(transaction, updated);
-      await this.maybeMarkPaymentFullyRefunded(transaction);
+      const persisted = await this.persistRefund(updated);
+      updated = persisted.refund;
+      if (!persisted.applied && updated.status !== 'succeeded') {
+        await this.recordRefundStatusConflict({
+          refund: updated,
+          incomingStatus: 'succeeded',
+          eventId: `reconcile:${updated.refundReference}`,
+          provider: updated.provider,
+          payload: (lookupPayload as Record<string, unknown>) || {},
+          classification: 'provider_status_mismatch',
+        });
+      } else if (updated.status === 'succeeded') {
+        await this.reverseRefundAmount(transaction, updated);
+        await this.maybeMarkPaymentFullyRefunded(transaction);
+      }
     } else if (lookupOutcome === 'failed' && lookupPayload) {
       if (this.canApplyRefundStatus(refund.status, 'failed')) {
         updated = this.replaceRefund(refund, {
@@ -2552,7 +2563,18 @@ export class PaymentService implements OnModuleInit {
         lastReconcileOutcome: 'failed',
         providerSubmitLeaseUntil: undefined,
       });
-      await this.persistRefund(updated);
+      const persisted = await this.persistRefund(updated);
+      updated = persisted.refund;
+      if (!persisted.applied && updated.status !== 'failed') {
+        await this.recordRefundStatusConflict({
+          refund: updated,
+          incomingStatus: 'failed',
+          eventId: `reconcile:${updated.refundReference}`,
+          provider: updated.provider,
+          payload: (lookupPayload as Record<string, unknown>) || {},
+          classification: 'provider_status_mismatch',
+        });
+      }
     } else {
       // Keep reservation; expose reconciliation-required without resubmitting.
       updated = this.replaceRefund(refund, {
@@ -3238,21 +3260,24 @@ export class PaymentService implements OnModuleInit {
     const desiredStatus: RefundStatus = input.refundOutcome;
     const transitionAllowed = this.canApplyRefundStatus(refund.status, desiredStatus);
     let updated = refund;
+    let statusTransitionApplied = false;
 
     if (!transitionAllowed && refund.status !== desiredStatus) {
-      this.recordRefundStatusConflict({
+      await this.recordRefundStatusConflict({
         refund,
         incomingStatus: desiredStatus,
         eventId: input.eventId,
         provider: input.provider,
         payload: input.payload,
+        classification: 'contradictory_webhook',
       });
       if (providerRefundId && !refund.providerRefundId) {
         updated = this.replaceRefund(refund, {
           providerRefundId,
           providerPayload: input.payload,
         });
-        await this.persistRefund(updated);
+        const persisted = await this.persistRefund(updated);
+        updated = persisted.refund;
       }
     } else if (desiredStatus === 'failed' && transitionAllowed) {
       updated = this.replaceRefund(refund, {
@@ -3264,14 +3289,38 @@ export class PaymentService implements OnModuleInit {
         providerRefundId,
         providerPayload: input.payload,
       });
-      await this.persistRefund(updated);
+      const persisted = await this.persistRefund(updated);
+      updated = persisted.refund;
+      statusTransitionApplied = persisted.applied && updated.status === 'failed';
+      if (!persisted.applied) {
+        await this.recordRefundStatusConflict({
+          refund: updated,
+          incomingStatus: desiredStatus,
+          eventId: input.eventId,
+          provider: input.provider,
+          payload: input.payload,
+          classification: 'contradictory_webhook',
+        });
+      }
     } else if (desiredStatus === 'processing' && transitionAllowed) {
       updated = this.replaceRefund(refund, {
         status: 'processing',
         providerRefundId,
         providerPayload: input.payload,
       });
-      await this.persistRefund(updated);
+      const persisted = await this.persistRefund(updated);
+      updated = persisted.refund;
+      statusTransitionApplied = persisted.applied && updated.status === 'processing';
+      if (!persisted.applied) {
+        await this.recordRefundStatusConflict({
+          refund: updated,
+          incomingStatus: desiredStatus,
+          eventId: input.eventId,
+          provider: input.provider,
+          payload: input.payload,
+          classification: 'contradictory_webhook',
+        });
+      }
     } else if (desiredStatus === 'succeeded' && transitionAllowed) {
       if (refund.status !== 'succeeded') {
         updated = this.replaceRefund(refund, {
@@ -3290,20 +3339,34 @@ export class PaymentService implements OnModuleInit {
           providerPayload: input.payload,
         });
       }
-      await this.persistRefund(updated);
+      const persisted = await this.persistRefund(updated);
+      updated = persisted.refund;
+      // Idempotent duplicate succeeded counts as applied when DB already holds succeeded.
+      statusTransitionApplied = persisted.applied && updated.status === 'succeeded';
+      if (!persisted.applied) {
+        await this.recordRefundStatusConflict({
+          refund: updated,
+          incomingStatus: desiredStatus,
+          eventId: input.eventId,
+          provider: input.provider,
+          payload: input.payload,
+          classification: 'contradictory_webhook',
+        });
+      }
     } else if (providerRefundId && !refund.providerRefundId) {
       updated = this.replaceRefund(refund, {
         providerRefundId,
         providerPayload: input.payload,
       });
-      await this.persistRefund(updated);
+      const persisted = await this.persistRefund(updated);
+      updated = persisted.refund;
     }
 
     let payment = transaction;
     let reversal: PaymentReversalAccountingResult | undefined;
     if (
       desiredStatus === 'succeeded' &&
-      transitionAllowed &&
+      statusTransitionApplied &&
       updated.status === 'succeeded' &&
       payment
     ) {
@@ -3468,6 +3531,26 @@ export class PaymentService implements OnModuleInit {
     return false;
   }
 
+  /**
+   * Source statuses from which a DB write of `next` is permitted.
+   * Includes `next` itself so duplicate/idempotent deliveries can refresh non-status fields
+   * without opening a race that overwrites a different terminal state.
+   */
+  private statusesAllowingTransitionTo(next: RefundStatus): RefundStatus[] {
+    switch (next) {
+      case 'pending':
+        return ['pending'];
+      case 'processing':
+        return ['pending', 'processing'];
+      case 'succeeded':
+        return ['pending', 'processing', 'succeeded'];
+      case 'failed':
+        return ['pending', 'processing', 'failed'];
+      default:
+        return [];
+    }
+  }
+
   private isProtectedPayment(transaction: PaymentTransaction): boolean {
     return Boolean(
       this.metadataString(transaction.metadata?.protectedTransactionId) ||
@@ -3491,13 +3574,25 @@ export class PaymentService implements OnModuleInit {
     }
   }
 
-  private recordRefundStatusConflict(input: {
+  private async recordRefundStatusConflict(input: {
     readonly refund: PaymentRefundRecord;
     readonly incomingStatus: RefundStatus;
     readonly eventId: string;
     readonly provider: PaymentProviderName;
     readonly payload: Record<string, unknown>;
-  }): void {
+    readonly classification?:
+      | 'contradictory_webhook'
+      | 'provider_status_mismatch'
+      | 'ambiguous_submission'
+      | 'provider_lookup_unavailable'
+      | 'authoritative_not_found'
+      | 'identity_mismatch'
+      | 'wallet_reversal_failure'
+      | 'accounting_discrepancy';
+  }): Promise<void> {
+    const providerRefundId =
+      this.extractProviderRefundId(input.payload) || input.refund.providerRefundId;
+    const classification = input.classification || 'contradictory_webhook';
     this.audit?.log({
       action: 'payment.refund.status_conflict',
       entityType: 'payment_refund',
@@ -3509,10 +3604,57 @@ export class PaymentService implements OnModuleInit {
         incomingStatus: input.incomingStatus,
         provider: input.provider,
         eventId: input.eventId,
-        providerRefundId:
-          this.extractProviderRefundId(input.payload) || input.refund.providerRefundId,
+        providerRefundId,
+        classification,
       },
     });
+
+    const model = (this.prisma as any)?.paymentRefundReconciliationCase;
+    if (!model?.create) {
+      return;
+    }
+
+    // Sanitized evidence only — never store raw secrets or full PII payloads.
+    const evidence = {
+      eventId: input.eventId,
+      provider: input.provider,
+      providerRefundId,
+      webhookRefundReference: this.extractWebhookRefundReference(input.payload),
+      payloadStatus:
+        this.metadataString((input.payload as any)?.data?.status) ||
+        this.metadataString((input.payload as any)?.status),
+      payloadEvent:
+        this.metadataString((input.payload as any)?.event) ||
+        this.metadataString((input.payload as any)?.type),
+    };
+
+    try {
+      await model.create({
+        data: {
+          id: this.createId('refund_recon'),
+          paymentReference: input.refund.paymentReference,
+          refundReference: input.refund.refundReference,
+          provider: input.provider,
+          merchantRefundReference: input.refund.refundReference,
+          providerRefundReference: providerRefundId,
+          previousStatus: input.refund.status,
+          incomingStatus: input.incomingStatus,
+          classification,
+          evidence,
+          status: 'open',
+          updatedAt: new Date(),
+        },
+      });
+    } catch (error) {
+      logRuntimeEvent({
+        event: 'payment.refund.reconciliation_case_persist_failed',
+        metadata: {
+          refundReference: input.refund.refundReference,
+          classification,
+          message: error instanceof Error ? error.message : String(error),
+        },
+      });
+    }
   }
 
   private extractWebhookRefundReference(payload: Record<string, unknown>): string | undefined {
@@ -4227,9 +4369,16 @@ export class PaymentService implements OnModuleInit {
     return row ? this.refundFromPrisma(row) : undefined;
   }
 
-  private async persistRefund(refund: PaymentRefundRecord): Promise<void> {
+  /**
+   * Persist a refund with database-authoritative status transitions.
+   * Status writes use conditional updateMany so a delayed/failed terminal event
+   * cannot overwrite a committed succeeded (and vice versa) across instances.
+   */
+  private async persistRefund(
+    refund: PaymentRefundRecord,
+  ): Promise<{ readonly applied: boolean; readonly refund: PaymentRefundRecord }> {
     if (!this.prisma?.paymentRefund?.upsert) {
-      return;
+      return { applied: true, refund };
     }
 
     let paymentTransactionId = refund.paymentTransactionId;
@@ -4243,44 +4392,95 @@ export class PaymentService implements OnModuleInit {
       }
     }
 
-    await this.prisma.paymentRefund.upsert({
-      where: { refundReference: refund.refundReference },
-      update: {
-        status: refund.status as any,
-        reason: refund.reason,
-        providerRefundId: refund.providerRefundId,
-        providerPayload: refund.providerPayload
-          ? this.jsonObject(refund.providerPayload)
-          : undefined,
-        failureReason: refund.failureReason,
-        metadata: refund.metadata ? this.jsonObject(refund.metadata) : undefined,
-        amount: refund.amount,
-        currency: refund.currency,
-        paymentTransactionId,
-        updatedAt: new Date(refund.updatedAt),
-      },
-      create: {
-        id: refund.id,
+    const updateData = {
+      status: refund.status as any,
+      reason: refund.reason,
+      providerRefundId: refund.providerRefundId,
+      providerPayload: refund.providerPayload
+        ? this.jsonObject(refund.providerPayload)
+        : undefined,
+      failureReason: refund.failureReason,
+      metadata: refund.metadata ? this.jsonObject(refund.metadata) : undefined,
+      amount: refund.amount,
+      currency: refund.currency,
+      paymentTransactionId,
+      updatedAt: new Date(refund.updatedAt),
+    };
+
+    const existing = this.prisma.paymentRefund.findUnique
+      ? await this.prisma.paymentRefund.findUnique({
+          where: { refundReference: refund.refundReference },
+          select: { id: true, status: true },
+        })
+      : null;
+
+    if (!existing) {
+      try {
+        await this.prisma.paymentRefund.create({
+          data: {
+            id: refund.id,
+            refundReference: refund.refundReference,
+            idempotencyKey: refund.idempotencyKey,
+            paymentReference: refund.paymentReference,
+            paymentTransactionId,
+            provider: refund.provider as any,
+            amount: refund.amount,
+            currency: refund.currency,
+            status: refund.status as any,
+            reason: refund.reason,
+            providerRefundId: refund.providerRefundId,
+            providerPayload: refund.providerPayload
+              ? this.jsonObject(refund.providerPayload)
+              : undefined,
+            requestedByUserId: refund.requestedByUserId,
+            failureReason: refund.failureReason,
+            metadata: refund.metadata ? this.jsonObject(refund.metadata) : undefined,
+            createdAt: new Date(refund.createdAt),
+            updatedAt: new Date(refund.updatedAt),
+          },
+        });
+        this.storeRefund(refund);
+        return { applied: true, refund };
+      } catch (error) {
+        // Unique race: another instance created the row; fall through to CAS update.
+        const code = (error as { code?: string } | undefined)?.code;
+        if (code !== 'P2002') {
+          throw error;
+        }
+      }
+    }
+
+    const allowedFrom = this.statusesAllowingTransitionTo(refund.status);
+    const claimed = await this.prisma.paymentRefund.updateMany({
+      where: {
         refundReference: refund.refundReference,
-        idempotencyKey: refund.idempotencyKey,
-        paymentReference: refund.paymentReference,
-        paymentTransactionId,
-        provider: refund.provider as any,
-        amount: refund.amount,
-        currency: refund.currency,
-        status: refund.status as any,
-        reason: refund.reason,
-        providerRefundId: refund.providerRefundId,
-        providerPayload: refund.providerPayload
-          ? this.jsonObject(refund.providerPayload)
-          : undefined,
-        requestedByUserId: refund.requestedByUserId,
-        failureReason: refund.failureReason,
-        metadata: refund.metadata ? this.jsonObject(refund.metadata) : undefined,
-        createdAt: new Date(refund.createdAt),
-        updatedAt: new Date(refund.updatedAt),
+        status: { in: allowedFrom as any },
       },
+      data: updateData,
     });
+
+    if (claimed.count === 1) {
+      this.storeRefund(refund);
+      return { applied: true, refund };
+    }
+
+    // Losing writer: reload authoritative row and restore in-memory cache.
+    const row = await this.prisma.paymentRefund.findUnique({
+      where: { refundReference: refund.refundReference },
+    });
+    if (!row) {
+      this.storeRefund(refund);
+      return { applied: false, refund };
+    }
+    const authoritative = this.refundFromPrisma(row);
+    this.storeRefund(authoritative);
+
+    // Same terminal status from a concurrent duplicate is idempotent success.
+    if (authoritative.status === refund.status) {
+      return { applied: true, refund: authoritative };
+    }
+
+    return { applied: false, refund: authoritative };
   }
 
   private transactionFromPrisma(row: any): PaymentTransaction {
