@@ -1872,7 +1872,7 @@ export class PaymentService implements OnModuleInit {
         : await this.reserveRefundInMemory(input, paymentReference, idempotencyKey);
 
     if (reserved.existing) {
-      // Idempotent retry: reconcile unresolved submissions; never blind-resubmit.
+      // Idempotent retry path: never blind-resubmit a claimed refund.
       if (
         reserved.refund.status === 'pending' ||
         reserved.refund.status === 'processing'
@@ -1880,9 +1880,19 @@ export class PaymentService implements OnModuleInit {
         const transaction =
           reserved.transaction ||
           (await this.getTransactionResolved(reserved.refund.paymentReference));
-        if (transaction) {
+        if (transaction && this.isProviderSubmitClaimed(reserved.refund)) {
           return this.cloneRefund(
             await this.recoverReservedRefundSubmission(reserved.refund, transaction),
+          );
+        }
+        if (transaction && !this.isProviderSubmitClaimed(reserved.refund)) {
+          // Crash-before-claim recovery: attempt a single CAS claim + submit.
+          return this.cloneRefund(
+            await this.submitReservedRefundToProvider(
+              reserved.refund,
+              transaction,
+              input.reason,
+            ),
           );
         }
       }
@@ -2242,6 +2252,70 @@ export class PaymentService implements OnModuleInit {
     return updated;
   }
 
+  private async tryClaimProviderSubmit(
+    refund: PaymentRefundRecord,
+  ): Promise<PaymentRefundRecord | undefined> {
+    if (refund.status === 'succeeded' || refund.status === 'failed') {
+      return undefined;
+    }
+    if (this.isProviderSubmitClaimed(refund)) {
+      return undefined;
+    }
+
+    const now = new Date();
+    const attemptCount = Number(refund.metadata?.providerSubmitAttemptCount || 0) + 1;
+    const metadata = {
+      ...(refund.metadata || {}),
+      providerSubmitClaimed: true,
+      providerSubmitClaimedAt: now.toISOString(),
+      providerSubmitAttemptCount: attemptCount,
+      providerSubmitLeaseUntil: new Date(now.getTime() + 15 * 60_000).toISOString(),
+      providerSubmitMayHaveAccepted: false,
+    };
+
+    if (this.prisma && typeof (this.prisma as any).$executeRaw === 'function') {
+      const metadataJson = JSON.stringify(metadata);
+      const rows = await (this.prisma as any).$queryRaw`
+        UPDATE "PaymentRefund"
+        SET
+          status = 'processing',
+          metadata = ${metadataJson}::jsonb,
+          "updatedAt" = ${now}
+        WHERE "refundReference" = ${refund.refundReference}
+          AND status IN ('pending', 'processing')
+          AND (
+            metadata IS NULL
+            OR COALESCE(metadata->>'providerSubmitClaimed', 'false') NOT IN ('true')
+          )
+        RETURNING *
+      `;
+      const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : undefined;
+      if (!row) {
+        return undefined;
+      }
+      const claimed = this.refundFromPrisma(row);
+      this.storeRefund(claimed);
+      return claimed;
+    }
+
+    // In-memory / unit-test path: single-process CAS against the local map.
+    const current = this.refundsByReference.get(refund.refundReference) || refund;
+    if (this.isProviderSubmitClaimed(current)) {
+      return undefined;
+    }
+    const claimed = this.withRefundSubmitMetadata(
+      this.replaceRefund(current, {
+        status: 'processing',
+        providerPayload: {
+          ...(current.providerPayload || {}),
+        },
+      }),
+      metadata,
+    );
+    await this.persistRefund(claimed);
+    return claimed;
+  }
+
   private async submitReservedRefundToProvider(
     refund: PaymentRefundRecord,
     transaction: PaymentTransaction,
@@ -2255,24 +2329,15 @@ export class PaymentService implements OnModuleInit {
     }
 
     const reason = `${reasonInput || refund.reason || ''}`.trim() || undefined;
-    const now = new Date();
-    const attemptCount =
-      Number(refund.metadata?.providerSubmitAttemptCount || 0) + 1;
-    let claimed = this.replaceRefund(refund, {
-      status: 'processing',
-      providerPayload: {
-        ...(refund.providerPayload || {}),
-      },
-    });
-    claimed = this.withRefundSubmitMetadata(claimed, {
-      providerSubmitClaimed: true,
-      providerSubmitClaimedAt: now.toISOString(),
-      providerSubmitAttemptCount: attemptCount,
-      providerSubmitLeaseUntil: new Date(now.getTime() + 15 * 60_000).toISOString(),
-      providerSubmitMayHaveAccepted: false,
-      lastReconcileOutcome: undefined,
-    });
-    await this.persistRefund(claimed);
+    const claimed = await this.tryClaimProviderSubmit(refund);
+    if (!claimed) {
+      const latest =
+        (await this.getRefundResolved(refund.refundReference)) || refund;
+      if (this.isProviderSubmitClaimed(latest)) {
+        return this.recoverReservedRefundSubmission(latest, transaction);
+      }
+      return latest;
+    }
 
     const providerClient = this.providerFor(transaction.provider);
     if (!providerClient.createRefund) {
