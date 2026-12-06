@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Headers, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { canAdministerPlatform } from '../../common/auth/roles';
 import { Public } from '../../common/decorators/public.decorator';
@@ -89,7 +89,17 @@ export class PaymentsController {
   @Roles('admin')
   @Post('refunds')
   async initiateRefund(@Body() body: InitiateRefundDto, @CurrentUser() currentUser?: RequestUser) {
-    return this.payments.initiateRefund({
+    if (!canAdministerPlatform(currentUser?.role)) {
+      throw new ForbiddenException('Administrator access is required for refunds.');
+    }
+    if (!`${body?.paymentReference || ''}`.trim() || !`${body?.idempotencyKey || ''}`.trim()) {
+      throw new BadRequestException('paymentReference and idempotencyKey are required.');
+    }
+    if (body.amount != null && !(Number.isFinite(body.amount) && body.amount > 0)) {
+      throw new BadRequestException('amount must be a positive number when provided.');
+    }
+    // Never trust caller-supplied requestedByUserId; identity comes from the JWT principal only.
+    const refund = await this.payments.initiateRefund({
       paymentReference: body.paymentReference,
       idempotencyKey: body.idempotencyKey,
       amount: body.amount,
@@ -97,6 +107,7 @@ export class PaymentsController {
       requestedByUserId: currentUser?.id,
       metadata: body.metadata,
     });
+    return this.sanitizeRefund(refund);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -106,30 +117,51 @@ export class PaymentsController {
     @Query('paymentReference') paymentReference?: string,
     @Query('provider') provider?: PaymentProviderName,
     @Query('status') status?: RefundStatus,
+    @CurrentUser() currentUser?: RequestUser,
   ) {
-    return this.payments.listRefunds({ paymentReference, provider, status });
+    if (!canAdministerPlatform(currentUser?.role)) {
+      throw new ForbiddenException('Administrator access is required for refunds.');
+    }
+    return this.payments
+      .listRefunds({ paymentReference, provider, status })
+      .map((refund) => this.sanitizeRefund(refund));
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   @Get('refunds/accounting/:paymentReference')
-  async getRefundAccounting(@Param('paymentReference') paymentReference: string) {
+  async getRefundAccounting(
+    @Param('paymentReference') paymentReference: string,
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    if (!canAdministerPlatform(currentUser?.role)) {
+      throw new ForbiddenException('Administrator access is required for refunds.');
+    }
     const accounting = await this.payments.getRefundAccounting(paymentReference);
     if (!accounting) {
       throw new NotFoundException(`Payment transaction ${paymentReference} not found`);
     }
-    return accounting;
+    return {
+      ...accounting,
+      refunds: accounting.refunds.map((refund) => this.sanitizeRefund(refund)),
+    };
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   @Get('refunds/:refundReference')
-  async getRefund(@Param('refundReference') refundReference: string) {
+  async getRefund(
+    @Param('refundReference') refundReference: string,
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    if (!canAdministerPlatform(currentUser?.role)) {
+      throw new ForbiddenException('Administrator access is required for refunds.');
+    }
     const refund = await this.payments.getRefundResolved(refundReference);
     if (!refund) {
       throw new NotFoundException(`Refund ${refundReference} not found`);
     }
-    return refund;
+    return this.sanitizeRefund(refund);
   }
 
   @Get(':reference')
@@ -179,6 +211,21 @@ export class PaymentsController {
   @Post('split-preview')
   splitPreview(@Body() body: any) {
     return this.payments.calculateSplit(Number(body.amount));
+  }
+
+  private sanitizeRefund(refund: Record<string, unknown> | any) {
+    const providerPayload =
+      refund.providerPayload && typeof refund.providerPayload === 'object'
+        ? Object.fromEntries(
+            Object.entries(refund.providerPayload as Record<string, unknown>).filter(
+              ([key]) => !/secret|authorization|token|password|api[_-]?key/i.test(key),
+            ),
+          )
+        : refund.providerPayload;
+    return {
+      ...refund,
+      providerPayload,
+    };
   }
 
   private assertCanAccessTransaction(

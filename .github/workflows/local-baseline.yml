@@ -163,6 +163,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: payment-provider-identity-refund-webhooks.spec.ts
 
+      - name: Payment refund authorization tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: payment-refund-authz.spec.ts
+
       - name: Wave20 payments honesty tests
         run: node scripts/run-api-direct-tests.mjs
         env:
@@ -268,3 +273,8 @@ jobs:
         run: node scripts/run-api-direct-tests.mjs
         env:
           API_DIRECT_TEST_FILTER: direct-messages-postgres.integration.spec.ts
+
+      - name: Payment refund reservation PostgreSQL concurrency tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: payment-refund-postgres.integration.spec.ts
