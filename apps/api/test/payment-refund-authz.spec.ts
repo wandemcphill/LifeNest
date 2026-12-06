@@ -218,7 +218,7 @@ test('refund controller rejects non-admins and ignores body requestedByUserId', 
     TestForbiddenException,
   );
   await assert.rejects(
-    () => controller.reconcileRefund(created.refundReference, user('creator-1', 'creator')),
+    () => controller.reconcileRefund(created.refundReference, undefined, user('creator-1', 'creator')),
     TestForbiddenException,
   );
   const unresolved = controller.listUnresolvedRefunds(user('admin-1', 'admin'));

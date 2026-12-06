@@ -162,6 +162,10 @@ export class PaymentsController {
   @Post('refunds/:refundReference/reconcile')
   async reconcileRefund(
     @Param('refundReference') refundReference: string,
+    @Body()
+    body?: {
+      readonly allowAuthoritativeNotFoundRetry?: boolean;
+    },
     @CurrentUser() currentUser?: RequestUser,
   ) {
     if (!canAdministerPlatform(currentUser?.role)) {
@@ -171,10 +175,12 @@ export class PaymentsController {
     if (!existing) {
       throw new NotFoundException(`Refund ${refundReference} not found`);
     }
-    // Safe reconciliation only — never a blind provider resubmit.
+    // Lookup-first reconciliation. Authoritative-not-found retry is opt-in only and
+    // reuses the same merchant refund reference — never a fresh refund identity.
     const refund = await this.payments.reconcileRefundSubmission(existing, undefined, {
       actorId: currentUser?.id,
       reason: 'admin_reconcile',
+      allowAuthoritativeNotFoundRetry: body?.allowAuthoritativeNotFoundRetry === true,
     });
     return this.sanitizeRefund(refund);
   }

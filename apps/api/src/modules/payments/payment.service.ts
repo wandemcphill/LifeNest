@@ -2464,7 +2464,15 @@ export class PaymentService implements OnModuleInit {
   async reconcileRefundSubmission(
     refundOrReference: PaymentRefundRecord | string,
     transactionHint?: PaymentTransaction,
-    options?: { readonly actorId?: string; readonly reason?: string },
+    options?: {
+      readonly actorId?: string;
+      readonly reason?: string;
+      /**
+       * Only permitted after an authoritative provider not-found for the same merchant
+       * reference. Never set for ambiguous timeouts or lookup-unavailable outcomes.
+       */
+      readonly allowAuthoritativeNotFoundRetry?: boolean;
+    },
   ): Promise<PaymentRefundRecord> {
     const refund =
       typeof refundOrReference === 'string'
@@ -2575,16 +2583,79 @@ export class PaymentService implements OnModuleInit {
           classification: 'provider_status_mismatch',
         });
       }
+    } else if (lookupOutcome === 'not_found') {
+      await this.recordRefundStatusConflict({
+        refund,
+        incomingStatus: refund.status,
+        eventId: `reconcile-not-found:${refund.refundReference}`,
+        provider: refund.provider,
+        payload: { lookupOutcome: 'not_found' },
+        classification: 'authoritative_not_found',
+      });
+
+      if (options?.allowAuthoritativeNotFoundRetry) {
+        // Safe recovery: same refund identity + merchant reference, claim cleared for one resubmit.
+        let cleared = this.replaceRefund(refund, {
+          status: 'pending',
+          failureReason: undefined,
+        });
+        cleared = this.withRefundSubmitMetadata(cleared, {
+          providerSubmitClaimed: false,
+          providerSubmitClaimedAt: undefined,
+          providerSubmitLeaseUntil: undefined,
+          providerSubmitMayHaveAccepted: false,
+          lastReconcileAt: new Date().toISOString(),
+          lastReconcileOutcome: 'authoritative_not_found_retry_permitted',
+          providerSubmitErrorClass: undefined,
+          authoritativeNotFoundRetryAt: new Date().toISOString(),
+          authoritativeNotFoundRetryBy: options.actorId || 'system',
+        });
+        const persisted = await this.persistRefund(cleared);
+        this.audit?.log({
+          actorId: options.actorId,
+          action: 'payment.refund.authoritative_not_found_retry',
+          entityType: 'payment_refund',
+          entityId: persisted.refund.id,
+          metadata: {
+            refundReference: persisted.refund.refundReference,
+            paymentReference: persisted.refund.paymentReference,
+            reason: options.reason,
+            provider: persisted.refund.provider,
+          },
+        });
+        return this.submitReservedRefundToProvider(
+          persisted.refund,
+          transaction,
+          refund.reason,
+        );
+      }
+
+      updated = this.replaceRefund(refund, {
+        status: 'processing',
+        failureReason: 'reconciliation_required_not_found',
+      });
+      updated = this.withRefundSubmitMetadata(updated, {
+        lastReconcileAt: new Date().toISOString(),
+        lastReconcileOutcome: 'not_found',
+        providerSubmitMayHaveAccepted: false,
+      });
+      await this.persistRefund(updated);
     } else {
-      // Keep reservation; expose reconciliation-required without resubmitting.
+      // Ambiguous / unavailable / pending — never blind-resubmit.
+      if (lookupOutcome === 'unavailable') {
+        await this.recordRefundStatusConflict({
+          refund,
+          incomingStatus: refund.status,
+          eventId: `reconcile-unavailable:${refund.refundReference}`,
+          provider: refund.provider,
+          payload: { lookupOutcome: 'unavailable' },
+          classification: 'provider_lookup_unavailable',
+        });
+      }
       updated = this.replaceRefund(refund, {
         status: 'processing',
         failureReason:
-          lookupOutcome === 'not_found'
-            ? 'reconciliation_required_not_found'
-            : lookupOutcome === 'pending'
-              ? 'reconciliation_pending'
-              : 'reconciliation_required',
+          lookupOutcome === 'pending' ? 'reconciliation_pending' : 'reconciliation_required',
       });
       updated = this.withRefundSubmitMetadata(updated, {
         lastReconcileAt: new Date().toISOString(),
@@ -3194,6 +3265,32 @@ export class PaymentService implements OnModuleInit {
     }
 
     const refund = correlationResult.refund;
+
+    // Successful terminal events must carry material refund identity — do not invent refs.
+    if (input.refundOutcome === 'succeeded') {
+      const successProviderRefundId = this.extractProviderRefundId(input.payload);
+      const successWebhookRefundReference = this.extractWebhookRefundReference(input.payload);
+      if (!successProviderRefundId && !successWebhookRefundReference) {
+        await this.markWebhookFailed(input.receipt, new Error('refund_identity_incomplete'));
+        await this.recordRefundStatusConflict({
+          refund,
+          incomingStatus: 'succeeded',
+          eventId: input.eventId,
+          provider: input.provider,
+          payload: input.payload,
+          classification: 'identity_mismatch',
+        });
+        return Object.freeze({
+          accepted: false,
+          duplicate: false,
+          reason: 'refund_identity_incomplete',
+          signature: input.signature,
+          receipt: input.receipt,
+          transaction,
+          refund: this.cloneRefund(refund),
+        });
+      }
+    }
 
     if (refund.provider !== input.provider) {
       await this.markWebhookFailed(input.receipt, new Error('refund_provider_mismatch'));
