@@ -100,37 +100,56 @@ export class DirectMessageRepository implements DirectMessageStore {
   }
 
   async addMessage(threadId: string, message: StoredDirectMessage): Promise<StoredDirectMessage> {
-    const created = await this.prisma.$transaction(async (tx) => {
-      const thread = await tx.directMessageThread.findUnique({
-        where: { id: threadId },
-        select: { id: true, nextSequence: true },
-      });
-      if (!thread) {
-        throw new Error('Direct message thread was not found.');
+    const maxAttempts = 2;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        const created = await this.prisma.$transaction(async (tx) => {
+          // Atomic allocate: increment nextSequence and use the prior value.
+          const allocated = await tx.$queryRaw<Array<{ nextSequence: bigint }>>`
+            UPDATE "DirectMessageThread"
+            SET "nextSequence" = "nextSequence" + 1,
+                "updatedAt" = ${new Date(message.createdAt)}
+            WHERE "id" = ${threadId}
+            RETURNING "nextSequence"
+          `;
+          if (!allocated.length) {
+            throw new Error('Direct message thread was not found.');
+          }
+          const sequence = allocated[0].nextSequence - BigInt(1);
+          return tx.directMessage.create({
+            data: {
+              id: message.id,
+              threadId,
+              senderId: message.senderId,
+              body: message.body,
+              sequence,
+              createdAt: new Date(message.createdAt),
+            },
+          });
+        });
+        return this.mapMessage(created);
+      } catch (error) {
+        lastError = error;
+        if (!this.isUniqueSequenceConflict(error) || attempt + 1 >= maxAttempts) {
+          throw error;
+        }
       }
+    }
+    throw lastError instanceof Error ? lastError : new Error('Direct message sequence allocation failed.');
+  }
 
-      const sequence = thread.nextSequence;
-      const row = await tx.directMessage.create({
-        data: {
-          id: message.id,
-          threadId,
-          senderId: message.senderId,
-          body: message.body,
-          sequence,
-          createdAt: new Date(message.createdAt),
-        },
-      });
-      await tx.directMessageThread.update({
-        where: { id: threadId },
-        data: {
-          nextSequence: sequence + BigInt(1),
-          updatedAt: new Date(message.createdAt),
-        },
-      });
-      return row;
-    });
-
-    return this.mapMessage(created);
+  private isUniqueSequenceConflict(error: unknown): boolean {
+    if (!error || typeof error !== 'object') {
+      return false;
+    }
+    const code = `${(error as { code?: string }).code || ''}`;
+    const message = `${(error as { message?: string }).message || ''}`.toLowerCase();
+    return (
+      code === 'P2002' ||
+      message.includes('directmessage_threadid_sequence') ||
+      (message.includes('unique') && message.includes('sequence'))
+    );
   }
 
   async markRead(
