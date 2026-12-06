@@ -370,27 +370,47 @@ test('wallet top-up refund webhooks reverse the customer credit idempotently', a
       },
     },
   });
+
+  let providerCalls = 0;
+  (payments as any).korapayProvider.createRefund = async (input: any) => {
+    providerCalls += 1;
+    return {
+      status: true,
+      data: { reference: input.reference, status: 'processing', amount: input.amount },
+    };
+  };
+  const initiated = await payments.initiateRefund({
+    paymentReference: 'LN-WALLET-REFUND',
+    idempotencyKey: 'wallet-refund-1',
+  });
+  assert.equal(providerCalls, 1);
+  assert.equal(initiated.status, 'processing');
+
   const firstRefund = await payments.processWebhook({
     provider: 'korapay',
     eventId: 'evt-wallet-refund-1',
     payload: {
       event: 'refund.success',
       data: {
-        reference: 'KORA-WALLET-REFUND-1',
+        reference: initiated.refundReference,
         payment_reference: 'LN-WALLET-REFUND',
         status: 'success',
+        amount: 3200,
+        currency: 'NGN',
       },
     },
   });
   const replayedRefund = await payments.processWebhook({
     provider: 'korapay',
-    eventId: 'evt-wallet-refund-2',
+    eventId: 'evt-wallet-refund-1-replay',
     payload: {
       event: 'refund.success',
       data: {
-        reference: 'KORA-WALLET-REFUND-2',
+        reference: initiated.refundReference,
         payment_reference: 'LN-WALLET-REFUND',
         status: 'success',
+        amount: 3200,
+        currency: 'NGN',
       },
     },
   });
@@ -404,6 +424,8 @@ test('wallet top-up refund webhooks reverse the customer credit idempotently', a
   assert.equal((firstRefund.reversal as any)?.reversedAmount, 3200);
   assert.equal((replayedRefund.reversal as any)?.reversedAmount, 3200);
   assert.equal(wallet.getWallet('patient-refund', 'customer').availableBalance, 0);
+  assert.equal(payments.getTransaction('LN-WALLET-REFUND')?.status, 'refunded');
+  assert.equal((await payments.getRefundResolved(initiated.refundReference))?.status, 'succeeded');
 });
 
 test('chargeback webhooks reverse direct settlement without negative balances', async () => {
@@ -542,18 +564,29 @@ test('refund and chargeback webhooks update the original payment reference', asy
       },
     },
   });
+  (payments as any).korapayProvider.createRefund = async (input: any) => ({
+    status: true,
+    data: { reference: input.reference, status: 'processing' },
+  });
+  const initiated = await payments.initiateRefund({
+    paymentReference: 'LN-KORA-REFUND',
+    idempotencyKey: 'kora-refund-orch-1',
+  });
   await payments.processWebhook({
     provider: 'korapay',
     payload: {
       event: 'refund.success',
       data: {
-        reference: 'KORA-REFUND-1',
+        reference: initiated.refundReference,
         payment_reference: 'LN-KORA-REFUND',
         status: 'success',
+        amount: 6000,
+        currency: 'NGN',
       },
     },
   });
   assert.equal(payments.getTransaction('LN-KORA-REFUND')?.status, 'refunded');
+  assert.equal((await payments.getRefundResolved(initiated.refundReference))?.status, 'succeeded');
 
   payments.initializePayment({
     provider: 'paystack',

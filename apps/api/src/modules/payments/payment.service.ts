@@ -3,6 +3,7 @@ import { Injectable, Optional, ServiceUnavailableException } from '@nestjs/commo
 import {
   compactCorrelation,
   logRuntimeEvent,
+  type CorrelationIds,
 } from '../../common/observability/runtime-logger';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -161,13 +162,22 @@ export interface PaymentWebhookResult {
     | 'provider_currency_mismatch'
     | 'provider_amount_missing'
     | 'provider_amount_mismatch'
+    | 'provider_identity_mismatch'
+    | 'refund_unknown'
+    | 'refund_provider_mismatch'
+    | 'refund_payment_mismatch'
+    | 'refund_amount_mismatch'
+    | 'refund_currency_mismatch'
     | string;
   readonly signature: WebhookSignatureVerification;
   readonly receipt?: WebhookReceipt;
   readonly transaction?: PaymentTransaction;
   readonly settlement?: WalletSettlementResult | WalletLedgerEntry;
   readonly reversal?: PaymentReversalAccountingResult;
+  readonly refund?: PaymentRefundRecord;
 }
+
+export type RefundWebhookOutcome = 'succeeded' | 'failed' | 'processing';
 
 export type ProtectedPaymentSettlementHandler = (
   transaction: PaymentTransaction,
@@ -918,12 +928,35 @@ export class PaymentService implements OnModuleInit {
     }
 
     try {
+      const refundOutcome = this.classifyRefundWebhookEvent(
+        event,
+        input.status || this.extractWebhookStatus(payload),
+      );
+      if (refundOutcome) {
+        return await this.processRefundWebhook({
+          provider,
+          event,
+          eventId,
+          reference,
+          payload,
+          receipt,
+          signature,
+          correlation,
+          refundOutcome,
+          duplicate: inboxClaim.duplicate,
+        });
+      }
+
       if (reference && incomingStatus === 'paid') {
         const local = await this.getTransactionResolved(reference);
         if (!local) {
           throw new Error(`Payment transaction ${reference} not found for webhook ${receipt.key}`);
         }
-        const mismatch = this.providerVerifyMismatch(local, this.webhookVerifyBody(payload, provider));
+        const identityMismatch =
+          local.provider !== provider ? ('provider_identity_mismatch' as const) : undefined;
+        const mismatch =
+          identityMismatch ||
+          this.providerVerifyMismatch(local, this.webhookVerifyBody(payload, provider));
         if (mismatch) {
           logRuntimeEvent({
             level: 'warn',
@@ -934,6 +967,7 @@ export class PaymentService implements OnModuleInit {
               eventId,
               event,
               reference,
+              localProvider: local.provider,
               reason: mismatch,
             },
           });
@@ -946,6 +980,7 @@ export class PaymentService implements OnModuleInit {
               provider,
               eventId,
               reference,
+              localProvider: local.provider,
               reason: mismatch,
             },
           });
@@ -2368,6 +2403,478 @@ export class PaymentService implements OnModuleInit {
     return settlement;
   }
 
+  private classifyRefundWebhookEvent(
+    event?: string,
+    status?: string,
+  ): RefundWebhookOutcome | undefined {
+    const normalizedEvent = `${event || ''}`.trim().toLowerCase();
+    const normalizedStatus = `${status || ''}`.trim().toLowerCase();
+    const blob = `${normalizedEvent} ${normalizedStatus}`;
+    if (!blob.includes('refund')) {
+      return undefined;
+    }
+
+    if (
+      normalizedEvent.includes('refund.failed') ||
+      normalizedStatus === 'failed' ||
+      (normalizedEvent.includes('refund') &&
+        (normalizedStatus.includes('fail') || normalizedStatus.includes('declin')))
+    ) {
+      return 'failed';
+    }
+
+    if (
+      normalizedEvent.includes('refund.pending') ||
+      normalizedEvent.includes('refund.processing') ||
+      normalizedEvent.includes('needs-attention') ||
+      normalizedStatus === 'pending' ||
+      normalizedStatus === 'processing' ||
+      normalizedStatus === 'needs-attention'
+    ) {
+      return 'processing';
+    }
+
+    if (
+      normalizedEvent.includes('refund.processed') ||
+      normalizedEvent.includes('refund.success') ||
+      normalizedStatus === 'processed' ||
+      normalizedStatus === 'success' ||
+      normalizedStatus === 'succeeded' ||
+      normalizedStatus === 'refunded'
+    ) {
+      return 'succeeded';
+    }
+
+    return 'processing';
+  }
+
+  private async processRefundWebhook(input: {
+    readonly provider: PaymentProviderName;
+    readonly event?: string;
+    readonly eventId: string;
+    readonly reference?: string;
+    readonly payload: Record<string, unknown>;
+    readonly receipt: WebhookReceipt;
+    readonly signature: WebhookSignatureVerification;
+    readonly correlation: CorrelationIds;
+    readonly refundOutcome: RefundWebhookOutcome;
+    readonly duplicate: boolean;
+  }): Promise<PaymentWebhookResult> {
+    const paymentReference = input.reference
+      ? this.normalizeReference(input.reference)
+      : undefined;
+    const transaction = paymentReference
+      ? await this.getTransactionResolved(paymentReference)
+      : undefined;
+    const refund = this.correlatePaymentRefund({
+      provider: input.provider,
+      paymentReference,
+      payload: input.payload,
+    });
+
+    if (!refund) {
+      await this.markWebhookFailed(input.receipt, new Error('refund_unknown'));
+      this.audit?.log({
+        action: 'payment.webhook.refund_unknown',
+        entityType: 'payment_webhook',
+        entityId: input.eventId,
+        metadata: {
+          ...input.correlation,
+          provider: input.provider,
+          paymentReference,
+          event: input.event,
+          refundOutcome: input.refundOutcome,
+        },
+      });
+      return Object.freeze({
+        accepted: false,
+        duplicate: false,
+        reason: 'refund_unknown',
+        signature: input.signature,
+        receipt: input.receipt,
+        transaction,
+      });
+    }
+
+    if (refund.provider !== input.provider) {
+      await this.markWebhookFailed(input.receipt, new Error('refund_provider_mismatch'));
+      return Object.freeze({
+        accepted: false,
+        duplicate: false,
+        reason: 'refund_provider_mismatch',
+        signature: input.signature,
+        receipt: input.receipt,
+        transaction,
+        refund: this.cloneRefund(refund),
+      });
+    }
+
+    if (paymentReference && refund.paymentReference !== paymentReference) {
+      await this.markWebhookFailed(input.receipt, new Error('refund_payment_mismatch'));
+      return Object.freeze({
+        accepted: false,
+        duplicate: false,
+        reason: 'refund_payment_mismatch',
+        signature: input.signature,
+        receipt: input.receipt,
+        transaction,
+        refund: this.cloneRefund(refund),
+      });
+    }
+
+    const amountCurrency = this.extractRefundWebhookAmountCurrency(
+      input.payload,
+      refund.provider,
+    );
+    if (
+      typeof amountCurrency.amount === 'number' &&
+      this.roundMoney(amountCurrency.amount) !== this.roundMoney(refund.amount)
+    ) {
+      await this.markWebhookFailed(input.receipt, new Error('refund_amount_mismatch'));
+      return Object.freeze({
+        accepted: false,
+        duplicate: false,
+        reason: 'refund_amount_mismatch',
+        signature: input.signature,
+        receipt: input.receipt,
+        transaction,
+        refund: this.cloneRefund(refund),
+      });
+    }
+    if (amountCurrency.currency && amountCurrency.currency !== refund.currency) {
+      await this.markWebhookFailed(input.receipt, new Error('refund_currency_mismatch'));
+      return Object.freeze({
+        accepted: false,
+        duplicate: false,
+        reason: 'refund_currency_mismatch',
+        signature: input.signature,
+        receipt: input.receipt,
+        transaction,
+        refund: this.cloneRefund(refund),
+      });
+    }
+
+    const providerRefundId =
+      this.extractProviderRefundId(input.payload) ||
+      this.extractWebhookRefundReference(input.payload) ||
+      refund.providerRefundId;
+
+    let updated = refund;
+    if (input.refundOutcome === 'failed') {
+      updated = this.replaceRefund(refund, {
+        status: 'failed',
+        failureReason:
+          this.metadataString((input.payload as any)?.message) ||
+          this.metadataString((input.payload as any)?.data?.message) ||
+          'provider_refund_failed',
+        providerRefundId,
+        providerPayload: input.payload,
+      });
+    } else if (input.refundOutcome === 'processing') {
+      if (refund.status !== 'succeeded' && refund.status !== 'failed') {
+        updated = this.replaceRefund(refund, {
+          status: 'processing',
+          providerRefundId,
+          providerPayload: input.payload,
+        });
+      }
+    } else if (refund.status !== 'succeeded') {
+      updated = this.replaceRefund(refund, {
+        status: 'succeeded',
+        failureReason: undefined,
+        providerRefundId,
+        providerPayload: input.payload,
+      });
+    } else if (providerRefundId && !refund.providerRefundId) {
+      updated = this.replaceRefund(refund, {
+        providerRefundId,
+        providerPayload: input.payload,
+      });
+    }
+
+    await this.persistRefund(updated);
+
+    let payment = transaction;
+    let reversal: PaymentReversalAccountingResult | undefined;
+    if (input.refundOutcome === 'succeeded' && payment) {
+      reversal = await this.reverseRefundAmount(payment, updated);
+      payment = (await this.maybeMarkPaymentFullyRefunded(payment)) || payment;
+    }
+
+    const appliedReceipt = await this.markWebhookApplied(input.receipt, payment);
+    await this.emitPaymentOutbox(
+      'refund.webhook_applied',
+      updated.id,
+      {
+        ...input.correlation,
+        refundReference: updated.refundReference,
+        paymentReference: updated.paymentReference,
+        provider: updated.provider,
+        refundStatus: updated.status,
+        paymentStatus: payment?.status,
+        refundOutcome: input.refundOutcome,
+        reversed: Boolean(reversal),
+      },
+      `payment:refund:${updated.refundReference}:webhook:${input.eventId}`,
+    );
+
+    return Object.freeze({
+      accepted: true,
+      duplicate: input.duplicate,
+      signature: input.signature,
+      receipt: appliedReceipt,
+      transaction: payment,
+      reversal,
+      refund: this.cloneRefund(updated),
+    });
+  }
+
+  private correlatePaymentRefund(input: {
+    readonly provider: PaymentProviderName;
+    readonly paymentReference?: string;
+    readonly payload: Record<string, unknown>;
+  }): PaymentRefundRecord | undefined {
+    const providerRefundId = this.extractProviderRefundId(input.payload);
+    const webhookRefundReference = this.extractWebhookRefundReference(input.payload);
+
+    if (providerRefundId) {
+      const byProviderId = Array.from(this.refundsByReference.values()).find(
+        (refund) => refund.providerRefundId === providerRefundId,
+      );
+      if (byProviderId) {
+        return byProviderId;
+      }
+    }
+
+    if (webhookRefundReference) {
+      const byReference = this.refundsByReference.get(
+        this.normalizeReference(webhookRefundReference),
+      );
+      if (byReference) {
+        return byReference;
+      }
+    }
+
+    if (!input.paymentReference) {
+      return undefined;
+    }
+
+    const candidates = this.listRefunds({
+      paymentReference: input.paymentReference,
+      provider: input.provider,
+    });
+    const amountCurrency = this.extractRefundWebhookAmountCurrency(
+      input.payload,
+      input.provider,
+    );
+    if (typeof amountCurrency.amount === 'number') {
+      const amountMatches = candidates.filter(
+        (refund) => this.roundMoney(refund.amount) === amountCurrency.amount,
+      );
+      const openAmountMatches = amountMatches.filter(
+        (refund) => refund.status === 'pending' || refund.status === 'processing',
+      );
+      if (openAmountMatches.length === 1) {
+        return openAmountMatches[0];
+      }
+      const succeededAmountMatches = amountMatches.filter(
+        (refund) => refund.status === 'succeeded',
+      );
+      if (succeededAmountMatches.length === 1) {
+        return succeededAmountMatches[0];
+      }
+    }
+
+    const open = candidates.filter(
+      (refund) => refund.status === 'pending' || refund.status === 'processing',
+    );
+    if (open.length === 1) {
+      return open[0];
+    }
+
+    return undefined;
+  }
+
+  private extractWebhookRefundReference(payload: Record<string, unknown>): string | undefined {
+    const data =
+      payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)
+        ? (payload.data as Record<string, unknown>)
+        : payload;
+    return (
+      this.metadataString(data.refund_reference) ||
+      this.metadataString(data.merchant_reference) ||
+      this.metadataString(data.reference) ||
+      this.metadataString(payload.refund_reference)
+    );
+  }
+
+  private extractRefundWebhookAmountCurrency(
+    payload: Record<string, unknown>,
+    provider: PaymentProviderName,
+  ): {
+    readonly amount?: number;
+    readonly currency?: string;
+  } {
+    const data =
+      payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)
+        ? (payload.data as Record<string, unknown>)
+        : payload;
+    const rawAmount = data.amount ?? data.refund_amount ?? data.paid_amount;
+    const currencyRaw = data.currency ?? data.currency_code;
+    const currency =
+      typeof currencyRaw === 'string' && currencyRaw.trim()
+        ? this.normalizeCurrency(currencyRaw)
+        : undefined;
+
+    let amount: number | undefined;
+    if (typeof rawAmount === 'number' && Number.isFinite(rawAmount)) {
+      amount =
+        provider === 'paystack' ? this.roundMoney(rawAmount / 100) : this.roundMoney(rawAmount);
+    } else if (typeof rawAmount === 'string' && rawAmount.trim() && Number.isFinite(Number(rawAmount))) {
+      const parsed = Number(rawAmount);
+      amount = provider === 'paystack' ? this.roundMoney(parsed / 100) : this.roundMoney(parsed);
+    }
+
+    return { amount, currency };
+  }
+
+  private async reverseRefundAmount(
+    transaction: PaymentTransaction,
+    refund: PaymentRefundRecord,
+  ): Promise<PaymentReversalAccountingResult | undefined> {
+    const reversalStatus: Extract<PaymentStatus, 'refunded' | 'reversed'> = 'refunded';
+    const protectedTransactionId = this.metadataString(transaction.metadata?.protectedTransactionId);
+    if (protectedTransactionId) {
+      const reversal = this.protectedReversalHandler
+        ? await this.protectedReversalHandler(transaction, reversalStatus)
+        : undefined;
+      await this.emitPaymentOutbox(
+        'protected_reversal.delegated',
+        transaction.id,
+        {
+          reference: transaction.reference,
+          protectedTransactionId,
+          reversalStatus,
+          refundReference: refund.refundReference,
+          reversed: Boolean(reversal),
+        },
+        `payment:${transaction.reference}:refund:${refund.refundReference}:protected_reversal`,
+      );
+      return reversal;
+    }
+
+    if (transaction.purpose === 'wallet_topup') {
+      const accountId =
+        transaction.recipientId ||
+        this.metadataString(transaction.metadata?.accountId) ||
+        this.metadataString(transaction.metadata?.customerId) ||
+        this.metadataString(transaction.metadata?.userId);
+      const accountType = transaction.recipientType
+        ? this.toWalletAccountType(transaction.recipientType)
+        : 'customer';
+
+      if (!this.wallet || !accountId || accountType !== 'customer') {
+        return undefined;
+      }
+
+      const reversal = await this.wallet.reverseCredit({
+        accountId,
+        accountType,
+        amount: refund.amount,
+        currency: refund.currency,
+        reference: `payment:${transaction.reference}:refund:${refund.refundReference}:wallet_topup_reversal`,
+        reason: 'refund',
+        actorId: this.metadataString(transaction.metadata?.actorId),
+        originalReference: transaction.reference,
+        metadata: {
+          ...(transaction.metadata || {}),
+          paymentProvider: transaction.provider,
+          paymentReference: transaction.reference,
+          paymentPurpose: transaction.purpose,
+          refundReference: refund.refundReference,
+          paymentReversalStatus: reversalStatus,
+        },
+      });
+      await this.emitPaymentOutbox(
+        'wallet_topup.reversed',
+        transaction.id,
+        {
+          reference: transaction.reference,
+          refundReference: refund.refundReference,
+          accountId,
+          accountType,
+          purpose: transaction.purpose,
+          reversalReference: reversal.reference,
+          reversedAmount: reversal.reversedAmount,
+          shortfallAmount: reversal.shortfallAmount,
+          ledgerEntryId: reversal.entry?.id,
+        },
+        `payment:${transaction.reference}:refund:${refund.refundReference}:wallet_topup_reversed`,
+      );
+      return reversal;
+    }
+
+    if (
+      !this.wallet ||
+      !transaction.recipientId ||
+      !transaction.recipientType ||
+      !this.isSettlementPurpose(transaction.purpose)
+    ) {
+      return undefined;
+    }
+
+    const reversal = await this.wallet.reverseSettlement({
+      amount: refund.amount,
+      recipientId: transaction.recipientId,
+      recipientType: this.toWalletAccountType(transaction.recipientType),
+      reference: transaction.reference,
+      reversalReference: `payment:${transaction.reference}:refund:${refund.refundReference}:settlement_reversal`,
+      currency: refund.currency,
+      purpose: transaction.purpose,
+      metadata: {
+        ...(transaction.metadata || {}),
+        paymentProvider: transaction.provider,
+        paymentReference: transaction.reference,
+        paymentPurpose: transaction.purpose,
+        refundReference: refund.refundReference,
+        paymentReversalStatus: reversalStatus,
+      },
+    });
+    await this.emitPaymentOutbox(
+      'settlement.reversed',
+      transaction.id,
+      {
+        reference: transaction.reference,
+        refundReference: refund.refundReference,
+        recipientId: transaction.recipientId,
+        recipientType: transaction.recipientType,
+        purpose: transaction.purpose,
+        settlementReference: reversal.originalReference,
+        reversalReference: reversal.reversalReference,
+        fullyReversed: reversal.fullyReversed,
+        platformShortfallAmount: reversal.platformShortfallAmount,
+        recipientShortfallAmount: reversal.recipientShortfallAmount,
+        platformLedgerEntryId: reversal.platformEntry?.id,
+        recipientLedgerEntryId: reversal.recipientEntry?.id,
+      },
+      `payment:${transaction.reference}:refund:${refund.refundReference}:settlement_reversed`,
+    );
+    return reversal;
+  }
+
+  private async maybeMarkPaymentFullyRefunded(
+    transaction: PaymentTransaction,
+  ): Promise<PaymentTransaction | undefined> {
+    const accounting = this.buildRefundAccounting(transaction);
+    if (accounting.pendingAmount > 0) {
+      return this.cloneTransaction(transaction);
+    }
+    if (accounting.succeededAmount + 0.0001 < transaction.amount) {
+      return this.cloneTransaction(transaction);
+    }
+    return this.applyWebhookStatus(transaction.reference, 'refunded');
+  }
+
   private async reverseSettledTransaction(
     transaction: PaymentTransaction,
     incomingStatus: PaymentStatus,
@@ -2376,6 +2883,12 @@ export class PaymentService implements OnModuleInit {
       (transaction.status !== 'refunded' && transaction.status !== 'reversed') ||
       (incomingStatus !== 'refunded' && incomingStatus !== 'reversed')
     ) {
+      return undefined;
+    }
+
+    // Correlated PaymentRefund successes reverse via reverseRefundAmount.
+    // This path remains for chargebacks/disputes (full payment reversal).
+    if (incomingStatus === 'refunded') {
       return undefined;
     }
 
@@ -2656,6 +3169,9 @@ export class PaymentService implements OnModuleInit {
     const updated = Object.freeze({
       ...current,
       ...patch,
+      failureReason: Object.prototype.hasOwnProperty.call(patch, 'failureReason')
+        ? patch.failureReason
+        : current.failureReason,
       providerPayload: patch.providerPayload
         ? Object.freeze({ ...patch.providerPayload })
         : current.providerPayload,
@@ -2726,12 +3242,12 @@ export class PaymentService implements OnModuleInit {
         ? (payload.data as Record<string, unknown>)
         : payload;
     const dataStatus = `${data.status ?? data.refund_status ?? ''}`.trim().toLowerCase();
+    // Init acknowledgements with pending/processing stay "processing".
+    // Only definitive processed/success means money-return confirmation from the provider API.
     if (
       dataStatus === 'success' ||
       dataStatus === 'succeeded' ||
-      dataStatus === 'processed' ||
-      dataStatus === 'completed' ||
-      dataStatus === 'true'
+      dataStatus === 'processed'
     ) {
       return { status: 'succeeded' };
     }
@@ -3219,8 +3735,10 @@ export class PaymentService implements OnModuleInit {
   private normalizePaymentStatus(status?: string, event?: string): PaymentStatus {
     const normalized = `${status || ''} ${event || ''}`.toLowerCase();
 
+    // Refund events are handled by classifyRefundWebhookEvent / processRefundWebhook.
+    // Never map refund.failed (or any refund*) onto payment "refunded" here.
     if (normalized.indexOf('refund') >= 0) {
-      return 'refunded';
+      return 'initialized';
     }
 
     if (

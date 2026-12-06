@@ -158,6 +158,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: payment-refund-orchestration.spec.ts
 
+      - name: Payment provider identity and refund webhook tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: payment-provider-identity-refund-webhooks.spec.ts
+
       - name: Wave20 payments honesty tests
         run: node scripts/run-api-direct-tests.mjs
         env:
