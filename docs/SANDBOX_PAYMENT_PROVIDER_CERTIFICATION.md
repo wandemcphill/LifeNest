@@ -47,11 +47,14 @@ Run id: sandbox-20261206033822
 
 | Layer | Status |
 | --- | --- |
-| Unit / direct API tests (identity, refund lifecycle, authz) | covered in CI |
-| Disposable PostgreSQL concurrency (refund reservation + storefront cleanup) | covered in CI |
-| Provider sandbox initialize/verify/local HMAC | **partial** (this report) |
-| Public dashboard webhook delivery | **not tested** |
-| Live-production charges/refunds | **not certified** |
+| 1. Unit / direct API tests (identity, refund SM, submit recovery, ledger reversal, authz) | covered in CI (#50–#53 wave) |
+| 2. Disposable PostgreSQL concurrency (refund reservation, cross-instance webhook correlation, dual-Prisma storefront cleanup) | covered in CI |
+| 3. Provider sandbox initialize/verify/local HMAC | **partial** (this report; not re-run — local sandbox secrets absent in this session) |
+| 4. Public dashboard webhook delivery | **not tested** |
+| 5. Full sandbox payment + refund lifecycle (card checkout → settle → provider refund) | **not certified** |
+| 6. Live-production charges/refunds | **not certified** |
+
+Re-certification note (2026-12-06 integrity wave): sandbox secrets were **not** present in the agent environment, so `scripts/sandbox-payment-provider-certification.mjs` was **not** re-executed. Prior Paystack partial / Korapay blocked results above remain the latest sandbox evidence.
 
 ## Gaps / next steps
 
@@ -59,7 +62,7 @@ Run id: sandbox-20261206033822
 - Configure a dedicated Paystack dashboard `whsec_` value as `PAYSTACK_WEBHOOK_SECRET` to certify the modern `Paystack-Signature` path (legacy HMAC was still checked with the API test secret).
 - Dashboard webhook delivery to a publicly reachable `/api/payments/webhooks/{provider}` URL was not exercised here (no tunnel/deploy).
 - Full paid→settled lifecycle and live refund APIs still require explicit sandbox card checkout / refund certification; not part of this run.
-- Admin refund orchestration API exists in-app; live provider refund calls were **not** exercised here.
+- Admin refund orchestration + monotonic SM + durable submit recovery + ledger reversal durability landed in-app; live provider refund calls were **not** exercised here.
 
 ## Command
 
