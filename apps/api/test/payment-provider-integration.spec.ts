@@ -74,7 +74,7 @@ function signPaymentWebhook(input: any) {
   const provider = input.provider || 'paystack';
   const payload = input.rawPayload ?? input.payload ?? {};
   const secret = input.secret || (provider === 'korapay'
-    ? process.env.KORAPAY_WEBHOOK_SECRET || process.env.KORAPAY_SECRET_KEY || process.env.KORA_SECRET_KEY
+    ? process.env.KORAPAY_SECRET_KEY || process.env.KORA_SECRET_KEY || process.env.KORAPAY_WEBHOOK_SECRET
     : process.env.PAYSTACK_SECRET_KEY);
   if (!secret) return input;
   const signature = createHmac(provider === 'korapay' ? 'sha256' : 'sha512', secret)
@@ -91,8 +91,8 @@ function installSignedPaymentWebhooks(service: { prototype: { processWebhook: Fu
   if (!process.env.PAYSTACK_WEBHOOK_SECRET) {
     process.env.PAYSTACK_WEBHOOK_SECRET = 'whsec_test_paystack_webhook_secret';
   }
-  if (!process.env.KORAPAY_WEBHOOK_SECRET && !process.env.KORAPAY_SECRET_KEY && !process.env.KORA_SECRET_KEY) {
-    process.env.KORAPAY_WEBHOOK_SECRET = 'test-korapay-webhook-secret';
+  if (!process.env.KORAPAY_SECRET_KEY && !process.env.KORA_SECRET_KEY && !process.env.KORAPAY_WEBHOOK_SECRET) {
+    process.env.KORAPAY_SECRET_KEY = 'test-korapay-merchant-secret';
   }
   const original = service.prototype.processWebhook;
   const wrapped = async function (this: unknown, input: any) {
@@ -314,6 +314,8 @@ test('wallet funding success webhooks credit the customer wallet once across rep
       data: {
         reference: 'LN-WALLET-TOPUP',
         status: 'success',
+        amount: 250000,
+        currency: 'NGN',
       },
     },
   });
@@ -325,6 +327,8 @@ test('wallet funding success webhooks credit the customer wallet once across rep
       data: {
         reference: 'LN-WALLET-TOPUP',
         status: 'success',
+        amount: 250000,
+        currency: 'NGN',
       },
     },
   });
@@ -361,6 +365,8 @@ test('wallet top-up refund webhooks reverse the customer credit idempotently', a
       data: {
         reference: 'LN-WALLET-REFUND',
         status: 'success',
+        amount: 3200,
+        currency: 'NGN',
       },
     },
   });
@@ -419,7 +425,15 @@ test('chargeback webhooks reverse direct settlement without negative balances', 
     eventId: 'evt-direct-paid',
     reference: 'LN-DIRECT-CHARGEBACK',
     status: 'success',
-    payload: {},
+    payload: {
+      event: 'charge.success',
+      data: {
+        reference: 'LN-DIRECT-CHARGEBACK',
+        status: 'success',
+        amount: 1000000,
+        currency: 'NGN',
+      },
+    },
   });
   await wallet.recordDebit({
     accountId: 'provider-chargeback',
@@ -523,6 +537,8 @@ test('refund and chargeback webhooks update the original payment reference', asy
       data: {
         reference: 'LN-KORA-REFUND',
         status: 'success',
+        amount: 6000,
+        currency: 'NGN',
       },
     },
   });
@@ -553,6 +569,8 @@ test('refund and chargeback webhooks update the original payment reference', asy
       data: {
         reference: 'LN-PAYSTACK-DISPUTE',
         status: 'success',
+        amount: 700000,
+        currency: 'NGN',
       },
     },
   });

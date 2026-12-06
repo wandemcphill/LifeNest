@@ -194,7 +194,8 @@ async function certifyPaystack(PaystackProvider) {
 
 async function certifyKorapay(KorapayProvider) {
   const secret = env('KORAPAY_SECRET_KEY') || env('KORA_SECRET_KEY');
-  const webhookSecret = env('KORAPAY_WEBHOOK_SECRET') || secret;
+  // Official Korapay signing uses the merchant secret key; optional webhook alias last.
+  const webhookSecret = secret || env('KORAPAY_WEBHOOK_SECRET');
   const secretInfo = assertSandboxOnly('KORAPAY_SECRET_KEY', secret);
   const webhookInfo = assertSandboxOnly('KORAPAY_WEBHOOK_SECRET', webhookSecret);
   const checks = [];

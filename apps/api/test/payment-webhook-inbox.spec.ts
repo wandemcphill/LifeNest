@@ -66,9 +66,9 @@ function signPaymentWebhook(input: any) {
   const secret =
     input.secret ||
     (provider === 'korapay'
-      ? process.env.KORAPAY_WEBHOOK_SECRET ||
-        process.env.KORAPAY_SECRET_KEY ||
-        process.env.KORA_SECRET_KEY
+      ? process.env.KORAPAY_SECRET_KEY ||
+        process.env.KORA_SECRET_KEY ||
+        process.env.KORAPAY_WEBHOOK_SECRET
       : process.env.PAYSTACK_SECRET_KEY);
   if (!secret) {
     return input;
@@ -93,11 +93,11 @@ function installSignedPaymentWebhooks(service: { prototype: { processWebhook: Fu
     process.env.PAYSTACK_WEBHOOK_SECRET = 'whsec_test_paystack_webhook_secret';
   }
   if (
-    !process.env.KORAPAY_WEBHOOK_SECRET &&
     !process.env.KORAPAY_SECRET_KEY &&
-    !process.env.KORA_SECRET_KEY
+    !process.env.KORA_SECRET_KEY &&
+    !process.env.KORAPAY_WEBHOOK_SECRET
   ) {
-    process.env.KORAPAY_WEBHOOK_SECRET = 'test-korapay-webhook-secret';
+    process.env.KORAPAY_SECRET_KEY = 'test-korapay-merchant-secret';
   }
 
   const original = service.prototype.processWebhook;
@@ -113,6 +113,18 @@ function installSignedPaymentWebhooks(service: { prototype: { processWebhook: Fu
 }
 
 installSignedPaymentWebhooks(PaymentService);
+
+function paystackPaidPayload(reference: string, amountMajor: number, currency = 'NGN') {
+  return {
+    event: 'charge.success',
+    data: {
+      reference,
+      status: 'success',
+      amount: Math.round(amountMajor * 100),
+      currency,
+    },
+  };
+}
 
 function createAuditStub() {
   const events: any[] = [];
@@ -383,13 +395,14 @@ test('DB-first webhook inbox resumes retryable protected settlement and then sup
     metadata: { protectedTransactionId: 'escrow-inbox-resume' },
   });
 
+  const paidPayload = paystackPaidPayload('pay-inbox-resume', 10000);
   await assert.rejects(
     payments.processWebhook({
       provider: 'paystack',
       eventId: 'evt-inbox-resume',
       reference: 'pay-inbox-resume',
       status: 'success',
-      payload: {},
+      payload: paidPayload,
     }),
     /settlement worker interrupted/,
   );
@@ -402,7 +415,7 @@ test('DB-first webhook inbox resumes retryable protected settlement and then sup
     eventId: 'evt-inbox-resume',
     reference: 'pay-inbox-resume',
     status: 'success',
-    payload: {},
+    payload: paidPayload,
   });
   assert.equal(replay.duplicate, true);
   assert.equal(attempts, 2);
@@ -415,7 +428,7 @@ test('DB-first webhook inbox resumes retryable protected settlement and then sup
     eventId: 'evt-inbox-resume',
     reference: 'pay-inbox-resume',
     status: 'success',
-    payload: {},
+    payload: paidPayload,
   });
   assert.equal(attempts, 2);
 });
@@ -432,12 +445,13 @@ test('payment state machine ignores regressions and allows explicit refund linea
     purpose: 'order',
   });
 
+  const paidPayload = paystackPaidPayload('pay-monotonic', 10000);
   await payments.processWebhook({
     provider: 'paystack',
     eventId: 'evt-monotonic-paid',
     reference: 'pay-monotonic',
     status: 'success',
-    payload: {},
+    payload: paidPayload,
   });
   await payments.processWebhook({
     provider: 'paystack',
@@ -462,7 +476,7 @@ test('payment state machine ignores regressions and allows explicit refund linea
     eventId: 'evt-monotonic-paid-late',
     reference: 'pay-monotonic',
     status: 'success',
-    payload: {},
+    payload: paidPayload,
   });
   assert.equal(payments.getTransaction('pay-monotonic')?.status, 'refunded');
   assert.ok(
@@ -478,20 +492,21 @@ test('retryable webhook claim is owned by one worker under concurrent replay', a
   const workerA = new PaymentService(undefined, prisma as any, createAuditStub() as any);
   const workerB = new PaymentService(undefined, prisma as any, createAuditStub() as any);
 
+  const paidPayload = paystackPaidPayload('pay-claim-race', 10000);
   const results = await Promise.all([
     workerA.processWebhook({
       provider: 'paystack',
       eventId: 'evt-claim-race',
       reference: 'pay-claim-race',
       status: 'success',
-      payload: {},
+      payload: paidPayload,
     }),
     workerB.processWebhook({
       provider: 'paystack',
       eventId: 'evt-claim-race',
       reference: 'pay-claim-race',
       status: 'success',
-      payload: {},
+      payload: paidPayload,
     }),
   ]);
 
@@ -547,13 +562,14 @@ test('webhook for missing payment remains retryable and replays after durable in
   const prisma = createPaymentPrismaStub();
   const payments = new PaymentService(undefined, prisma as any, createAuditStub() as any);
 
+  const paidPayload = paystackPaidPayload('pay-late-intent', 10000);
   await assert.rejects(
     payments.processWebhook({
       provider: 'paystack',
       eventId: 'evt-missing-reference',
       reference: 'pay-late-intent',
       status: 'success',
-      payload: {},
+      payload: paidPayload,
     }),
     /not found/,
   );
@@ -565,7 +581,7 @@ test('webhook for missing payment remains retryable and replays after durable in
     eventId: 'evt-missing-reference',
     reference: 'pay-late-intent',
     status: 'success',
-    payload: {},
+    payload: paidPayload,
   });
 
   assert.equal(replay.accepted, true);

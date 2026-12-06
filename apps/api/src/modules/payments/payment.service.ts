@@ -152,7 +152,16 @@ export interface WebhookSignatureVerification {
 export interface PaymentWebhookResult {
   readonly accepted: boolean;
   readonly duplicate: boolean;
-  readonly reason?: 'invalid_signature';
+  readonly reason?:
+    | 'invalid_signature'
+    | 'provider_payload_invalid'
+    | 'provider_reference_missing'
+    | 'provider_reference_mismatch'
+    | 'provider_currency_missing'
+    | 'provider_currency_mismatch'
+    | 'provider_amount_missing'
+    | 'provider_amount_mismatch'
+    | string;
   readonly signature: WebhookSignatureVerification;
   readonly receipt?: WebhookReceipt;
   readonly transaction?: PaymentTransaction;
@@ -857,6 +866,49 @@ export class PaymentService implements OnModuleInit {
     }
 
     try {
+      if (reference && incomingStatus === 'paid') {
+        const local = await this.getTransactionResolved(reference);
+        if (!local) {
+          throw new Error(`Payment transaction ${reference} not found for webhook ${receipt.key}`);
+        }
+        const mismatch = this.providerVerifyMismatch(local, this.webhookVerifyBody(payload, provider));
+        if (mismatch) {
+          logRuntimeEvent({
+            level: 'warn',
+            event: 'payment.webhook.business_mismatch',
+            correlation,
+            metadata: {
+              provider,
+              eventId,
+              event,
+              reference,
+              reason: mismatch,
+            },
+          });
+          this.audit?.log({
+            action: 'payment.webhook.business_mismatch',
+            entityType: 'payment_webhook',
+            entityId: eventId,
+            metadata: {
+              ...correlation,
+              provider,
+              eventId,
+              reference,
+              reason: mismatch,
+            },
+          });
+          await this.markWebhookFailed(receipt, new Error(mismatch));
+          return Object.freeze({
+            accepted: false,
+            duplicate: false,
+            reason: mismatch,
+            signature,
+            receipt,
+            transaction: local,
+          });
+        }
+      }
+
       const transaction = reference
         ? await this.applyWebhookStatus(reference, incomingStatus)
         : undefined;
@@ -2738,25 +2790,29 @@ export class PaymentService implements OnModuleInit {
     }
 
     const providerReference = `${data.reference || data.payment_reference || data.tx_ref || ''}`.trim();
-    if (providerReference && providerReference !== local.reference) {
+    if (!providerReference) {
+      return 'provider_reference_missing';
+    }
+    if (providerReference !== local.reference) {
       return 'provider_reference_mismatch';
     }
 
     const providerCurrency = this.firstString(data.currency, data.currency_code);
-    if (
-      providerCurrency &&
-      this.normalizeCurrency(providerCurrency) !== this.normalizeCurrency(local.currency)
-    ) {
+    if (!providerCurrency) {
+      return 'provider_currency_missing';
+    }
+    if (this.normalizeCurrency(providerCurrency) !== this.normalizeCurrency(local.currency)) {
       return 'provider_currency_mismatch';
     }
 
     const rawAmount = data.amount ?? data.paid_amount ?? data.amount_paid;
-    if (typeof rawAmount === 'number' && Number.isFinite(rawAmount)) {
-      const normalized =
-        local.provider === 'paystack' ? this.roundMoney(rawAmount / 100) : this.roundMoney(rawAmount);
-      if (normalized !== this.roundMoney(local.amount)) {
-        return 'provider_amount_mismatch';
-      }
+    if (typeof rawAmount !== 'number' || !Number.isFinite(rawAmount)) {
+      return 'provider_amount_missing';
+    }
+    const normalized =
+      local.provider === 'paystack' ? this.roundMoney(rawAmount / 100) : this.roundMoney(rawAmount);
+    if (normalized !== this.roundMoney(local.amount)) {
+      return 'provider_amount_mismatch';
     }
 
     return undefined;
@@ -2771,6 +2827,18 @@ export class PaymentService implements OnModuleInit {
       return record.data as Record<string, unknown>;
     }
     return undefined;
+  }
+
+  /** Normalize webhook payload into the verify envelope shape `{ data: {...} }`. */
+  private webhookVerifyBody(
+    payload: Record<string, unknown>,
+    provider: PaymentProviderName,
+  ): Record<string, unknown> {
+    if (payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)) {
+      return payload;
+    }
+    // Some adapters may flatten fields; wrap so providerVerifyData can read them.
+    return { data: payload, provider };
   }
 
   private isCustomerWalletCredit(
@@ -3018,10 +3086,13 @@ export class PaymentService implements OnModuleInit {
       );
     }
 
+    // Korapay signs with the merchant secret key (official docs). Optional
+    // KORAPAY_WEBHOOK_SECRET is only an explicit alias/override when set.
     return (
-      process.env.KORAPAY_WEBHOOK_SECRET ||
-      process.env.KORAPAY_SECRET_KEY ||
-      process.env.KORA_SECRET_KEY
+      process.env.KORAPAY_SECRET_KEY?.trim() ||
+      process.env.KORA_SECRET_KEY?.trim() ||
+      process.env.KORAPAY_WEBHOOK_SECRET?.trim() ||
+      undefined
     );
   }
 
