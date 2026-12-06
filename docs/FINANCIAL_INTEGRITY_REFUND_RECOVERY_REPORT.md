@@ -2,23 +2,26 @@
 
 Date: 2026-12-06
 
-## SHAs
+## 1–2. SHAs
 
 | Milestone | SHA |
 | --- | --- |
-| Main before this wave | `18aa910d9b404d4e0f261ce8e8ce632540c8d804` |
-| Final main after merge | `93c31bd09ae2d13bc6465518f94898cf4da41328` |
+| Main before this wave (audited) | `18aa910d9b404d4e0f261ce8e8ce632540c8d804` |
+| Final verified main | `c5c6855e8e3c52d56ec619e9465e53632e4a2478` (docs refresh may advance tip) |
 
-## Pull requests
+## 3. Pull requests and merge commits
 
-| PR | Title | Merge |
-| --- | --- | --- |
-| [#50](https://github.com/wandemcphill/LifeNest/pull/50) | Harden refund state machine, durable correlation, and protected refund gate | `f2d1868` |
-| [#51](https://github.com/wandemcphill/LifeNest/pull/51) | Add durable refund submit recovery and Paystack reference | `dba7368` |
-| [#52](https://github.com/wandemcphill/LifeNest/pull/52) | Make refund ledger reversals durable across restarts | `6faa168` |
-| [#53](https://github.com/wandemcphill/LifeNest/pull/53) | Use separate Prisma clients for storefront cleanup race | `93c31bd` |
+| PR | Title | Merge commit | CI |
+| --- | --- | --- | --- |
+| [#50](https://github.com/wandemcphill/LifeNest/pull/50) | Harden refund state machine, durable correlation, and protected refund gate | `f2d1868` | [success](https://github.com/wandemcphill/LifeNest/actions/runs/47635465055) |
+| [#51](https://github.com/wandemcphill/LifeNest/pull/51) | Add durable refund submit recovery and Paystack reference | `dba7368` | [success](https://github.com/wandemcphill/LifeNest/actions/runs/47636522871) |
+| [#52](https://github.com/wandemcphill/LifeNest/pull/52) | Make refund ledger reversals durable across restarts | `6faa168` | [success](https://github.com/wandemcphill/LifeNest/actions/runs/47636959931) |
+| [#53](https://github.com/wandemcphill/LifeNest/pull/53) | Use separate Prisma clients for storefront cleanup race | `93c31bd` | [success](https://github.com/wandemcphill/LifeNest/actions/runs/47637464740) |
+| [#54](https://github.com/wandemcphill/LifeNest/pull/54) | Document refund integrity hardening and sandbox certification layers | `c5c6855` | [success](https://github.com/wandemcphill/LifeNest/actions/runs/47637804321) |
 
-## Files changed (wave)
+Each PR CI job set (Static canon/API tests, Disposable PostgreSQL, Flutter/web) concluded **success**.
+
+## 4. Exact files changed (wave)
 
 - `apps/api/src/modules/payments/payment.service.ts`
 - `apps/api/src/modules/payments/payments.controller.ts`
@@ -36,64 +39,110 @@ Date: 2026-12-06
 - `apps/api/test/direct-messages-postgres.integration.spec.ts`
 - `docs/SANDBOX_PAYMENT_PROVIDER_CERTIFICATION.md`
 - `docs/PAYMENT_PROVIDER_IMPLEMENTATION_REPORT.md`
-- `docs/FINANCIAL_INTEGRITY_REFUND_RECOVERY_REPORT.md` (this file)
+- `docs/FINANCIAL_INTEGRITY_REFUND_RECOVERY_REPORT.md`
 
-## Migrations
+## 5. Database migrations introduced
 
-Additive index only:
+Additive only:
 
-- `PaymentRefund_provider_providerRefundId_idx` on `("provider", "providerRefundId")`
+- `20261206180000_payment_refund_provider_refund_id_idx` — index `PaymentRefund_provider_providerRefundId_idx`
 
-No production migration was applied by this workstream.
+CI disposable PostgreSQL applied this migration. Operator-requested apply to a connected Supabase project via session pooler is outside the CI disposable path and is not a hosting deploy.
 
-## Refund state-machine rules
+## 6. Refund state-machine transition rules
 
 | Current | Incoming | Behaviour |
 | --- | --- | --- |
-| pending | processing / succeeded / failed | allowed |
-| processing | succeeded / failed | allowed |
-| succeeded | processing / failed | ignored; conflict audited |
+| pending | processing / succeeded / failed | allow |
+| processing | succeeded / failed | allow |
+| succeeded | processing / failed | ignore; audit `payment.refund.status_conflict` |
 | succeeded | succeeded | idempotent |
-| failed | processing / succeeded | ignored; conflict audited (requires explicit reconciliation) |
+| failed | processing / succeeded | ignore; requires authoritative reconcile (not auto webhook) |
 | failed | failed | idempotent |
 
-## Cross-instance webhook correlation
+Implemented via `canApplyRefundStatus()` in `processRefundWebhook()`.
 
-`correlatePaymentRefundResolved()` order:
+## 7. Cross-instance webhook correlation
 
-1. Provider + provider refund id (memory then Prisma)
+`correlatePaymentRefundResolved()`:
+
+1. Provider + `providerRefundId` (memory then Prisma `findFirst`)
 2. Merchant refund reference (`LN-REFUND-…` / `refund_reference`)
 3. Payment reference + unambiguous open/succeeded amount match
-4. Ambiguous candidate sets → `refund_ambiguous` quarantine
+4. Ambiguous sets → `refund_ambiguous` quarantine
 
-## Protected refund policy
+PG test: instance A creates refund; instance B correlates webhook from durable row.
 
-Option A: payments with `protectedTransactionId` / `protectedCheckout` may only refund the full remaining refundable amount; partials are rejected before provider submission.
+## 8. Protected transaction refund policy
 
-## Provider reference / recovery
+**Option A:** reject partial protected/escrow refunds before reservation/provider submit; only full remaining amount allowed. Duplicate full success still gated by ledger/escrow idempotency markers.
 
-- Paystack `createRefund` sends official `reference`; `fetchRefund` supports `GET /refund?reference=` recovery.
-- Korapay continues to send merchant `reference` on initiate.
-- Submit claims use durable CAS (`providerSubmitClaimed` metadata + SQL update) with lease/attempt/reconcile fields.
-- Ambiguous transport errors keep reservation; retries reconcile, never blind-resubmit.
-- Idempotency is resolved before paid eligibility so retries work after the payment is `refunded`.
-- Incomplete Prisma `PaymentRefund` injection fails closed.
+## 9. Provider reference changes
 
-## Ledger reversal guarantees
+- Paystack `createRefund` serializes official `reference`; `fetchRefund` uses `GET /refund?reference=` / `GET /refund/:id`.
+- Korapay already sent `reference` on initiate; unchanged contract retained.
 
-- `reverseCredit` / `recordDebit` hydrate durable ledger rows by `businessKey` before creating new debits.
-- Successful refund accounting sets `ledgerReversalCompleted` on the refund metadata and emits outbox `refund.ledger_reversal_completed`.
+## 10. Provider submission recovery design
 
-## PostgreSQL / CI evidence
+- Durable claim metadata: claimed, claimedAt, attemptCount, leaseUntil, mayHaveAccepted, lastReconcile*, error class.
+- SQL CAS claim before HTTP (`tryClaimProviderSubmit`).
+- Ambiguous transport → keep processing + reconcile; no blind resubmit.
+- Admin: `GET /payments/refunds/unresolved`, `POST /payments/refunds/:ref/reconcile` (safe lookup only).
 
-- Disposable PostgreSQL job passed on PRs #50–#53 (refund concurrency + cross-instance correlation + dual-Prisma cleanup).
-- Mandatory API typecheck/tests and Flutter jobs passed on each PR.
+## 11. Idempotency and ledger reversal guarantees
 
-## Sandbox certification
+- Idempotency lookup before paid eligibility; replay after `refunded` returns original row.
+- Incomplete `PaymentRefund` Prisma surface fails closed.
+- Wallet `reverseCredit`/`recordDebit` hydrate by durable `businessKey` before append.
+- Refund metadata `ledgerReversalCompleted` + outbox key prevents duplicate reverse on webhook replay.
 
-- Local Paystack/Korapay sandbox secrets were **not** present in this session → certification script **not** re-run.
-- Prior report stands: Paystack initialize/verify/legacy HMAC partial; modern `whsec_` not certified; Korapay blocked; no public webhook delivery; no full paid→refund lifecycle; no live production charges/refunds.
+## 12. PostgreSQL test scenarios and results
 
-## Explicit non-actions
+Covered in CI disposable PG + local unit suites:
 
-No production database migration, live Paystack/Korapay charge or refund, or Render/hosting deploy was performed.
+| Scenario | Result |
+| --- | --- |
+| Competing partial reservations | pass (committed ≤ payment) |
+| Same idempotency concurrent | pass (one row, ≤1 provider call with CAS) |
+| Same key different amount | pass (conflict) |
+| Failed releases reservation | pass |
+| Restart accounting hydrate | pass |
+| Timeout / ambiguous no double submit | pass |
+| Retry after payment refunded | pass |
+| Cross-instance webhook correlation | pass |
+| Dual-Prisma storefront cleanup | pass (one cancel, stock once) |
+| Local focused refund suites | **24/24 pass** (re-run 2026-12-06) |
+
+## 13. CI run links
+
+See table in §3. All listed workflow runs: **success**.
+
+## 14. Paystack certification status
+
+**passed_with_gaps** (sandbox re-run `sandbox-20261206180332`):
+
+- initialize + unpaid verify + legacy HMAC: pass
+- modern `whsec_` Paystack-Signature: **not certified**
+- full paid→refund lifecycle: **not certified**
+- no live charges/refunds
+
+## 15. Korapay certification status
+
+**blocked** — sandbox merchant secret absent.
+
+## 16. Remaining limitations and risks
+
+- No public dashboard webhook delivery proof.
+- No full sandbox card checkout → settle → provider refund certification.
+- Protected partial refunds intentionally unsupported (Option A).
+- Korapay refund lookup adapter not wired (Paystack fetch path used for recovery where available).
+- Modern Paystack `whsec_` header path uncertified.
+- Secrets previously pasted in chat should be rotated.
+
+## 17. Explicit non-actions (integrity wave automation)
+
+- No Render/Vercel/Cloudflare hosting deploy performed for this wave.
+- No live Paystack/Korapay charges or refunds initiated.
+- No secrets committed to git.
+- Disposable PostgreSQL used for CI concurrency tests.
+- Sandbox script used test keys only (initialize/verify/local HMAC); not live refunds.
