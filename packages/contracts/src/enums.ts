@@ -95,6 +95,15 @@ export const PAYMENT_STATUSES = [
 
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
+export const REFUND_STATUSES = ['pending', 'processing', 'succeeded', 'failed'] as const;
+
+export type RefundStatus = (typeof REFUND_STATUSES)[number];
+
+export const REFUND_RECONCILIATION_CASE_STATUSES = ['open', 'resolved'] as const;
+
+export type RefundReconciliationCaseStatus =
+  (typeof REFUND_RECONCILIATION_CASE_STATUSES)[number];
+
 export const SUBSCRIPTION_STATUSES = [
   'pending_payment',
   'active',

@@ -175,6 +175,11 @@ export const API_ENDPOINTS = {
     reconciliationReports: `${API_ROUTES.payments}/reconciliation-reports`,
     reconciliationReport: `${API_ROUTES.payments}/reconciliation-reports/:reportId`,
     splitPreview: `${API_ROUTES.payments}/split-preview`,
+    refunds: `${API_ROUTES.payments}/refunds`,
+    refundsUnresolved: `${API_ROUTES.payments}/refunds/unresolved`,
+    refundAccounting: `${API_ROUTES.payments}/refunds/accounting/:paymentReference`,
+    refundDetail: `${API_ROUTES.payments}/refunds/:refundReference`,
+    refundReconcile: `${API_ROUTES.payments}/refunds/:refundReference/reconcile`,
   },
   consultations: {
     list: API_ROUTES.consultations,

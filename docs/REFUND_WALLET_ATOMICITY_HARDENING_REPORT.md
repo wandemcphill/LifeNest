@@ -86,10 +86,10 @@ If sandbox credentials are absent or incomplete, certification remains blocked b
 ## F. Outstanding risks
 
 - Medium: In-memory wallet/payment caches can still diverge briefly until durable hydrate; DB is authoritative for commits.
-- Medium: Admin unresolved response shape changed to `{ refunds, reconciliationCases }` — clients must adapt.
+- Medium: In-memory caches can still lag durable hydrate briefly; DB remains authoritative for commits.
 - Low: Protected handler success heuristic accepts several explicit shapes; undocumented empty objects fail closed.
-- Admin unresolved API response is now `{ refunds, reconciliationCases }` (breaking for any client that expected a bare array).
+- Admin unresolved HTTP response is `{ refunds, reconciliationCases }` (never a bare array). Typed contracts + admin-api client (`listUnresolvedRefunds`) land the wrapped shape; no bare-array HTTP consumers found.
 
 ## G. Deployment status
 
-**Confirmed: no Render deployment, no Cloudflare/production deploy, no production database migration or writes, and no live Paystack/Korapay payments or refunds were performed for this assignment.**
+**Confirmed for Wave 2 assignment: no Render deployment, no Cloudflare/production deploy, and no live Paystack/Korapay payments or refunds were performed.** Remote `prisma migrate deploy` against the configured `DATABASE_URL` is tracked separately in the follow-up client/cert/migrate workstream.
