@@ -2698,8 +2698,54 @@ export class PaymentService implements OnModuleInit {
     return this.cloneRefund(updated);
   }
 
-  listUnresolvedRefunds(): PaymentRefundRecord[] {
+  async listUnresolvedRefunds(): Promise<PaymentRefundRecord[]> {
+    // Load durable unresolved refunds + open contradiction cases from the database
+    // so terminal conflicts remain discoverable across instances.
+    if (this.prisma?.paymentRefund?.findMany) {
+      const rows = await this.prisma.paymentRefund.findMany({
+        where: {
+          OR: [
+            {
+              status: { in: ['pending', 'processing'] as any },
+            },
+            {
+              failureReason: { contains: 'reconcil' },
+            },
+          ],
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 500,
+      });
+      for (const row of Array.isArray(rows) ? rows : []) {
+        this.storeRefund(this.refundFromPrisma(row));
+      }
+    }
+
+    const openCaseRefs = new Set<string>();
+    const caseModel = (this.prisma as any)?.paymentRefundReconciliationCase;
+    if (caseModel?.findMany) {
+      const cases = await caseModel.findMany({
+        where: { status: 'open' },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+      });
+      for (const item of Array.isArray(cases) ? cases : []) {
+        if (item?.refundReference) {
+          openCaseRefs.add(String(item.refundReference));
+          const refund =
+            this.refundsByReference.get(this.normalizeReference(String(item.refundReference))) ||
+            (await this.findPersistedRefundByReference(String(item.refundReference)));
+          if (refund) {
+            this.storeRefund(refund);
+          }
+        }
+      }
+    }
+
     return this.listRefunds().filter((refund) => {
+      if (openCaseRefs.has(refund.refundReference)) {
+        return true;
+      }
       if (refund.status !== 'pending' && refund.status !== 'processing') {
         return false;
       }
@@ -2709,6 +2755,34 @@ export class PaymentService implements OnModuleInit {
         refund.failureReason === 'provider_response_ambiguous'
       );
     });
+  }
+
+  async listOpenRefundReconciliationCases(): Promise<ReadonlyArray<Record<string, unknown>>> {
+    const caseModel = (this.prisma as any)?.paymentRefundReconciliationCase;
+    if (!caseModel?.findMany) {
+      return Object.freeze([]);
+    }
+    const rows = await caseModel.findMany({
+      where: { status: 'open' },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    return Object.freeze(
+      (Array.isArray(rows) ? rows : []).map((row: any) =>
+        Object.freeze({
+          id: String(row.id),
+          paymentReference: String(row.paymentReference),
+          refundReference: String(row.refundReference),
+          provider: String(row.provider),
+          previousStatus: row.previousStatus ? String(row.previousStatus) : undefined,
+          incomingStatus: row.incomingStatus ? String(row.incomingStatus) : undefined,
+          classification: String(row.classification),
+          status: String(row.status),
+          createdAt: new Date(row.createdAt).toISOString(),
+          updatedAt: new Date(row.updatedAt).toISOString(),
+        }),
+      ),
+    );
   }
 
   private isAmbiguousProviderRefundError(error: unknown): boolean {
@@ -2785,8 +2859,7 @@ export class PaymentService implements OnModuleInit {
     if (!transaction) {
       return undefined;
     }
-    await this.hydrateRefundsForPayment(transaction.reference);
-    return this.buildRefundAccounting(transaction);
+    return this.buildRefundAccountingAuthoritative(transaction);
   }
 
   generateTransactionReference(): string {
@@ -3468,7 +3541,7 @@ export class PaymentService implements OnModuleInit {
       payment
     ) {
       if (this.isProtectedPayment(payment)) {
-        const accounting = this.buildRefundAccounting(payment);
+        const accounting = await this.buildRefundAccountingAuthoritative(payment);
         // Option A: protected reversals only for full covered amount with no open pendings.
         if (
           accounting.pendingAmount > 0.0001 ||
@@ -3558,6 +3631,9 @@ export class PaymentService implements OnModuleInit {
         this.storeRefund(byReference);
         return { kind: 'matched', refund: byReference };
       }
+      // Explicit merchant/provider refund reference that does not resolve must not
+      // fall through to ambiguous amount-based correlation against another refund.
+      return { kind: 'unknown' };
     }
 
     if (!input.paymentReference) {
@@ -4048,7 +4124,7 @@ export class PaymentService implements OnModuleInit {
   private async maybeMarkPaymentFullyRefunded(
     transaction: PaymentTransaction,
   ): Promise<PaymentTransaction | undefined> {
-    const accounting = this.buildRefundAccounting(transaction);
+    const accounting = await this.buildRefundAccountingAuthoritative(transaction);
     if (accounting.pendingAmount > 0) {
       return this.cloneTransaction(transaction);
     }
@@ -4376,6 +4452,13 @@ export class PaymentService implements OnModuleInit {
 
   private buildRefundAccounting(transaction: PaymentTransaction): PaymentRefundAccounting {
     const refunds = this.listRefunds({ paymentReference: transaction.reference });
+    return this.summarizeRefundAccounting(transaction, refunds);
+  }
+
+  private summarizeRefundAccounting(
+    transaction: PaymentTransaction,
+    refunds: ReadonlyArray<PaymentRefundRecord>,
+  ): PaymentRefundAccounting {
     let committedAmount = 0;
     let succeededAmount = 0;
     let pendingAmount = 0;
@@ -4403,6 +4486,28 @@ export class PaymentService implements OnModuleInit {
       remainingAmount,
       refunds,
     });
+  }
+
+  /**
+   * Database-authoritative refund totals so partial refunds completed on other
+   * instances are included before marking a payment fully refunded.
+   */
+  private async buildRefundAccountingAuthoritative(
+    transaction: PaymentTransaction,
+  ): Promise<PaymentRefundAccounting> {
+    if (this.prisma?.paymentRefund?.findMany) {
+      const rows = await this.prisma.paymentRefund.findMany({
+        where: { paymentReference: this.normalizeReference(transaction.reference) },
+      });
+      const refunds = (Array.isArray(rows) ? rows : []).map((row) => {
+        const refund = this.refundFromPrisma(row);
+        this.storeRefund(refund);
+        return refund;
+      });
+      return this.summarizeRefundAccounting(transaction, refunds);
+    }
+    await this.hydrateRefundsForPayment(transaction.reference);
+    return this.buildRefundAccounting(transaction);
   }
 
   private refundStatusFromProviderPayload(payload: Readonly<Record<string, unknown>>): {

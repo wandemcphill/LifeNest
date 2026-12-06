@@ -150,11 +150,18 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   @Get('refunds/unresolved')
-  listUnresolvedRefunds(@CurrentUser() currentUser?: RequestUser) {
+  async listUnresolvedRefunds(@CurrentUser() currentUser?: RequestUser) {
     if (!canAdministerPlatform(currentUser?.role)) {
       throw new ForbiddenException('Administrator access is required for refunds.');
     }
-    return this.payments.listUnresolvedRefunds().map((refund) => this.sanitizeRefund(refund));
+    const [refunds, cases] = await Promise.all([
+      this.payments.listUnresolvedRefunds(),
+      this.payments.listOpenRefundReconciliationCases(),
+    ]);
+    return {
+      refunds: refunds.map((refund) => this.sanitizeRefund(refund)),
+      reconciliationCases: cases,
+    };
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

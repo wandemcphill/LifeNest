@@ -193,6 +193,6 @@ test('listUnresolvedRefunds surfaces claimed ambiguous submissions', async () =>
     idempotencyKey: 'rec-list',
     amount: 1000,
   });
-  const unresolved = payments.listUnresolvedRefunds();
+  const unresolved = await payments.listUnresolvedRefunds();
   assert.ok(unresolved.some((refund) => refund.paymentReference === 'LN-REC-LIST'));
 });
