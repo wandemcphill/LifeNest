@@ -5,6 +5,11 @@ import test from 'node:test';
 const nestCommonStub = {
   Injectable: () => () => undefined,
   Optional: () => () => undefined,
+  ServiceUnavailableException: class ServiceUnavailableException extends Error {
+    constructor(public readonly response?: unknown) {
+      super(typeof response === 'string' ? response : 'Service unavailable');
+    }
+  },
 };
 const moduleWithLoad = Module as typeof Module & {
   _load(request: string, parent: NodeModule | null, isMain: boolean): unknown;

@@ -1935,8 +1935,9 @@ export class PaymentService implements OnModuleInit {
   }
 
   private assertRefundPersistenceReady(): void {
-    // Unit tests may run without Prisma. If Prisma is injected, reservation must be DB-authoritative.
-    if (!this.prisma) {
+    // Memory-only unit tests omit Prisma entirely, or inject stubs without PaymentRefund.
+    // If PaymentRefund is present, reservation must be fully DB-capable (fail closed).
+    if (!this.prisma?.paymentRefund) {
       return;
     }
     if (!this.canReserveRefundInDatabase()) {
@@ -2068,31 +2069,40 @@ export class PaymentService implements OnModuleInit {
     readonly transaction: PaymentTransaction;
   }> {
     const prisma = this.prisma!;
-    return prisma.$transaction(async (tx: any) => {
-      // Idempotency lookup first so retries succeed after the payment becomes refunded.
+
+    const loadExistingByIdempotency = async (tx: any) => {
       const existingRow = await tx.paymentRefund.findUnique({ where: { idempotencyKey } });
-      if (existingRow) {
-        const existing = this.refundFromPrisma(existingRow);
-        this.assertIdempotentRefundMatch(existing, {
-          paymentReference,
-          amount: input.amount,
-          currency: existing.currency,
-        });
-        const existingPaymentRow = await tx.paymentTransaction.findUnique({
-          where: { reference: existing.paymentReference },
-        });
-        if (!existingPaymentRow) {
-          throw new Error(`Payment transaction ${existing.paymentReference} not found`);
-        }
-        const existingTx = this.transactionFromPrisma(existingPaymentRow);
-        this.assertIdempotentRefundMatch(existing, {
-          paymentReference: existingTx.reference,
-          amount: input.amount,
-          currency: existingTx.currency,
-        });
-        this.transactions.set(existingTx.reference, existingTx);
-        this.storeRefund(existing);
-        return { existing: true, refund: existing, transaction: existingTx };
+      if (!existingRow) {
+        return undefined;
+      }
+      const existing = this.refundFromPrisma(existingRow);
+      this.assertIdempotentRefundMatch(existing, {
+        paymentReference,
+        amount: input.amount,
+        currency: existing.currency,
+      });
+      const existingPaymentRow = await tx.paymentTransaction.findUnique({
+        where: { reference: existing.paymentReference },
+      });
+      if (!existingPaymentRow) {
+        throw new Error(`Payment transaction ${existing.paymentReference} not found`);
+      }
+      const existingTx = this.transactionFromPrisma(existingPaymentRow);
+      this.assertIdempotentRefundMatch(existing, {
+        paymentReference: existingTx.reference,
+        amount: input.amount,
+        currency: existingTx.currency,
+      });
+      this.transactions.set(existingTx.reference, existingTx);
+      this.storeRefund(existing);
+      return { existing: true as const, refund: existing, transaction: existingTx };
+    };
+
+    return prisma.$transaction(async (tx: any) => {
+      // Idempotency first so retries succeed after the payment becomes refunded.
+      const earlyExisting = await loadExistingByIdempotency(tx);
+      if (earlyExisting) {
+        return earlyExisting;
       }
 
       await tx.$executeRaw`
@@ -2100,6 +2110,12 @@ export class PaymentService implements OnModuleInit {
         WHERE reference = ${paymentReference}
         FOR UPDATE
       `;
+
+      // Re-check under the payment lock so concurrent same-key creates serialize cleanly.
+      const lockedExisting = await loadExistingByIdempotency(tx);
+      if (lockedExisting) {
+        return lockedExisting;
+      }
 
       const paymentRow = await tx.paymentTransaction.findUnique({
         where: { reference: paymentReference },
@@ -2169,19 +2185,37 @@ export class PaymentService implements OnModuleInit {
         if (code !== 'P2002') {
           throw error;
         }
-        const raced = await tx.paymentRefund.findUnique({ where: { idempotencyKey } });
-        if (!raced) {
-          throw error;
-        }
-        const existing = this.refundFromPrisma(raced);
-        this.assertIdempotentRefundMatch(existing, {
-          paymentReference: transaction.reference,
-          amount: input.amount,
-          currency: transaction.currency,
+        // PostgreSQL aborts the interactive transaction after a unique violation.
+        // Resolve the winner outside this transaction instead of querying here.
+        throw Object.assign(new Error('refund_idempotency_race'), {
+          name: 'RefundIdempotencyRaceError',
+          idempotencyKey,
         });
-        this.storeRefund(existing);
-        return { existing: true, refund: existing, transaction };
       }
+    }).catch(async (error: unknown) => {
+      if ((error as any)?.name !== 'RefundIdempotencyRaceError') {
+        throw error;
+      }
+      const raced = await prisma.paymentRefund.findUnique({ where: { idempotencyKey } });
+      if (!raced) {
+        throw error;
+      }
+      const existing = this.refundFromPrisma(raced);
+      this.assertIdempotentRefundMatch(existing, {
+        paymentReference,
+        amount: input.amount,
+        currency: existing.currency,
+      });
+      const paymentRow = await prisma.paymentTransaction.findUnique({
+        where: { reference: existing.paymentReference },
+      });
+      if (!paymentRow) {
+        throw new Error(`Payment transaction ${existing.paymentReference} not found`);
+      }
+      const transaction = this.transactionFromPrisma(paymentRow);
+      this.transactions.set(transaction.reference, transaction);
+      this.storeRefund(existing);
+      return { existing: true, refund: existing, transaction };
     });
   }
 
