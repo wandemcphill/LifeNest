@@ -6,11 +6,14 @@
 |---|---|
 | Starting `main` SHA | `7f75a46a5d26b420c072625570bbac1362fa586e` |
 | Final `main` SHA (pre-report) | `b9adc9a8cc0ae2784cad776c6fecdfb7077c2256` |
+| Follow-up `main` SHA | `4b0d0ed` (client adapt + sandbox cert probe) |
 | Phase A merged | [PR #56](https://github.com/wandemcphill/LifeNest/pull/56) → `c23df62` |
 | Phase B merged | [PR #57](https://github.com/wandemcphill/LifeNest/pull/57) → `629d11e` |
 | Phase C merged | [PR #58](https://github.com/wandemcphill/LifeNest/pull/58) → `f67addd` |
 | Phase D merged | [PR #59](https://github.com/wandemcphill/LifeNest/pull/59) → `b9adc9a` |
 | Phase E | This report + CI suite confirmation |
+| Client adapt | [PR #61](https://github.com/wandemcphill/LifeNest/pull/61) |
+| Sandbox cert probe | [PR #62](https://github.com/wandemcphill/LifeNest/pull/62) |
 
 ## B. Implementation details
 
@@ -85,11 +88,16 @@ If sandbox credentials are absent or incomplete, certification remains blocked b
 
 ## F. Outstanding risks
 
-- Medium: In-memory wallet/payment caches can still diverge briefly until durable hydrate; DB is authoritative for commits.
-- Medium: In-memory caches can still lag durable hydrate briefly; DB remains authoritative for commits.
+- Medium: In-memory wallet/payment caches can still diverge briefly until durable hydrate; DB remains authoritative for commits.
 - Low: Protected handler success heuristic accepts several explicit shapes; undocumented empty objects fail closed.
 - Admin unresolved HTTP response is `{ refunds, reconciliationCases }` (never a bare array). Typed contracts + admin-api client (`listUnresolvedRefunds`) land the wrapped shape; no bare-array HTTP consumers found.
+- Remote DB migration history includes additional migrations not present in this repository clone; only Wave 2 pending migrations from this repo were applied.
 
 ## G. Deployment status
 
-**Confirmed for Wave 2 assignment: no Render deployment, no Cloudflare/production deploy, and no live Paystack/Korapay payments or refunds were performed.** Remote `prisma migrate deploy` against the configured `DATABASE_URL` is tracked separately in the follow-up client/cert/migrate workstream.
+- No Render / Cloudflare production deploy from this workstream.
+- No live Paystack/Korapay card checkout or paid→refund lifecycle (sandbox refund probe gated; Korapay secrets absent; modern Paystack `whsec_` absent).
+- Remote `prisma migrate deploy` against configured Supabase `DATABASE_URL` (`aws-1-eu-central-1.pooler.supabase.com`) applied:
+  - `20261206190000_payment_refund_reconciliation_case`
+  - `20261206200000_wallet_reversal_intent`
+- Post-deploy `prisma migrate status`: local pending migrations for this repo are up to date (broader remote-only migration history remains).
