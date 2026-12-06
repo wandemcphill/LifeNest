@@ -283,3 +283,58 @@ test('non-paid payments cannot start refunds', async () => {
     /not refundable from status initialized/,
   );
 });
+
+test('idempotency key with different amount conflicts', async () => {
+  const payments = new PaymentService();
+  await paidPayment(payments, {
+    reference: 'LN-REFUND-ORCH-CONFLICT',
+    provider: 'paystack',
+    amount: 5000,
+  });
+  (payments as any).paystackProvider.createRefund = async () => ({
+    status: true,
+    data: { id: 1, status: 'pending' },
+  });
+  await payments.initiateRefund({
+    paymentReference: 'LN-REFUND-ORCH-CONFLICT',
+    idempotencyKey: 'conflict-key',
+    amount: 1000,
+  });
+  await assert.rejects(
+    () =>
+      payments.initiateRefund({
+        paymentReference: 'LN-REFUND-ORCH-CONFLICT',
+        idempotencyKey: 'conflict-key',
+        amount: 2000,
+      }),
+    /Idempotency key conflict/,
+  );
+});
+
+test('ambiguous provider timeout keeps reservation without failed status', async () => {
+  const payments = new PaymentService();
+  await paidPayment(payments, {
+    reference: 'LN-REFUND-ORCH-TIMEOUT',
+    provider: 'paystack',
+    amount: 3000,
+  });
+  let calls = 0;
+  (payments as any).paystackProvider.createRefund = async () => {
+    calls += 1;
+    throw new Error('network timeout talking to provider');
+  };
+  const first = await payments.initiateRefund({
+    paymentReference: 'LN-REFUND-ORCH-TIMEOUT',
+    idempotencyKey: 'timeout-key',
+    amount: 1000,
+  });
+  assert.equal(first.status, 'processing');
+  assert.equal(first.failureReason, 'provider_response_ambiguous');
+  const second = await payments.initiateRefund({
+    paymentReference: 'LN-REFUND-ORCH-TIMEOUT',
+    idempotencyKey: 'timeout-key',
+    amount: 1000,
+  });
+  assert.equal(second.refundReference, first.refundReference);
+  assert.equal(calls, 1);
+});
