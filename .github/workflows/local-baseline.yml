@@ -168,6 +168,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: payment-refund-authz.spec.ts
 
+      - name: Payment refund status CAS and durable conflict tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: payment-refund-status-cas.spec.ts
+
       - name: Wave20 payments honesty tests
         run: node scripts/run-api-direct-tests.mjs
         env:
@@ -278,3 +283,10 @@ jobs:
         run: node scripts/run-api-direct-tests.mjs
         env:
           API_DIRECT_TEST_FILTER: payment-refund-postgres.integration.spec.ts
+
+      - name: Payment refund status CAS PostgreSQL concurrency tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: payment-refund-state-cas-postgres.integration.spec.ts
+          PAYSTACK_SECRET_KEY: test-paystack-secret-key
+          KORAPAY_SECRET_KEY: test-korapay-merchant-secret

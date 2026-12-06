@@ -254,6 +254,22 @@ enum RefundStatus {
   failed
 }
 
+enum PaymentRefundReconciliationClassification {
+  contradictory_webhook
+  provider_status_mismatch
+  ambiguous_submission
+  provider_lookup_unavailable
+  authoritative_not_found
+  identity_mismatch
+  wallet_reversal_failure
+  accounting_discrepancy
+}
+
+enum PaymentRefundReconciliationStatus {
+  open
+  resolved
+}
+
 enum RoomType {
   broadcast_room
   support_room
@@ -1167,6 +1183,30 @@ model PaymentRefund {
   @@index([status])
   @@index([provider, createdAt])
   @@index([provider, providerRefundId])
+}
+
+model PaymentRefundReconciliationCase {
+  id                       String                                      @id @default(uuid())
+  paymentReference         String
+  refundReference          String
+  provider                 PaymentProvider
+  merchantRefundReference  String?
+  providerRefundReference  String?
+  previousStatus           RefundStatus?
+  incomingStatus           RefundStatus?
+  classification           PaymentRefundReconciliationClassification
+  evidence                 Json?
+  status                   PaymentRefundReconciliationStatus           @default(open)
+  resolutionDecision       String?
+  resolvedByUserId         String?
+  resolutionReason         String?
+  createdAt                DateTime                                    @default(now())
+  updatedAt                DateTime                                    @updatedAt
+
+  @@index([status, createdAt])
+  @@index([refundReference])
+  @@index([paymentReference])
+  @@index([provider, createdAt])
 }
 
 model PaymentWebhookReceipt {
