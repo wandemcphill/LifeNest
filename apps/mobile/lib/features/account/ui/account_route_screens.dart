@@ -389,13 +389,6 @@ class AccountSettingsScreen extends StatelessWidget {
                     ? notificationUserId!.trim()
                     : 'No notification user id available.',
               ),
-              if (providers != null && (accountId?.trim().isNotEmpty ?? false)) ...[
-                const SizedBox(height: 12),
-                _AccountSecurityPanel(
-                  repository: providers!.read(providers!.authRepository),
-                  userId: accountId!.trim(),
-                ),
-              ],
               if (sessionController != null) ...[
                 const SizedBox(height: 12),
                 LifeNestButton(
@@ -470,6 +463,16 @@ class AccountSettingsScreen extends StatelessWidget {
             ],
           ),
         ),
+        if (providers != null && (accountId?.trim().isNotEmpty ?? false)) ...[
+          const SizedBox(height: 16),
+          LifeNestSection(
+            title: 'Devices and sessions',
+            child: _AccountSecurityPanel(
+              repository: providers!.read(providers!.authRepository),
+              userId: accountId!.trim(),
+            ),
+          ),
+        ],
       ],
     );
   }

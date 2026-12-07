@@ -559,6 +559,21 @@ class _Search extends SearchRepository {
   String? lastQuery;
 
   @override
+  Future<SearchResponse> rankedSearch({
+    String query = '',
+    SearchFilters filters = const SearchFilters(),
+    SearchRankingContext ranking = const SearchRankingContext(),
+  }) async {
+    lastQuery = query;
+    return SearchResponse.fromJson(<String, Object?>{
+      'query': query,
+      'filters': filters.toJson(),
+      'ranking': ranking.toJson(),
+      'results': results,
+    });
+  }
+
+  @override
   Future<SearchResponse> search(
     String query, {
     String? district,
