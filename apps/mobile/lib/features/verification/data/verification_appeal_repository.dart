@@ -7,11 +7,13 @@ class VerificationAppealRecord {
     required this.id,
     required this.status,
     required this.subjectType,
+    this.credentialType = '',
   });
 
   final String id;
   final String status;
   final String subjectType;
+  final String credentialType;
 
   /// States that still need an operator decision on the review list.
   bool get isPendingReview {
@@ -26,6 +28,7 @@ class VerificationAppealRecord {
       id: ApiJson.stringValue(json['id']).trim(),
       status: ApiJson.stringValue(json['status']).trim(),
       subjectType: ApiJson.stringValue(json['subjectType']).trim(),
+      credentialType: ApiJson.stringValue(json['credentialType']).trim(),
     );
   }
 }
@@ -72,16 +75,23 @@ class VerificationAppealRepository {
   Future<VerificationAppealRecord> submitFollowUp({
     required String appealId,
     required String note,
+    required String subjectType,
+    required String credentialType,
   }) async {
     final api = client;
     if (api == null) {
       throw StateError('Verification requests are unavailable.');
     }
+    final subject = subjectType.trim();
+    final credential = credentialType.trim();
+    if (subject.isEmpty || credential.isEmpty) {
+      throw StateError('A follow-up needs the original subject and credential.');
+    }
     final response = await api.post(
       LifeNestApiEndpoints.verificationRequests,
       body: {
-        'subjectType': 'creator',
-        'credentialType': 'identity_document',
+        'subjectType': subject,
+        'credentialType': credential,
         'evidence': {'note': note.trim(), 'appealFor': appealId.trim()},
       },
     );

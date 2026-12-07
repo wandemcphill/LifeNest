@@ -43,7 +43,7 @@ export interface EscrowMonitorRow {
   status: EscrowMonitorStatus;
   visibility: VisibilityState;
   ageHours: number;
-  riskScore: number;
+  riskScore: number | null;
   buyerVisibleStage: string;
   providerVisibleStage: string;
   payoutHoldReason?: string;
@@ -268,10 +268,7 @@ export function mapTrustCoreProtectedTransactionReads({
       .filter((dispute) => ACTIVE_DISPUTE_STATUSES.has(stringValue(dispute.status) || 'open'))
       .map((dispute) => mapEvidenceHook(dispute, transactionById)),
     disputeRows: disputeRecords.map((dispute) => mapDisputeRow(dispute, transactionById)),
-    reconciliationRows:
-      reconciliationRowsFromRead.length > 0
-        ? reconciliationRowsFromRead
-        : transactionRecords.map((transaction) => mapDerivedReconciliationRow(transaction)),
+    reconciliationRows: reconciliationRowsFromRead,
     visibilityRows: escrowRows.map((row) => mapVisibilityRow(row, activeDisputeByEscrow.get(row.id))),
     safetyLogs: mapVisitSafetyRows(visitSessionRecords, visitLogRecords),
   };
@@ -323,10 +320,7 @@ export async function fetchProtectedTransactionMonitorData(
   const reconciliationRowsFromRead = reconciliationRead.ok
     ? mapReconciliationPayload(reconciliationRead.payload, transactionById)
     : [];
-  const reconciliationRows =
-    reconciliationRowsFromRead.length > 0
-      ? reconciliationRowsFromRead
-      : transactionRecords.map((transaction) => mapDerivedReconciliationRow(transaction));
+  const reconciliationRows = reconciliationRowsFromRead;
   const visibilityRows = escrowRows.map((row) => mapVisibilityRow(row, activeDisputeByEscrow.get(row.id)));
   const safetyLogs = mapVisitSafetyRows(visitSessionRecords, visitLogRecords);
   const loadedAt = new Date().toISOString();
@@ -543,7 +537,7 @@ function mapEscrowMonitorRow(
     status,
     visibility,
     ageHours: hoursAgo(stringValue(transaction.createdAt)),
-    riskScore: riskScoreForTransaction(transaction, activeDispute),
+    riskScore: riskScoreForTransaction(transaction),
     buyerVisibleStage: stageForActor(status, visibility, 'buyer', Boolean(activeDispute)),
     providerVisibleStage: stageForActor(status, visibility, 'provider', Boolean(activeDispute)),
     payoutHoldReason: holdReasonForTransaction(transaction, activeDispute),
@@ -572,7 +566,7 @@ function mapDisputeRow(
     ),
     assignee: metadataString(dispute.metadata, 'assignee') || 'unassigned',
     openedHoursAgo: hoursAgo(stringValue(dispute.createdAt)),
-    recommendedActions: recommendedDisputeActions(status, severity, isSensitiveTransaction(transaction)),
+    recommendedActions: storedDisputeActions(dispute),
   };
 }
 
@@ -611,54 +605,32 @@ function mapReconciliationPayload(
   payload: unknown,
   transactionById: Map<string, TrustCoreApiRecord>,
 ): EscrowReconciliationRow[] {
-  return arrayFromPayload(payload, ['reconciliationRows', 'records', 'items', 'data']).map((row) => {
+  return arrayFromPayload(payload, ['reconciliationRows', 'records', 'items', 'data']).flatMap((row) => {
     const escrowId = stringValue(row.escrowId) || stringValue(row.id) || 'unknown_escrow';
     const transaction = transactionById.get(escrowId) || row;
-    const ledgerAmount = numberValue(
-      row.ledgerAmount ?? row.totalPaymentAmount ?? numberValue(row.principalAmount) + numberValue(row.escrowFeeAmount),
-    );
-    const gatewayAmount = numberValue(
-      row.gatewayAmount ?? row.providerAmount ?? (stringValue(transaction.paymentReference) ? ledgerAmount : 0),
-    );
-    const variance = numberValue(row.variance, Math.abs(ledgerAmount - gatewayAmount));
+    const gatewayAmount = finiteNumber(row.gatewayAmount ?? row.providerAmount);
+    const ledgerAmount = finiteNumber(row.ledgerAmount ?? row.totalPaymentAmount);
+    if (gatewayAmount === undefined || ledgerAmount === undefined) {
+      return [];
+    }
+    const variance = finiteNumber(row.variance) ?? Math.abs(ledgerAmount - gatewayAmount);
 
-    return {
+    return [{
       id: stringValue(row.reconciliationId ?? row.id) || `recon_${escrowId}`,
       escrowId,
       ledgerAmount,
       gatewayAmount,
       platformFee: numberValue(row.platformFee ?? row.escrowFeeAmount),
       variance,
-      status: reconciliationStatusFromValue(row.reconciliationStatus ?? row.status) ||
-        derivedReconciliationStatus(transaction, ledgerAmount, gatewayAmount),
+      status: reconciliationStatusFromValue(row.reconciliationStatus ?? row.status) || 'manual_review',
       lastMatchedAt: formatDateTime(stringValue(row.lastMatchedAt ?? row.generatedAt ?? row.updatedAt)) || 'Not matched',
       note: safeOperationalText(
         stringValue(row.note),
         reconciliationNoteFor(transaction, variance),
         isSensitiveTransaction(transaction),
       ),
-    };
+    }];
   });
-}
-
-function mapDerivedReconciliationRow(transaction: TrustCoreApiRecord): EscrowReconciliationRow {
-  const escrowId = stringValue(transaction.id) || stringValue(transaction.protectedReference) || 'unknown_escrow';
-  const ledgerAmount = numberValue(transaction.totalPaymentAmount) ||
-    numberValue(transaction.principalAmount) + numberValue(transaction.escrowFeeAmount);
-  const gatewayAmount = stringValue(transaction.paymentReference) ? ledgerAmount : 0;
-  const variance = Math.abs(ledgerAmount - gatewayAmount);
-
-  return {
-    id: `recon_${escrowId}`,
-    escrowId,
-    ledgerAmount,
-    gatewayAmount,
-    platformFee: numberValue(transaction.escrowFeeAmount),
-    variance,
-    status: derivedReconciliationStatus(transaction, ledgerAmount, gatewayAmount),
-    lastMatchedAt: formatDateTime(stringValue(transaction.updatedAt)) || 'Not matched',
-    note: reconciliationNoteFor(transaction, variance),
-  };
 }
 
 function mapVisibilityRow(
@@ -774,34 +746,13 @@ function visibilityForTransaction(
   return 'standard';
 }
 
-function riskScoreForTransaction(
-  transaction: TrustCoreApiRecord,
-  activeDispute?: TrustCoreApiRecord,
-) {
+function riskScoreForTransaction(transaction: TrustCoreApiRecord) {
   const metadataScore = metadataNumber(transaction.metadata, 'riskScore');
-  if (metadataScore !== undefined) {
-    return Math.max(0, Math.min(100, Math.round(metadataScore)));
+  if (metadataScore === undefined) {
+    return null;
   }
 
-  const status = escrowStatusFromValue(transaction.status);
-  let score = 18;
-  if (status === 'awaiting_payment' || status === 'expired') {
-    score += 8;
-  }
-  if (status === 'release_pending' || status === 'auto_release_pending') {
-    score += 18;
-  }
-  if (status === 'manual_review' || status === 'disputed') {
-    score += 38;
-  }
-  if (activeDispute) {
-    score += severityWeight(severityFromValue(activeDispute.severity));
-  }
-  if (isSensitiveTransaction(transaction)) {
-    score += 8;
-  }
-
-  return Math.max(0, Math.min(100, score));
+  return Math.max(0, Math.min(100, Math.round(metadataScore)));
 }
 
 function stageForActor(
@@ -870,22 +821,15 @@ function holdReasonForTransaction(
   return undefined;
 }
 
-function recommendedDisputeActions(
-  status: string,
-  severity: EscrowDisputeQueueRow['severity'],
-  sensitive: boolean,
-) {
-  if (status === 'evidence_requested' || status === 'open') {
-    return ['Request evidence', 'Pause auto-release', sensitive ? 'Keep redacted view' : 'Review timeline'];
-  }
-  if (status === 'under_review') {
-    return ['Verify evidence', 'Keep payout locked', 'Prepare resolution'];
-  }
-  if (severity === 'critical' || status === 'escalated') {
-    return ['Escalate to ops lead', 'Keep staff-only visibility', 'Attach redacted safety context'];
+function storedDisputeActions(dispute: TrustCoreApiRecord) {
+  const provided = dispute.recommendedActions;
+  if (!Array.isArray(provided)) {
+    return [];
   }
 
-  return ['Assign reviewer', 'Keep payout locked', 'Resolve queue item'];
+  return provided
+    .filter((action): action is string => typeof action === 'string' && action.trim().length > 0)
+    .map((action) => action.trim());
 }
 
 function evidenceRequester(dispute: TrustCoreApiRecord, transaction?: TrustCoreApiRecord) {
@@ -920,24 +864,6 @@ function evidenceReviewerCue(status: string, sensitive: boolean) {
     return 'Compare evidence against escrow milestones before releasing funds.';
   }
   return 'Wait for evidence or request a safer artifact before release.';
-}
-
-function derivedReconciliationStatus(
-  transaction: TrustCoreApiRecord,
-  ledgerAmount: number,
-  gatewayAmount: number,
-): ReconciliationStatus {
-  const status = escrowStatusFromValue(transaction.status);
-  if (status === 'release_pending' || status === 'manual_review' || status === 'disputed') {
-    return 'manual_review';
-  }
-  if (ledgerAmount !== gatewayAmount && gatewayAmount > 0) {
-    return 'fee_variance';
-  }
-  if (ledgerAmount > 0 && gatewayAmount === 0 && status !== 'awaiting_payment' && status !== 'expired') {
-    return 'gateway_pending';
-  }
-  return 'matched';
 }
 
 function reconciliationNoteFor(transaction: TrustCoreApiRecord, variance: number) {
@@ -1091,19 +1017,6 @@ function safeOperationalText(value: string | undefined, fallback: string, sensit
   return normalized.length > 180 ? `${normalized.slice(0, 177)}...` : normalized;
 }
 
-function severityWeight(severity: EscrowDisputeQueueRow['severity']) {
-  switch (severity) {
-    case 'critical':
-      return 34;
-    case 'high':
-      return 24;
-    case 'medium':
-      return 14;
-    default:
-      return 6;
-  }
-}
-
 function hasMonitorRows(data: ProtectedTransactionMonitorData) {
   return Object.values(data).some((rows) => rows.length > 0);
 }
@@ -1125,6 +1038,16 @@ function readStateFromExternalData(
 
 function stringValue(value: unknown) {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function finiteNumber(value: unknown) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.round(value * 100) / 100;
+  }
+  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) {
+    return Math.round(Number(value) * 100) / 100;
+  }
+  return undefined;
 }
 
 function numberValue(value: unknown, fallback = 0) {
@@ -1470,7 +1393,7 @@ export function ProtectedTransactionMonitor({
                 <div style={detailGridStyle}>
                   <InfoBlock label="Escrow value" value={`${money(row.amount)} + ${money(row.fee)} fee`} />
                   <InfoBlock label="Age" value={`${row.ageHours}h`} />
-                  <InfoBlock label="Risk score" value={`${row.riskScore}/100`} />
+                  <InfoBlock label="Risk score" value={row.riskScore === null ? 'Not scored' : `${row.riskScore}/100`} />
                   <InfoBlock label="Auto-release" value={row.autoReleaseAt ?? 'Manual release gate'} />
                 </div>
                 <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>

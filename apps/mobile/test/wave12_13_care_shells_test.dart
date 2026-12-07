@@ -295,14 +295,27 @@ void main() {
       final created = await appeals.submitFollowUp(
         appealId: 'appeal-1',
         note: 'Please look again',
+        subjectType: 'professional',
+        credentialType: 'professional_license',
       );
       expect(created.id, 'appeal-2');
       expect(client.lastPostPath, LifeNestApiEndpoints.verificationRequests);
       final body = client.lastPostBody as Map<String, Object?>;
+      expect(body['subjectType'], 'professional');
+      expect(body['credentialType'], 'professional_license');
       expect(body['evidence'], {
         'note': 'Please look again',
         'appealFor': 'appeal-1',
       });
+      expect(
+        appeals.submitFollowUp(
+          appealId: 'appeal-1',
+          note: 'Please look again',
+          subjectType: 'professional',
+          credentialType: ' ',
+        ),
+        throwsStateError,
+      );
     },
   );
 }

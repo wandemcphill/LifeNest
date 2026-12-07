@@ -86,8 +86,25 @@ class _VerificationAppealScreenState extends State<VerificationAppealScreen> {
       _statusTitle = null;
       _statusBody = null;
     });
+    final record = await _record;
+    final subjectType = record?.subjectType.trim() ?? '';
+    final credentialType = record?.credentialType.trim() ?? '';
+    if (record == null || subjectType.isEmpty || credentialType.isEmpty) {
+      setState(() {
+        _busy = false;
+        _statusTitle = 'Appeal unavailable';
+        _statusBody = 'This follow-up needs the original subject and credential.';
+      });
+      return;
+    }
+
     try {
-      final created = await repository.submitFollowUp(appealId: id, note: note);
+      final created = await repository.submitFollowUp(
+        appealId: id,
+        note: note,
+        subjectType: subjectType,
+        credentialType: credentialType,
+      );
       if (!mounted) {
         return;
       }
