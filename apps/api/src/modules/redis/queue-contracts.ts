@@ -27,9 +27,11 @@ export type LifeNestQueueRuntimeRole = 'api' | 'worker' | 'scheduler' | 'all';
 export type QueuePayloadFieldType = 'string' | 'number' | 'object' | 'array';
 export type QueueProcessorPlaceholderStatus = 'validated_placeholder';
 export type QueueProcessorCompletedStatus = 'completed';
+export type QueueProcessorFailedStatus = 'failed';
 export type QueueProcessorStatus =
   | QueueProcessorPlaceholderStatus
-  | QueueProcessorCompletedStatus;
+  | QueueProcessorCompletedStatus
+  | QueueProcessorFailedStatus;
 
 export interface QueuePayloadField {
   type: QueuePayloadFieldType;

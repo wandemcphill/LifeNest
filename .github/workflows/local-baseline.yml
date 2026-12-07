@@ -144,6 +144,16 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: user-profile-honesty.spec.ts
 
+      - name: Replay detail honesty tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: replay-detail-honesty.spec.ts
+
+      - name: Creator economy authorization tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: creator-economy-authz.spec.ts
+
       - name: Analytics active rankings honesty tests
         run: node scripts/run-api-direct-tests.mjs
         env:

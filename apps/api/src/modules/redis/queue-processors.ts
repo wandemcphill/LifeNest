@@ -28,10 +28,25 @@ export const LIFENEST_QUEUE_PROCESSORS: Record<
     'media-transcoding',
     'Phase 2 media transcoding placeholder only; no object storage writes are performed here.',
   ),
-  'push-notifications': createPlaceholderProcessor(
-    'push-notifications',
-    'Delivery skeleton validates payloads before a provider adapter is wired.',
-  ),
+  'push-notifications': async (job) => {
+    const payload = asPayload(job.data);
+    const validation = validateQueuePayload('push-notifications', payload);
+    if (!validation.valid) {
+      throw new Error(
+        `Invalid push-notifications payload: ${validation.errors.join('; ')}`,
+      );
+    }
+    const deviceToken = `${payload.deviceToken || payload.token || ''}`.trim();
+    return createQueueProcessorResult(
+      'push-notifications',
+      job,
+      payload,
+      deviceToken
+        ? 'No push provider is configured, so the notification was not sent.'
+        : 'Push delivery has no device token, so the notification was not sent.',
+      'failed',
+    );
+  },
   'moderation-events': createPlaceholderProcessor(
     'moderation-events',
     'Moderation skeleton validates payloads before model/provider execution is wired.',
