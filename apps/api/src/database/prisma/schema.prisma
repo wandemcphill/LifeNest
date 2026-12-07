@@ -1884,6 +1884,11 @@ model Consultation {
   clinicalAttachments ConsultationClinicalAttachment[]
   clinicalTimelineEvents ConsultationClinicalTimelineEvent[]
 
+  /// Partial unique index Consultation_professional_active_slot_key on
+  /// (professionalId, scheduledAt) WHERE status NOT IN
+  /// ('cancelled', 'completed', 'no_show'). Migration
+  /// 20261206100000_consultation_active_slot_uniqueness. Prisma 5.22 cannot
+  /// model that predicate. Do not drop Consultation_professional_active_slot_key.
   @@index([professionalId, scheduledAt])
   @@index([patientId])
   @@index([roomId])
@@ -1947,6 +1952,10 @@ model PrescriptionDispenseReservation {
   cancelledAt    DateTime?
   metadata       Json?
 
+  /// Partial unique index PrescriptionDispenseReservation_active_prescription_key
+  /// on (prescriptionId) WHERE status = 'reserved'. Migration
+  /// 20261205180000_pharmacy_prescription_dispensing. Prisma 5.22 cannot model
+  /// that predicate. Do not drop PrescriptionDispenseReservation_active_prescription_key.
   @@index([prescriptionId, status])
   @@index([pharmacyId, status, reservedAt])
   @@index([patientId, status])

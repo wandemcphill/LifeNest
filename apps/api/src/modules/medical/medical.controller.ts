@@ -38,8 +38,9 @@ export class MedicalController {
 
   @Roles('admin')
   @Post('search-documents/index')
-  indexApprovedMedicalSearchDocuments(@CurrentUser() currentUser?: RequestUser) {
+  async indexApprovedMedicalSearchDocuments(@CurrentUser() currentUser?: RequestUser) {
     const result = this.medicalSearch.indexApprovedSearchDocuments();
+    await this.medicalSearch.flushSearchIndex();
     this.auditMedicalAction('medical.search_documents.indexed', currentUser, 'medical_search', 'approved', {
       indexedCount: Array.isArray(result) ? result.length : undefined,
     });

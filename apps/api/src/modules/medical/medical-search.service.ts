@@ -101,6 +101,10 @@ export class MedicalSearchService {
     });
   }
 
+  flushSearchIndex() {
+    return this.search.flushPersistence();
+  }
+
   searchApprovedDocuments(
     query = '',
     filters: SearchFilters = {},
