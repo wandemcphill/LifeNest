@@ -18,6 +18,7 @@ import '../data/vively_repository.dart';
 class VivelyHomeScreen extends StatefulWidget {
   final VivelyRepository? repository;
   final VivelyHomeSnapshot? initialSnapshot;
+  final bool seedOnFailure;
   final ValueChanged<VivelyCollection>? onOpenCollection;
   final ValueChanged<VivelyCircle>? onJoinCircle;
   final ValueChanged<VivelyGuide>? onOpenGuide;
@@ -27,6 +28,7 @@ class VivelyHomeScreen extends StatefulWidget {
     super.key,
     this.repository,
     this.initialSnapshot,
+    this.seedOnFailure = false,
     this.onOpenCollection,
     this.onJoinCircle,
     this.onOpenGuide,
@@ -89,6 +91,18 @@ class _VivelyHomeScreenState extends State<VivelyHomeScreen> {
       builder: (context, snap) {
         final loading = snap.connectionState != ConnectionState.done;
         if (snap.hasError) {
+          if (widget.seedOnFailure) {
+            final seeded = VivelyHomeSnapshot.demo().asOfflineFallback(
+              reason: 'repository_unavailable',
+            );
+            return _buildScaffold(
+              context,
+              theme: vively,
+              snapshot: seeded,
+              repositoryBacked: true,
+              offline: true,
+            );
+          }
           return _loadFailure(context, theme: vively, onRetry: _reload);
         }
         if (loading && !snap.hasData) {
