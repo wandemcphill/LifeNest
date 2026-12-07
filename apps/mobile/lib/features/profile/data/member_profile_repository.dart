@@ -63,4 +63,16 @@ class MemberProfileRepository {
     );
     return MemberProfile.fromJson(ApiJson.map(response.body));
   }
+
+  Future<MemberProfile> selectDistrict(
+    String userId,
+    String district, {
+    List<String> interests = const [],
+  }) async {
+    final response = await client.post(
+      LifeNestApiEndpoints.userDistrict(userId, district),
+      body: {'interests': interests},
+    );
+    return MemberProfile.fromJson(ApiJson.map(response.body));
+  }
 }

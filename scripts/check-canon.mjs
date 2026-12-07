@@ -144,6 +144,8 @@ requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_
 requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: wave20-payments-honesty\.spec\.ts/, 'expected wave20 payments honesty API tests');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: consultation-access\.spec\.ts/, 'expected consultation access API tests');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: search-honesty\.spec\.ts/, 'expected search honesty API tests');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: user-profile-honesty\.spec\.ts/, 'expected user profile honesty API tests');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: user-profile-postgres\.integration\.spec\.ts/, 'expected user profile PostgreSQL tests');
 
 const schema = read('apps/api/src/database/prisma/schema.prisma');
 requireMatch('apps/api/src/database/prisma/schema.prisma', schema, /Consultation_professional_active_slot_key/, 'expected consultation partial unique index to stay recorded');

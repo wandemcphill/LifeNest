@@ -676,7 +676,10 @@ class LifeNestRouteDispatcher {
       ),
       'S001' => const SplashLaunchScreen(),
       'S002' => const AuthWelcomeScreen(),
-      'S008' => const DistrictPickerScreen(),
+      'S008' => DistrictPickerScreen(
+        repository: _memberProfiles(dependencies),
+        userId: _signedInAccountId(dependencies),
+      ),
       'S012' => DeepLinkFallbackScreen(
         attemptedLocation: routeLocation,
         signedIn: _routeSignedIn(dependencies),

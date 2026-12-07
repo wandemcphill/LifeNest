@@ -89,14 +89,37 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  String? _districtSaveError;
+
   void _selectDistrict(LifeNestDistrict district) {
     setState(() {
       final openingHome = _activeDistrict == null;
       _activeDistrict = district;
+      _districtSaveError = null;
       _selectedDestination = openingHome
           ? LifeNestHandrailDestination.home
           : LifeNestHandrailDestination.districts;
     });
+    final userId = (widget.accountId ?? widget.notificationUserId).trim();
+    if (userId.isEmpty) {
+      return;
+    }
+    _persistDistrict(userId, district);
+  }
+
+  Future<void> _persistDistrict(String userId, LifeNestDistrict district) async {
+    try {
+      await _providers
+          .read(_providers.memberProfileRepository)
+          .selectDistrict(userId, district.id);
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _districtSaveError = 'District choice was not saved.';
+      });
+    }
   }
 
   LifeNestRouteDependencies _routeArgs() {
@@ -395,7 +418,20 @@ class _AppShellState extends State<AppShell> {
       unreadNotifications: _unreadNotifications,
       cartItemCount: _cartItemCount,
       showCart: true,
-      child: _buildBody(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_districtSaveError != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Text(
+                _districtSaveError!,
+                key: const ValueKey('district-save-error'),
+              ),
+            ),
+          Expanded(child: _buildBody()),
+        ],
+      ),
     );
   }
 }

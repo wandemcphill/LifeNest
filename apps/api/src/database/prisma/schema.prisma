@@ -626,6 +626,9 @@ model User {
   lastLoginAt         DateTime?
   continuityScore     Int                @default(0)
   trustState          AccountTrustState  @default(continuity_active)
+  bio                 String?
+  avatarUrl           String?
+  onboardingState     Json?
   isMinor             Boolean            @default(false)
   guardianId          String?
   guardian            User?              @relation("GuardianRelationship", fields: [guardianId], references: [id], onDelete: SetNull)
@@ -686,9 +689,23 @@ model User {
   healthcareRoomConsentActors HealthcareRoomConsentRecord[] @relation("HealthcareRoomConsentActor")
   healthcareRoomReportsSubmitted HealthcareRoomModerationReport[] @relation("HealthcareRoomReportReporter")
   healthcareRoomReportsSubject HealthcareRoomModerationReport[] @relation("HealthcareRoomReportSubject")
+  districtMemberships         DistrictMembership[]
 
   @@index([role])
   @@index([guardianId])
+}
+
+model DistrictMembership {
+  id        String       @id @default(uuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  district  DistrictCode
+  primary   Boolean      @default(false)
+  interests String[]     @default([])
+  joinedAt  DateTime     @default(now())
+
+  @@unique([userId, district])
+  @@index([userId, primary])
 }
 
 model RefreshToken {
