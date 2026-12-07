@@ -54,7 +54,7 @@ class _NextGenHomeScreenState extends State<NextGenHomeScreen> {
     if (repository == null) {
       return null;
     }
-    return repository.fetchHomeWithFallback(fallback: _snapshot);
+    return repository.fetchHomeWithFallback();
   }
 
   void _reload() {
@@ -79,6 +79,29 @@ class _NextGenHomeScreenState extends State<NextGenHomeScreen> {
       future: future,
       builder: (context, snap) {
         final loading = snap.connectionState != ConnectionState.done;
+        if (snap.hasError) {
+          return Scaffold(
+            backgroundColor: _paper,
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('NextGen could not be loaded.'),
+                    TextButton(onPressed: _reload, child: const Text('Retry')),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        if (loading && !snap.hasData) {
+          return const Scaffold(
+            backgroundColor: _paper,
+            body: SafeArea(child: Padding(padding: EdgeInsets.all(24), child: Text('Loading NextGen'))),
+          );
+        }
         final snapshot = snap.data ?? _snapshot;
         return _buildScaffold(
           context,

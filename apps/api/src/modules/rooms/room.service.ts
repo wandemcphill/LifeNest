@@ -468,6 +468,7 @@ export class RoomService {
       {
         roomId: room.id,
         ttlSeconds: data.ttlSeconds,
+        healthcareType: room.healthcareType,
       },
     );
   }

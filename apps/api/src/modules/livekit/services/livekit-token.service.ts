@@ -24,7 +24,7 @@ export class LiveKitTokenService {
     channelName: string,
     uid: string,
     role: LiveKitRoomRole = 'listener',
-    options: { ttlSeconds?: number; roomId?: string } = {},
+    options: { ttlSeconds?: number; roomId?: string; healthcareType?: string } = {},
   ) {
     const roomName = `${channelName || ''}`.trim();
     const participantIdentity = `${uid || ''}`.trim();
@@ -51,7 +51,7 @@ export class LiveKitTokenService {
     const ttlSeconds = this.ttlSeconds(options.ttlSeconds);
     const now = Math.floor(Date.now() / 1000);
     const expiresAt = now + ttlSeconds;
-    const permissions = this.permissionsFor(normalizedRole);
+    const permissions = this.permissionsFor(normalizedRole, options.healthcareType);
     const token = this.signJwt(
       {
         iss: apiKey,
@@ -108,8 +108,11 @@ export class LiveKitTokenService {
     return 'patient';
   }
 
-  private permissionsFor(role: NormalizedRtcRole) {
-    const canPublish = role === 'provider' || role === 'clinical_moderator';
+  private permissionsFor(role: NormalizedRtcRole, healthcareType?: string) {
+    const consultationPatient =
+      role === 'patient' && `${healthcareType || ''}`.trim().toLowerCase() === 'consultation';
+    const canPublish =
+      role === 'provider' || role === 'clinical_moderator' || consultationPatient;
     return {
       canPublishAudio: canPublish,
       canPublishVideo: canPublish,

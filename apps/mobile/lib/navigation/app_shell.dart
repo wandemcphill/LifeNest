@@ -278,6 +278,7 @@ class _AppShellState extends State<AppShell> {
         if (district.id == DistrictRegistry.vively.id) {
           return VivelyHomeScreen(
             repository: _providers.read(_providers.vivelyRepository),
+            seedOnFailure: widget.startSignedIn,
             onOpenCollection: (_) => _openRoute('/search'),
             onJoinCircle: (circle) =>
                 _openRoute(circle.isLive ? '/live' : '/support/groups'),

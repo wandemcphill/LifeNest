@@ -5,24 +5,64 @@ import 'care_record_source.dart';
 
 /// Video entry for a consultation room.
 ///
-/// The room id is `consult-{consultationId}`. A usable token comes from
-/// `POST /rooms/:id/media-token`, then `POST /livekit/token` if that route
-/// has no token. Callers attach media only after a token and server URL.
+/// The room id comes from the booking. A usable token comes only from
+/// `POST /rooms/:id/media-token`. Callers attach media only after a token
+/// and server URL.
 class ConsultationVideoRepository {
   ConsultationVideoRepository(this.client);
 
   final ApiClient client;
 
-  static String roomIdForConsultation(String consultationId) {
-    return 'consult-${consultationId.trim()}';
+  static String roomIdForConsultation(String consultationId, {String? roomId}) {
+    final explicit = roomId?.trim() ?? '';
+    if (explicit.isNotEmpty) {
+      return explicit;
+    }
+    return '';
+  }
+
+  Future<String> ensureRoom({
+    required String consultationId,
+    required String patientId,
+    required String professionalId,
+    String? roomId,
+  }) async {
+    final existing = roomId?.trim() ?? '';
+    if (existing.isNotEmpty) {
+      return existing;
+    }
+    final patient = patientId.trim();
+    final professional = professionalId.trim();
+    if (patient.isEmpty || professional.isEmpty) {
+      throw StateError('A video room needs a patient and a professional.');
+    }
+    final response = await client.post(
+      LifeNestApiRoutes.rooms,
+      body: {
+        'type': 'consultation',
+        'healthcareType': 'consultation',
+        'title': 'LifeNest Consultation Room',
+        'patientId': patient,
+        'professionalId': professional,
+        'providerId': professional,
+        'hostId': professional,
+        'consultationId': consultationId.trim(),
+        'actorId': patient,
+      },
+    );
+    final created = ApiJson.stringValue(ApiJson.map(response.body)['id']).trim();
+    if (created.isEmpty) {
+      throw StateError('The room route did not return an id.');
+    }
+    return created;
   }
 
   Future<ConsultationMediaSession> requestMediaToken({
     required String consultationId,
+    required String roomId,
     String participantId = 'member',
     String role = 'patient',
   }) async {
-    final roomId = roomIdForConsultation(consultationId);
     final response = await client.post(
       LifeNestApiEndpoints.roomMediaToken(roomId),
       body: {
@@ -41,36 +81,12 @@ class ConsultationVideoRepository {
     );
   }
 
-  Future<ConsultationMediaSession> requestLiveKitToken({
-    required String consultationId,
-    String participantId = 'member',
-    String role = 'patient',
-  }) async {
-    final roomId = roomIdForConsultation(consultationId);
-    final response = await client.post(
-      LifeNestApiEndpoints.livekitToken,
-      body: {
-        'room': roomId,
-        'roomName': roomId,
-        'identity': participantId,
-        'userId': participantId,
-        'role': role,
-        'consultationId': consultationId,
-      },
-    );
-    return ConsultationMediaSession.fromToken(
-      consultationId: consultationId,
-      roomId: roomId,
-      role: role,
-      json: ApiJson.map(response.body),
-    );
-  }
-
-  /// Requests a media token and returns a failure when neither route issues one.
-  ///
-  /// A failure is not a connected session.
+  /// Requests a media token. A failure is not a connected session.
   Future<ConsultationMediaSession> openSession({
     required String consultationId,
+    String? roomId,
+    String patientId = '',
+    String professionalId = '',
     String participantId = 'member',
     String role = 'patient',
   }) async {
@@ -83,39 +99,36 @@ class ConsultationVideoRepository {
       );
     }
 
-    final failures = <String>[];
-    try {
-      final session = await requestMediaToken(
-        consultationId: id,
-        participantId: participantId,
-        role: role,
-      );
-      if (session.canAttach) {
-        return session;
+    String resolvedRoom = roomId?.trim() ?? '';
+    if (resolvedRoom.isEmpty) {
+      try {
+        resolvedRoom = await ensureRoom(
+          consultationId: id,
+          patientId: patientId,
+          professionalId: professionalId,
+        );
+      } catch (error) {
+        return ConsultationMediaSession.unavailable(
+          consultationId: id,
+          statusLine: _mediaFailureText(error),
+        );
       }
-      failures.add(session.statusLine);
-    } catch (error) {
-      failures.add(_mediaFailureText(error));
     }
 
     try {
-      final session = await requestLiveKitToken(
+      return await requestMediaToken(
         consultationId: id,
+        roomId: resolvedRoom,
         participantId: participantId,
         role: role,
       );
-      if (session.canAttach) {
-        return session;
-      }
-      failures.add(session.statusLine);
     } catch (error) {
-      failures.add(_mediaFailureText(error));
+      return ConsultationMediaSession.unavailable(
+        consultationId: id,
+        roomId: resolvedRoom,
+        statusLine: 'Media token failed. ${_mediaFailureText(error)}'.trim(),
+      );
     }
-
-    return ConsultationMediaSession.unavailable(
-      consultationId: id,
-      statusLine: 'Media token failed. ${failures.join(' ')}'.trim(),
-    );
   }
 
   Future<ConsultationMediaSession> sessionWithFallback({
@@ -201,10 +214,11 @@ class ConsultationMediaSession {
   factory ConsultationMediaSession.unavailable({
     required String consultationId,
     required String statusLine,
+    String roomId = '',
   }) {
     return ConsultationMediaSession(
       consultationId: consultationId,
-      roomId: ConsultationVideoRepository.roomIdForConsultation(consultationId),
+      roomId: roomId,
       role: 'patient',
       tokenIssued: false,
       statusLine: statusLine,
@@ -219,7 +233,7 @@ class ConsultationMediaSession {
   }) {
     return ConsultationMediaSession(
       consultationId: consultationId,
-      roomId: ConsultationVideoRepository.roomIdForConsultation(consultationId),
+      roomId: '',
       role: 'patient',
       tokenIssued: false,
       statusLine: statusLine,
@@ -232,10 +246,8 @@ class ConsultationMediaSession {
     required String consultationId,
     String role = 'patient',
     String reason = 'demo_seed',
+    String roomId = '',
   }) {
-    final roomId = ConsultationVideoRepository.roomIdForConsultation(
-      consultationId,
-    );
     return ConsultationMediaSession(
       consultationId: consultationId,
       roomId: roomId,

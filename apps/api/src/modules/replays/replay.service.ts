@@ -6,7 +6,12 @@ import {
   REPLAY_READY_EVENT,
 } from './replay.events';
 
-type ReplayStatus = 'queued' | 'processing' | 'ready' | 'archived' | 'failed';
+type ReplayStatus = 'queued' | 'processing' | 'ready' | 'archived' | 'failed' | 'unavailable';
+
+function hasPlayableSource(value?: string) {
+  const url = `${value || ''}`.trim();
+  return Boolean(url) && !url.toLowerCase().startsWith('local://');
+}
 
 interface ReplayRecord {
   id: string;
@@ -104,6 +109,20 @@ export class ReplayService {
     this.replayQueue.startReplayJob(replay.jobId);
     replay.status = 'processing';
     replay.updatedAt = timestamp(++this.timeSequence);
+
+    if (!hasPlayableSource(replay.sourceUrl)) {
+      this.replayQueue.completeReplayJob(replay.jobId, {
+        qualities: [],
+        roomId: replay.roomId,
+        sourceType: replay.sourceType,
+        recordingId: replay.recordingId,
+        playback: 'unavailable',
+      });
+      replay.status = 'unavailable';
+      replay.qualities = [];
+      replay.updatedAt = timestamp(++this.timeSequence);
+      return this.toReplayResponse(replay);
+    }
 
     const job = this.replayQueue.completeReplayJob(replay.jobId, {
       qualities: ['240p', '480p', '720p'],

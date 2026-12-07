@@ -24,7 +24,7 @@ class VivelyRepository {
     return VivelyHomeSnapshot.fromJson(ApiJson.map(response.body));
   }
 
-  /// Live → cached → offline-seed resolution. Never throws.
+  /// Live, then the last successful cache. HTTP failure without a cache throws.
   Future<VivelyHomeSnapshot> fetchHomeWithFallback({
     VivelyHomeSnapshot? fallback,
   }) async {
@@ -32,14 +32,15 @@ class VivelyRepository {
       final snapshot = await fetchHome();
       _cache.write(snapshot);
       return snapshot;
-    } catch (_) {
+    } catch (error) {
       final cached = _cache.read();
       if (cached != null) {
         return cached.asCached(reason: 'repository_unavailable');
       }
-      return (fallback ?? VivelyHomeSnapshot.demo()).asOfflineFallback(
-        reason: 'repository_unavailable',
-      );
+      if (fallback != null && fallback.reliability == VivelyDataReliability.cached) {
+        return fallback;
+      }
+      throw StateError('Vively home could not be loaded.');
     }
   }
 }

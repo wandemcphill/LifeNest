@@ -4,9 +4,8 @@ import '../../../core/network/lifenest_api_contracts.dart';
 
 /// Repository for a district home such as ThriveMen or FitCircle.
 ///
-/// Live fetch uses `/districts/:id/home`, then the last cached snapshot, then
-/// a bundled seed labeled as an offline fallback. [fetchHomeWithFallback]
-/// never throws.
+/// Live fetch uses `/districts/:id/home`, then the last cached snapshot.
+/// [fetchHomeWithFallback] throws when neither is available.
 class DistrictHomeRepository {
   static const String thriveMenHomePath = '/districts/thrivemen/home';
   static const String fitCircleHomePath = '/districts/fitcircle/home';
@@ -61,7 +60,7 @@ class DistrictHomeRepository {
     return DistrictHomeSnapshot.fromJson(ApiJson.map(response.body));
   }
 
-  /// Live, then cached, then offline seed. Never throws.
+  /// Live, then cached. Throws when neither is available.
   Future<DistrictHomeSnapshot> fetchHomeWithFallback({
     DistrictHomeSnapshot? fallback,
   }) async {
@@ -69,14 +68,15 @@ class DistrictHomeRepository {
       final snapshot = await fetchHome();
       _cache.write(snapshot);
       return snapshot;
-    } catch (_) {
+    } catch (error) {
       final cached = _cache.read();
       if (cached != null) {
         return cached.asCached(reason: 'repository_unavailable');
       }
-      return (fallback ?? demo()).asOfflineFallback(
-        reason: 'repository_unavailable',
-      );
+      if (fallback != null && !fallback.usesOfflineResilience) {
+        return fallback;
+      }
+      throw StateError('District home could not be loaded.');
     }
   }
 }

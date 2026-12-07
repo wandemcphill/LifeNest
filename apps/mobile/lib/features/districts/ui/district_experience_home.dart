@@ -68,7 +68,7 @@ class _DistrictExperienceHomeState extends State<DistrictExperienceHome> {
     if (repository == null) {
       return null;
     }
-    return repository.fetchHomeWithFallback(fallback: _snapshot);
+    return repository.fetchHomeWithFallback();
   }
 
   void _reload() {
@@ -88,6 +88,34 @@ class _DistrictExperienceHomeState extends State<DistrictExperienceHome> {
       future: future,
       builder: (context, snap) {
         final loading = snap.connectionState != ConnectionState.done;
+        if (snap.hasError) {
+          return Scaffold(
+            backgroundColor: _paper,
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${widget.districtLabel} could not be loaded.'),
+                    TextButton(onPressed: _reload, child: const Text('Retry')),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        if (loading && !snap.hasData) {
+          return Scaffold(
+            backgroundColor: _paper,
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('Loading ${widget.districtLabel}'),
+              ),
+            ),
+          );
+        }
         return _scaffold(
           snapshot: snap.data ?? _snapshot,
           repositoryBacked: true,

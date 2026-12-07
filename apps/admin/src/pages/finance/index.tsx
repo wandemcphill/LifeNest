@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { PAYMENT_STATUSES } from '@lifenest/contracts';
 import { useAdminAuth, type GuardedAdminPage } from '../../modules/auth/admin-auth';
+import { adminApiForToken } from '../../lib/admin-api';
 import {
   createPaymentReconciliationReport,
   fetchLedgerIntegrity,
@@ -40,6 +41,7 @@ import type {
   AdminWalletSettlementResultDto,
   PaymentReconciliationReportDto,
   PaymentStatus,
+  UnresolvedRefundsResponseDto,
 } from '../../types/admin-api';
 
 const accountTypes: readonly AdminWalletAccountType[] = [
@@ -68,6 +70,7 @@ interface FinanceSnapshot {
   integrity: SectionResult<LedgerIntegrityRecord>;
   reconciliation: SectionResult<LedgerReconciliationRecord>;
   reports: SectionResult<PaymentReconciliationReportDto[]>;
+  unresolvedRefunds: SectionResult<UnresolvedRefundsResponseDto>;
 }
 
 const FinancePage: GuardedAdminPage = () => {
@@ -76,6 +79,7 @@ const FinancePage: GuardedAdminPage = () => {
   const accountIdRef = useRef(accountId);
   accountIdRef.current = accountId;
   const [snapshot, setSnapshot] = useState<FinanceSnapshot>();
+  const [allowNotFoundRetry, setAllowNotFoundRetry] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -135,6 +139,23 @@ const FinancePage: GuardedAdminPage = () => {
       setReportDetail(detail);
     } catch (error) {
       setReportDetailError(messageFromUnknown(error, 'Reconciliation report detail could not be loaded.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function onReconcile(refundReference: string, allowAuthoritativeNotFoundRetry: boolean) {
+    setBusy(`reconcile:${refundReference}`);
+    setActionError(undefined);
+    try {
+      await authorizedRequest((token) =>
+        adminApiForToken(token).finance.reconcileRefund(refundReference, {
+          allowAuthoritativeNotFoundRetry,
+        }),
+      );
+      await load();
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Refund reconcile failed.'));
     } finally {
       setBusy(undefined);
     }
@@ -268,6 +289,7 @@ const FinancePage: GuardedAdminPage = () => {
   const integrity = snapshot?.integrity;
   const reconciliation = snapshot?.reconciliation;
   const reports = snapshot?.reports;
+  const unresolved = snapshot?.unresolvedRefunds;
 
   return (
     <AdminPage
@@ -524,6 +546,65 @@ const FinancePage: GuardedAdminPage = () => {
       </AdminPanel>
 
       <AdminPanel
+        title="Unresolved refunds"
+        meta="GET /payments/refunds/unresolved"
+      >
+        {loading && !unresolved ? <AdminState title="Loading unresolved refunds" detail="Waiting for the refunds API." /> : null}
+        {unresolved && unresolved.ok === false ? <AdminAlert tone="error" message={unresolved.message} /> : null}
+        {unresolved?.ok ? (
+          <>
+            <AdminFacts
+              items={[
+                { label: 'Refunds', value: String(unresolved.data.refunds.length) },
+                { label: 'Reconciliation cases', value: String(unresolved.data.reconciliationCases.length) },
+              ]}
+            />
+            {unresolved.data.refunds.length === 0 && unresolved.data.reconciliationCases.length === 0 ? (
+              <AdminState title="No unresolved refunds" detail="Open refunds and reconciliation cases will appear here." />
+            ) : null}
+            {unresolved.data.refunds.map((refund) => (
+              <div key={refund.refundReference} style={{ marginTop: 12 }}>
+                <AdminFacts
+                  items={[
+                    { label: 'Refund', value: refund.refundReference },
+                    { label: 'Payment', value: refund.paymentReference },
+                    { label: 'Status', value: refund.status },
+                    { label: 'Amount', value: formatAmount(refund.amount, refund.currency) },
+                  ]}
+                />
+                <AdminButton
+                  disabled={busy === `reconcile:${refund.refundReference}`}
+                  onClick={() => void onReconcile(refund.refundReference, allowNotFoundRetry)}
+                >
+                  {busy === `reconcile:${refund.refundReference}` ? 'Reconciling...' : 'Reconcile lookup'}
+                </AdminButton>
+              </div>
+            ))}
+            {unresolved.data.reconciliationCases.map((item) => (
+              <AdminFacts
+                key={item.id}
+                items={[
+                  { label: 'Case', value: item.id },
+                  { label: 'Refund', value: item.refundReference },
+                  { label: 'Classification', value: item.classification },
+                  { label: 'Previous', value: textOrMissing(item.previousStatus) },
+                  { label: 'Incoming', value: textOrMissing(item.incomingStatus) },
+                ]}
+              />
+            ))}
+            <label style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <input
+                type="checkbox"
+                checked={allowNotFoundRetry}
+                onChange={(event) => setAllowNotFoundRetry(event.target.checked)}
+              />
+              Allow authoritative not-found retry
+            </label>
+          </>
+        ) : null}
+      </AdminPanel>
+
+      <AdminPanel
         title="Payment reconciliation reports"
         meta={reports?.ok ? returnedLabel(reports.data.length, 'reports') : 'GET /payments/reconciliation-reports'}
       >
@@ -583,14 +664,15 @@ FinancePage.requiredRoles = ['admin'];
 export default FinancePage;
 
 async function loadFinanceSnapshot(token: string, accountId?: string): Promise<FinanceSnapshot> {
-  const [payouts, integrity, reconciliation, reports] = await Promise.all([
+  const [payouts, integrity, reconciliation, reports, unresolvedRefunds] = await Promise.all([
     capture(() => listFinancePayouts(token, accountId)),
     capture(() => fetchLedgerIntegrity(token)),
     capture(() => fetchLedgerReconciliation(token, accountId)),
     capture(() => listPaymentReconciliationReports(token)),
+    capture(() => adminApiForToken(token).finance.listUnresolvedRefunds()),
   ]);
 
-  return { payouts, integrity, reconciliation, reports };
+  return { payouts, integrity, reconciliation, reports, unresolvedRefunds };
 }
 
 async function capture<T>(work: () => Promise<T>): Promise<SectionResult<T>> {

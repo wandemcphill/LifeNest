@@ -60,7 +60,7 @@ void main() {
       expect(find.text('A calm window to plan and move'), findsOneWidget);
     });
 
-    testWidgets('falls back to offline seed when the repository fails', (
+    testWidgets('shows an error instead of the demo seed when the repository fails', (
       tester,
     ) async {
       await _pump(
@@ -69,10 +69,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Offline fallback'), findsOneWidget);
+      expect(find.text('Vively could not be loaded'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
-      // Seed content is still visible so the screen is never empty.
-      expect(find.text('Fertility, simply explained'), findsOneWidget);
+      expect(find.text('Dr. Amara Nwosu'), findsNothing);
+      expect(find.text('Fertility, simply explained'), findsNothing);
     });
 
     testWidgets('invokes interaction callbacks', (tester) async {

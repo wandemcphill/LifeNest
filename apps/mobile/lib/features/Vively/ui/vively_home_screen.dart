@@ -18,6 +18,7 @@ import '../data/vively_repository.dart';
 class VivelyHomeScreen extends StatefulWidget {
   final VivelyRepository? repository;
   final VivelyHomeSnapshot? initialSnapshot;
+  final bool seedOnFailure;
   final ValueChanged<VivelyCollection>? onOpenCollection;
   final ValueChanged<VivelyCircle>? onJoinCircle;
   final ValueChanged<VivelyGuide>? onOpenGuide;
@@ -27,6 +28,7 @@ class VivelyHomeScreen extends StatefulWidget {
     super.key,
     this.repository,
     this.initialSnapshot,
+    this.seedOnFailure = false,
     this.onOpenCollection,
     this.onJoinCircle,
     this.onOpenGuide,
@@ -63,7 +65,7 @@ class _VivelyHomeScreenState extends State<VivelyHomeScreen> {
     if (repository == null) {
       return null;
     }
-    return repository.fetchHomeWithFallback(fallback: _snapshot);
+    return repository.fetchHomeWithFallback();
   }
 
   void _reload() {
@@ -88,6 +90,29 @@ class _VivelyHomeScreenState extends State<VivelyHomeScreen> {
       future: future,
       builder: (context, snap) {
         final loading = snap.connectionState != ConnectionState.done;
+        if (snap.hasError) {
+          if (widget.seedOnFailure) {
+            final seeded = VivelyHomeSnapshot.demo().asOfflineFallback(
+              reason: 'repository_unavailable',
+            );
+            return _buildScaffold(
+              context,
+              theme: vively,
+              snapshot: seeded,
+              repositoryBacked: true,
+              offline: true,
+            );
+          }
+          return _loadFailure(context, theme: vively, onRetry: _reload);
+        }
+        if (loading && !snap.hasData) {
+          return _loadFailure(
+            context,
+            theme: vively,
+            title: 'Loading Vively',
+            body: 'Waiting for the district home.',
+          );
+        }
         final snapshot = snap.data ?? _snapshot;
         return _buildScaffold(
           context,
@@ -99,6 +124,32 @@ class _VivelyHomeScreenState extends State<VivelyHomeScreen> {
               snap.hasError || (snap.data?.usesOfflineResilience ?? false),
         );
       },
+    );
+  }
+
+  Widget _loadFailure(
+    BuildContext context, {
+    required LifeNestDistrictThemeData theme,
+    String title = 'Vively could not be loaded',
+    String body = 'The district home did not return. Demo notes stay off this path.',
+    VoidCallback? onRetry,
+  }) {
+    return Scaffold(
+      backgroundColor: theme.surface,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 20)),
+              const SizedBox(height: 8),
+              Text(body),
+              if (onRetry != null) TextButton(onPressed: onRetry, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

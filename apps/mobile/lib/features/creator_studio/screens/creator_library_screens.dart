@@ -355,52 +355,6 @@ class _CreatorSchedulingScreenState extends State<CreatorSchedulingScreen> {
     }
   }
 
-  Future<void> _createRoom() async {
-    final rooms = widget.liveRooms;
-    final creatorId = widget.creatorId?.trim() ?? '';
-    final title = _roomTitle.text.trim();
-    if (rooms == null || creatorId.isEmpty || title.isEmpty || _saving) {
-      setState(() {
-        _notice = rooms == null
-            ? 'Live room creation is not attached.'
-            : 'A room title is required.';
-      });
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _notice = null;
-    });
-    try {
-      final room = await rooms.createRoom(
-        CreateLiveRoomRequest(title: title, creatorId: creatorId),
-      );
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _notice = room.id.isEmpty
-            ? 'The room route responded.'
-            : 'Room ${room.id} was created.';
-      });
-      _roomTitle.clear();
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _notice = apiFailureText(
-          error,
-          fallback: 'The live room could not be created.',
-        );
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final creatorId = widget.creatorId?.trim() ?? '';
@@ -561,8 +515,8 @@ class _CreatorSchedulingScreenState extends State<CreatorSchedulingScreen> {
                     backgroundColor: _ink,
                     foregroundColor: _paper,
                   ),
-                  onPressed: _saving || canHost != true ? null : _createRoom,
-                  child: const Text('Create live room'),
+                  onPressed: null,
+                  child: const Text('Creator live rooms are not available'),
                 ),
                 if (canHost == false)
                   const Padding(

@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Inject, Optional, Param, Post, Query, forwardRef } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Inject, NotFoundException, Optional, Param, Post, Query, forwardRef } from '@nestjs/common';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { ReplayProcessingQueue } from '../../queues/replay-processing.queue';
@@ -93,6 +93,24 @@ export class ReplaysController {
       const payload = (job as { payload?: { creatorId?: string; roomId?: string } }).payload;
       return !payload?.creatorId || payload.creatorId === currentUser.id;
     });
+  }
+
+  @Get(':id')
+  async getOne(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    this.assertSignedIn(currentUser);
+    let replay: ReturnType<ReplayService['getReplay']>;
+    try {
+      replay = this.replays.getReplay(id);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      throw new NotFoundException(`Replay ${id} was not found.`);
+    }
+    if (!(await this.canAccessReplay(replay, currentUser))) {
+      throw new ForbiddenException('You do not have access to this replay.');
+    }
+    return replay;
   }
 
   private assertSignedIn(currentUser?: RequestUser): asserts currentUser is RequestUser {

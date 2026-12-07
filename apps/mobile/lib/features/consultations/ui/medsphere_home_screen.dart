@@ -61,11 +61,23 @@ class _MedsphereHomeScreenState extends State<MedsphereHomeScreen> {
     return FutureBuilder<_MedsphereBoard>(
       future: _future,
       builder: (context, snapshot) {
-        final board = snapshot.data ?? _MedsphereBoard.demo();
+        if (snapshot.hasError) {
+          return CarePaperPage(
+            pageKey: const Key('medsphere-home'),
+            children: const [
+              LifeNestPageHeader(
+                title: 'MedSphere',
+                line: 'This district could not be loaded.',
+              ),
+            ],
+          );
+        }
         final connected =
             widget.consultations != null ||
             widget.facilities != null ||
             widget.content != null;
+        final board = snapshot.data ??
+            (connected ? _MedsphereBoard.empty() : _MedsphereBoard.demo());
         final loading =
             snapshot.connectionState != ConnectionState.done && connected;
         return CarePaperPage(
@@ -196,6 +208,15 @@ class _MedsphereBoard {
       facilities: FacilityRecord.demoCatalog,
       notes: ContentArticle.demoCatalog,
       source: CareRecordSource.offlineFallback,
+    );
+  }
+
+  factory _MedsphereBoard.empty() {
+    return const _MedsphereBoard(
+      professionals: <ProfessionalSummary>[],
+      facilities: <FacilityRecord>[],
+      notes: <ContentArticle>[],
+      source: CareRecordSource.live,
     );
   }
 }
