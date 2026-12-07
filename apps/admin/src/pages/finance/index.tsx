@@ -40,6 +40,7 @@ import type {
   AdminWalletSettlementPurpose,
   AdminWalletSettlementResultDto,
   PaymentReconciliationReportDto,
+  PaymentRefundDto,
   PaymentStatus,
   UnresolvedRefundsResponseDto,
 } from '../../types/admin-api';
@@ -105,6 +106,11 @@ const FinancePage: GuardedAdminPage = () => {
   const [reportFrom, setReportFrom] = useState('');
   const [reportTo, setReportTo] = useState('');
   const [reportStatus, setReportStatus] = useState<'' | PaymentStatus>('');
+  const [refundPaymentReference, setRefundPaymentReference] = useState('');
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [refundKey, setRefundKey] = useState(newRefundIdempotencyKey);
+  const [refundResult, setRefundResult] = useState<PaymentRefundDto>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -139,6 +145,43 @@ const FinancePage: GuardedAdminPage = () => {
       setReportDetail(detail);
     } catch (error) {
       setReportDetailError(messageFromUnknown(error, 'Reconciliation report detail could not be loaded.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function onInitiateRefund(event: FormEvent) {
+    event.preventDefault();
+    const paymentReference = refundPaymentReference.trim();
+    if (!paymentReference) {
+      setActionError('A payment reference is required before a refund can be requested.');
+      return;
+    }
+    const amountText = refundAmount.trim();
+    const amount = amountText ? Number(amountText) : undefined;
+    if (amountText && !Number.isFinite(amount)) {
+      setActionError('Refund amount must be a number.');
+      return;
+    }
+
+    setBusy('initiate-refund');
+    setActionError(undefined);
+    setNotice(undefined);
+    try {
+      const created = await authorizedRequest((token) =>
+        adminApiForToken(token).finance.initiateRefund({
+          paymentReference,
+          idempotencyKey: refundKey,
+          ...(amount !== undefined ? { amount } : {}),
+          ...(refundReason.trim() ? { reason: refundReason.trim() } : {}),
+        }),
+      );
+      setRefundResult(created);
+      setNotice(`Refund ${created.refundReference} is ${created.status}.`);
+      setRefundKey(newRefundIdempotencyKey());
+      await load();
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Refund request failed.'));
     } finally {
       setBusy(undefined);
     }
@@ -546,6 +589,50 @@ const FinancePage: GuardedAdminPage = () => {
       </AdminPanel>
 
       <AdminPanel
+        title="Request a refund"
+        meta="POST /payments/refunds"
+      >
+        <form onSubmit={(event) => void onInitiateRefund(event)} style={formGridStyle}>
+          <AdminField label="Payment reference">
+            <input
+              value={refundPaymentReference}
+              onChange={(event) => setRefundPaymentReference(event.target.value)}
+              style={adminInputStyle}
+              required
+            />
+          </AdminField>
+          <AdminField label="Amount">
+            <input
+              value={refundAmount}
+              onChange={(event) => setRefundAmount(event.target.value)}
+              style={adminInputStyle}
+              inputMode="decimal"
+            />
+          </AdminField>
+          <AdminField label="Reason">
+            <input
+              value={refundReason}
+              onChange={(event) => setRefundReason(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminButton disabled={busy === 'initiate-refund'} type="submit">
+            {busy === 'initiate-refund' ? 'Requesting...' : 'Request refund'}
+          </AdminButton>
+        </form>
+        {refundResult ? (
+          <AdminFacts
+            items={[
+              { label: 'Refund', value: refundResult.refundReference },
+              { label: 'Payment', value: refundResult.paymentReference },
+              { label: 'Status', value: refundResult.status },
+              { label: 'Amount', value: formatAmount(refundResult.amount, refundResult.currency) },
+            ]}
+          />
+        ) : null}
+      </AdminPanel>
+
+      <AdminPanel
         title="Unresolved refunds"
         meta="GET /payments/refunds/unresolved"
       >
@@ -694,6 +781,13 @@ function isUnauthorized(error: unknown) {
       'status' in error &&
       (error as { status?: number }).status === 401,
   );
+}
+
+function newRefundIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `refund-${Date.now()}`;
 }
 
 const formGridStyle = {

@@ -75,6 +75,12 @@ jobs:
       - name: API build validation
         run: npm --workspace apps/api run build
 
+      - name: Admin production build
+        run: npm --workspace apps/admin run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_LIFENEST_API_BASE_URL: https://api.lifenest.invalid/api
+
       - name: Docker image build when available
         run: node scripts/run-docker-build-check-if-available.mjs
 

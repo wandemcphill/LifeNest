@@ -4,6 +4,7 @@ import {
   fetchEscrowDisputes,
   fetchProtectedTransactions,
 } from '../../lib/admin-api';
+import { listEscrowReconciliationReports } from '../../modules/finance/platform-revenue';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
 import {
   protectedTransactionFailureDetail,
@@ -54,7 +55,27 @@ export default function ProtectedTransactionsPage() {
         authorizedRequest((token) => fetchProtectedTransactions(token)),
         authorizedRequest((token) => fetchEscrowDisputes(token)),
       ]);
-      const data = mapTrustCoreProtectedTransactionReads({ transactions, disputes });
+      let reports: Awaited<ReturnType<typeof listEscrowReconciliationReports>> = [];
+      let reconciliationState: 'live' | 'error' = 'live';
+      let reconciliationDetail = 'No stored reconciliation reports.';
+      try {
+        reports = await authorizedRequest((token) => listEscrowReconciliationReports(token));
+        reconciliationDetail = reports.length === 0
+          ? 'No stored reconciliation reports.'
+          : `${reports.length} stored reports. A row appears only when the report includes both a ledger amount and a gateway amount.`;
+      } catch (caught) {
+        reconciliationState = 'error';
+        reconciliationDetail = caught instanceof Error
+          ? caught.message
+          : 'Stored reconciliation reports could not be loaded.';
+      }
+      const data = mapTrustCoreProtectedTransactionReads({
+        transactions,
+        disputes,
+        reconciliation: {
+          records: reports.flatMap((report) => report.records ?? []),
+        },
+      });
       const loadedAt = new Date().toISOString();
 
       setReadState({
@@ -74,8 +95,8 @@ export default function ProtectedTransactionsPage() {
           },
           {
             name: 'Reconciliation visibility',
-            state: 'derived',
-            detail: 'Derived from live escrow rows; protected reconciliation has no read endpoint yet.',
+            state: reconciliationState,
+            detail: reconciliationDetail,
           },
         ],
       });

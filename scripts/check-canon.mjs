@@ -135,6 +135,7 @@ requireMatch('.github/workflows/local-baseline.yml', workflow, /node scripts\/ch
 requireMatch('.github/workflows/local-baseline.yml', workflow, /node scripts\/run-docker-compose-check-if-available\.mjs/, 'expected optional Compose validation step');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /npm --workspace packages\/contracts run check/, 'expected mandatory contracts typecheck step');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /npm --workspace apps\/api run typecheck/, 'expected mandatory API typecheck step');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /npm --workspace apps\/admin run build/, 'expected mandatory admin production build');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /subosito\/flutter-action@v2/, 'expected Flutter SDK installation step');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /flutter analyze/, 'expected mandatory Flutter analysis step');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /flutter test/, 'expected mandatory Flutter test step');
