@@ -13,12 +13,12 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-101 | Search | P0 | merged | `SearchService` indexed two fictional listings in memory and ignored `SearchDocument`. | Merged in PR 65. `search-honesty.spec.ts`. |
 | LN-102 | Profiles | P0 | merged | `UserService.ensureProfile` invented a display name, 2104 followers, and 182 subscribers. | Merged in PR 66. Follower counts stay 0. Postgres spec is in CI. |
 | LN-103 | Districts | P1 | merged | Mobile district choice did not call the owner-guarded district route. | Merged in PR 66. `DistrictMembership` migration `20261207230000_district_membership`. |
-| LN-104 | Creator role | P1 | tested | Unpaid rental and creator-economy posts could grant hosting or record a tip. | Both reject unpaid amounts. Hosting stays false. `creator-economy-authz.spec.ts`. |
+| LN-104 | Creator role | P1 | merged | Unpaid rental and creator-economy posts could grant hosting or record a tip. | Merged in PR 66 and PR 68. Hosting stays false. `creator-economy-authz.spec.ts`. |
 | LN-105 | Admin escrow | P1 | merged | Protected-transaction monitor copied the ledger amount into the gateway amount and invented risk. | Merged in PR 67. Rows require stored ledger and gateway amounts. |
 | LN-106 | Admin refunds | P1 | merged | `finance.initiateRefund` was unused. | Merged in PR 67. Finance requests a refund and shows the returned record. |
 | LN-107 | Verification appeal | P1 | merged | Follow-up always posted a creator identity document. | Merged in PR 67. Follow-up uses the loaded subject and credential. |
-| LN-108 | Replays | P1 | tested | `processReplay` assigned 240p, 480p, and 720p without renditions. | A playable URL can be ready with no invented qualities. `local://` stays unavailable. |
-| LN-109 | Notifications | P1 | tested | Credential and visit reminders used fire-and-forget `enqueue`. Push jobs reported a placeholder success. | Those reminders use `enqueueDurable`. A push job with no device token ends failed. |
+| LN-108 | Replays | P1 | merged | `processReplay` assigned 240p, 480p, and 720p without renditions. | Merged in PR 68. A playable URL can be ready with no invented qualities. `local://` stays unavailable. |
+| LN-109 | Notifications | P1 | merged | Credential and visit reminders used fire-and-forget `enqueue`. Push jobs reported a placeholder success. | Merged in PR 68. Those reminders use `enqueueDurable`. A push job with no device token ends failed. |
 | LN-110 | Schema | P1 | merged | Partial unique indexes exist in SQL only. | Merged in PR 65. Canon rejects a migration that drops them. |
 
 ## Deferred
