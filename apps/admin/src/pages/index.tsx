@@ -36,6 +36,20 @@ const liveCards: readonly LiveCard[] = [
     adminOnly: true,
   },
   {
+    title: 'Laboratories',
+    href: '/laboratories',
+    label: 'Medical review',
+    detail: 'Laboratory directory with the same review actions as hospitals. Admin role required.',
+    adminOnly: true,
+  },
+  {
+    title: 'Pharmacies',
+    href: '/pharmacies',
+    label: 'Medical review',
+    detail: 'Pharmacy verification review, including suspend, revoke, and expire. Admin role required.',
+    adminOnly: true,
+  },
+  {
     title: 'Protected Transactions',
     href: '/protected-transactions',
     label: 'TrustCore',

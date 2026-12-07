@@ -407,6 +407,8 @@ export function createAdminApi(client = defaultAdminApiClient) {
     verification: createAdminVerificationApi(client),
     protectedTransactions: createAdminProtectedTransactionsApi(client),
     hospitals: createAdminHospitalsApi(client),
+    laboratories: createAdminLaboratoriesApi(client),
+    pharmacies: createAdminPharmaciesApi(client),
     finance: createAdminFinanceApi(client),
     rooms: createAdminRoomsApi(client),
     escalations: createAdminEscalationsApi(client),
@@ -1039,6 +1041,110 @@ export function createAdminHospitalsApi(client = defaultAdminApiClient) {
           method: 'POST',
         },
       );
+    },
+  } as const;
+}
+
+export interface LabApprovalRecord {
+  id: string;
+  name?: string;
+  address?: string;
+  tests?: readonly string[];
+  verificationStatus?: string;
+  status?: string;
+  updatedAt?: string;
+}
+
+export type LabReviewAction = 'review' | 'approve' | 'reject' | 'suspend';
+
+export interface PharmacyVerificationRecord {
+  id: string;
+  pharmacyId?: string;
+  status?: string;
+  verificationStatus?: string;
+  jurisdiction?: string;
+  discoveryEligible?: boolean;
+  updatedAt?: string;
+}
+
+export type PharmacyReviewAction = 'review' | 'approve' | 'reject' | 'suspend' | 'revoke' | 'expire';
+
+export function createAdminLaboratoriesApi(client = defaultAdminApiClient) {
+  return {
+    list(query: { status?: string } = {}) {
+      return client.request<ReadonlyArray<LabApprovalRecord>>(API_ENDPOINTS.medical.laboratories, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+    beginReview(id: string) {
+      return client.request<LabApprovalRecord>(pathWithParams(API_ENDPOINTS.medical.laboratoryReview, { id }), {
+        method: 'POST',
+      });
+    },
+    approve(id: string) {
+      return client.request<LabApprovalRecord>(pathWithParams(API_ENDPOINTS.medical.laboratoryApprove, { id }), {
+        method: 'POST',
+      });
+    },
+    reject(id: string) {
+      return client.request<LabApprovalRecord>(pathWithParams(API_ENDPOINTS.medical.laboratoryReject, { id }), {
+        method: 'POST',
+      });
+    },
+    suspend(id: string) {
+      return client.request<LabApprovalRecord>(pathWithParams(API_ENDPOINTS.medical.laboratorySuspend, { id }), {
+        method: 'POST',
+      });
+    },
+  } as const;
+}
+
+export function createAdminPharmaciesApi(client = defaultAdminApiClient) {
+  return {
+    list(query: { status?: string } = {}) {
+      return client.request<ReadonlyArray<PharmacyVerificationRecord>>(API_ENDPOINTS.medical.pharmacyVerifications, {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+    beginReview(id: string) {
+      return client.request<PharmacyVerificationRecord>(pathWithParams(API_ENDPOINTS.medical.pharmacyReview, { id }), {
+        method: 'POST',
+        body: {},
+      });
+    },
+    approve(id: string) {
+      return client.request<PharmacyVerificationRecord>(pathWithParams(API_ENDPOINTS.medical.pharmacyApprove, { id }), {
+        method: 'POST',
+        body: {},
+      });
+    },
+    reject(id: string) {
+      return client.request<PharmacyVerificationRecord>(pathWithParams(API_ENDPOINTS.medical.pharmacyReject, { id }), {
+        method: 'POST',
+        body: {},
+      });
+    },
+    suspend(id: string) {
+      return client.request<PharmacyVerificationRecord>(pathWithParams(API_ENDPOINTS.medical.pharmacySuspend, { id }), {
+        method: 'POST',
+        body: {},
+      });
+    },
+    revoke(id: string) {
+      return client.request<PharmacyVerificationRecord>(pathWithParams(API_ENDPOINTS.medical.pharmacyRevoke, { id }), {
+        method: 'POST',
+        body: {},
+      });
+    },
+    expire(id: string) {
+      return client.request<PharmacyVerificationRecord>(pathWithParams(API_ENDPOINTS.medical.pharmacyExpire, { id }), {
+        method: 'POST',
+        body: {},
+      });
     },
   } as const;
 }

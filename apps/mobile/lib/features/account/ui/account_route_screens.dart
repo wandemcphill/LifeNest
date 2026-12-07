@@ -4,6 +4,7 @@ import 'package:lifenest_design_system/components/lifenest_experience.dart';
 import '../../../core/navigation/lifenest_route_dispatcher.dart';
 import '../../../core/providers/lifenest_providers.dart';
 import '../../../core/widgets/lifenest_primitives.dart';
+import '../../auth/data/auth_repository.dart';
 import '../../auth/data/auth_session_controller.dart';
 import '../../wallet/data/wallet_repository.dart';
 
@@ -388,6 +389,13 @@ class AccountSettingsScreen extends StatelessWidget {
                     ? notificationUserId!.trim()
                     : 'No notification user id available.',
               ),
+              if (providers != null && (accountId?.trim().isNotEmpty ?? false)) ...[
+                const SizedBox(height: 12),
+                _AccountSecurityPanel(
+                  repository: providers!.read(providers!.authRepository),
+                  userId: accountId!.trim(),
+                ),
+              ],
               if (sessionController != null) ...[
                 const SizedBox(height: 12),
                 LifeNestButton(
@@ -472,5 +480,137 @@ class _PayoutBoard {
 
   final WalletBalance? wallet;
   final List<WalletPayout> payouts;
+  final String? error;
+}
+
+class _AccountSecurityPanel extends StatefulWidget {
+  const _AccountSecurityPanel({
+    required this.repository,
+    required this.userId,
+  });
+
+  final LifeNestAuthRepository repository;
+  final String userId;
+
+  @override
+  State<_AccountSecurityPanel> createState() => _AccountSecurityPanelState();
+}
+
+class _AccountSecurityPanelState extends State<_AccountSecurityPanel> {
+  late Future<_SecurityBoard> _board = _load();
+
+  Future<_SecurityBoard> _load() async {
+    try {
+      final devices = await widget.repository.listTrustedDevices();
+      final sessions = await widget.repository.listDeviceSessions(widget.userId);
+      return _SecurityBoard(devices: devices, sessions: sessions);
+    } catch (_) {
+      return const _SecurityBoard(error: 'Devices and sessions could not be loaded.');
+    }
+  }
+
+  Future<void> _revokeDevice(String id) async {
+    try {
+      await widget.repository.revokeTrustedDevice(id);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _board = _load();
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('That device could not be revoked.')),
+      );
+    }
+  }
+
+  Future<void> _revokeSessions() async {
+    try {
+      await widget.repository.revokeDeviceSessions(widget.userId);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _board = _load();
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sessions could not be revoked.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_SecurityBoard>(
+      future: _board,
+      builder: (context, snapshot) {
+        final board = snapshot.data;
+        if (board == null) {
+          return const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(),
+          );
+        }
+        if (board.error != null) {
+          return LifeNestStatusMessage(title: 'Security', body: board.error!);
+        }
+        return Column(
+          children: [
+            for (final device in board.devices)
+              LifeNestRecordCard(
+                title: device.os?.trim().isNotEmpty == true ? device.os! : 'Trusted device',
+                detail: device.revokedAt == null ? device.trustState : 'Revoked',
+                onTap: device.revokedAt == null && device.id.isNotEmpty
+                    ? () => _revokeDevice(device.id)
+                    : null,
+              ),
+            if (board.devices.isEmpty)
+              const LifeNestRecordCard(
+                title: 'Trusted devices',
+                detail: 'No trusted devices were returned.',
+              ),
+            for (final session in board.sessions)
+              LifeNestRecordCard(
+                title: session.deviceId?.trim().isNotEmpty == true
+                    ? session.deviceId!
+                    : session.id,
+                detail: session.active ? 'Active session' : 'Inactive session',
+              ),
+            if (board.sessions.isEmpty)
+              const LifeNestRecordCard(
+                title: 'Sessions',
+                detail: 'No sessions were returned.',
+              ),
+            const SizedBox(height: 8),
+            LifeNestButton(
+              key: const ValueKey('revoke-sessions'),
+              label: 'Revoke sessions',
+              tone: LifeNestButtonTone.quiet,
+              onPressed: _revokeSessions,
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SecurityBoard {
+  const _SecurityBoard({
+    this.devices = const [],
+    this.sessions = const [],
+    this.error,
+  });
+
+  final List<LifeNestTrustedDevice> devices;
+  final List<LifeNestDeviceSession> sessions;
   final String? error;
 }

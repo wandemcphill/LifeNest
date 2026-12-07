@@ -122,6 +122,17 @@ class LifeNestAuthRepository {
     );
   }
 
+  Future<List<LifeNestDeviceSession>> listDeviceSessions(String userId) async {
+    final response = await client.get(LifeNestApiEndpoints.authUserSessions(userId));
+    final body = response.body;
+    final rows = body is Iterable ? body : ApiJson.map(body)['sessions'];
+    return ApiJson.mapList(rows).map(LifeNestDeviceSession.fromJson).toList(growable: false);
+  }
+
+  Future<void> revokeDeviceSessions(String userId) async {
+    await client.post(LifeNestApiEndpoints.authRevokeUserSessions(userId));
+  }
+
   Future<void> updateRecoveryCredentials({
     required List<LifeNestRecoveryQuestionSetup> recoveryQuestions,
     required String pin,
@@ -570,6 +581,32 @@ class LifeNestOtpVerification {
       verified: ApiJson.boolValue(json['verified']),
       email: ApiJson.stringValue(json['email']),
       purpose: ApiJson.stringValue(json['purpose']),
+    );
+  }
+}
+
+class LifeNestDeviceSession {
+  const LifeNestDeviceSession({
+    required this.id,
+    required this.active,
+    this.deviceId,
+    this.createdAt = '',
+    this.revokedAt,
+  });
+
+  final String id;
+  final bool active;
+  final String? deviceId;
+  final String createdAt;
+  final String? revokedAt;
+
+  factory LifeNestDeviceSession.fromJson(Map<String, Object?> json) {
+    return LifeNestDeviceSession(
+      id: ApiJson.stringValue(json['id']),
+      active: ApiJson.boolValue(json['active']),
+      deviceId: ApiJson.optionalString(json['deviceId']),
+      createdAt: ApiJson.stringValue(json['createdAt']),
+      revokedAt: ApiJson.optionalString(json['revokedAt']),
     );
   }
 }

@@ -295,6 +295,8 @@ export const API_ENDPOINTS = {
     pharmacyApprove: `${API_ROUTES.medical}/pharmacies/verifications/:id/approve`,
     pharmacyReject: `${API_ROUTES.medical}/pharmacies/verifications/:id/reject`,
     pharmacySuspend: `${API_ROUTES.medical}/pharmacies/verifications/:id/suspend`,
+    pharmacyRevoke: `${API_ROUTES.medical}/pharmacies/verifications/:id/revoke`,
+    pharmacyExpire: `${API_ROUTES.medical}/pharmacies/verifications/:id/expire`,
     pharmacyResubmit: `${API_ROUTES.medical}/pharmacies/verifications/:id/resubmit`,
     professionals: `${API_ROUTES.medical}/professionals`,
     professionalOnboarding: `${API_ROUTES.medical}/professionals/:role`,
