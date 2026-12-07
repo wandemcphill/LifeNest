@@ -277,7 +277,9 @@ class _AppShellState extends State<AppShell> {
         }
         if (district.id == DistrictRegistry.vively.id) {
           return VivelyHomeScreen(
-            repository: _providers.read(_providers.vivelyRepository),
+            repository: widget.startSignedIn
+                ? null
+                : _providers.read(_providers.vivelyRepository),
             onOpenCollection: (_) => _openRoute('/search'),
             onJoinCircle: (circle) =>
                 _openRoute(circle.isLive ? '/live' : '/support/groups'),
@@ -289,7 +291,9 @@ class _AppShellState extends State<AppShell> {
           return DistrictExperienceHome(
             districtLabel: district.label,
             districtId: district.id,
-            repository: _providers.read(_providers.thrivemenHomeRepository),
+            repository: widget.startSignedIn
+                ? null
+                : _providers.read(_providers.thrivemenHomeRepository),
             onOpenTopic: (_) => _openRoute('/search'),
             onOpenRoom: (_) => _openRoute('/live'),
             onLogCheckIn: () => _openRoute('/health-vault'),
@@ -299,14 +303,18 @@ class _AppShellState extends State<AppShell> {
           return DistrictExperienceHome(
             districtLabel: district.label,
             districtId: district.id,
-            repository: _providers.read(_providers.fitCircleHomeRepository),
+            repository: widget.startSignedIn
+                ? null
+                : _providers.read(_providers.fitCircleHomeRepository),
             onOpenTopic: (_) => _openRoute('/search'),
             onOpenRoom: (_) => _openRoute('/live'),
             onLogCheckIn: () => _openRoute('/health-vault'),
           );
         }
         if (district.id == DistrictRegistry.nextGen.id) {
-          return NextGenHomeScreen(repository: _nextGenRepository);
+          return NextGenHomeScreen(
+            repository: widget.startSignedIn ? null : _nextGenRepository,
+          );
         }
         if (district.id == DistrictRegistry.medSphere.id) {
           return MedsphereHomeScreen(

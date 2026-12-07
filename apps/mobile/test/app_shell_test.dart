@@ -109,11 +109,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('district-start-thrivemen')));
     await tester.pumpAndSettle();
 
-    expect(find.text('ThriveMen'), findsWidgets);
-    expect(
-      find.textContaining('strength'),
-      findsWidgets,
-    );
+    expect(find.text('ThriveMen could not be loaded.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.textContaining('strength'), findsNothing);
     expect(find.byKey(const ValueKey('district-start-thrivemen')), findsNothing);
   });
 
