@@ -29,9 +29,9 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-202 | Paystack and Korapay transfers | P1 | blocked | Sandbox certification is partial. No live transfer execution in this cycle. |
 | LN-203 | LiveKit egress and creator go-live | P1 | deferred | Out of scope until a room-provisioning path exists. Scheduling copy already says live rooms are unavailable. |
 | LN-204 | OpenSearch | P2 | blocked | No OpenSearch client in the API. Postgres `SearchDocument` is the index for this cycle. |
-| LN-205 | Lab and pharmacy admin pages | P2 | tested | Hospital review exists. Lab and pharmacy review routes had no admin page. | Laboratories and pharmacies pages call the existing review routes. Admin build passed. |
-| LN-206 | Settings sessions and devices | P2 | tested | Auth device and session routes exist. Settings did not call them. | Settings lists trusted devices and sessions and can revoke them. Member shell tests passed. |
-| LN-207 | Storefront follow and ratings | P2 | tested | Follower and rating routes exist. Storefront screens did not call them. | Catalog follow and 1-5 rating call the storefront routes. |
-| LN-208 | Ranked search client | P2 | tested | `POST /search/ranked` exists. The routed search panel called `GET /search` only. | The search panel posts the ranked search. |
+| LN-205 | Lab and pharmacy admin pages | P2 | merged | Hospital review exists. Lab and pharmacy review routes had no admin page. | Merged in PR 70. Laboratories and pharmacies pages call the existing review routes. |
+| LN-206 | Settings sessions and devices | P2 | merged | Auth device and session routes exist. Settings did not call them. | Merged in PR 70. Settings lists trusted devices and sessions and can revoke them. |
+| LN-207 | Storefront follow and ratings | P2 | merged | Follower and rating routes exist. Storefront screens did not call them. | Merged in PR 70. Catalog follow and 1-5 rating call the storefront routes. |
+| LN-208 | Ranked search client | P2 | merged | `POST /search/ranked` exists. The routed search panel called `GET /search` only. | Merged in PR 70. The search panel posts the ranked search. |
 | LN-209 | Person follow graph | P2 | deferred | No member follow-graph model. Do not invent one. |
 | LN-210 | Youth, guardian consent, crisis, prescription, herbal claims | P0 | deferred | Policy-gated. Do not collect or invent these flows. |
