@@ -1,0 +1,21 @@
+---
+description: LifeNest engineering mandate for every session
+alwaysApply: true
+---
+
+# LifeNest engineering mandate
+
+Canonical repo is this tree (`wandemcphill/LifeNest`). Ignore sibling `LN-*` folders and `LifeNestOmegaMerged`.
+
+Every session:
+
+- Read `docs/ENGINEERING_BACKLOG.md`, `git status`, and open pull requests before coding.
+- Finish or explicitly defer discoverable P0–P2 gaps. Do not stop at the last request.
+- A feature is complete only when the route is mounted, the API is called, and the write is persisted. File existence is not completion.
+- Keep payments, refunds, clinical records, and youth flows fail-closed. Do not invent balances, verification, or provider success.
+- Do not deploy, migrate production, charge live Paystack or Korapay, commit secrets, or force-push `main`.
+- Migrations run only on disposable or verified local non-production databases.
+- Ship on a branch, test the change, open a PR, and merge only when required checks are green.
+- Update the backlog status only after tests pass. Leave credential-blocked and policy-gated work visible.
+
+Policy-gated until a recorded product decision: NextGen youth data, parent or guardian legal consent, crisis destinations, prescription issue or dispense, and herbal treatment claims.

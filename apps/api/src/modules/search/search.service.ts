@@ -1,4 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
 import { OperationalOutboxService } from '../operational-outbox/operational-outbox.service';
 
 export type SearchEntityType =
@@ -127,6 +128,14 @@ const HEALTHCARE_CREDENTIAL_TRUST_BADGES = new Set([
   'licensed_facility',
   'trusted_provider',
 ]);
+const PERSISTED_DISTRICTS = new Set([
+  'vively',
+  'thrivemen',
+  'nextgen',
+  'medsphere',
+  'herbalnest',
+  'fitcircle',
+]);
 
 @Injectable()
 export class SearchService {
@@ -139,51 +148,12 @@ export class SearchService {
     'laboratory',
     'support_group',
   ]);
+  private persistQueue: Promise<void> = Promise.resolve();
 
-  constructor(@Optional() private readonly outbox?: OperationalOutboxService) {
-    this.indexDocument({
-      id: 'professional-vively-001',
-      type: 'professional',
-      title: 'Verified LifeNest Gynecologist',
-      district: 'vively',
-      verified: true,
-      rating: 4.9,
-      moderationSafe: true,
-      approved: true,
-      approvalStatus: 'approved',
-      approvedBy: 'seed:trust-safety',
-      approvedAt: '2026-05-25T00:00:00.000Z',
-      coordinates: { latitude: 6.5244, longitude: 3.3792 },
-      semanticVector: [0.91, 0.73, 0.22, 0.14],
-      languages: ['en', 'pcm'],
-      facets: {
-        escrowPreference: 'escrow_optional',
-        trustBadges: ['trusted_provider', 'protected_checkout'],
-      },
-      tags: ['women', 'fertility', 'antenatal', 'protected_checkout'],
-    });
-    this.indexDocument({
-      id: 'store-herbal-001',
-      type: 'storefront',
-      title: 'NAFDAC Approved Herbal Storefront',
-      district: 'herbalnest',
-      verified: true,
-      rating: 4.7,
-      moderationSafe: true,
-      approved: true,
-      approvalStatus: 'approved',
-      approvedBy: 'seed:trust-safety',
-      approvedAt: '2026-05-25T00:00:00.000Z',
-      coordinates: { latitude: 6.6018, longitude: 3.3515 },
-      semanticVector: [0.44, 0.88, 0.61, 0.2],
-      languages: ['en'],
-      facets: {
-        escrowPreference: 'escrow_optional',
-        trustBadges: ['escrow_available', 'protected_checkout'],
-      },
-      tags: ['herbal', 'storefront', 'nafdac', 'escrow_available'],
-    });
-  }
+  constructor(
+    @Optional() private readonly outbox?: OperationalOutboxService,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {}
 
   indexDocument(document: SearchDocument): SearchIndexResult {
     const normalizedDocument = this.normalizeDocument(document);
@@ -205,6 +175,7 @@ export class SearchService {
     };
 
     this.documents.set(approvedDocument.id, this.cloneDocument(approvedDocument));
+    this.enqueuePersist(() => this.upsertApprovedDocument(approvedDocument));
     void this.emitSearchOutbox('document.indexed', approvedDocument.id, {
       documentId: approvedDocument.id,
       type: approvedDocument.type,
@@ -235,6 +206,9 @@ export class SearchService {
 
   removeDocument(id: string) {
     const removed = this.documents.delete(id);
+    if (removed) {
+      this.enqueuePersist(() => this.deleteApprovedDocument(id));
+    }
     void this.emitSearchOutbox('document.removed', id, {
       documentId: id,
       removed,
@@ -260,6 +234,26 @@ export class SearchService {
       idempotencyKey,
       correlationId: aggregateId,
     });
+  }
+
+  async hydrateFromPersistence() {
+    if (!this.prisma?.searchDocument?.findMany) {
+      return;
+    }
+
+    const rows = await this.prisma.searchDocument.findMany();
+    this.documents.clear();
+
+    for (const row of rows ?? []) {
+      const document = this.documentFromRow(row);
+      if (document) {
+        this.documents.set(document.id, document);
+      }
+    }
+  }
+
+  async flushPersistence() {
+    await this.persistQueue;
   }
 
   search(query = '', filters: SearchFilters = {}, ranking: SearchRankingContext = {}) {
@@ -892,6 +886,136 @@ export class SearchService {
 
   private roundScore(value: number) {
     return Math.round(value * 1000) / 1000;
+  }
+
+  private enqueuePersist(task: () => Promise<void>) {
+    if (!this.prisma?.searchDocument) {
+      return;
+    }
+
+    this.persistQueue = this.persistQueue.catch(() => undefined).then(task);
+  }
+
+  private async upsertApprovedDocument(document: ApprovedSearchDocument) {
+    const data = this.rowFromDocument(document);
+    await this.prisma.searchDocument.upsert({
+      where: {
+        entityId_entityType: {
+          entityId: data.entityId,
+          entityType: data.entityType,
+        },
+      },
+      create: data,
+      update: data,
+    });
+  }
+
+  private async deleteApprovedDocument(entityId: string) {
+    await this.prisma.searchDocument.deleteMany({
+      where: { entityId },
+    });
+  }
+
+  private rowFromDocument(document: ApprovedSearchDocument) {
+    return {
+      entityId: document.id,
+      entityType: document.type,
+      district: this.persistedDistrict(document.district),
+      title: document.title,
+      body: document.tags.join(' '),
+      verified: document.verified,
+      rankingData: {
+        rating: document.rating ?? null,
+        moderationSafe: document.moderationSafe,
+        approved: true,
+        approvalStatus: 'approved',
+        approvedBy: document.approvedBy ?? null,
+        approvedAt: document.approvedAt ?? null,
+        coordinates: document.coordinates ?? null,
+        semanticVector: document.semanticVector ?? null,
+        languages: document.languages ?? null,
+        facets: document.facets ?? null,
+        tags: document.tags,
+        district: document.district ?? null,
+      },
+    };
+  }
+
+  private documentFromRow(row: {
+    entityId?: unknown;
+    entityType?: unknown;
+    district?: unknown;
+    title?: unknown;
+    verified?: unknown;
+    rankingData?: unknown;
+  }): ApprovedSearchDocument | undefined {
+    const entityId = typeof row.entityId === 'string' ? row.entityId : '';
+    const entityType = typeof row.entityType === 'string' ? row.entityType : '';
+    const title = typeof row.title === 'string' ? row.title : '';
+
+    if (!entityId || !title || !this.searchableEntityTypes.has(entityType as SearchEntityType)) {
+      return undefined;
+    }
+
+    const ranking = this.rankingRecord(row.rankingData);
+    const tags = Array.isArray(ranking.tags) ? ranking.tags.filter((tag) => typeof tag === 'string') : [];
+    const district = typeof ranking.district === 'string'
+      ? ranking.district
+      : typeof row.district === 'string'
+        ? row.district
+        : undefined;
+
+    return {
+      id: entityId,
+      type: entityType as SearchEntityType,
+      title,
+      district,
+      verified: row.verified === true,
+      rating: typeof ranking.rating === 'number' ? ranking.rating : undefined,
+      moderationSafe: ranking.moderationSafe !== false,
+      approved: true,
+      approvalStatus: 'approved',
+      approvedBy: typeof ranking.approvedBy === 'string' ? ranking.approvedBy : undefined,
+      approvedAt: typeof ranking.approvedAt === 'string' ? ranking.approvedAt : undefined,
+      coordinates: this.coordinatesFromRanking(ranking.coordinates),
+      semanticVector: Array.isArray(ranking.semanticVector)
+        ? ranking.semanticVector.filter((value): value is number => typeof value === 'number')
+        : undefined,
+      languages: Array.isArray(ranking.languages)
+        ? ranking.languages.filter((value): value is string => typeof value === 'string')
+        : undefined,
+      facets: this.recordFromRanking(ranking.facets),
+      tags,
+    };
+  }
+
+  private rankingRecord(value: unknown): Record<string, unknown> {
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : {};
+  }
+
+  private recordFromRanking(value: unknown) {
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? { ...(value as Record<string, unknown>) }
+      : undefined;
+  }
+
+  private coordinatesFromRanking(value: unknown): GeoPoint | undefined {
+    if (!value || typeof value !== 'object') {
+      return undefined;
+    }
+
+    const coordinates = value as { latitude?: unknown; longitude?: unknown };
+    if (typeof coordinates.latitude !== 'number' || typeof coordinates.longitude !== 'number') {
+      return undefined;
+    }
+
+    return { latitude: coordinates.latitude, longitude: coordinates.longitude };
+  }
+
+  private persistedDistrict(district?: string) {
+    return district && PERSISTED_DISTRICTS.has(district) ? district : null;
   }
 
   private normalizeQuery(query: string) {

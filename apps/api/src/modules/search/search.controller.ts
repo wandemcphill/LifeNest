@@ -20,7 +20,7 @@ export class SearchController {
   constructor(private readonly search: SearchService) {}
 
   @Get()
-  searchAll(
+  async searchAll(
     @Query('q') query = '',
     @Query('district') district?: string,
     @Query('type') type?: SearchFilters['type'],
@@ -29,6 +29,7 @@ export class SearchController {
     @Query('radiusKm') radiusKm?: string,
     @Query('limit') limit?: string,
   ) {
+    await this.search.hydrateFromPersistence();
     return this.search.search(
       query,
       { district, type, limit: this.limitFromQuery(limit) },
@@ -39,12 +40,15 @@ export class SearchController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'moderator')
   @Post('index')
-  index(@Body() body: SearchDocument) {
-    return this.search.indexDocument(body);
+  async index(@Body() body: SearchDocument) {
+    const result = this.search.indexDocument(body);
+    await this.search.flushPersistence();
+    return result;
   }
 
   @Post('ranked')
-  ranked(@Body() body: RankedSearchBody) {
+  async ranked(@Body() body: RankedSearchBody) {
+    await this.search.hydrateFromPersistence();
     return this.search.search(body?.query ?? '', body?.filters ?? {}, body?.ranking ?? {});
   }
 

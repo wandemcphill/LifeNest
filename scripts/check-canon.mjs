@@ -143,6 +143,28 @@ requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_
 requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: payment-webhook-inbox\.spec\.ts/, 'expected payment webhook inbox API tests');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: wave20-payments-honesty\.spec\.ts/, 'expected wave20 payments honesty API tests');
 requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: consultation-access\.spec\.ts/, 'expected consultation access API tests');
+requireMatch('.github/workflows/local-baseline.yml', workflow, /API_DIRECT_TEST_FILTER: search-honesty\.spec\.ts/, 'expected search honesty API tests');
+
+const schema = read('apps/api/src/database/prisma/schema.prisma');
+requireMatch('apps/api/src/database/prisma/schema.prisma', schema, /Consultation_professional_active_slot_key/, 'expected consultation partial unique index to stay recorded');
+requireMatch('apps/api/src/database/prisma/schema.prisma', schema, /PrescriptionDispenseReservation_active_prescription_key/, 'expected dispense partial unique index to stay recorded');
+
+const migrationsDir = resolve(root, 'apps/api/src/database/prisma/migrations');
+if (existsSync(migrationsDir)) {
+  for (const entry of readdirSync(migrationsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    const sqlPath = resolve(migrationsDir, entry.name, 'migration.sql');
+    if (!existsSync(sqlPath)) {
+      continue;
+    }
+    const sql = readFileSync(sqlPath, 'utf8');
+    if (/drop\s+index[^;]*Consultation_professional_active_slot_key/i.test(sql) || /drop\s+index[^;]*PrescriptionDispenseReservation_active_prescription_key/i.test(sql)) {
+      failures.push(`${entry.name}: migration drops a partial unique index`);
+    }
+  }
+}
 requireNoMatch('.github/workflows/local-baseline.yml', workflow, /\b(?:kubectl|terraform\s+apply|docker\s+push|aws)\b/, 'workflow must stay local/static and avoid deployment commands');
 requireNoMatch('.github/workflows/local-baseline.yml', workflow, /run-flutter-analyze-if-available\.mjs/, 'mandatory CI must not soft-skip Flutter analysis');
 requireNoMatch('.github/workflows/local-baseline.yml', workflow, /run-mobile-ui-checks\.mjs/, 'mandatory CI must not soft-skip mobile UI checks');
