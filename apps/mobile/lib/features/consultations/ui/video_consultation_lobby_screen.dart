@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
+import '../data/care_record_source.dart';
 import '../data/consultation_repository.dart';
 import '../data/consultation_video_repository.dart';
 import 'care_paper.dart';
@@ -33,14 +34,13 @@ class _VideoConsultationLobbyScreenState extends State<VideoConsultationLobbyScr
     final repository = widget.consultations;
     final id = widget.consultationId.trim();
     if (repository == null) {
-      return ConsultationRecord.demoById(id) ??
-          ConsultationRecord.missing(
-            id,
-            source: ConsultationRecord.demoCatalog.first.source,
-            fallbackReason: 'demo_seed',
-          );
+      return ConsultationRecord.missing(
+        id,
+        source: CareRecordSource.offlineFallback,
+        fallbackReason: 'repository_missing',
+      );
     }
-    return repository.getConsultationWithFallback(id);
+    return repository.getConsultation(id);
   }
 
   Future<void> _checkMedia() async {
@@ -57,9 +57,13 @@ class _VideoConsultationLobbyScreenState extends State<VideoConsultationLobbyScr
       return;
     }
     setState(() => _checking = true);
-    final session = await video.sessionWithFallback(
+    final booking = await _consultation;
+    final session = await video.openSession(
       consultationId: widget.consultationId,
-      participantId: widget.participantId ?? 'member',
+      roomId: booking.roomId,
+      patientId: booking.patientId,
+      professionalId: booking.professionalId,
+      participantId: widget.participantId ?? booking.patientId,
     );
     if (!mounted) {
       return;
@@ -72,20 +76,31 @@ class _VideoConsultationLobbyScreenState extends State<VideoConsultationLobbyScr
 
   @override
   Widget build(BuildContext context) {
-    final roomId = ConsultationVideoRepository.roomIdForConsultation(
-      widget.consultationId,
-    );
     return FutureBuilder<ConsultationRecord>(
       future: _consultation,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return CarePaperPage(
+            pageKey: const Key('video-consultation-lobby'),
+            children: const [
+              LifeNestPageHeader(
+                title: 'Video consultation lobby',
+                line: 'The visit could not be loaded.',
+              ),
+            ],
+          );
+        }
         final booking = snapshot.data ??
             ConsultationRecord.missing(
               widget.consultationId,
-              source: ConsultationRecord.demoCatalog.first.source,
+              source: CareRecordSource.live,
               fallbackReason: 'pending',
             );
         final loading = snapshot.connectionState != ConnectionState.done &&
             widget.consultations != null;
+        final roomId = booking.roomId.trim().isEmpty
+            ? 'Room not assigned yet'
+            : booking.roomId;
         return CarePaperPage(
           pageKey: const Key('video-consultation-lobby'),
           children: [

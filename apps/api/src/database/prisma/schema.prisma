@@ -873,6 +873,7 @@ model Room {
   healthcareConsentRecords HealthcareRoomConsentRecord[]
   healthcareLifecycleEvents HealthcareRoomLifecycleEvent[]
   healthcareModerationReports HealthcareRoomModerationReport[]
+  consultationMediaRooms Consultation[] @relation("ConsultationMediaRoom")
 
   @@index([district])
   @@index([hostId])
@@ -1865,6 +1866,8 @@ model Consultation {
   slotHoldId     String?
   paymentReference String?
   paymentStatus String?           @default("pending")
+  roomId         String?
+  room           Room?              @relation("ConsultationMediaRoom", fields: [roomId], references: [id], onDelete: SetNull)
   protectedCheckoutMetadata Json?
   homeVisitMetadata Json?
   cancelledReason String?
@@ -1883,6 +1886,7 @@ model Consultation {
 
   @@index([professionalId, scheduledAt])
   @@index([patientId])
+  @@index([roomId])
 }
 
 model Prescription {

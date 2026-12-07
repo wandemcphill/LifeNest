@@ -27,34 +27,20 @@ class FacilityDirectoryRepository {
   }
 
   Future<FacilityDirectorySnapshot> listWithFallback() async {
-    final hospitals = await _safe(
-      listHospitals,
-      FacilityRecord.demoCatalog
-          .where((item) => item.kind == FacilityKind.hospital)
-          .toList(growable: false),
-    );
-    final laboratories = await _safe(
-      listLaboratories,
-      FacilityRecord.demoCatalog
-          .where((item) => item.kind == FacilityKind.laboratory)
-          .toList(growable: false),
-    );
-    final pharmacies = await _safe(
-      listPharmacies,
-      FacilityRecord.demoCatalog
-          .where((item) => item.kind == FacilityKind.pharmacy)
-          .toList(growable: false),
-    );
-    final usedDemo = hospitals.usedDemo || laboratories.usedDemo || pharmacies.usedDemo;
-    return FacilityDirectorySnapshot(
-      facilities: <FacilityRecord>[
-        ...hospitals.records,
-        ...laboratories.records,
-        ...pharmacies.records,
-      ],
-      source: usedDemo ? CareRecordSource.offlineFallback : CareRecordSource.live,
-      fallbackReason: usedDemo ? 'repository_unavailable' : null,
-    );
+    try {
+      final hospitals = await listHospitals();
+      final laboratories = await listLaboratories();
+      final pharmacies = await listPharmacies();
+      return FacilityDirectorySnapshot(
+        facilities: <FacilityRecord>[
+          ...hospitals,
+          ...laboratories,
+          ...pharmacies,
+        ],
+      );
+    } catch (_) {
+      throw StateError('Facilities could not be loaded.');
+    }
   }
 
   Future<FacilityRecord> getById(String facilityId, {String? kind}) async {
@@ -96,17 +82,6 @@ class FacilityDirectoryRepository {
     }
   }
 
-  Future<_KindResult> _safe(
-    Future<List<FacilityRecord>> Function() load,
-    List<FacilityRecord> demo,
-  ) async {
-    try {
-      return _KindResult(await load());
-    } catch (_) {
-      return _KindResult(demo, usedDemo: true);
-    }
-  }
-
   List<FacilityRecord> _records(Object? body, FacilityKind kind) {
     return readApiRecords(body)
         .map((json) => FacilityRecord.fromJson(json, kind: kind))
@@ -133,13 +108,6 @@ class FacilityDirectoryRepository {
       FacilityKind.pharmacy => LifeNestApiEndpoints.medicalPharmacyVerification(id),
     };
   }
-}
-
-class _KindResult {
-  const _KindResult(this.records, {this.usedDemo = false});
-
-  final List<FacilityRecord> records;
-  final bool usedDemo;
 }
 
 enum FacilityKind { hospital, laboratory, pharmacy }

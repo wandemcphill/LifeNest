@@ -120,17 +120,16 @@ void main() {
       expect(find.text('Consent-gated'), findsNothing);
     });
 
-    testWidgets('falls back offline without locking education', (tester) async {
+    testWidgets('shows an error instead of the demo seed when the repository fails', (tester) async {
       await _pump(
         tester,
         NextGenHomeScreen(repository: _FailingNextGenRepository()),
       );
       await _pumpRepositoryResult(tester);
 
-      expect(find.text('Offline fallback'), findsOneWidget);
+      expect(find.text('NextGen could not be loaded.'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
-      expect(find.text('Puberty education basics'), findsOneWidget);
-      expect(find.text('Request guardian consent'), findsNothing);
+      expect(find.text('Puberty education basics'), findsNothing);
       expect(find.text('Consent-gated'), findsNothing);
     });
 

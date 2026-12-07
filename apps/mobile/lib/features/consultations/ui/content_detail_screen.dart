@@ -27,14 +27,8 @@ class ContentDetailRepository {
     try {
       final articles = await listFeed(district: district);
       return ContentListSnapshot(articles: articles);
-    } catch (_) {
-      return ContentListSnapshot(
-        articles: ContentArticle.demoCatalog
-            .where((item) => item.district == district)
-            .toList(growable: false),
-        source: CareRecordSource.offlineFallback,
-        fallbackReason: 'repository_unavailable',
-      );
+    } catch (error) {
+      throw StateError('District notes could not be loaded.');
     }
   }
 

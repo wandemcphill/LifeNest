@@ -37,7 +37,22 @@ class _FacilityDirectoryScreenState extends State<FacilityDirectoryScreen> {
     return FutureBuilder<FacilityDirectorySnapshot>(
       future: _future,
       builder: (context, snapshot) {
-        final board = snapshot.data ?? FacilityDirectorySnapshot.demo();
+        if (snapshot.hasError && widget.repository != null) {
+          return CarePaperPage(
+            pageKey: const Key('facility-directory'),
+            children: [
+              const LifeNestPageHeader(
+                title: 'Healthcare facility directory',
+                line: 'Facilities could not be loaded.',
+              ),
+              TextButton(onPressed: _reload, child: const Text('Retry')),
+            ],
+          );
+        }
+        final board = snapshot.data ??
+            (widget.repository == null
+                ? FacilityDirectorySnapshot.demo()
+                : const FacilityDirectorySnapshot(facilities: <FacilityRecord>[]));
         final loading = snapshot.connectionState != ConnectionState.done &&
             widget.repository != null;
         final facilities = _kind == null

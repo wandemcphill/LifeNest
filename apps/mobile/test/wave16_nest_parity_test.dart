@@ -697,6 +697,9 @@ class _Video extends ConsultationVideoRepository {
   @override
   Future<ConsultationMediaSession> openSession({
     required String consultationId,
+    String? roomId,
+    String patientId = '',
+    String professionalId = '',
     String participantId = 'member',
     String role = 'patient',
   }) async {

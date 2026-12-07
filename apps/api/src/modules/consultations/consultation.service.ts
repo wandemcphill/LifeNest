@@ -1,4 +1,13 @@
-import { BadRequestException, Injectable, Optional, type OnModuleInit } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  type OnModuleInit,
+} from "@nestjs/common";
+import * as NestCommon from "@nestjs/common";
+
+const Optional = NestCommon.Optional ?? (() => () => undefined);
+const Inject = NestCommon.Inject ?? (() => () => undefined);
+const forwardRef = NestCommon.forwardRef ?? ((handle: () => unknown) => handle);
 import { randomUUID } from "crypto";
 import { logRuntimeEvent } from "../../common/observability/runtime-logger";
 import type { AuditEvent, AuditService } from "../audit/audit.service";
@@ -11,6 +20,10 @@ import {
 } from "../professionals/professional.service";
 import { HealthcareMarketplacePersistenceService } from "../healthcare-marketplace/healthcare-marketplace-persistence.service";
 import { NotificationService } from "../notifications/notification.service";
+
+type ConsultationRoomCreator = {
+  createRoom(data: Record<string, unknown>): Promise<{ id?: string }>;
+};
 
 export type ConsultationMode = "video" | "audio" | "chat" | "in_person";
 export type ConsultationDeliveryType = "remote" | "facility" | "home_visit";
@@ -112,6 +125,7 @@ export interface ConsultationBooking {
   readonly paymentStatus: ConsultationPaymentStatus;
   readonly availabilityWindowId?: string;
   readonly roomType: "consultation_room";
+  readonly roomId?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly cancelledReason?: string;
@@ -724,6 +738,9 @@ export class ConsultationService implements OnModuleInit {
     private readonly realtime?: RealtimeEventService,
     @Optional()
     private readonly notifications?: NotificationService,
+    @Optional()
+    @Inject(forwardRef(() => require("../rooms/room.service").RoomService))
+    private readonly rooms?: ConsultationRoomCreator,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -1072,8 +1089,9 @@ export class ConsultationService implements OnModuleInit {
       createdAt: now,
       updatedAt: now,
     });
+    const booked = await this.attachVideoRoom(booking);
 
-    this.consultations.set(booking.id, booking);
+    this.consultations.set(booked.id, booked);
     let bookedHold: ConsultationSlotHold | undefined;
     if (hold) {
       bookedHold = this.cloneHold({
@@ -1088,9 +1106,9 @@ export class ConsultationService implements OnModuleInit {
       if (bookedHold) {
         await this.awaitRequiredSlotHoldPersist(bookedHold);
       }
-      await this.awaitRequiredBookingPersist(booking);
+      await this.awaitRequiredBookingPersist(booked);
     } catch (error) {
-      this.consultations.delete(booking.id);
+      this.consultations.delete(booked.id);
       if (hold) {
         this.slotHolds.set(hold.id, hold);
       }
@@ -1098,26 +1116,70 @@ export class ConsultationService implements OnModuleInit {
     }
 
     this.recordClinicalTimelineEvent({
-      consultationId: booking.id,
-      patientId: booking.patientId,
-      professionalId: booking.professionalId,
+      consultationId: booked.id,
+      patientId: booked.patientId,
+      professionalId: booked.professionalId,
       eventType: "consultation_booked",
-      actorId: booking.patientId,
+      actorId: booked.patientId,
       actorRole: "patient",
       entityType: "consultation",
-      entityId: booking.id,
-      idempotencyKey: `consultation_booked:${booking.id}`,
+      entityId: booked.id,
+      idempotencyKey: `consultation_booked:${booked.id}`,
       payload: {
-        status: booking.status,
-        scheduledFor: booking.scheduledFor,
-        urgency: booking.urgency,
-        mode: booking.mode,
-        deliveryType: booking.deliveryType,
+        status: booked.status,
+        scheduledFor: booked.scheduledFor,
+        urgency: booked.urgency,
+        mode: booked.mode,
+        deliveryType: booked.deliveryType,
+        roomId: booked.roomId,
       },
     });
-    await this.notifyConsultationLifecycle(booking, "booked");
+    await this.notifyConsultationLifecycle(booked, "booked");
 
-    return this.cloneBooking(booking);
+    return this.cloneBooking(booked);
+  }
+
+  async ensureConsultationMediaRoom(
+    consultationId: string,
+  ): Promise<ConsultationBooking> {
+    const booking = await this.requireBookingAuthoritative(consultationId);
+    if (booking.roomId || booking.mode !== "video") {
+      return this.cloneBooking(booking);
+    }
+    const withRoom = await this.attachVideoRoom(booking);
+    if (!withRoom.roomId) {
+      return this.cloneBooking(withRoom);
+    }
+    return this.saveBookingAuthoritative(withRoom);
+  }
+
+  private async attachVideoRoom(
+    booking: ConsultationBooking,
+  ): Promise<ConsultationBooking> {
+    if (booking.mode !== "video" || booking.roomId || !this.rooms) {
+      return booking;
+    }
+    const room = await this.rooms.createRoom({
+      type: "consultation",
+      healthcareType: "consultation",
+      patientId: booking.patientId,
+      professionalId: booking.professionalId,
+      providerId: booking.professionalId,
+      hostId: booking.professionalId,
+      consultationId: booking.id,
+      scheduledAt: booking.scheduledFor,
+      title: "LifeNest Consultation Room",
+      actorId: booking.patientId,
+      actorRole: "patient",
+    });
+    const roomId = `${room?.id || ""}`.trim();
+    if (!roomId) {
+      throw new Error("Consultation video room was not created.");
+    }
+    return {
+      ...booking,
+      roomId,
+    };
   }
 
   async createSlotHold(

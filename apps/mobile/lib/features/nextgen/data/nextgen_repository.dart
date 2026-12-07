@@ -29,14 +29,15 @@ class NextGenRepository {
       final snapshot = await fetchHome();
       _cache.write(snapshot);
       return snapshot;
-    } catch (_) {
+    } catch (error) {
       final cached = _cache.read();
       if (cached != null) {
         return cached.asCached(reason: 'repository_unavailable');
       }
-      return (fallback ?? NextGenHomeSnapshot.demo()).asOfflineFallback(
-        reason: 'repository_unavailable',
-      );
+      if (fallback != null && fallback.reliability == NextGenDataReliability.cached) {
+        return fallback;
+      }
+      throw StateError('NextGen home could not be loaded.');
     }
   }
 }

@@ -39,6 +39,7 @@ export const API_ROUTES = {
   notifications: '/notifications',
   messages: '/messages',
   districts: '/districts',
+  careCircle: '/care-circle',
 } as const;
 
 export type ApiRouteKey = keyof typeof API_ROUTES;
@@ -68,6 +69,13 @@ export const API_ENDPOINTS = {
     revokeUserSessions: `${API_ROUTES.auth}/users/:userId/sessions/revoke`,
     otpRequest: `${API_ROUTES.auth}/otp/request`,
     otpVerify: `${API_ROUTES.auth}/otp/verify`,
+    recoveryStart: `${API_ROUTES.auth}/recovery/start`,
+    recoveryComplete: `${API_ROUTES.auth}/recovery/complete`,
+    pinVerify: `${API_ROUTES.auth}/pin/verify`,
+    biometric: `${API_ROUTES.auth}/devices/biometric`,
+    trustedDevices: `${API_ROUTES.auth}/trusted-devices`,
+    revokeTrustedDevice: `${API_ROUTES.auth}/trusted-devices/:trustedDeviceId/revoke`,
+    recoveryCredentials: `${API_ROUTES.auth}/recovery-credentials`,
   },
   security: {
     signals: `${API_ROUTES.security}/signals`,
@@ -149,6 +157,7 @@ export const API_ENDPOINTS = {
     archive: `${API_ROUTES.replays}/:id/archive`,
     workerProcess: `${API_ROUTES.replays}/:id/worker-process`,
     jobs: `${API_ROUTES.replays}/jobs`,
+    detail: `${API_ROUTES.replays}/:id`,
   },
   wallets: {
     ledgerIntegrity: `${API_ROUTES.wallets}/ledger-integrity`,
@@ -200,6 +209,10 @@ export const API_ENDPOINTS = {
     tests: `${API_ROUTES.consultations}/:id/tests`,
     testStatus: `${API_ROUTES.consultations}/tests/:orderId/status`,
     triageSpecialist: `${API_ROUTES.consultations}/triage/specialist`,
+    intake: `${API_ROUTES.consultations}/:id/intake`,
+    timeline: `${API_ROUTES.consultations}/:id/timeline`,
+    notes: `${API_ROUTES.consultations}/:id/notes`,
+    attachments: `${API_ROUTES.consultations}/:id/attachments`,
   },
   subscriptions: {
     list: API_ROUTES.subscriptions,
@@ -318,6 +331,10 @@ export const API_ENDPOINTS = {
     orders: `${API_ROUTES.storefronts}/:id/orders`,
     orderStatus: `${API_ROUTES.storefronts}/orders/:orderId/status`,
     orderLogistics: `${API_ROUTES.storefronts}/orders/:orderId/logistics`,
+    myOrders: `${API_ROUTES.storefronts}/orders/mine`,
+    order: `${API_ROUTES.storefronts}/orders/:orderId`,
+    orderPaymentReference: `${API_ROUTES.storefronts}/orders/:orderId/payment-reference`,
+    cancelOrder: `${API_ROUTES.storefronts}/orders/:orderId/cancel`,
   },
   search: {
     query: API_ROUTES.search,
@@ -369,6 +386,15 @@ export const API_ENDPOINTS = {
     bloodSummary: `${API_ROUTES.awareness}/blood/summary`,
     bloodRequests: `${API_ROUTES.awareness}/blood/requests`,
     donorPledges: `${API_ROUTES.awareness}/blood/donor-pledges`,
+  },
+  careCircle: {
+    list: API_ROUTES.careCircle,
+    invitations: `${API_ROUTES.careCircle}/invitations`,
+    acceptInvitation: `${API_ROUTES.careCircle}/invitations/:grantId/accept`,
+    revokeGrant: `${API_ROUTES.careCircle}/grants/:grantId/revoke`,
+    appointmentPatients: `${API_ROUTES.careCircle}/appointment-patients`,
+    tasks: `${API_ROUTES.careCircle}/tasks`,
+    taskStatus: `${API_ROUTES.careCircle}/tasks/:taskId/status`,
   },
   notifications: {
     list: API_ROUTES.notifications,

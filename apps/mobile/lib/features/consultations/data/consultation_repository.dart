@@ -24,8 +24,8 @@ class ConsultationRepository {
     try {
       final professionals = await listProfessionals();
       return ProfessionalListSnapshot(professionals: professionals);
-    } catch (_) {
-      return ProfessionalListSnapshot.demo(reason: 'repository_unavailable');
+    } catch (error) {
+      throw StateError('Professionals could not be loaded.');
     }
   }
 
@@ -132,8 +132,8 @@ class ConsultationRepository {
     try {
       final bookings = await listConsultations(patientId: patientId);
       return ConsultationListSnapshot(bookings: bookings);
-    } catch (_) {
-      return ConsultationListSnapshot.demo(reason: 'repository_unavailable');
+    } catch (error) {
+      throw StateError('Consultations could not be loaded.');
     }
   }
 
@@ -827,6 +827,7 @@ class ConsultationRecord {
     this.currency = 'NGN',
     this.amount = 0,
     this.professionalName = '',
+    this.roomId = '',
     this.source = CareRecordSource.live,
     this.fallbackReason,
   });
@@ -843,6 +844,7 @@ class ConsultationRecord {
   final String paymentStatus;
   final String currency;
   final int amount;
+  final String roomId;
   final bool found;
   final CareRecordSource source;
   final String? fallbackReason;
@@ -877,6 +879,7 @@ class ConsultationRecord {
       paymentStatus: ApiJson.stringValue(json['paymentStatus'], 'pending'),
       currency: ApiJson.stringValue(json['currency'], 'NGN'),
       amount: ApiJson.intValue(json['amount']),
+      roomId: ApiJson.stringValue(json['roomId']),
       found: id.isNotEmpty,
     );
   }
@@ -895,6 +898,7 @@ class ConsultationRecord {
       paymentStatus: paymentStatus,
       currency: currency,
       amount: amount,
+      roomId: roomId,
       found: found,
     );
   }

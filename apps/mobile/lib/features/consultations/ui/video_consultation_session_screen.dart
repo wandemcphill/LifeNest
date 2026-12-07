@@ -84,9 +84,26 @@ class _VideoConsultationSessionScreenState
       return;
     }
 
+    var roomId = '';
+    var patientId = widget.participantId ?? '';
+    var professionalId = '';
+    final consultations = widget.consultations;
+    if (consultations != null) {
+      try {
+        final booking = await consultations.getConsultation(widget.consultationId);
+        roomId = booking.roomId;
+        patientId = booking.patientId;
+        professionalId = booking.professionalId;
+      } catch (_) {
+        roomId = '';
+      }
+    }
     final session = await video.openSession(
       consultationId: widget.consultationId,
-      participantId: widget.participantId ?? 'member',
+      roomId: roomId,
+      patientId: patientId,
+      professionalId: professionalId,
+      participantId: widget.participantId ?? patientId,
       role: widget.role,
     );
     if (!mounted) {
@@ -231,10 +248,15 @@ class _VideoConsultationSessionScreenState
       );
     } else {
       try {
-        await rooms.leaveRoom(
-          ConsultationVideoRepository.roomIdForConsultation(consultationId),
-          LiveParticipantCommand(userId: participantId),
-        );
+        final roomId = _session?.roomId.trim() ?? '';
+        if (roomId.isEmpty) {
+          messages.add('Room leave was not sent because no room id is assigned.');
+        } else {
+          await rooms.leaveRoom(
+            roomId,
+            LiveParticipantCommand(userId: participantId),
+          );
+        }
         messages.add('Left the room.');
       } catch (error) {
         messages.add(
@@ -288,10 +310,9 @@ class _VideoConsultationSessionScreenState
               ),
               const SizedBox(height: 12),
               Text(
-                session?.roomId ??
-                    ConsultationVideoRepository.roomIdForConsultation(
-                      widget.consultationId,
-                    ),
+                session?.roomId.isNotEmpty == true
+                    ? session!.roomId
+                    : 'Room not assigned',
                 style: const TextStyle(color: careInk, fontSize: 13),
               ),
               const SizedBox(height: 12),

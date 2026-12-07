@@ -51,7 +51,20 @@ class _ConsultationDirectoryScreenState extends State<ConsultationDirectoryScree
     return FutureBuilder<_DirectoryBoard>(
       future: _future,
       builder: (context, snapshot) {
-        final board = snapshot.data ?? _DirectoryBoard.demo();
+        if (snapshot.hasError && widget.repository != null) {
+          return CarePaperPage(
+            pageKey: const Key('consultation-directory'),
+            children: [
+              const LifeNestPageHeader(
+                title: 'Consultation directory',
+                line: 'The directory could not be loaded.',
+              ),
+              TextButton(onPressed: _reload, child: const Text('Retry')),
+            ],
+          );
+        }
+        final board = snapshot.data ??
+            (widget.repository == null ? _DirectoryBoard.demo() : _DirectoryBoard.empty());
         final loading = snapshot.connectionState != ConnectionState.done &&
             widget.repository != null;
         return CarePaperPage(
@@ -141,6 +154,14 @@ class _DirectoryBoard {
       professionals: ProfessionalSummary.demoCatalog,
       bookings: ConsultationRecord.demoCatalog,
       source: CareRecordSource.offlineFallback,
+    );
+  }
+
+  factory _DirectoryBoard.empty() {
+    return const _DirectoryBoard(
+      professionals: <ProfessionalSummary>[],
+      bookings: <ConsultationRecord>[],
+      source: CareRecordSource.live,
     );
   }
 }

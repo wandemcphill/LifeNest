@@ -14,9 +14,12 @@ export class ReplayProcessingWorker {
       });
 
     this.replayQueue.startReplayJob(job.id);
+    const sourceUrl = `${(job.payload as { sourceUrl?: string } | undefined)?.sourceUrl || ''}`.trim();
+    const playable = Boolean(sourceUrl) && !sourceUrl.toLowerCase().startsWith('local://');
 
     return this.replayQueue.completeReplayJob(job.id, {
-      qualities: ['240p', '480p', '720p'],
+      qualities: playable ? ['240p', '480p', '720p'] : [],
+      playback: playable ? 'ready' : 'unavailable',
       worker: 'vively-replay-worker',
     });
   }

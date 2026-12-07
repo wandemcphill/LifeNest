@@ -14,7 +14,7 @@ import { RoomService } from './room.service';
     PrismaModule,
     AuthModule,
     forwardRef(() => ReplaysModule),
-    ConsultationsModule,
+    forwardRef(() => ConsultationsModule),
     LiveKitModule,
   ],
   controllers: [RoomsController],

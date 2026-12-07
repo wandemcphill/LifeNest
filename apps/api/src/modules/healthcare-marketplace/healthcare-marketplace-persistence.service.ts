@@ -1376,6 +1376,7 @@ export class HealthcareMarketplacePersistenceService {
         booking.protectedCheckout?.paymentReference ||
         booking.protectedCheckout?.protectedReference,
       paymentStatus: booking.paymentStatus,
+      roomId: booking.roomId,
       protectedCheckoutMetadata: booking.protectedCheckout
         ? this.jsonClone(booking.protectedCheckout)
         : undefined,
@@ -2389,6 +2390,7 @@ export class HealthcareMarketplacePersistenceService {
       paymentStatus: row.paymentStatus || (row.paymentReference ? "paid" : "pending"),
       availabilityWindowId: undefined,
       roomType: "consultation_room" as const,
+      roomId: row.roomId ?? undefined,
       createdAt: this.isoDate(row.createdAt),
       updatedAt: this.isoDate(row.updatedAt),
       cancelledReason: row.cancelledReason ?? undefined,
