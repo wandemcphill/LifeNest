@@ -488,7 +488,7 @@ export class VisitSafetyService implements OnModuleInit {
     });
 
     if (session.status === 'no_checkout' || session.status === 'suspicious' || session.status === 'escalated') {
-      this.notifications?.enqueue({
+      void this.notifications?.enqueueDurable({
         userId: session.participantId,
         type: 'moderation_alert',
         title: 'Visit safety check',
@@ -501,7 +501,7 @@ export class VisitSafetyService implements OnModuleInit {
           status: session.status,
           suspiciousReasons: [...session.suspiciousReasons],
         },
-      });
+      })?.catch(() => undefined);
     }
   }
 

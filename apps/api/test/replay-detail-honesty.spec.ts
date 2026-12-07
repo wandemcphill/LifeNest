@@ -86,7 +86,7 @@ test('local recordings are unavailable and a saved replay can be read by id', as
   });
   const ready = replays.processReplay(playable.id);
   assert.equal(ready.status, 'ready');
-  assert.deepEqual(ready.qualities, ['240p', '480p', '720p']);
+  assert.deepEqual(ready.qualities, []);
 
   const detail = replays.getReplay(saved.id);
   assert.equal(detail.id, saved.id);

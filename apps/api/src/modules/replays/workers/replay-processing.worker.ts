@@ -18,7 +18,7 @@ export class ReplayProcessingWorker {
     const playable = Boolean(sourceUrl) && !sourceUrl.toLowerCase().startsWith('local://');
 
     return this.replayQueue.completeReplayJob(job.id, {
-      qualities: playable ? ['240p', '480p', '720p'] : [],
+      qualities: [],
       playback: playable ? 'ready' : 'unavailable',
       worker: 'vively-replay-worker',
     });

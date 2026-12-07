@@ -3,7 +3,7 @@ import {
   ConsultationService,
   ConsultationSlotHold,
 } from '../consultations/consultation.service';
-import { NotificationChannel, NotificationRecord, NotificationService } from '../notifications/notification.service';
+import { NotificationChannel, NotificationService } from '../notifications/notification.service';
 import {
   ProfessionalAvailabilityWindow,
   ProfessionalService,
@@ -139,9 +139,9 @@ export class HealthcareMarketplaceOpsService {
     private readonly notifications?: NotificationService,
   ) {}
 
-  runCredentialExpiryReminderJob(
+  async runCredentialExpiryReminderJob(
     input: CredentialExpiryReminderJobInput = {},
-  ): HealthcareMarketplaceOpsJobResult<CredentialExpiryReminderItem> {
+  ): Promise<HealthcareMarketplaceOpsJobResult<CredentialExpiryReminderItem>> {
     const now = this.resolveNow(input.now);
     const withinDays = this.clampInteger(input.withinDays, 30, 1, 365);
     const horizon = this.addDays(now, withinDays);
@@ -153,9 +153,9 @@ export class HealthcareMarketplaceOpsService {
         .sort((left, right) => this.sortByIso(left.expiresAt, right.expiresAt)),
       input.limit,
     );
-    const items = candidates.map((record) =>
+    const items = await Promise.all(candidates.map((record) =>
       this.sendCredentialExpiryReminder(record, now, withinDays, dryRun, input),
-    );
+    ));
 
     return this.result(
       HEALTHCARE_MARKETPLACE_OPS_JOB_NAMES.credentialExpiryReminders,
@@ -268,7 +268,7 @@ export class HealthcareMarketplaceOpsService {
 
   async runAllHealthcareMarketplaceOps(input: HealthcareMarketplaceOpsRunAllInput = {}) {
     return Object.freeze({
-      credentialExpiryReminders: this.runCredentialExpiryReminderJob(
+      credentialExpiryReminders: await this.runCredentialExpiryReminderJob(
         input.credentialExpiryReminders,
       ),
       badgeRevocationOnExpiry: this.runBadgeRevocationOnExpiryJob(
@@ -281,13 +281,13 @@ export class HealthcareMarketplaceOpsService {
     });
   }
 
-  private sendCredentialExpiryReminder(
+  private async sendCredentialExpiryReminder(
     record: VerificationRecord,
     now: Date,
     withinDays: number,
     dryRun: boolean,
     input: CredentialExpiryReminderJobInput,
-  ): CredentialExpiryReminderItem {
+  ): Promise<CredentialExpiryReminderItem> {
     const expiresAt = record.expiresAt || '';
     const recipientId = record.submittedBy;
     const base = {
@@ -321,7 +321,7 @@ export class HealthcareMarketplaceOpsService {
     }
 
     try {
-      const notification = this.notifications.enqueue({
+      const notification = await this.notifications.enqueueDurable({
         userId: recipientId,
         type: 'support_thread_update',
         title: 'Verification renewal needed',
@@ -340,7 +340,7 @@ export class HealthcareMarketplaceOpsService {
           expiresAt,
           daysUntilExpiry: base.daysUntilExpiry,
         },
-      }) as NotificationRecord;
+      });
       this.reminderDedupeKeys.add(dedupeKey);
 
       return Object.freeze({

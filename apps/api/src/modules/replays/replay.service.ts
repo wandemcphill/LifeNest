@@ -124,15 +124,16 @@ export class ReplayService {
       return this.toReplayResponse(replay);
     }
 
-    const job = this.replayQueue.completeReplayJob(replay.jobId, {
-      qualities: ['240p', '480p', '720p'],
+    this.replayQueue.completeReplayJob(replay.jobId, {
+      qualities: [],
       roomId: replay.roomId,
       sourceType: replay.sourceType,
       recordingId: replay.recordingId,
+      playback: 'ready',
     });
 
     replay.status = 'ready';
-    replay.qualities = job.payload.qualities || ['240p', '480p', '720p'];
+    replay.qualities = [];
     replay.event = REPLAY_READY_EVENT;
     replay.readyAt = timestamp(++this.timeSequence);
     replay.updatedAt = replay.readyAt;

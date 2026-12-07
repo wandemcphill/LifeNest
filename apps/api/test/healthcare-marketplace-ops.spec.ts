@@ -229,11 +229,11 @@ test('credential expiry reminders enqueue generic renewal notifications once', a
 
   verification.approve(verification.beginReview(submitted.id).id);
 
-  const first = ops.runCredentialExpiryReminderJob({
+  const first = await ops.runCredentialExpiryReminderJob({
     now,
     withinDays: 30,
   });
-  const second = ops.runCredentialExpiryReminderJob({
+  const second = await ops.runCredentialExpiryReminderJob({
     now,
     withinDays: 30,
   });
