@@ -43,7 +43,7 @@ class _NestSearchPanelState extends State<NestSearchPanel> {
     SearchResponse? response;
     String? error;
     try {
-      response = await widget.repository.search(query);
+      response = await widget.repository.rankedSearch(query: query);
     } catch (caught) {
       error = apiFailureText(caught, fallback: 'Search could not be loaded.');
     }

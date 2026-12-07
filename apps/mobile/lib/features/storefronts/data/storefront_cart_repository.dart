@@ -219,6 +219,17 @@ class StorefrontCartRepository {
 
   final ApiClient _apiClient;
 
+  Future<void> followStorefront(String storefrontId) async {
+    await _apiClient.post(LifeNestApiEndpoints.storefrontFollowers(storefrontId));
+  }
+
+  Future<void> rateStorefront(String storefrontId, int score) async {
+    await _apiClient.post(
+      LifeNestApiEndpoints.storefrontRatings(storefrontId),
+      body: {'score': score},
+    );
+  }
+
   Future<int> itemCount(String customerId) async {
     final trimmed = customerId.trim();
     if (trimmed.isEmpty) {

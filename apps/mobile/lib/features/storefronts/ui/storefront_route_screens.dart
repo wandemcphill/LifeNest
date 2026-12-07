@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
+import '../../../core/widgets/lifenest_primitives.dart';
 import '../data/storefront_cart_repository.dart';
 
 class StorefrontDirectoryScreen extends StatefulWidget {
@@ -111,6 +112,52 @@ class _StorefrontCatalogScreenState extends State<StorefrontCatalogScreen> {
     }
   }
 
+  Future<void> _follow() async {
+    final repository = widget.repository;
+    if (repository == null) {
+      return;
+    }
+    try {
+      await repository.followStorefront(widget.storefrontId);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Store follow saved.')),
+      );
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The store could not be followed.')),
+      );
+    }
+  }
+
+  Future<void> _rate(int score) async {
+    final repository = widget.repository;
+    if (repository == null) {
+      return;
+    }
+    try {
+      await repository.rateStorefront(widget.storefrontId, score);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Rating $score saved.')),
+      );
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The rating could not be saved.')),
+      );
+    }
+  }
+
   Future<void> _add(StorefrontCatalogItem item) async {
     final repository = widget.repository;
     final customerId = widget.customerId?.trim() ?? '';
@@ -166,6 +213,27 @@ class _StorefrontCatalogScreenState extends State<StorefrontCatalogScreen> {
               title: board.storeName,
               line: 'Real catalog items available for cart adds.',
             ),
+            if (widget.customerId?.trim().isNotEmpty == true) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  LifeNestButton(
+                    key: const ValueKey('storefront-follow'),
+                    label: 'Follow store',
+                    onPressed: () => _follow(),
+                  ),
+                  for (final score in [1, 2, 3, 4, 5])
+                    LifeNestButton(
+                      key: ValueKey('storefront-rate-$score'),
+                      label: 'Rate $score',
+                      tone: LifeNestButtonTone.quiet,
+                      onPressed: () => _rate(score),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             if (board.products.isEmpty)
               const LifeNestStatusMessage(
