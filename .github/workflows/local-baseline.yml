@@ -133,6 +133,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: search-honesty.spec.ts
 
+      - name: User profile honesty tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: user-profile-honesty.spec.ts
+
       - name: Analytics active rankings honesty tests
         run: node scripts/run-api-direct-tests.mjs
         env:
@@ -330,6 +335,11 @@ jobs:
         run: node scripts/run-api-direct-tests.mjs
         env:
           API_DIRECT_TEST_FILTER: wallet-debit-cas-postgres.integration.spec.ts
+
+      - name: User profile district PostgreSQL tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: user-profile-postgres.integration.spec.ts
 
       - name: Payment refund aggregate PostgreSQL multi-instance tests
         run: node scripts/run-api-direct-tests.mjs

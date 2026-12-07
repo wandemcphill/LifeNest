@@ -1,5 +1,7 @@
 
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
 
 export type UserDistrictCode =
   | 'vively'
@@ -31,7 +33,7 @@ export interface UserProfile {
   bio?: string;
   avatarUrl?: string;
   roles: string[];
-  primaryDistrict: UserDistrictCode;
+  primaryDistrict: UserDistrictCode | null;
   followers: number;
   activeSubscribers: number;
   roomsOwned: number;
@@ -65,6 +67,13 @@ const DISTRICTS: UserDistrictCode[] = [
 @Injectable()
 export class UserService {
   private readonly profiles = new Map<string, UserProfile>();
+  private persistQueue: Promise<void> = Promise.resolve();
+
+  constructor(@Optional() private readonly prisma?: PrismaService) {}
+
+  get usesPersistence() {
+    return typeof this.prisma?.user?.findUnique === 'function';
+  }
 
   getProfile(userId: string) {
     return this.cloneProfile(this.ensureProfile(userId));
@@ -72,6 +81,19 @@ export class UserService {
 
   listProfiles() {
     return Array.from(this.profiles.values()).map((profile) => this.cloneProfile(profile));
+  }
+
+  async listPersistedProfiles() {
+    if (!this.usesPersistence) {
+      return this.listProfiles();
+    }
+
+    const users = await this.prisma.user.findMany({
+      include: { districtMemberships: true },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return users.map((user) => this.cloneProfile(this.profileFromRecord(user)));
   }
 
   updateProfile(
@@ -201,45 +223,17 @@ export class UserService {
   }
 
   rentCreatorRoom(
-    userId: string,
-    input: {
+    _userId: string,
+    _input: {
       district?: UserDistrictCode;
       roomType?: CreatorRoomRental['roomType'];
       expiresAt?: string;
+      paymentReference?: string;
     } = {},
   ) {
-    const profile = this.ensureProfile(userId);
-    const district = this.assertDistrict(input.district || profile.primaryDistrict);
-    const roomType = input.roomType || 'creator_room';
-
-    if (!['creator_room', 'support_room', 'fitness_room'].includes(roomType)) {
-      throw new BadRequestException('Creator room rental type is invalid.');
-    }
-
-    const rental: CreatorRoomRental = {
-      id: `room-rental-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      district,
-      roomType,
-      rentedAt: new Date().toISOString(),
-      expiresAt: input.expiresAt,
-      active: true,
-    };
-    const roles = profile.roles.includes('creator')
-      ? profile.roles
-      : [...profile.roles, 'creator'];
-    const updated = this.saveProfile({
-      ...profile,
-      roles,
-      roomsOwned: profile.roomsOwned + 1,
-      creatorRoomRentals: [...profile.creatorRoomRentals, rental],
-      updatedAt: rental.rentedAt,
-    });
-
-    return {
-      rental,
-      profile: this.cloneProfile(updated),
-      creatorRule: 'Users become creators only after renting rooms.',
-    };
+    throw new BadRequestException(
+      'Creator room rental requires a settled payment reference. Unpaid rentals do not grant the creator role.',
+    );
   }
 
   getOnboardingState(userId: string) {
@@ -268,20 +262,13 @@ export class UserService {
     const now = new Date().toISOString();
     const profile: UserProfile = {
       id,
-      displayName: 'LifeNest Member',
+      displayName: '',
       roles: ['user'],
-      primaryDistrict: 'vively',
-      followers: 2104,
-      activeSubscribers: 182,
+      primaryDistrict: null,
+      followers: 0,
+      activeSubscribers: 0,
       roomsOwned: 0,
-      districtMemberships: [
-        {
-          district: 'vively',
-          joinedAt: now,
-          primary: true,
-          interests: [],
-        },
-      ],
+      districtMemberships: [],
       creatorRoomRentals: [],
       creatorStatus: {
         normalUserFirst: true,
@@ -290,7 +277,7 @@ export class UserService {
         needsRoomRental: true,
       },
       onboarding: {
-        districtSelected: true,
+        districtSelected: false,
         interestsSelected: false,
         safetyConsentAccepted: false,
         profileComplete: false,
@@ -324,7 +311,34 @@ export class UserService {
     };
 
     this.profiles.set(profile.id, updated);
+    this.enqueuePersist(updated);
     return updated;
+  }
+
+  async loadProfile(userId: string) {
+    const id = this.cleanString(userId);
+    if (!id) {
+      throw new BadRequestException('User id is required.');
+    }
+
+    if (!this.usesPersistence) {
+      return this.getProfile(id);
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      include: { districtMemberships: true },
+    });
+
+    if (!user) {
+      return null;
+    }
+
+    return this.cloneProfile(this.profileFromRecord(user));
+  }
+
+  async flushPersistence() {
+    await this.persistQueue;
   }
 
   private onboardingNextSteps(profile: UserProfile) {
@@ -342,11 +356,131 @@ export class UserService {
       steps.push('accept_support_group_safety_consent');
     }
 
-    if (profile.creatorStatus.needsRoomRental) {
-      steps.push('rent_room_to_become_creator');
+    return steps;
+  }
+
+  private enqueuePersist(profile: UserProfile) {
+    if (!this.usesPersistence) {
+      return;
     }
 
-    return steps;
+    const snapshot = this.cloneProfile(profile);
+    this.persistQueue = this.persistQueue.catch(() => undefined).then(() => this.writeProfile(snapshot));
+  }
+
+  private async writeProfile(profile: UserProfile) {
+    await this.prisma.$transaction(async (tx: PrismaService) => {
+      await tx.user.update({
+        where: { id: profile.id },
+        data: {
+          displayName: profile.displayName || null,
+          bio: profile.bio ?? null,
+          avatarUrl: profile.avatarUrl ?? null,
+          onboardingCompleted: profile.onboarding.profileComplete,
+          onboardingState: {
+            districtSelected: profile.onboarding.districtSelected,
+            interestsSelected: profile.onboarding.interestsSelected,
+            safetyConsentAccepted: profile.onboarding.safetyConsentAccepted,
+            parentGuardianReviewRequested: profile.onboarding.parentGuardianReviewRequested,
+          },
+        },
+      });
+      await tx.districtMembership.deleteMany({ where: { userId: profile.id } });
+      if (profile.districtMemberships.length === 0) {
+        return;
+      }
+
+      await tx.districtMembership.createMany({
+        data: profile.districtMemberships.map((membership) => ({
+          id: randomUUID(),
+          userId: profile.id,
+          district: membership.district,
+          primary: membership.primary,
+          interests: membership.interests,
+          joinedAt: new Date(membership.joinedAt),
+        })),
+      });
+    });
+  }
+
+  private profileFromRecord(user: {
+    id: string;
+    displayName?: string | null;
+    fullName?: string | null;
+    bio?: string | null;
+    avatarUrl?: string | null;
+    role?: string | null;
+    onboardingState?: unknown;
+    updatedAt?: Date | string;
+    districtMemberships?: Array<{
+      district: UserDistrictCode;
+      primary?: boolean;
+      interests?: string[] | null;
+      joinedAt?: Date | string;
+    }>;
+  }) {
+    const memberships = (user.districtMemberships ?? []).map((membership) => ({
+      district: membership.district,
+      joinedAt: membership.joinedAt instanceof Date
+        ? membership.joinedAt.toISOString()
+        : `${membership.joinedAt ?? new Date().toISOString()}`,
+      primary: membership.primary === true,
+      interests: Array.isArray(membership.interests) ? [...membership.interests] : [],
+    }));
+    const state = this.record(user.onboardingState);
+    const displayName = this.cleanString(user.displayName ?? undefined)
+      || this.cleanString(user.fullName ?? undefined)
+      || '';
+    const districtSelected = memberships.length > 0 || state.districtSelected === true;
+    const interestsSelected = memberships.some((membership) => membership.interests.length > 0)
+      || state.interestsSelected === true;
+    const safetyConsentAccepted = state.safetyConsentAccepted === true;
+    const primary = memberships.find((membership) => membership.primary)?.district
+      ?? memberships[0]?.district
+      ?? null;
+    const updatedAt = user.updatedAt instanceof Date
+      ? user.updatedAt.toISOString()
+      : this.cleanString(typeof user.updatedAt === 'string' ? user.updatedAt : undefined)
+        || new Date().toISOString();
+    const profile: UserProfile = {
+      id: user.id,
+      displayName,
+      bio: this.cleanString(user.bio ?? undefined),
+      avatarUrl: this.cleanString(user.avatarUrl ?? undefined),
+      roles: [this.cleanString(user.role ?? undefined) || 'user'],
+      primaryDistrict: primary,
+      followers: 0,
+      activeSubscribers: 0,
+      roomsOwned: 0,
+      districtMemberships: memberships,
+      creatorRoomRentals: [],
+      creatorStatus: {
+        normalUserFirst: true,
+        creatorEligible: false,
+        roomsRented: 0,
+        needsRoomRental: true,
+      },
+      onboarding: {
+        districtSelected,
+        interestsSelected,
+        safetyConsentAccepted,
+        profileComplete: Boolean(displayName)
+          && districtSelected
+          && interestsSelected
+          && safetyConsentAccepted,
+        parentGuardianReviewRequested: state.parentGuardianReviewRequested === true,
+      },
+      updatedAt,
+    };
+
+    this.profiles.set(profile.id, profile);
+    return profile;
+  }
+
+  private record(value: unknown): Record<string, unknown> {
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : {};
   }
 
   private assertDistrict(district: string): UserDistrictCode {
