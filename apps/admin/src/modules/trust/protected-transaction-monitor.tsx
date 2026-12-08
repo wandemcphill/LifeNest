@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { resolveAdminApiBaseUrl } from '../../lib/admin-runtime-config';
+import type { EscrowDisputeStatus } from '../../types/admin-api';
 import {
   protectedTransactionFailureDetail,
   protectedTransactionFailureKind,
@@ -1182,9 +1183,11 @@ export function ProtectedTransactionMonitor({
   signInRequired,
   onRetry,
   onAction,
+  onDisputeTransition,
 }: {
   data?: ProtectedTransactionMonitorData;
   onAction?: (action: ProtectedTransactionAdminAction) => void;
+  onDisputeTransition?: (disputeId: string, status: EscrowDisputeStatus) => Promise<void>;
 } & ProtectedTransactionMonitorStateProps) {
   const [lastAction, setLastAction] = useState<ProtectedTransactionAdminAction | undefined>();
   const [readState, setReadState] = useState<ProtectedTransactionMonitorReadState>(
@@ -1499,6 +1502,13 @@ export function ProtectedTransactionMonitor({
                     </span>
                   ))}
                 </div>
+                {onDisputeTransition ? (
+                  <DisputeStatusControl
+                    disputeId={row.id}
+                    currentStatus={row.status}
+                    onTransition={onDisputeTransition}
+                  />
+                ) : null}
                 {canAct ? (
                   <ActionRow
                     targetId={row.id}
@@ -1788,6 +1798,73 @@ function InlineNote({ label, value }: { label: string; value: string }) {
   return (
     <div style={{ color: '#4D5A51', fontSize: 13, lineHeight: 1.45 }}>
       <strong style={{ color: '#253028' }}>{label}:</strong> {value}
+    </div>
+  );
+}
+
+const DISPUTE_STATUSES: readonly EscrowDisputeStatus[] = [
+  'open',
+  'evidence_requested',
+  'under_review',
+  'escalated',
+  'resolved_released',
+  'resolved_refunded',
+  'resolved_split',
+  'rejected',
+  'cancelled',
+];
+
+function DisputeStatusControl({
+  disputeId,
+  currentStatus,
+  onTransition,
+}: {
+  disputeId: string;
+  currentStatus: string;
+  onTransition: (disputeId: string, status: EscrowDisputeStatus) => Promise<void>;
+}) {
+  const [status, setStatus] = useState<EscrowDisputeStatus | ''>('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const choices = DISPUTE_STATUSES.filter((item) => item !== currentStatus);
+
+  async function apply() {
+    if (!status) {
+      setError('Choose a dispute status first.');
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      await onTransition(disputeId, status);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'The dispute status could not be changed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
+      <label style={{ display: 'grid', gap: 4, color: '#253028', fontSize: 13 }}>
+        Recorded status
+        <select
+          value={status}
+          onChange={(event) => setStatus(event.target.value as EscrowDisputeStatus | '')}
+          style={{ minHeight: 34, borderRadius: 6, border: '1px solid #B9C8B8' }}
+        >
+          <option value="">Choose a status</option>
+          {choices.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" disabled={busy} onClick={() => void apply()}>
+        {busy ? 'Saving...' : 'Apply dispute status'}
+      </button>
+      {error ? <p style={{ margin: 0, color: '#991B1B' }}>{error}</p> : null}
     </div>
   );
 }

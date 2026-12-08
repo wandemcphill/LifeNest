@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AdminApiError,
+  adminApiForToken,
   fetchEscrowDisputes,
   fetchProtectedTransactions,
 } from '../../lib/admin-api';
+import type { EscrowDisputeStatus } from '../../types/admin-api';
 import { listEscrowReconciliationReports } from '../../modules/finance/platform-revenue';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
 import {
@@ -132,6 +134,13 @@ export default function ProtectedTransactionsPage() {
     void load();
   }, [load]);
 
+  async function transitionDispute(disputeId: string, status: EscrowDisputeStatus) {
+    await authorizedRequest((token) =>
+      adminApiForToken(token).protectedTransactions.transitionDispute(disputeId, { status }),
+    );
+    await load();
+  }
+
   return (
     <ProtectedTransactionMonitor
       data={readState.data}
@@ -142,6 +151,7 @@ export default function ProtectedTransactionsPage() {
       usingFallback={false}
       signInRequired={readState.signInRequired}
       onRetry={load}
+      onDisputeTransition={transitionDispute}
     />
   );
 }

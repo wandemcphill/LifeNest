@@ -42,3 +42,4 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | --- | --- | --- | --- | --- | --- |
 | LN-211 | Verification review actions | P2 | merged | Admin verifications only approved or rejected. Suspend, revoke, and expire exist on the API. | Merged in PR 72. Buttons follow the allowed status transitions. |
 | LN-212 | Admin audit log | P2 | merged | `GET /audit` is admin-only and had no page. | Merged in PR 72. Audit page lists returned events or an empty state. |
+| LN-213 | Escrow dispute transitions | P2 | tested | Dispute rows had no call to `POST /protected-transactions/disputes/:id/transitions`. | The monitor sends a chosen recorded status and reloads. Admin build passed. |
