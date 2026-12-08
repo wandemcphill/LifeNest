@@ -73,3 +73,9 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-241 | Escrow detail | P2 | merged | `protectedTransactions.get` was unused on the escrow monitor page. | Merged in PR 85. Escrow detail lookup shows returned fields only. |
 | LN-242 | Hospital detail | P2 | merged | `hospitals.get` was unused on the hospitals page. | Merged in PR 85. Load detail shows returned hospital fields. |
 | LN-243 | Creator upload metadata | P2 | merged | `submitCreatorUploadMetadata` was unused next to moderation text probes. | Merged in PR 85. Metadata-only probe shows returned submission fields. |
+| LN-244 | Slot hold readiness | P1 | merged | `checkSlotHoldReadiness` and `createSlotHold` were unused on booking. | Merged in PR 87. Book consultation checks readiness and creates a hold before booking. |
+| LN-245 | Visit safety logs | P2 | merged | Mobile `visitSafetyLogs` was unused next to GPS logging. | Merged in PR 87. Visit safety Load logs shows returned rows only. |
+| LN-246 | Health Vault policy | P2 | merged | `HealthVaultRepository.fetchPolicy` was unused on the shell. | Merged in PR 87. Shell loads and shows returned policy fields. |
+| LN-247 | Health Vault creates | P2 | merged | saveReel / saveAiExplanation / addReportMetadata / addMilestone were unused. | Merged in PR 87. Metadata-only create forms refresh from the API. |
+| LN-248 | Notification delivered | P2 | merged | `markDelivered` was unused on notification open. | Merged in PR 87. Open marks delivered then read. |
+| LN-249 | Report interpretation get | P2 | merged | `fetchReportInterpretation` was unused; screen only created. | Merged in PR 87. `interpretationId` query loads GET by id. |
