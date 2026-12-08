@@ -14,16 +14,22 @@ class HealthAiReportInterpretationScreen extends StatefulWidget {
     required this.request,
     this.repository,
     this.initialInterpretation,
+    this.interpretationId,
   });
 
   final CreateReportInterpretationRequest request;
   final ReportInterpretationRepository? repository;
   final ReportInterpretation? initialInterpretation;
+  final String? interpretationId;
 
   static CreateReportInterpretationRequest requestFromLocation(
     String location,
   ) {
     return requestFromUri(Uri.parse(location));
+  }
+
+  static String? interpretationIdFromLocation(String location) {
+    return _optionalTrimmed(Uri.parse(location).queryParameters['interpretationId']);
   }
 
   static CreateReportInterpretationRequest requestFromUri(Uri uri) {
@@ -112,7 +118,8 @@ class _HealthAiReportInterpretationScreenState
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository ||
         oldWidget.request != widget.request ||
-        oldWidget.initialInterpretation != widget.initialInterpretation) {
+        oldWidget.initialInterpretation != widget.initialInterpretation ||
+        oldWidget.interpretationId != widget.interpretationId) {
       _interpretationFuture = _loadInterpretation();
     }
   }
@@ -121,6 +128,11 @@ class _HealthAiReportInterpretationScreenState
     final repository = widget.repository;
     if (repository == null || widget.initialInterpretation != null) {
       return null;
+    }
+
+    final interpretationId = widget.interpretationId?.trim();
+    if (interpretationId != null && interpretationId.isNotEmpty) {
+      return repository.fetchReportInterpretation(interpretationId);
     }
 
     return repository.createReportInterpretation(widget.request);

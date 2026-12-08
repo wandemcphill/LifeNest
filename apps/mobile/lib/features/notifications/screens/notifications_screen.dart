@@ -208,6 +208,11 @@ class _NotificationTile extends StatelessWidget {
         notification.id.isNotEmpty &&
         notification.status != NotificationStatus.read) {
       try {
+        try {
+          await repo.markDelivered(notification.id);
+        } catch (_) {
+          // Delivery ack is best-effort; still attempt markRead.
+        }
         await repo.markRead(notification.id);
         onMarkedRead?.call();
       } catch (_) {

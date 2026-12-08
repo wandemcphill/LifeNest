@@ -7,6 +7,7 @@ import '../../../core/network/api_client.dart';
 import '../../auth/data/auth_session_controller.dart';
 import '../../care_circle/data/care_circle_repository.dart';
 
+import '../../medical/data/provider_marketplace_repository.dart';
 import '../data/consultation_repository.dart';
 import 'care_paper.dart';
 
@@ -16,6 +17,7 @@ class BookConsultationScreen extends StatefulWidget {
     this.professionalId,
     this.patientId,
     this.repository,
+    this.marketplaceRepository,
     this.apiClient,
     this.sessionStore,
     this.careCircleRepository,
@@ -25,6 +27,7 @@ class BookConsultationScreen extends StatefulWidget {
   final String? professionalId;
   final String? patientId;
   final ConsultationRepository? repository;
+  final HealthcareProviderMarketplaceRepository? marketplaceRepository;
   final ApiClient? apiClient;
   final LifeNestAuthSessionStore? sessionStore;
   final CareCircleRepository? careCircleRepository;
@@ -175,17 +178,59 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
       return;
     }
     final slot = selected;
+    final professionalId = _professional.text.trim();
+    final patientId = _selectedPatientId ?? widget.patientId;
+    final mode = _deliveryType == 'home_visit' ? 'in_person' : _mode;
     setState(() {
       _submitting = true;
       _message = null;
     });
     try {
+      final marketplace = widget.marketplaceRepository;
+      if (marketplace != null) {
+        final readiness = await marketplace.checkSlotHoldReadiness(
+          HealthcareProviderSlotHoldReadinessRequest(
+            professionalId: professionalId,
+            scheduledFor: slot.startsAt,
+            durationMinutes: _slotDurationMinutes(slot),
+            mode: mode,
+            deliveryType: _deliveryType,
+          ),
+        );
+        if (!readiness.available) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _message = readiness.reason?.trim().isNotEmpty == true
+                ? readiness.reason!
+                : 'That time is not available for a slot hold.';
+          });
+          return;
+        }
+        await marketplace.createSlotHold(
+          HealthcareProviderSlotHoldRequest(
+            professionalId: professionalId,
+            scheduledFor: slot.startsAt,
+            patientId: patientId,
+            durationMinutes: _slotDurationMinutes(slot),
+            mode: mode,
+            deliveryType: _deliveryType,
+            homeVisitAddress: _deliveryType == 'home_visit'
+                ? {'address': _address.text.trim(), 'country': 'Nigeria'}
+                : null,
+            idempotencyKey:
+                'mobile-hold-$professionalId-${slot.startsAt}-${patientId ?? 'self'}',
+          ),
+        );
+      }
+
       final booked = await repository.book(
         BookConsultationCommand(
-          professionalId: _professional.text.trim(),
-          patientId: _selectedPatientId ?? widget.patientId,
+          professionalId: professionalId,
+          patientId: patientId,
           scheduledFor: slot.startsAt,
-          mode: _deliveryType == 'home_visit' ? 'in_person' : _mode,
+          mode: mode,
           deliveryType: _deliveryType,
           homeVisitAddress: _deliveryType == 'home_visit'
               ? {'address': _address.text.trim(), 'country': 'Nigeria'}
@@ -260,6 +305,16 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
       return 'That time is held for another patient. Choose another open slot.';
     }
     return text;
+  }
+
+  int? _slotDurationMinutes(ConsultationSlot slot) {
+    final start = DateTime.tryParse(slot.startsAt);
+    final end = DateTime.tryParse(slot.endsAt);
+    if (start == null || end == null) {
+      return null;
+    }
+    final minutes = end.difference(start).inMinutes;
+    return minutes > 0 ? minutes : null;
   }
 
   @override

@@ -710,6 +710,10 @@ class LifeNestRouteDispatcher {
         request: HealthAiReportInterpretationScreen.requestFromLocation(
           routeLocation ?? healthAiReportInterpretationRoutePath,
         ),
+        interpretationId:
+            HealthAiReportInterpretationScreen.interpretationIdFromLocation(
+          routeLocation ?? healthAiReportInterpretationRoutePath,
+        ),
         repository: dependencies?.reportInterpretationRepository,
       ),
       'S089' => MedicalProviderDiscoveryResultsScreen(
@@ -745,6 +749,8 @@ class LifeNestRouteDispatcher {
       ),
       'S062' => BookConsultationScreen(
         repository: _consultations(dependencies),
+        marketplaceRepository:
+            dependencies?.healthcareProviderMarketplaceRepository,
         patientId:
             _queryParameter(routeLocation, 'patientId') ??
             _signedInAccountId(dependencies),
@@ -843,6 +849,10 @@ class LifeNestRouteDispatcher {
       healthAiReportInterpretationRoutePath =>
         HealthAiReportInterpretationScreen(
           request: HealthAiReportInterpretationScreen.requestFromLocation(
+            routeName,
+          ),
+          interpretationId:
+              HealthAiReportInterpretationScreen.interpretationIdFromLocation(
             routeName,
           ),
           repository: dependencies?.reportInterpretationRepository,
