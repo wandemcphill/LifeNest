@@ -25,6 +25,8 @@ class NestSearchPanel extends StatefulWidget {
 class _NestSearchPanelState extends State<NestSearchPanel> {
   final _controller = TextEditingController();
   Future<_NestSearchBoard>? _future;
+  Future<_SearchIndexPolicyBoard>? _policyFuture;
+  bool _policyBusy = false;
 
   @override
   void dispose() {
@@ -37,6 +39,54 @@ class _NestSearchPanelState extends State<NestSearchPanel> {
     setState(() {
       _future = _search(query);
     });
+  }
+
+  Future<void> _loadIndexPolicy() async {
+    if (_policyBusy) {
+      return;
+    }
+    setState(() {
+      _policyBusy = true;
+      _policyFuture = _fetchIndexPolicy();
+    });
+    try {
+      await _policyFuture;
+    } finally {
+      if (mounted) {
+        setState(() => _policyBusy = false);
+      }
+    }
+  }
+
+  Future<_SearchIndexPolicyBoard> _fetchIndexPolicy() async {
+    List<String> entities = const <String>[];
+    String? entitiesError;
+    try {
+      entities = await widget.repository.listSearchableEntities();
+    } catch (caught) {
+      entitiesError = apiFailureText(
+        caught,
+        fallback: 'Searchable entities could not be loaded.',
+      );
+    }
+
+    SearchIndexingPolicy? policy;
+    String? policyError;
+    try {
+      policy = await widget.repository.getIndexingPolicy();
+    } catch (caught) {
+      policyError = apiFailureText(
+        caught,
+        fallback: 'Indexing policy could not be loaded.',
+      );
+    }
+
+    return _SearchIndexPolicyBoard(
+      entities: entities,
+      entitiesError: entitiesError,
+      policy: policy,
+      policyError: policyError,
+    );
   }
 
   Future<_NestSearchBoard> _search(String query) async {
@@ -86,6 +136,66 @@ class _NestSearchPanelState extends State<NestSearchPanel> {
               line: 'LifeNest search. Marketplace discovery stays secondary.',
             ),
             const SizedBox(height: 14),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: _policyBusy ? null : _loadIndexPolicy,
+                child: Text(
+                  _policyBusy ? 'Loading index policy…' : 'Load index policy',
+                ),
+              ),
+            ),
+            if (_policyFuture != null)
+              FutureBuilder<_SearchIndexPolicyBoard>(
+                future: _policyFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const LifeNestStatusMessage(
+                      title: 'Index policy',
+                      body: 'Waiting for searchable entities and indexing policy.',
+                    );
+                  }
+                  final board = snapshot.data;
+                  if (board == null) {
+                    return const LifeNestStatusMessage(
+                      title: 'Index policy unavailable',
+                      body: 'Searchable entities and indexing policy could not be loaded.',
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (board.entitiesError != null)
+                        LifeNestStatusMessage(
+                          title: 'Entities unavailable',
+                          body: board.entitiesError!,
+                        )
+                      else
+                        LifeNestRecordCard(
+                          title: 'Searchable entities',
+                          detail: board.entities.isEmpty
+                              ? 'none returned'
+                              : board.entities.join(', '),
+                        ),
+                      if (board.policyError != null)
+                        LifeNestStatusMessage(
+                          title: 'Indexing policy unavailable',
+                          body: board.policyError!,
+                        )
+                      else if (board.policy != null)
+                        LifeNestRecordCard(
+                          title: 'Indexing policy',
+                          detail:
+                              'approvalRequired ${board.policy!.approvalRequired}; '
+                              'statuses ${board.policy!.indexedStatuses.isEmpty ? 'none returned' : board.policy!.indexedStatuses.join(', ')}; '
+                              'requirements ${board.policy!.requirements.isEmpty ? 'none returned' : board.policy!.requirements.join(', ')}; '
+                              'signals ${board.policy!.rankingSignals.isEmpty ? 'none returned' : board.policy!.rankingSignals.join(', ')}',
+                        ),
+                      const SizedBox(height: 12),
+                    ],
+                  );
+                },
+              ),
             TextField(
               key: const ValueKey('global-search-nest-input'),
               controller: _controller,
@@ -193,4 +303,18 @@ class _NestSearchBoard {
   final String? error;
   final MarketplaceDiscoveryResponse? discovery;
   final String? discoveryError;
+}
+
+class _SearchIndexPolicyBoard {
+  const _SearchIndexPolicyBoard({
+    this.entities = const <String>[],
+    this.entitiesError,
+    this.policy,
+    this.policyError,
+  });
+
+  final List<String> entities;
+  final String? entitiesError;
+  final SearchIndexingPolicy? policy;
+  final String? policyError;
 }

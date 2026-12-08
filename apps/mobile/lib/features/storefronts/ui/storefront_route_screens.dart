@@ -15,33 +15,55 @@ class StorefrontDirectoryScreen extends StatefulWidget {
 }
 
 class _StorefrontDirectoryScreenState extends State<StorefrontDirectoryScreen> {
-  late Future<List<StorefrontSummary>> _stores = _load();
+  late Future<_StorefrontDirectoryBoard> _board = _load();
 
-  Future<List<StorefrontSummary>> _load() async {
+  Future<_StorefrontDirectoryBoard> _load() async {
     final repository = widget.repository;
     if (repository == null) {
-      return const <StorefrontSummary>[];
+      return const _StorefrontDirectoryBoard(
+        storesError: 'Storefronts could not be loaded.',
+        ordersError: 'Orders could not be loaded.',
+      );
     }
-    return repository.listStorefronts();
+
+    List<StorefrontSummary> stores = const <StorefrontSummary>[];
+    String? storesError;
+    try {
+      stores = await repository.listStorefronts();
+    } catch (_) {
+      storesError = 'The storefront directory could not be loaded.';
+    }
+
+    List<StorefrontOrderSnapshot> orders = const <StorefrontOrderSnapshot>[];
+    String? ordersError;
+    try {
+      orders = await repository.listMyOrders();
+    } catch (_) {
+      ordersError = 'Your orders could not be loaded.';
+    }
+
+    return _StorefrontDirectoryBoard(
+      stores: stores,
+      storesError: storesError,
+      orders: orders,
+      ordersError: ordersError,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<StorefrontSummary>>(
-      future: _stores,
+    return FutureBuilder<_StorefrontDirectoryBoard>(
+      future: _board,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
         }
 
-        if (snapshot.hasError) {
-          return const LifeNestStatusMessage(
-            title: 'Storefronts unavailable',
-            body: 'The storefront directory could not be loaded.',
-          );
-        }
-
-        final stores = snapshot.data ?? const <StorefrontSummary>[];
+        final board = snapshot.data ??
+            const _StorefrontDirectoryBoard(
+              storesError: 'Storefronts could not be loaded.',
+              ordersError: 'Orders could not be loaded.',
+            );
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
           children: [
@@ -50,13 +72,18 @@ class _StorefrontDirectoryScreenState extends State<StorefrontDirectoryScreen> {
               line: 'Open stores that already have a real catalog route.',
             ),
             const SizedBox(height: 16),
-            if (stores.isEmpty)
+            if (board.storesError != null)
+              LifeNestStatusMessage(
+                title: 'Storefronts unavailable',
+                body: board.storesError!,
+              )
+            else if (board.stores.isEmpty)
               const LifeNestStatusMessage(
                 title: 'No storefronts',
                 body: 'No storefronts are available right now.',
               )
             else
-              for (final store in stores)
+              for (final store in board.stores)
                 LifeNestRecordCard(
                   title: store.name,
                   detail: store.id,
@@ -66,11 +93,55 @@ class _StorefrontDirectoryScreenState extends State<StorefrontDirectoryScreen> {
                     );
                   },
                 ),
+            const SizedBox(height: 24),
+            const LifeNestPageHeader(
+              title: 'My orders',
+              line: 'Orders returned by the storefront API for this member.',
+            ),
+            const SizedBox(height: 12),
+            if (board.ordersError != null)
+              LifeNestStatusMessage(
+                title: 'Orders unavailable',
+                body: board.ordersError!,
+              )
+            else if (board.orders.isEmpty)
+              const LifeNestStatusMessage(
+                title: 'No orders',
+                body: 'No orders were returned for this member.',
+              )
+            else
+              for (final order in board.orders)
+                LifeNestRecordCard(
+                  title: order.status.isEmpty ? 'No status recorded' : order.status,
+                  detail:
+                      '${order.id} · ${order.totalAmount} ${order.currency}'.trim(),
+                  onTap: order.id.trim().isEmpty
+                      ? null
+                      : () {
+                          Navigator.of(context).pushNamed(
+                            '/orders/${Uri.encodeComponent(order.id)}/status',
+                          );
+                        },
+                ),
           ],
         );
       },
     );
   }
+}
+
+class _StorefrontDirectoryBoard {
+  const _StorefrontDirectoryBoard({
+    this.stores = const <StorefrontSummary>[],
+    this.storesError,
+    this.orders = const <StorefrontOrderSnapshot>[],
+    this.ordersError,
+  });
+
+  final List<StorefrontSummary> stores;
+  final String? storesError;
+  final List<StorefrontOrderSnapshot> orders;
+  final String? ordersError;
 }
 
 class StorefrontCatalogScreen extends StatefulWidget {

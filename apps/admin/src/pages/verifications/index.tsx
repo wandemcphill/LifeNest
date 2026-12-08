@@ -4,8 +4,11 @@ import {
   fetchAllowedTransitions,
   fetchExpiringVerifications,
   fetchSubjectTrust,
+  fetchVerification,
   fetchVerificationRequests,
+  updateCredentialDocumentStatus,
   type SubjectTrustRecord,
+  type VerificationDetailRecord,
   type VerificationRequestRecord,
 } from '../../modules/verifications/verification-review';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
@@ -23,6 +26,14 @@ export default function VerificationsPage() {
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [trustByRecordId, setTrustByRecordId] = useState<Record<string, SubjectTrustRecord>>({});
   const [trustErrors, setTrustErrors] = useState<Record<string, string>>({});
+  const [detailByRecordId, setDetailByRecordId] = useState<
+    Record<string, VerificationDetailRecord>
+  >({});
+  const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
+  const [documentForms, setDocumentForms] = useState<
+    Record<string, { scanStatus: string; moderationStatus: string }>
+  >({});
+  const [documentNotices, setDocumentNotices] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -144,6 +155,86 @@ export default function VerificationsPage() {
     }
   }
 
+  async function loadDetail(record: VerificationRequestRecord) {
+    setBusyId(record.id);
+    setDetailErrors((current) => {
+      const next = { ...current };
+      delete next[record.id];
+      return next;
+    });
+    try {
+      const detail = await authorizedRequest((token) => fetchVerification(token, record.id));
+      setDetailByRecordId((current) => ({ ...current, [record.id]: detail }));
+    } catch (reason: unknown) {
+      setDetailErrors((current) => ({
+        ...current,
+        [record.id]:
+          reason instanceof Error ? reason.message : 'Verification detail could not be loaded.',
+      }));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function saveDocumentStatus(recordId: string, documentId: string) {
+    const form = documentForms[documentId] ?? { scanStatus: '', moderationStatus: '' };
+    const scanStatus = form.scanStatus.trim();
+    const moderationStatus = form.moderationStatus.trim();
+    if (!scanStatus && !moderationStatus) {
+      setDetailErrors((current) => ({
+        ...current,
+        [recordId]: 'Enter a scan status and/or moderation status before updating.',
+      }));
+      return;
+    }
+
+    setBusyId(recordId);
+    setDetailErrors((current) => {
+      const next = { ...current };
+      delete next[recordId];
+      return next;
+    });
+    setDocumentNotices((current) => {
+      const next = { ...current };
+      delete next[documentId];
+      return next;
+    });
+    try {
+      const updated = await authorizedRequest((token) =>
+        updateCredentialDocumentStatus(token, documentId, {
+          ...(scanStatus ? { scanStatus } : {}),
+          ...(moderationStatus ? { moderationStatus } : {}),
+        }),
+      );
+      const updatedRecord =
+        updated && typeof updated === 'object' ? (updated as Record<string, unknown>) : {};
+      const returnedId =
+        typeof updatedRecord.id === 'string' && updatedRecord.id.trim()
+          ? updatedRecord.id.trim()
+          : documentId;
+      const returnedScan =
+        typeof updatedRecord.scanStatus === 'string' ? updatedRecord.scanStatus : 'not provided';
+      const returnedModeration =
+        typeof updatedRecord.moderationStatus === 'string'
+          ? updatedRecord.moderationStatus
+          : 'not provided';
+      setDocumentNotices((current) => ({
+        ...current,
+        [documentId]: `${returnedId} scan ${returnedScan} · moderation ${returnedModeration}`,
+      }));
+    } catch (reason: unknown) {
+      setDetailErrors((current) => ({
+        ...current,
+        [recordId]:
+          reason instanceof Error
+            ? reason.message
+            : 'Credential document status could not be updated.',
+      }));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <main style={{ minHeight: '100vh', padding: 32, background: '#F6F4F0', color: '#18181B' }}>
       <h1 style={{ marginTop: 0 }}>Verifications</h1>
@@ -154,7 +245,9 @@ export default function VerificationsPage() {
       <ul>
         {records.map((record) => {
           const trust = trustByRecordId[record.id];
+          const detail = detailByRecordId[record.id];
           const actions = transitionsByStatus[record.status] ?? [];
+          const documentIds = detail?.documentIds ?? [];
           return (
             <li key={record.id} style={{ marginBottom: 12 }}>
               <div>
@@ -173,6 +266,14 @@ export default function VerificationsPage() {
               ))}
               <button
                 type="button"
+                disabled={busyId === record.id}
+                onClick={() => void loadDetail(record)}
+                style={{ marginRight: 8 }}
+              >
+                Load detail
+              </button>
+              <button
+                type="button"
                 disabled={busyId === record.id || !record.subjectId}
                 onClick={() => void loadTrust(record)}
                 style={{ marginRight: 8 }}
@@ -180,7 +281,85 @@ export default function VerificationsPage() {
                 Load trust
               </button>
               {rowErrors[record.id] ? <p>{rowErrors[record.id]}</p> : null}
+              {detailErrors[record.id] ? <p>{detailErrors[record.id]}</p> : null}
               {trustErrors[record.id] ? <p>{trustErrors[record.id]}</p> : null}
+              {detail ? (
+                <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
+                  <div>
+                    Credential {detail.credentialType ?? 'not provided'} · submitted by{' '}
+                    {detail.submittedBy ?? 'not provided'}
+                  </div>
+                  <div>
+                    Expires {detail.expiresAt ?? 'not provided'} · updated{' '}
+                    {detail.updatedAt ?? 'not provided'}
+                  </div>
+                  <div>
+                    Notes{' '}
+                    {!detail.notes || detail.notes.length === 0
+                      ? 'none returned'
+                      : detail.notes.join(' · ')}
+                  </div>
+                  <div>
+                    Evidence{' '}
+                    {detail.evidence && Object.keys(detail.evidence).length > 0
+                      ? JSON.stringify(detail.evidence)
+                      : 'none returned'}
+                  </div>
+                  <div>
+                    Documents{' '}
+                    {documentIds.length === 0 ? 'none returned' : documentIds.join(', ')}
+                  </div>
+                  {documentIds.map((documentId) => {
+                    const form = documentForms[documentId] ?? {
+                      scanStatus: '',
+                      moderationStatus: '',
+                    };
+                    return (
+                      <div key={documentId} style={{ marginTop: 8 }}>
+                        <div>Document {documentId}</div>
+                        <input
+                          value={form.scanStatus}
+                          placeholder="scan status"
+                          onChange={(event) =>
+                            setDocumentForms((current) => ({
+                              ...current,
+                              [documentId]: {
+                                ...form,
+                                scanStatus: event.target.value,
+                              },
+                            }))
+                          }
+                          style={{ marginRight: 8 }}
+                        />
+                        <input
+                          value={form.moderationStatus}
+                          placeholder="moderation status"
+                          onChange={(event) =>
+                            setDocumentForms((current) => ({
+                              ...current,
+                              [documentId]: {
+                                ...form,
+                                moderationStatus: event.target.value,
+                              },
+                            }))
+                          }
+                          style={{ marginRight: 8 }}
+                        />
+                        <button
+                          type="button"
+                          disabled={busyId === record.id}
+                          onClick={() => void saveDocumentStatus(record.id, documentId)}
+                        >
+                          Update document status
+                        </button>
+                        {documentNotices[documentId] ? (
+                          <p>{documentNotices[documentId]}</p>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
               {trust ? (
                 <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
                   <div>

@@ -4,6 +4,7 @@ import { useAdminAuth, type GuardedAdminPage } from '../../modules/auth/admin-au
 import { adminApiForToken } from '../../lib/admin-api';
 import {
   createPaymentReconciliationReport,
+  creditFinanceWallet,
   fetchLedgerIntegrity,
   fetchLedgerReconciliation,
   getFinancePayout,
@@ -35,6 +36,7 @@ import {
 } from '../../modules/ui/admin-console';
 import type {
   AdminWalletAccountType,
+  AdminWalletLedgerEntryDto,
   AdminWalletPayoutDto,
   AdminWalletPayoutStatus,
   AdminWalletSettlementKind,
@@ -120,6 +122,11 @@ const FinancePage: GuardedAdminPage = () => {
   const [refundAccounting, setRefundAccounting] = useState<PaymentRefundAccountingDto>();
   const [lookupPayoutReference, setLookupPayoutReference] = useState('');
   const [payoutDetail, setPayoutDetail] = useState<AdminWalletPayoutDto>();
+  const [creditAccountId, setCreditAccountId] = useState('');
+  const [creditAmount, setCreditAmount] = useState('');
+  const [creditReason, setCreditReason] = useState('manual_credit');
+  const [creditReference, setCreditReference] = useState('');
+  const [creditEntry, setCreditEntry] = useState<AdminWalletLedgerEntryDto>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -361,6 +368,49 @@ const FinancePage: GuardedAdminPage = () => {
     }
   }
 
+  async function onCreditWallet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const account = creditAccountId.trim();
+    const referenceValue = creditReference.trim();
+    const parsedAmount = Number(creditAmount);
+
+    if (!account) {
+      setActionError('Account id is required for a manual wallet credit.');
+      return;
+    }
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setActionError('Enter a credit amount greater than zero.');
+      return;
+    }
+    if (!referenceValue) {
+      setActionError('A reference is required. The wallet API rejects credits without one.');
+      return;
+    }
+
+    setBusy('credit');
+    setActionError(undefined);
+    setNotice(undefined);
+    setCreditEntry(undefined);
+
+    try {
+      const entry = await authorizedRequest((token) =>
+        creditFinanceWallet(token, account, {
+          amount: parsedAmount,
+          reference: referenceValue,
+          ...(creditReason.trim() ? { reason: creditReason.trim() } : {}),
+        }),
+      );
+      setCreditEntry(entry);
+      setNotice(
+        `Admin credit ${entry.id} was recorded on the ledger. No payment provider moved funds.`,
+      );
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Wallet credit could not be recorded.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
   async function onTransition(payout: AdminWalletPayoutDto) {
     if (!nextStatus) {
       setActionError('Choose a payout status.');
@@ -502,6 +552,58 @@ const FinancePage: GuardedAdminPage = () => {
               <li key={failure}>{failure}</li>
             ))}
           </ul>
+        ) : null}
+      </AdminPanel>
+
+      <AdminPanel title="Manual wallet credit" meta="POST /wallets/:accountId/credits">
+        <p style={{ marginTop: 0, color: '#52525B', fontSize: 13 }}>
+          Records an admin ledger credit only. This does not charge a card or call Paystack or Korapay.
+        </p>
+        <form onSubmit={onCreditWallet} style={{ display: 'grid', gap: 12 }}>
+          <AdminField label="Account id">
+            <input
+              value={creditAccountId}
+              onChange={(event) => setCreditAccountId(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminField label="Amount">
+            <input
+              value={creditAmount}
+              onChange={(event) => setCreditAmount(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminField label="Reason">
+            <input
+              value={creditReason}
+              onChange={(event) => setCreditReason(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminField label="Reference">
+            <input
+              value={creditReference}
+              onChange={(event) => setCreditReference(event.target.value)}
+              placeholder="Required idempotency reference"
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminButton type="submit" disabled={busy === 'credit'}>
+            {busy === 'credit' ? 'Recording credit…' : 'Record credit'}
+          </AdminButton>
+        </form>
+        {creditEntry ? (
+          <AdminFacts
+            items={[
+              { label: 'Entry id', value: textOrMissing(creditEntry.id) },
+              { label: 'Account', value: textOrMissing(creditEntry.accountId) },
+              { label: 'Amount', value: formatAmount(creditEntry.amount, creditEntry.currency) },
+              { label: 'Reference', value: textOrMissing(creditEntry.reference) },
+              { label: 'Reason', value: textOrMissing(creditEntry.reason) },
+              { label: 'Balance after', value: textOrMissing(creditEntry.balanceAfter) },
+            ]}
+          />
         ) : null}
       </AdminPanel>
 
