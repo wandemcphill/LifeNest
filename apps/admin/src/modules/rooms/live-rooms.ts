@@ -31,6 +31,16 @@ export function fetchRoomAnalytics(token: string, roomId: string) {
   return callAdminApi(token, (api) => api.rooms.roomAnalytics(roomId));
 }
 
+export function fetchRoomDetail(token: string, roomId: string) {
+  return callAdminApi(token, async (api) => {
+    const room = await api.rooms.getRoom(roomId);
+    if (!room?.id) {
+      throw new Error('Room detail response did not include a room id.');
+    }
+    return room;
+  });
+}
+
 export function listVisibleReplays(token: string, roomId?: string) {
   return callAdminApi(token, async (api) => {
     const replays = await api.rooms.listReplays(roomId ? { roomId } : {});

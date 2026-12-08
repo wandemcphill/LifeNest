@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { resolveAdminApiBaseUrl } from '../../lib/admin-runtime-config';
-import type { AdminCreateDisputeEvidenceDto, EscrowDisputeStatus } from '../../types/admin-api';
+import type {
+  AdminCreateDisputeEvidenceDto,
+  EscrowDisputeStatus,
+  EscrowFeeTierDto,
+  ProtectedTransactionEntityType,
+  TransactionProtectionPolicyDto,
+  TrustSignalSnapshotDto,
+} from '../../types/admin-api';
 import {
   protectedTransactionFailureDetail,
   protectedTransactionFailureKind,
@@ -1195,6 +1202,13 @@ export function ProtectedTransactionMonitor({
   onCreateEvidence,
   onRunTimeouts,
   timeoutNotice,
+  feeTiers,
+  feeTiersError,
+  policies,
+  policiesError,
+  onLoadTrustSignals,
+  trustSignalsByEscrowId,
+  trustSignalErrors,
 }: {
   data?: ProtectedTransactionMonitorData;
   onAction?: (action: ProtectedTransactionAdminAction) => void;
@@ -1203,10 +1217,21 @@ export function ProtectedTransactionMonitor({
   onCreateEvidence?: (disputeId: string, input: AdminCreateDisputeEvidenceDto) => Promise<void>;
   onRunTimeouts?: () => Promise<void>;
   timeoutNotice?: string;
+  feeTiers?: ReadonlyArray<EscrowFeeTierDto>;
+  feeTiersError?: string;
+  policies?: ReadonlyArray<TransactionProtectionPolicyDto>;
+  policiesError?: string;
+  onLoadTrustSignals?: (
+    escrowId: string,
+    entityType: ProtectedTransactionEntityType,
+  ) => Promise<void>;
+  trustSignalsByEscrowId?: Record<string, ReadonlyArray<TrustSignalSnapshotDto>>;
+  trustSignalErrors?: Record<string, string>;
 } & ProtectedTransactionMonitorStateProps) {
   const [lastAction, setLastAction] = useState<ProtectedTransactionAdminAction | undefined>();
   const [timeoutBusy, setTimeoutBusy] = useState(false);
   const [timeoutError, setTimeoutError] = useState<string>();
+  const [signalBusyId, setSignalBusyId] = useState<string>();
   const [readState, setReadState] = useState<ProtectedTransactionMonitorReadState>(
     data
       ? readStateFromExternalData(data, {
@@ -1449,6 +1474,44 @@ export function ProtectedTransactionMonitor({
                   <InlineNote label="Provider view" value={row.providerVisibleStage} />
                   {row.payoutHoldReason ? <InlineNote label="Hold reason" value={row.payoutHoldReason} /> : null}
                 </div>
+                {onLoadTrustSignals ? (
+                  <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={signalBusyId === row.id}
+                      onClick={() => {
+                        setSignalBusyId(row.id);
+                        void onLoadTrustSignals(
+                          row.id,
+                          row.entityType as ProtectedTransactionEntityType,
+                        ).finally(() => setSignalBusyId(undefined));
+                      }}
+                    >
+                      {signalBusyId === row.id ? 'Loading signals...' : 'Load trust signals'}
+                    </button>
+                    {trustSignalErrors?.[row.id] ? (
+                      <p style={{ margin: 0, color: '#991B1B' }}>{trustSignalErrors[row.id]}</p>
+                    ) : null}
+                    {trustSignalsByEscrowId?.[row.id] ? (
+                      trustSignalsByEscrowId[row.id].length === 0 ? (
+                        <p style={{ margin: 0, color: '#5D665F', fontSize: 13 }}>
+                          No trust signals returned for this escrow.
+                        </p>
+                      ) : (
+                        trustSignalsByEscrowId[row.id].map((signal) => (
+                          <div key={signal.id} style={subtleBlockStyle}>
+                            <strong style={{ color: '#253028', fontSize: 13 }}>{signal.signal}</strong>
+                            <div style={{ marginTop: 4, color: '#5D665F', fontSize: 13 }}>
+                              {signal.active ? 'active' : 'inactive'} · {signal.entityType}/
+                              {signal.entityId} · {formatDateTime(signal.createdAt) ?? signal.createdAt}
+                            </div>
+                          </div>
+                        ))
+                      )
+                    ) : null}
+                  </div>
+                ) : null}
                 {onRelease && !TERMINAL_ESCROW_STATUSES.has(row.status) ? (
                   <EscrowReleaseControl escrowId={row.id} onRelease={onRelease} />
                 ) : null}
@@ -1641,6 +1704,79 @@ export function ProtectedTransactionMonitor({
                 ) : null}
               </article>
             ))}
+          </div>
+        </Panel>
+      </section>
+
+      <section
+        style={{
+          marginTop: 16,
+          display: 'grid',
+          gap: 16,
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))',
+          alignItems: 'start',
+        }}
+      >
+        <Panel title="Fee tiers">
+          <div style={{ display: 'grid', gap: 10 }}>
+            {feeTiersError ? (
+              <EmptyState title="Fee tiers unavailable" detail={feeTiersError} />
+            ) : feeTiers === undefined ? (
+              <EmptyState title="Fee tiers not loaded" detail="Waiting for fee-tier reads." />
+            ) : feeTiers.length === 0 ? (
+              <EmptyState title="No fee tiers" detail="GET /protected-transactions/fee-tiers returned an empty list." />
+            ) : (
+              feeTiers.map((tier, index) => (
+                <article key={tier.id || `tier-${index}`} style={itemCardStyle}>
+                  <strong style={{ color: '#17211B' }}>{tier.id || `tier-${index + 1}`}</strong>
+                  <div style={detailGridStyle}>
+                    <InfoBlock label="Min amount" value={money(tier.minAmount)} />
+                    <InfoBlock
+                      label="Max amount"
+                      value={tier.maxAmount === undefined ? 'Open' : money(tier.maxAmount)}
+                    />
+                    <InfoBlock label="Fee" value={money(tier.feeAmount)} />
+                    <InfoBlock label="Currency" value={tier.currency || 'Not provided'} />
+                    <InfoBlock
+                      label="Active"
+                      value={tier.active === undefined ? 'Not provided' : String(tier.active)}
+                    />
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+        </Panel>
+
+        <Panel title="Protection policies">
+          <div style={{ display: 'grid', gap: 10 }}>
+            {policiesError ? (
+              <EmptyState title="Policies unavailable" detail={policiesError} />
+            ) : policies === undefined ? (
+              <EmptyState title="Policies not loaded" detail="Waiting for policy reads." />
+            ) : policies.length === 0 ? (
+              <EmptyState
+                title="No policies"
+                detail="GET /protected-transactions/policies returned an empty list."
+              />
+            ) : (
+              policies.map((policy) => (
+                <article key={`${policy.scope}:${policy.scopeId}:${policy.mode}`} style={itemCardStyle}>
+                  <strong style={{ color: '#17211B' }}>
+                    {policy.scope} / {policy.scopeId}
+                  </strong>
+                  <p style={bodyTextStyle}>Mode: {policy.mode}</p>
+                  {policy.metadata ? (
+                    <InlineNote
+                      label="Metadata keys"
+                      value={Object.keys(policy.metadata).join(', ') || 'none'}
+                    />
+                  ) : (
+                    <InlineNote label="Metadata" value="Not provided" />
+                  )}
+                </article>
+              ))
+            )}
           </div>
         </Panel>
       </section>

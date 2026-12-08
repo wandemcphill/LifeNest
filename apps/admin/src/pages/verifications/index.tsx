@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { adminApiForToken } from '../../lib/admin-api';
 import {
   fetchExpiringVerifications,
+  fetchSubjectTrust,
   fetchVerificationRequests,
+  type SubjectTrustRecord,
   type VerificationRequestRecord,
 } from '../../modules/verifications/verification-review';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
@@ -14,6 +16,8 @@ export default function VerificationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [expiringError, setExpiringError] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const [trustByRecordId, setTrustByRecordId] = useState<Record<string, SubjectTrustRecord>>({});
+  const [trustErrors, setTrustErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -85,6 +89,28 @@ export default function VerificationsPage() {
     }
   }
 
+  async function loadTrust(record: VerificationRequestRecord) {
+    setBusyId(record.id);
+    setTrustErrors((current) => {
+      const next = { ...current };
+      delete next[record.id];
+      return next;
+    });
+    try {
+      const trust = await authorizedRequest((token) =>
+        fetchSubjectTrust(token, record.subjectType, record.subjectId),
+      );
+      setTrustByRecordId((current) => ({ ...current, [record.id]: trust }));
+    } catch (reason: unknown) {
+      setTrustErrors((current) => ({
+        ...current,
+        [record.id]: reason instanceof Error ? reason.message : 'Subject trust could not be loaded.',
+      }));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <main style={{ minHeight: '100vh', padding: 32, background: '#F6F4F0', color: '#18181B' }}>
       <h1 style={{ marginTop: 0 }}>Verifications</h1>
@@ -92,25 +118,63 @@ export default function VerificationsPage() {
       {error ? <p>{error}</p> : null}
       {!loading && !error && records.length === 0 ? <p>No verification requests.</p> : null}
       <ul>
-        {records.map((record) => (
-          <li key={record.id} style={{ marginBottom: 12 }}>
-            <div>
-              {record.id} · {record.subjectType} {record.subjectId} · {record.status}
-            </div>
-            {actionsForStatus(record.status).map((action) => (
+        {records.map((record) => {
+          const trust = trustByRecordId[record.id];
+          return (
+            <li key={record.id} style={{ marginBottom: 12 }}>
+              <div>
+                {record.id} · {record.subjectType} {record.subjectId} · {record.status}
+              </div>
+              {actionsForStatus(record.status).map((action) => (
+                <button
+                  key={action}
+                  type="button"
+                  disabled={busyId === record.id}
+                  onClick={() => void decide(record.id, action)}
+                  style={{ marginRight: 8 }}
+                >
+                  {actionLabel[action]}
+                </button>
+              ))}
               <button
-                key={action}
                 type="button"
-                disabled={busyId === record.id}
-                onClick={() => void decide(record.id, action)}
+                disabled={busyId === record.id || !record.subjectId}
+                onClick={() => void loadTrust(record)}
                 style={{ marginRight: 8 }}
               >
-                {actionLabel[action]}
+                Load trust
               </button>
-            ))}
-            {rowErrors[record.id] ? <p>{rowErrors[record.id]}</p> : null}
-          </li>
-        ))}
+              {rowErrors[record.id] ? <p>{rowErrors[record.id]}</p> : null}
+              {trustErrors[record.id] ? <p>{trustErrors[record.id]}</p> : null}
+              {trust ? (
+                <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
+                  <div>
+                    Trust state {trust.verificationState} · directory{' '}
+                    {String(trust.directoryEligible)} · consultation{' '}
+                    {String(trust.consultationEligible)}
+                  </div>
+                  <div>
+                    Last verified {trust.lastVerifiedAt ?? 'not provided'} · until{' '}
+                    {trust.verifiedUntil ?? 'not provided'}
+                  </div>
+                  <div>
+                    Badges{' '}
+                    {trust.trustBadges.length === 0
+                      ? 'none returned'
+                      : trust.trustBadges
+                          .map((badge) => {
+                            if (badge && typeof badge === 'object' && 'code' in badge) {
+                              return String((badge as { code?: unknown }).code ?? 'badge');
+                            }
+                            return 'badge';
+                          })
+                          .join(', ')}
+                  </div>
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
 
       <section style={{ marginTop: 32 }}>

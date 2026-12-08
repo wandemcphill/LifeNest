@@ -3,6 +3,7 @@ import { useAdminAuth } from '../../modules/auth/admin-auth';
 import {
   archiveRoomReplay,
   fetchRoomAnalytics,
+  fetchRoomDetail,
   listActiveReplays,
   listActiveRooms,
   listDirectoryRooms,
@@ -42,6 +43,7 @@ export default function RoomsPage() {
   const [activeReplays, setActiveReplays] = useState<SectionResult<ActiveRoomRecord[]>>();
   const [directory, setDirectory] = useState<SectionResult<LiveRoomRecord[]>>();
   const [selectedRoomId, setSelectedRoomId] = useState<string>();
+  const [roomDetail, setRoomDetail] = useState<SectionResult<LiveRoomRecord>>();
   const [roomReplays, setRoomReplays] = useState<SectionResult<RoomReplayRecord[]>>();
   const [analytics, setAnalytics] = useState<SectionResult<RoomAnalyticsRecord>>();
   const [roomLoading, setRoomLoading] = useState(false);
@@ -84,20 +86,27 @@ export default function RoomsPage() {
     async (roomId: string) => {
       setSelectedRoomId(roomId);
       setRoomLoading(true);
+      setRoomDetail(undefined);
       setRoomReplays(undefined);
       setAnalytics(undefined);
 
       try {
         const next = await authorizedRequest(async (token) => {
-          const [replays, roomAnalytics] = await Promise.all([
+          const [detail, replays, roomAnalytics] = await Promise.all([
+            capture(() => fetchRoomDetail(token, roomId)),
             capture(() => listRoomReplays(token, roomId)),
             capture(() => fetchRoomAnalytics(token, roomId)),
           ]);
-          return { replays, roomAnalytics };
+          return { detail, replays, roomAnalytics };
         });
+        setRoomDetail(next.detail);
         setRoomReplays(next.replays);
         setAnalytics(next.roomAnalytics);
       } catch (error) {
+        setRoomDetail({
+          ok: false,
+          message: messageFromUnknown(error, 'Room detail could not be loaded.'),
+        });
         setRoomReplays({ ok: false, message: messageFromUnknown(error, 'Room replay data could not be loaded.') });
       } finally {
         setRoomLoading(false);
@@ -243,6 +252,30 @@ export default function RoomsPage() {
           <AdminState title="No room selected" detail="Choose a room from the directory to load its replays." />
         ) : null}
         {roomLoading ? <AdminState title="Loading room replays" detail="Reading room replay and analytics endpoints." /> : null}
+        {roomDetail && roomDetail.ok === false ? <AdminAlert tone="error" message={roomDetail.message} /> : null}
+        {roomDetail?.ok ? (
+          <AdminFacts
+            items={[
+              { label: 'Room', value: textOrMissing(roomDetail.data.title) },
+              { label: 'Id', value: textOrMissing(roomDetail.data.id) },
+              { label: 'District', value: textOrMissing(roomDetail.data.district) },
+              { label: 'Type', value: textOrMissing(roomDetail.data.type) },
+              { label: 'Mode', value: textOrMissing(roomDetail.data.mode) },
+              { label: 'Host', value: textOrMissing(roomDetail.data.hostId) },
+              { label: 'Visibility', value: textOrMissing(roomDetail.data.visibility) },
+              {
+                label: 'Participants',
+                value:
+                  typeof roomDetail.data.participantCount === 'number'
+                    ? String(roomDetail.data.participantCount)
+                    : typeof roomDetail.data.presence?.visibleCount === 'number'
+                      ? String(roomDetail.data.presence.visibleCount)
+                      : 'Not provided',
+              },
+              { label: 'Created', value: formatWhen(roomDetail.data.createdAt) },
+            ]}
+          />
+        ) : null}
         {analytics && analytics.ok === false ? <AdminAlert tone="error" message={analytics.message} /> : null}
         {analytics?.ok ? (
           <AdminFacts
