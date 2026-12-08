@@ -413,6 +413,7 @@ export function createAdminApi(client = defaultAdminApiClient) {
     rooms: createAdminRoomsApi(client),
     escalations: createAdminEscalationsApi(client),
     reports: createAdminReportsApi(client),
+    audit: createAdminAuditApi(client),
   } as const;
 }
 
@@ -1144,6 +1145,27 @@ export function createAdminPharmaciesApi(client = defaultAdminApiClient) {
       return client.request<PharmacyVerificationRecord>(pathWithParams(API_ENDPOINTS.medical.pharmacyExpire, { id }), {
         method: 'POST',
         body: {},
+      });
+    },
+  } as const;
+}
+
+export interface AuditEventRecord {
+  id: string;
+  actorId?: string;
+  action: string;
+  entityType?: string;
+  entityId?: string;
+  createdAt?: string;
+}
+
+export function createAdminAuditApi(client = defaultAdminApiClient) {
+  return {
+    list(query: { actorId?: string; entityType?: string; action?: string; limit?: number } = {}) {
+      return client.request<ReadonlyArray<AuditEventRecord>>(API_ENDPOINTS.audit.list, {
+        method: 'GET',
+        query,
+        retry: true,
       });
     },
   } as const;

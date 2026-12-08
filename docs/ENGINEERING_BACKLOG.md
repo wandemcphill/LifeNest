@@ -35,3 +35,10 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-208 | Ranked search client | P2 | merged | `POST /search/ranked` exists. The routed search panel called `GET /search` only. | Merged in PR 70. The search panel posts the ranked search. |
 | LN-209 | Person follow graph | P2 | deferred | No member follow-graph model. Do not invent one. |
 | LN-210 | Youth, guardian consent, crisis, prescription, herbal claims | P0 | deferred | Policy-gated. Do not collect or invent these flows. |
+
+## In progress
+
+| ID | Domain | Severity | Status | Evidence | Notes |
+| --- | --- | --- | --- | --- | --- |
+| LN-211 | Verification review actions | P2 | tested | Admin verifications only approved or rejected. Suspend, revoke, and expire exist on the API. | Buttons follow the allowed status transitions. Admin build passed. |
+| LN-212 | Admin audit log | P2 | tested | `GET /audit` is admin-only and had no page. | Audit page lists returned events or an empty state. Admin build passed. |

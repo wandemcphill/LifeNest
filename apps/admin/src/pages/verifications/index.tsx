@@ -33,7 +33,7 @@ export default function VerificationsPage() {
     void load();
   }, [load]);
 
-  async function decide(id: string, action: 'approve' | 'reject') {
+  async function decide(id: string, action: VerificationAction) {
     setBusyId(id);
     setRowErrors((current) => {
       const next = { ...current };
@@ -43,7 +43,20 @@ export default function VerificationsPage() {
     try {
       await authorizedRequest((token) => {
         const verification = adminApiForToken(token).verification;
-        return action === 'approve' ? verification.approve(id) : verification.reject(id);
+        switch (action) {
+          case 'review':
+            return verification.beginReview(id);
+          case 'approve':
+            return verification.approve(id);
+          case 'reject':
+            return verification.reject(id);
+          case 'suspend':
+            return verification.suspend(id);
+          case 'revoke':
+            return verification.revoke(id);
+          case 'expire':
+            return verification.expire(id);
+        }
       });
       await load();
     } catch (reason: unknown) {
@@ -68,16 +81,44 @@ export default function VerificationsPage() {
             <div>
               {record.id} · {record.subjectType} {record.subjectId} · {record.status}
             </div>
-            <button type="button" disabled={busyId === record.id} onClick={() => void decide(record.id, 'approve')}>
-              Approve
-            </button>
-            <button type="button" disabled={busyId === record.id} onClick={() => void decide(record.id, 'reject')}>
-              Reject
-            </button>
+            {actionsForStatus(record.status).map((action) => (
+              <button
+                key={action}
+                type="button"
+                disabled={busyId === record.id}
+                onClick={() => void decide(record.id, action)}
+                style={{ marginRight: 8 }}
+              >
+                {actionLabel[action]}
+              </button>
+            ))}
             {rowErrors[record.id] ? <p>{rowErrors[record.id]}</p> : null}
           </li>
         ))}
       </ul>
     </main>
   );
+}
+
+type VerificationAction = 'review' | 'approve' | 'reject' | 'suspend' | 'revoke' | 'expire';
+
+const actionLabel: Record<VerificationAction, string> = {
+  review: 'Start review',
+  approve: 'Approve',
+  reject: 'Reject',
+  suspend: 'Suspend',
+  revoke: 'Revoke',
+  expire: 'Expire',
+};
+
+const actionsByStatus: Record<string, readonly VerificationAction[]> = {
+  pending: ['review', 'reject'],
+  submitted: ['review', 'reject', 'suspend'],
+  in_review: ['approve', 'reject', 'suspend', 'revoke'],
+  approved: ['suspend', 'revoke', 'expire'],
+  suspended: ['review', 'reject', 'revoke'],
+};
+
+function actionsForStatus(status: string) {
+  return actionsByStatus[status] ?? [];
 }
