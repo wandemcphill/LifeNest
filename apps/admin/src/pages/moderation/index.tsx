@@ -3,6 +3,8 @@ import {
   applyModerationCaseAction,
   fetchModerationCases,
   probeModerationText,
+  submitCreatorUploadMetadata,
+  type CreatorUploadModerationSubmissionDto,
   type ModerationCaseAction,
   type ModerationCaseRecord,
   type ModerationCaseStatus,
@@ -269,6 +271,15 @@ export default function ModerationDashboard() {
     kind: ModerationTextProbeKind;
     assessment: ModerationTextAssessment;
   }>();
+  const [creatorTitle, setCreatorTitle] = useState('');
+  const [creatorCaption, setCreatorCaption] = useState('');
+  const [creatorCategory, setCreatorCategory] = useState('');
+  const [creatorTags, setCreatorTags] = useState('');
+  const [creatorHealthClaims, setCreatorHealthClaims] = useState('');
+  const [creatorDeclaresHealthClaim, setCreatorDeclaresHealthClaim] = useState(false);
+  const [creatorBusy, setCreatorBusy] = useState(false);
+  const [creatorError, setCreatorError] = useState<string>();
+  const [creatorResult, setCreatorResult] = useState<CreatorUploadModerationSubmissionDto>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -378,6 +389,50 @@ export default function ModerationDashboard() {
       setProbeError(messageFromError(error));
     } finally {
       setProbeBusy(undefined);
+    }
+  }
+
+  async function handleCreatorUploadProbe() {
+    const title = creatorTitle.trim();
+    const caption = creatorCaption.trim();
+    if (!title && !caption) {
+      setCreatorError('Enter a title or caption before submitting creator upload metadata.');
+      return;
+    }
+
+    setCreatorBusy(true);
+    setCreatorError(undefined);
+    setCreatorResult(undefined);
+
+    const tags = creatorTags
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+    const healthClaims = creatorHealthClaims
+      .split(',')
+      .map((claim) => claim.trim())
+      .filter(Boolean);
+
+    try {
+      const submission = await authorizedRequest((token) =>
+        submitCreatorUploadMetadata(
+          {
+            title: title || undefined,
+            caption: caption || undefined,
+            category: creatorCategory.trim() || undefined,
+            tags: tags.length ? tags : undefined,
+            healthClaims: healthClaims.length ? healthClaims : undefined,
+            declaresHealthClaim: creatorDeclaresHealthClaim || undefined,
+            visibility: 'private',
+          },
+          { accessToken: token },
+        ),
+      );
+      setCreatorResult(submission);
+    } catch (error) {
+      setCreatorError(messageFromError(error));
+    } finally {
+      setCreatorBusy(false);
     }
   }
 
@@ -532,6 +587,146 @@ export default function ModerationDashboard() {
             </div>
             {probeResult.assessment.publicGuidance ? (
               <div>Guidance {probeResult.assessment.publicGuidance}</div>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      <section
+        style={{
+          marginBottom: 24,
+          padding: 16,
+          border: '1px solid #DDE3DA',
+          borderRadius: 8,
+          background: 'white',
+        }}
+      >
+        <h2 style={{ marginTop: 0, fontSize: 18 }}>Creator upload metadata</h2>
+        <p style={{ marginTop: 0, color: '#637065', fontSize: 13 }}>
+          Submits metadata-only creator upload review. Media stays deferred until review; publish and
+          amplification remain blocked by the API response.
+        </p>
+        <div style={{ display: 'grid', gap: 10 }}>
+          <input
+            value={creatorTitle}
+            onChange={(event) => setCreatorTitle(event.target.value)}
+            placeholder="Title"
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: 12,
+              border: '1px solid #DDE3DA',
+              borderRadius: 6,
+            }}
+          />
+          <textarea
+            value={creatorCaption}
+            onChange={(event) => setCreatorCaption(event.target.value)}
+            rows={3}
+            placeholder="Caption"
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: 12,
+              border: '1px solid #DDE3DA',
+              borderRadius: 6,
+              resize: 'vertical',
+            }}
+          />
+          <input
+            value={creatorCategory}
+            onChange={(event) => setCreatorCategory(event.target.value)}
+            placeholder="Category"
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: 12,
+              border: '1px solid #DDE3DA',
+              borderRadius: 6,
+            }}
+          />
+          <input
+            value={creatorTags}
+            onChange={(event) => setCreatorTags(event.target.value)}
+            placeholder="Tags (comma-separated)"
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: 12,
+              border: '1px solid #DDE3DA',
+              borderRadius: 6,
+            }}
+          />
+          <input
+            value={creatorHealthClaims}
+            onChange={(event) => setCreatorHealthClaims(event.target.value)}
+            placeholder="Health claims (comma-separated)"
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: 12,
+              border: '1px solid #DDE3DA',
+              borderRadius: 6,
+            }}
+          />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={creatorDeclaresHealthClaim}
+              onChange={(event) => setCreatorDeclaresHealthClaim(event.target.checked)}
+            />
+            Declares health claim
+          </label>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <button
+            type="button"
+            disabled={creatorBusy}
+            onClick={() => void handleCreatorUploadProbe()}
+            style={{
+              padding: '8px 12px',
+              border: '1px solid #C9D2C6',
+              borderRadius: 6,
+              background: creatorBusy ? '#E8EEE6' : 'white',
+              cursor: creatorBusy ? 'wait' : 'pointer',
+            }}
+          >
+            {creatorBusy ? 'Submitting…' : 'Submit metadata'}
+          </button>
+        </div>
+        {creatorError ? <p style={{ color: '#991B1B' }}>{creatorError}</p> : null}
+        {creatorResult ? (
+          <div style={{ marginTop: 12, fontSize: 13, color: '#3F3F46' }}>
+            <div>
+              Submission {creatorResult.submissionId} · status {String(creatorResult.status)} · gate{' '}
+              {String(creatorResult.reviewGate)}
+            </div>
+            <div>
+              Publish {String(creatorResult.publishAllowed)} · amplification{' '}
+              {String(creatorResult.amplificationAllowed)} · media{' '}
+              {String(creatorResult.mediaUploadState)} · accepted{' '}
+              {String(creatorResult.mediaAccepted)}
+            </div>
+            <div>
+              Review required {String(creatorResult.reviewRequired)} · human{' '}
+              {String(creatorResult.humanReviewRequired)} · health claim{' '}
+              {String(creatorResult.healthClaimReviewRequired)} · severity{' '}
+              {String(creatorResult.severity)}
+            </div>
+            <div>
+              Signals{' '}
+              {creatorResult.signalCodes?.length
+                ? creatorResult.signalCodes.join(', ')
+                : 'none returned'}
+            </div>
+            <div>
+              Case{' '}
+              {creatorResult.moderationCaseId
+                ? creatorResult.moderationCaseId
+                : 'none returned'}
+            </div>
+            {creatorResult.publicGuidance ? (
+              <div>Guidance {creatorResult.publicGuidance}</div>
             ) : null}
           </div>
         ) : null}

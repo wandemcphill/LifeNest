@@ -9,8 +9,14 @@ import {
   fetchLedgerReconciliation,
   getFinancePayout,
   getPaymentReconciliationReport,
+  getWalletAccount,
+  getWebhookIdempotencyStatus,
+  getWebhookReceiptSummary,
   listFinancePayouts,
   listPaymentReconciliationReports,
+  listPaymentTransactions,
+  listWalletLedger,
+  listWebhookReceipts,
   payoutTransitionsForStatus,
   settleFinancePayment,
   transitionFinancePayout,
@@ -35,6 +41,7 @@ import {
   textOrMissing,
 } from '../../modules/ui/admin-console';
 import type {
+  AdminWalletAccountDto,
   AdminWalletAccountType,
   AdminWalletLedgerEntryDto,
   AdminWalletPayoutDto,
@@ -42,10 +49,14 @@ import type {
   AdminWalletSettlementKind,
   AdminWalletSettlementPurpose,
   AdminWalletSettlementResultDto,
+  AdminWebhookIdempotencyStatusDto,
+  AdminWebhookReceiptDto,
+  AdminWebhookReceiptSummaryDto,
   PaymentReconciliationReportDto,
   PaymentRefundAccountingDto,
   PaymentRefundDto,
   PaymentStatus,
+  PaymentTransactionDto,
   UnresolvedRefundsResponseDto,
 } from '../../types/admin-api';
 
@@ -77,6 +88,9 @@ interface FinanceSnapshot {
   reports: SectionResult<PaymentReconciliationReportDto[]>;
   unresolvedRefunds: SectionResult<UnresolvedRefundsResponseDto>;
   refunds: SectionResult<ReadonlyArray<PaymentRefundDto>>;
+  transactions: SectionResult<PaymentTransactionDto[]>;
+  webhookReceipts: SectionResult<AdminWebhookReceiptDto[]>;
+  webhookSummary: SectionResult<AdminWebhookReceiptSummaryDto>;
 }
 
 const FinancePage: GuardedAdminPage = () => {
@@ -127,6 +141,14 @@ const FinancePage: GuardedAdminPage = () => {
   const [creditReason, setCreditReason] = useState('manual_credit');
   const [creditReference, setCreditReference] = useState('');
   const [creditEntry, setCreditEntry] = useState<AdminWalletLedgerEntryDto>();
+  const [walletLookupId, setWalletLookupId] = useState('');
+  const [walletLookupType, setWalletLookupType] = useState<AdminWalletAccountType>('customer');
+  const [walletAccount, setWalletAccount] = useState<AdminWalletAccountDto>();
+  const [walletLedger, setWalletLedger] = useState<AdminWalletLedgerEntryDto[]>();
+  const [webhookProvider, setWebhookProvider] = useState('');
+  const [webhookEventId, setWebhookEventId] = useState('');
+  const [webhookIdempotency, setWebhookIdempotency] =
+    useState<AdminWebhookIdempotencyStatusDto>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -464,12 +486,71 @@ const FinancePage: GuardedAdminPage = () => {
     }
   }
 
+  async function onLookupWallet(event: FormEvent) {
+    event.preventDefault();
+    const account = walletLookupId.trim();
+    if (!account) {
+      setActionError('Account id is required to load a wallet and ledger.');
+      return;
+    }
+
+    setBusy('wallet-lookup');
+    setActionError(undefined);
+    setNotice(undefined);
+    setWalletAccount(undefined);
+    setWalletLedger(undefined);
+
+    try {
+      const [accountResult, ledgerResult] = await Promise.all([
+        authorizedRequest((token) => getWalletAccount(token, account, walletLookupType)),
+        authorizedRequest((token) => listWalletLedger(token, account)),
+      ]);
+      setWalletAccount(accountResult);
+      setWalletLedger(ledgerResult);
+      setNotice(`Wallet ${accountResult.accountId} and ledger were loaded from the wallet API.`);
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Wallet account or ledger could not be loaded.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function onLookupWebhookIdempotency(event: FormEvent) {
+    event.preventDefault();
+    const provider = webhookProvider.trim();
+    const eventId = webhookEventId.trim();
+    if (!provider || !eventId) {
+      setActionError('Provider and event id are required for webhook idempotency lookup.');
+      return;
+    }
+
+    setBusy('webhook-idempotency');
+    setActionError(undefined);
+    setNotice(undefined);
+    setWebhookIdempotency(undefined);
+
+    try {
+      const status = await authorizedRequest((token) =>
+        getWebhookIdempotencyStatus(token, provider, eventId),
+      );
+      setWebhookIdempotency(status);
+      setNotice(`Webhook idempotency status for ${provider}/${eventId} was loaded.`);
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Webhook idempotency status could not be loaded.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
   const payouts = snapshot?.payouts;
   const integrity = snapshot?.integrity;
   const reconciliation = snapshot?.reconciliation;
   const reports = snapshot?.reports;
   const unresolved = snapshot?.unresolvedRefunds;
   const refunds = snapshot?.refunds;
+  const transactions = snapshot?.transactions;
+  const webhookReceipts = snapshot?.webhookReceipts;
+  const webhookSummary = snapshot?.webhookSummary;
 
   return (
     <AdminPage
@@ -552,6 +633,211 @@ const FinancePage: GuardedAdminPage = () => {
               <li key={failure}>{failure}</li>
             ))}
           </ul>
+        ) : null}
+      </AdminPanel>
+
+      <AdminPanel title="Payment transactions" meta="GET /payments/transactions">
+        {loading && !transactions ? (
+          <AdminState title="Loading payment transactions" detail="Waiting for the payments API." />
+        ) : null}
+        {transactions && transactions.ok === false ? (
+          <AdminAlert tone="error" message={transactions.message} />
+        ) : null}
+        {transactions?.ok && transactions.data.length === 0 ? (
+          <AdminState
+            title="No payment transactions returned"
+            detail="The payments transaction list endpoint returned an empty list."
+          />
+        ) : null}
+        {transactions?.ok
+          ? transactions.data.map((transaction) => (
+              <div key={transaction.id || transaction.reference} style={nestedCardStyle}>
+                <AdminFacts
+                  items={[
+                    { label: 'Id', value: textOrMissing(transaction.id) },
+                    { label: 'Reference', value: textOrMissing(transaction.reference) },
+                    { label: 'Provider', value: textOrMissing(transaction.provider) },
+                    { label: 'Status', value: textOrMissing(transaction.status) },
+                    {
+                      label: 'Amount',
+                      value: formatAmount(transaction.amount, transaction.currency),
+                    },
+                    { label: 'Purpose', value: textOrMissing(transaction.purpose) },
+                    { label: 'Updated', value: formatWhen(transaction.updatedAt) },
+                  ]}
+                />
+              </div>
+            ))
+          : null}
+      </AdminPanel>
+
+      <AdminPanel title="Wallet account and ledger" meta="GET /wallets/:accountId">
+        <form onSubmit={(event) => void onLookupWallet(event)} style={formGridStyle}>
+          <AdminField label="Account id">
+            <input
+              value={walletLookupId}
+              onChange={(event) => setWalletLookupId(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminField label="Account type">
+            <select
+              value={walletLookupType}
+              onChange={(event) =>
+                setWalletLookupType(event.target.value as AdminWalletAccountType)
+              }
+              style={adminInputStyle}
+            >
+              {accountTypes.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </AdminField>
+          <AdminButton disabled={busy === 'wallet-lookup'} type="submit">
+            {busy === 'wallet-lookup' ? 'Loading…' : 'Load wallet and ledger'}
+          </AdminButton>
+        </form>
+        {walletAccount ? (
+          <AdminFacts
+            items={[
+              { label: 'Account', value: textOrMissing(walletAccount.accountId) },
+              { label: 'Type', value: textOrMissing(walletAccount.accountType) },
+              {
+                label: 'Available',
+                value: formatAmount(walletAccount.availableBalance, walletAccount.currency),
+              },
+              {
+                label: 'Pending',
+                value: formatAmount(walletAccount.pendingBalance, walletAccount.currency),
+              },
+            ]}
+          />
+        ) : null}
+        {walletLedger ? (
+          walletLedger.length === 0 ? (
+            <AdminState title="No ledger entries" detail="The ledger endpoint returned an empty list." />
+          ) : (
+            walletLedger.map((entry) => (
+              <div key={entry.id} style={nestedCardStyle}>
+                <AdminFacts
+                  items={[
+                    { label: 'Entry', value: textOrMissing(entry.id) },
+                    { label: 'Direction', value: textOrMissing(entry.direction) },
+                    { label: 'Amount', value: formatAmount(entry.amount, entry.currency) },
+                    { label: 'Reference', value: textOrMissing(entry.reference) },
+                    { label: 'Reason', value: textOrMissing(entry.reason) },
+                    { label: 'Balance after', value: textOrMissing(entry.balanceAfter) },
+                    { label: 'Created', value: formatWhen(entry.createdAt) },
+                  ]}
+                />
+              </div>
+            ))
+          )
+        ) : null}
+      </AdminPanel>
+
+      <AdminPanel title="Webhook receipts" meta="GET /payments/webhook-receipts">
+        {loading && !webhookSummary ? (
+          <AdminState title="Loading webhook receipts" detail="Waiting for the payments API." />
+        ) : null}
+        {webhookSummary && webhookSummary.ok === false ? (
+          <AdminAlert tone="error" message={webhookSummary.message} />
+        ) : null}
+        {webhookSummary?.ok ? (
+          <AdminFacts
+            items={[
+              { label: 'Generated', value: formatWhen(webhookSummary.data.generatedAt) },
+              { label: 'Receipts', value: textOrMissing(webhookSummary.data.receiptCount) },
+              { label: 'Duplicates', value: textOrMissing(webhookSummary.data.duplicateCount) },
+              {
+                label: 'Verified signatures',
+                value: textOrMissing(webhookSummary.data.verifiedSignatureCount),
+              },
+              {
+                label: 'Unverified signatures',
+                value: textOrMissing(webhookSummary.data.unverifiedSignatureCount),
+              },
+              { label: 'Failed', value: textOrMissing(webhookSummary.data.failedCount) },
+            ]}
+          />
+        ) : null}
+        {webhookReceipts && webhookReceipts.ok === false ? (
+          <AdminAlert tone="error" message={webhookReceipts.message} />
+        ) : null}
+        {webhookReceipts?.ok && webhookReceipts.data.length === 0 ? (
+          <AdminState
+            title="No webhook receipts returned"
+            detail="The webhook receipt list endpoint returned an empty list."
+          />
+        ) : null}
+        {webhookReceipts?.ok
+          ? webhookReceipts.data.map((receipt) => (
+              <div key={receipt.key || `${receipt.provider}-${receipt.eventId}`} style={nestedCardStyle}>
+                <AdminFacts
+                  items={[
+                    { label: 'Key', value: textOrMissing(receipt.key) },
+                    { label: 'Provider', value: textOrMissing(receipt.provider) },
+                    { label: 'Event', value: textOrMissing(receipt.eventId) },
+                    { label: 'Status', value: textOrMissing(receipt.processingStatus) },
+                    { label: 'Duplicate', value: textOrMissing(receipt.duplicate) },
+                    {
+                      label: 'Signature verified',
+                      value: textOrMissing(receipt.signatureVerified),
+                    },
+                    { label: 'Received', value: formatWhen(receipt.receivedAt) },
+                    {
+                      label: 'Transaction reference',
+                      value: textOrMissing(receipt.transactionReference),
+                    },
+                  ]}
+                />
+              </div>
+            ))
+          : null}
+        <form
+          onSubmit={(event) => void onLookupWebhookIdempotency(event)}
+          style={{ ...formGridStyle, marginTop: 16 }}
+        >
+          <AdminField label="Provider">
+            <input
+              value={webhookProvider}
+              onChange={(event) => setWebhookProvider(event.target.value)}
+              placeholder="paystack or korapay"
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminField label="Event id">
+            <input
+              value={webhookEventId}
+              onChange={(event) => setWebhookEventId(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminButton disabled={busy === 'webhook-idempotency'} type="submit">
+            {busy === 'webhook-idempotency' ? 'Looking up…' : 'Lookup idempotency'}
+          </AdminButton>
+        </form>
+        {webhookIdempotency ? (
+          <AdminFacts
+            items={[
+              { label: 'Provider', value: textOrMissing(webhookIdempotency.provider) },
+              { label: 'Event', value: textOrMissing(webhookIdempotency.eventId) },
+              { label: 'Key', value: textOrMissing(webhookIdempotency.key) },
+              { label: 'Processed', value: textOrMissing(webhookIdempotency.processed) },
+              {
+                label: 'Duplicate ignored',
+                value: textOrMissing(webhookIdempotency.duplicateWouldBeIgnored),
+              },
+              {
+                label: 'Receipt',
+                value: webhookIdempotency.receipt?.key
+                  ? webhookIdempotency.receipt.key
+                  : 'none returned',
+              },
+            ]}
+          />
         ) : null}
       </AdminPanel>
 
@@ -1093,16 +1379,39 @@ FinancePage.requiredRoles = ['admin'];
 export default FinancePage;
 
 async function loadFinanceSnapshot(token: string, accountId?: string): Promise<FinanceSnapshot> {
-  const [payouts, integrity, reconciliation, reports, unresolvedRefunds, refunds] = await Promise.all([
+  const [
+    payouts,
+    integrity,
+    reconciliation,
+    reports,
+    unresolvedRefunds,
+    refunds,
+    transactions,
+    webhookReceipts,
+    webhookSummary,
+  ] = await Promise.all([
     capture(() => listFinancePayouts(token, accountId)),
     capture(() => fetchLedgerIntegrity(token)),
     capture(() => fetchLedgerReconciliation(token, accountId)),
     capture(() => listPaymentReconciliationReports(token)),
     capture(() => adminApiForToken(token).finance.listUnresolvedRefunds()),
     capture(() => adminApiForToken(token).finance.listRefunds()),
+    capture(() => listPaymentTransactions(token)),
+    capture(() => listWebhookReceipts(token)),
+    capture(() => getWebhookReceiptSummary(token)),
   ]);
 
-  return { payouts, integrity, reconciliation, reports, unresolvedRefunds, refunds };
+  return {
+    payouts,
+    integrity,
+    reconciliation,
+    reports,
+    unresolvedRefunds,
+    refunds,
+    transactions,
+    webhookReceipts,
+    webhookSummary,
+  };
 }
 
 async function capture<T>(work: () => Promise<T>): Promise<SectionResult<T>> {
