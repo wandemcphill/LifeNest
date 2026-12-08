@@ -80,6 +80,9 @@ class AdminDashboardScreen extends StatefulWidget {
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   late Future<_AdminBoard> _board = _load();
+  WalletLedgerIntegrityReport? _ledgerIntegrity;
+  String? _ledgerIntegrityError;
+  bool _ledgerIntegrityBusy = false;
 
   @override
   void didUpdateWidget(covariant AdminDashboardScreen oldWidget) {
@@ -92,6 +95,47 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         oldWidget.rooms != widget.rooms ||
         oldWidget.adminConsoleBaseUrl != widget.adminConsoleBaseUrl) {
       _board = _load();
+      _ledgerIntegrity = null;
+      _ledgerIntegrityError = null;
+    }
+  }
+
+  Future<void> _verifyLedgerIntegrity() async {
+    final wallet = widget.payouts;
+    if (wallet == null) {
+      setState(() {
+        _ledgerIntegrity = null;
+        _ledgerIntegrityError =
+            'Ledger integrity is unavailable until a wallet repository is connected.';
+      });
+      return;
+    }
+
+    setState(() {
+      _ledgerIntegrityBusy = true;
+      _ledgerIntegrityError = null;
+    });
+    try {
+      final report = await wallet.verifyLedgerIntegrity();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _ledgerIntegrity = report;
+        _ledgerIntegrityError = null;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _ledgerIntegrity = null;
+        _ledgerIntegrityError = 'Ledger integrity could not be loaded.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _ledgerIntegrityBusy = false);
+      }
     }
   }
 
@@ -271,6 +315,46 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     copyKey: 'admin-copy-finance',
                     path: adminConsoleFinancePath,
                   ),
+                  const SizedBox(height: 16),
+                  LifeNestButton(
+                    key: const ValueKey('admin-ledger-integrity'),
+                    label: _ledgerIntegrityBusy
+                        ? 'Checking ledger...'
+                        : 'Verify ledger integrity',
+                    tone: LifeNestButtonTone.quiet,
+                    icon: Icons.verified_outlined,
+                    onPressed:
+                        _ledgerIntegrityBusy ? null : _verifyLedgerIntegrity,
+                  ),
+                  if (_ledgerIntegrityError != null) ...[
+                    const SizedBox(height: 8),
+                    LifeNestStatusMessage(
+                      title: 'Ledger integrity',
+                      body: _ledgerIntegrityError!,
+                    ),
+                  ],
+                  if (_ledgerIntegrity != null) ...[
+                    const SizedBox(height: 8),
+                    LifeNestMetric(
+                      key: const ValueKey('admin-ledger-valid'),
+                      label: 'Ledger valid',
+                      value: _ledgerIntegrity!.valid ? 'yes' : 'no',
+                    ),
+                    const SizedBox(height: 8),
+                    LifeNestMetric(
+                      key: const ValueKey('admin-ledger-checked-at'),
+                      label: 'Ledger checked at',
+                      value: _ledgerIntegrity!.checkedAt.isEmpty
+                          ? 'not provided'
+                          : _ledgerIntegrity!.checkedAt,
+                    ),
+                    const SizedBox(height: 8),
+                    LifeNestMetric(
+                      key: const ValueKey('admin-ledger-failures'),
+                      label: 'Ledger failures',
+                      value: '${_ledgerIntegrity!.failures.length}',
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   _queue(
                     title: 'Rooms',

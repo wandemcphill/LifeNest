@@ -5,7 +5,14 @@ import {
   fetchEscrowDisputes,
   fetchProtectedTransactions,
 } from '../../lib/admin-api';
-import type { AdminCreateDisputeEvidenceDto, EscrowDisputeStatus } from '../../types/admin-api';
+import type {
+  AdminCreateDisputeEvidenceDto,
+  EscrowDisputeStatus,
+  EscrowFeeTierDto,
+  ProtectedTransactionEntityType,
+  TransactionProtectionPolicyDto,
+  TrustSignalSnapshotDto,
+} from '../../types/admin-api';
 import { listEscrowReconciliationReports } from '../../modules/finance/platform-revenue';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
 import {
@@ -41,6 +48,14 @@ export default function ProtectedTransactionsPage() {
     message: 'Loading protected transaction operations...',
   });
   const [timeoutNotice, setTimeoutNotice] = useState<string>();
+  const [feeTiers, setFeeTiers] = useState<ReadonlyArray<EscrowFeeTierDto>>();
+  const [feeTiersError, setFeeTiersError] = useState<string>();
+  const [policies, setPolicies] = useState<ReadonlyArray<TransactionProtectionPolicyDto>>();
+  const [policiesError, setPoliciesError] = useState<string>();
+  const [trustSignalsByEscrowId, setTrustSignalsByEscrowId] = useState<
+    Record<string, ReadonlyArray<TrustSignalSnapshotDto>>
+  >({});
+  const [trustSignalErrors, setTrustSignalErrors] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setReadState((current) => ({
@@ -52,6 +67,10 @@ export default function ProtectedTransactionsPage() {
       signInRequired: false,
       sources: [],
     }));
+    setFeeTiers(undefined);
+    setFeeTiersError(undefined);
+    setPolicies(undefined);
+    setPoliciesError(undefined);
 
     try {
       const [transactions, disputes] = await Promise.all([
@@ -72,6 +91,32 @@ export default function ProtectedTransactionsPage() {
           ? caught.message
           : 'Stored reconciliation reports could not be loaded.';
       }
+
+      let nextFeeTiers: ReadonlyArray<EscrowFeeTierDto> = [];
+      let nextFeeTiersError: string | undefined;
+      let nextPolicies: ReadonlyArray<TransactionProtectionPolicyDto> = [];
+      let nextPoliciesError: string | undefined;
+      try {
+        nextFeeTiers = await authorizedRequest((token) =>
+          adminApiForToken(token).protectedTransactions.listFeeTiers(),
+        );
+      } catch (caught) {
+        nextFeeTiersError =
+          caught instanceof Error ? caught.message : 'Fee tiers could not be loaded.';
+      }
+      try {
+        nextPolicies = await authorizedRequest((token) =>
+          adminApiForToken(token).protectedTransactions.listPolicies(),
+        );
+      } catch (caught) {
+        nextPoliciesError =
+          caught instanceof Error ? caught.message : 'Protection policies could not be loaded.';
+      }
+      setFeeTiers(nextFeeTiers);
+      setFeeTiersError(nextFeeTiersError);
+      setPolicies(nextPolicies);
+      setPoliciesError(nextPoliciesError);
+
       const data = mapTrustCoreProtectedTransactionReads({
         transactions,
         disputes,
@@ -100,6 +145,16 @@ export default function ProtectedTransactionsPage() {
             name: 'Reconciliation visibility',
             state: reconciliationState,
             detail: reconciliationDetail,
+          },
+          {
+            name: 'Fee tier reads',
+            state: nextFeeTiersError ? 'error' : 'live',
+            detail: nextFeeTiersError || `${nextFeeTiers.length} fee tiers`,
+          },
+          {
+            name: 'Policy reads',
+            state: nextPoliciesError ? 'error' : 'live',
+            detail: nextPoliciesError || `${nextPolicies.length} policies`,
           },
         ],
       });
@@ -173,6 +228,29 @@ export default function ProtectedTransactionsPage() {
     await load();
   }
 
+  async function loadTrustSignals(
+    escrowId: string,
+    entityType: ProtectedTransactionEntityType,
+  ) {
+    setTrustSignalErrors((current) => {
+      const next = { ...current };
+      delete next[escrowId];
+      return next;
+    });
+    try {
+      const signals = await authorizedRequest((token) =>
+        adminApiForToken(token).protectedTransactions.trustSignals(entityType, escrowId),
+      );
+      setTrustSignalsByEscrowId((current) => ({ ...current, [escrowId]: signals }));
+    } catch (caught) {
+      setTrustSignalErrors((current) => ({
+        ...current,
+        [escrowId]:
+          caught instanceof Error ? caught.message : 'Trust signals could not be loaded.',
+      }));
+    }
+  }
+
   return (
     <ProtectedTransactionMonitor
       data={readState.data}
@@ -188,6 +266,13 @@ export default function ProtectedTransactionsPage() {
       onCreateEvidence={createEvidence}
       onRunTimeouts={runTimeouts}
       timeoutNotice={timeoutNotice}
+      feeTiers={feeTiers}
+      feeTiersError={feeTiersError}
+      policies={policies}
+      policiesError={policiesError}
+      onLoadTrustSignals={loadTrustSignals}
+      trustSignalsByEscrowId={trustSignalsByEscrowId}
+      trustSignalErrors={trustSignalErrors}
     />
   );
 }
