@@ -1,4 +1,4 @@
-import { resolveAdminApiBaseUrl } from '../../lib/admin-runtime-config';
+import { adminApiForToken } from '../../lib/admin-api';
 import {
   verificationRequestsFromPayload,
   type VerificationRequestRecord,
@@ -7,18 +7,19 @@ import {
 export type { VerificationRequestRecord };
 
 export async function fetchVerificationRequests(accessToken?: string) {
-  const response = await fetch(`${resolveAdminApiBaseUrl()}/verification/requests`, {
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error(`Verification request failed with status ${response.status}.`);
+  if (!accessToken) {
+    throw new Error('An access token is required to load verification requests.');
   }
 
-  const payload = (await response.json()) as unknown;
-  return verificationRequestsFromPayload(payload);
+  const records = await adminApiForToken(accessToken).verification.list();
+  return verificationRequestsFromPayload(records);
+}
+
+export async function fetchExpiringVerifications(accessToken?: string) {
+  if (!accessToken) {
+    throw new Error('An access token is required to load expiring verifications.');
+  }
+
+  const records = await adminApiForToken(accessToken).verification.expiring();
+  return verificationRequestsFromPayload(records);
 }

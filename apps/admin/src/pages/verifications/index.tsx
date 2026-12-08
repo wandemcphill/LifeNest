@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminApiForToken } from '../../lib/admin-api';
 import {
+  fetchExpiringVerifications,
   fetchVerificationRequests,
   type VerificationRequestRecord,
 } from '../../modules/verifications/verification-review';
@@ -9,16 +10,31 @@ import { useAdminAuth } from '../../modules/auth/admin-auth';
 export default function VerificationsPage() {
   const { authorizedRequest } = useAdminAuth();
   const [records, setRecords] = useState<VerificationRequestRecord[]>([]);
+  const [expiring, setExpiring] = useState<VerificationRequestRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [expiringError, setExpiringError] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
-    return authorizedRequest((token) => fetchVerificationRequests(token))
-      .then((next) => {
+    return authorizedRequest(async (token) => {
+      const next = await fetchVerificationRequests(token);
+      let nextExpiring: VerificationRequestRecord[] = [];
+      let nextExpiringError: string | null = null;
+      try {
+        nextExpiring = await fetchExpiringVerifications(token);
+      } catch (reason: unknown) {
+        nextExpiringError =
+          reason instanceof Error ? reason.message : 'Expiring verifications could not be loaded.';
+      }
+      return { next, nextExpiring, nextExpiringError };
+    })
+      .then(({ next, nextExpiring, nextExpiringError }) => {
         setRecords(next);
+        setExpiring(nextExpiring);
+        setExpiringError(nextExpiringError);
         setError(null);
       })
       .catch((reason: unknown) => {
@@ -96,6 +112,21 @@ export default function VerificationsPage() {
           </li>
         ))}
       </ul>
+
+      <section style={{ marginTop: 32 }}>
+        <h2>Expiring</h2>
+        {expiringError ? <p>{expiringError}</p> : null}
+        {!loading && !expiringError && expiring.length === 0 ? (
+          <p>No expiring verifications.</p>
+        ) : null}
+        <ul>
+          {expiring.map((record) => (
+            <li key={`expiring-${record.id}`} style={{ marginBottom: 8 }}>
+              {record.id} · {record.subjectType} {record.subjectId} · {record.status}
+            </li>
+          ))}
+        </ul>
+      </section>
     </main>
   );
 }
