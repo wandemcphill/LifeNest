@@ -1,7 +1,9 @@
 import { requireAdminApiList } from '../../lib/admin-api';
 import type {
+  AdminPaymentTransactionListQuery,
   AdminReconciliationReportDto,
   AdminReconciliationReportInputDto,
+  AdminWalletAccountDto,
   AdminWalletCreditInputDto,
   AdminWalletLedgerEntryDto,
   AdminWalletLedgerIntegrityDto,
@@ -11,8 +13,12 @@ import type {
   AdminWalletPayoutTransitionInputDto,
   AdminWalletSettlementInputDto,
   AdminWalletSettlementKind,
+  AdminWebhookIdempotencyStatusDto,
+  AdminWebhookReceiptDto,
+  AdminWebhookReceiptSummaryDto,
   PaymentReconciliationInputDto,
   PaymentReconciliationReportDto,
+  PaymentTransactionDto,
 } from '../../types/admin-api';
 import { callAdminApi } from '../auth/admin-api-session';
 
@@ -88,6 +94,61 @@ export function creditFinanceWallet(
       throw new Error('Wallet credit response did not include a ledger entry id.');
     }
     return entry as AdminWalletLedgerEntryDto;
+  });
+}
+
+export function listPaymentTransactions(
+  token: string,
+  query: AdminPaymentTransactionListQuery = {},
+) {
+  return callAdminApi(token, async (api) => {
+    const rows = await api.finance.listPaymentTransactions(query);
+    return requireAdminApiList<PaymentTransactionDto>(rows, 'Payment transaction list');
+  });
+}
+
+export function getWalletAccount(token: string, accountId: string, accountType?: string) {
+  return callAdminApi(token, async (api) => {
+    const wallet = await api.finance.getWalletAccount(accountId, accountType);
+    if (!wallet?.accountId) {
+      throw new Error('Wallet account response did not include an account id.');
+    }
+    return wallet as AdminWalletAccountDto;
+  });
+}
+
+export function listWalletLedger(token: string, accountId: string) {
+  return callAdminApi(token, async (api) => {
+    const entries = await api.finance.listWalletLedger(accountId);
+    return requireAdminApiList<AdminWalletLedgerEntryDto>(entries, 'Wallet ledger');
+  });
+}
+
+export function listWebhookReceipts(token: string, provider?: string) {
+  return callAdminApi(token, async (api) => {
+    const receipts = await api.finance.listWebhookReceipts(
+      provider ? { provider } : {},
+    );
+    return requireAdminApiList<AdminWebhookReceiptDto>(receipts, 'Webhook receipt list');
+  });
+}
+
+export function getWebhookReceiptSummary(token: string, provider?: string) {
+  return callAdminApi(token, async (api) => {
+    return api.finance.getWebhookReceiptSummary(provider ? { provider } : {}) as Promise<AdminWebhookReceiptSummaryDto>;
+  });
+}
+
+export function getWebhookIdempotencyStatus(
+  token: string,
+  provider: string,
+  eventId: string,
+) {
+  return callAdminApi(token, async (api) => {
+    return api.finance.getWebhookIdempotencyStatus(
+      provider,
+      eventId,
+    ) as Promise<AdminWebhookIdempotencyStatusDto>;
   });
 }
 

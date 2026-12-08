@@ -27,6 +27,16 @@ export function listHospitalApprovals(token: string, status?: string) {
   });
 }
 
+export function getHospitalApproval(token: string, id: string) {
+  return callAdminApi(token, async (api) => {
+    const hospital = await api.hospitals.get(id);
+    if (!hospital?.id) {
+      throw new Error('Hospital detail response did not include a hospital id.');
+    }
+    return hospital;
+  });
+}
+
 export function reviewHospitalApproval(
   token: string,
   id: string,

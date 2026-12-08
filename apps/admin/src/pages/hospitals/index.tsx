@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAdminAuth, type GuardedAdminPage } from '../../modules/auth/admin-auth';
 import {
+  getHospitalApproval,
   hospitalActionsForStatus,
   listHospitalApprovals,
   reviewHospitalApproval,
@@ -46,6 +47,8 @@ const HospitalsPage: GuardedAdminPage = () => {
   const [actionError, setActionError] = useState<string>();
   const [actionNotice, setActionNotice] = useState<string>();
   const [busyId, setBusyId] = useState<string>();
+  const [detailById, setDetailById] = useState<Record<string, HospitalApprovalRecord>>({});
+  const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -88,6 +91,26 @@ const HospitalsPage: GuardedAdminPage = () => {
       setActionNotice(`${actionLabel[action]} completed for ${updated.name || updated.id}.`);
     } catch (error) {
       setActionError(messageFromUnknown(error, 'Hospital review action failed.'));
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
+  async function loadDetail(id: string) {
+    setBusyId(id);
+    setDetailErrors((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    try {
+      const detail = await authorizedRequest((token) => getHospitalApproval(token, id));
+      setDetailById((current) => ({ ...current, [id]: detail }));
+    } catch (error) {
+      setDetailErrors((current) => ({
+        ...current,
+        [id]: messageFromUnknown(error, 'Hospital detail could not be loaded.'),
+      }));
     } finally {
       setBusyId(undefined);
     }
@@ -137,6 +160,7 @@ const HospitalsPage: GuardedAdminPage = () => {
       {hospitals.map((hospital) => {
         const actions = hospitalActionsForStatus(hospital.verificationStatus);
         const busy = busyId === hospital.id;
+        const detail = detailById[hospital.id];
 
         return (
           <AdminPanel key={hospital.id} title={textOrMissing(hospital.name)}>
@@ -153,6 +177,9 @@ const HospitalsPage: GuardedAdminPage = () => {
               ]}
             />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+              <AdminButton disabled={Boolean(busyId)} onClick={() => void loadDetail(hospital.id)}>
+                {busy ? 'Working...' : 'Load detail'}
+              </AdminButton>
               {actions.length === 0 ? (
                 <span style={{ color: '#647067', fontSize: 13 }}>
                   No review transition is available from {textOrMissing(hospital.verificationStatus)}.
@@ -168,6 +195,30 @@ const HospitalsPage: GuardedAdminPage = () => {
                 </AdminButton>
               ))}
             </div>
+            {detailErrors[hospital.id] ? (
+              <AdminAlert tone="error" message={detailErrors[hospital.id]} />
+            ) : null}
+            {detail ? (
+              <div style={{ marginTop: 12 }}>
+                <AdminFacts
+                  items={[
+                    { label: 'Detail id', value: textOrMissing(detail.id) },
+                    { label: 'Name', value: textOrMissing(detail.name) },
+                    {
+                      label: 'Status',
+                      value: textOrMissing(detail.verificationStatus || detail.status),
+                    },
+                    { label: 'Address', value: textOrMissing(detail.address) },
+                    {
+                      label: 'Services',
+                      value: detail.services?.length ? detail.services.join(', ') : 'none returned',
+                    },
+                    { label: 'Created', value: formatWhen(detail.createdAt) },
+                    { label: 'Updated', value: formatWhen(detail.updatedAt) },
+                  ]}
+                />
+              </div>
+            ) : null}
           </AdminPanel>
         );
       })}

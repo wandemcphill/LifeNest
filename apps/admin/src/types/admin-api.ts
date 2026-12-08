@@ -30,6 +30,7 @@ import type {
   PaymentRefundDto,
   PaymentRefundReconciliationCaseDto,
   PaymentStatus,
+  PaymentTransactionDto,
   ReconcileRefundInputDto,
   RefundStatus,
   UnresolvedRefundsResponseDto,
@@ -37,6 +38,7 @@ import type {
   ProfessionalLicenseVerificationDto,
   ProtectedCheckoutInputDto,
   ProtectedTransactionDto as ContractProtectedTransactionDto,
+  WebhookReceiptDto,
   ProtectedTransactionEntityType,
   ProtectedTransactionQuoteDto,
   RefreshSessionDto,
@@ -90,6 +92,7 @@ export type {
   PaymentRefundDto,
   PaymentRefundReconciliationCaseDto,
   PaymentStatus,
+  PaymentTransactionDto,
   ReconcileRefundInputDto,
   RefundStatus,
   UnresolvedRefundsResponseDto,
@@ -97,6 +100,7 @@ export type {
   ProfessionalLicenseVerificationDto,
   ProtectedCheckoutInputDto,
   ProtectedTransactionEntityType,
+  WebhookReceiptDto,
   ProtectedTransactionQuoteDto,
   RefreshSessionDto,
   RefreshTokenDto,
@@ -696,6 +700,66 @@ export interface AdminWalletLedgerEntryDto {
   readonly balanceAfter?: number;
   readonly createdAt?: string;
   readonly [key: string]: unknown;
+}
+
+export interface AdminWalletAccountDto {
+  readonly accountId: string;
+  readonly accountType?: string;
+  readonly availableBalance?: number;
+  readonly pendingBalance?: number;
+  readonly currency?: string;
+  readonly ledger?: ReadonlyArray<AdminWalletLedgerEntryDto>;
+  readonly [key: string]: unknown;
+}
+
+export interface AdminPaymentTransactionListQuery extends AdminQueryParams {
+  readonly provider?: PaymentProvider | string;
+  readonly status?: PaymentStatus | string;
+  readonly from?: string;
+  readonly to?: string;
+}
+
+export interface AdminWebhookReceiptDto extends WebhookReceiptDto {
+  readonly processingStatus?: string;
+  readonly receivedCount?: number;
+  readonly duplicateCount?: number;
+  readonly processingAttempts?: number;
+  readonly lastReceivedAt?: string;
+  readonly transactionReference?: string;
+  readonly providerEvent?: string;
+  readonly providerStatus?: string;
+  readonly lastError?: string;
+  readonly [key: string]: unknown;
+}
+
+export interface AdminWebhookReceiptProviderSummaryDto {
+  readonly receiptCount: number;
+  readonly duplicateCount: number;
+  readonly verifiedSignatureCount: number;
+  readonly unverifiedSignatureCount: number;
+  readonly retryableCount: number;
+  readonly failedCount: number;
+}
+
+export interface AdminWebhookReceiptSummaryDto {
+  readonly generatedAt: string;
+  readonly provider?: PaymentProvider | string;
+  readonly receiptCount: number;
+  readonly duplicateCount: number;
+  readonly verifiedSignatureCount: number;
+  readonly unverifiedSignatureCount: number;
+  readonly retryableCount: number;
+  readonly failedCount: number;
+  readonly byProvider?: Readonly<Record<string, AdminWebhookReceiptProviderSummaryDto>>;
+}
+
+export interface AdminWebhookIdempotencyStatusDto {
+  readonly provider: PaymentProvider | string;
+  readonly eventId: string;
+  readonly key: string;
+  readonly processed: boolean;
+  readonly duplicateWouldBeIgnored: boolean;
+  readonly receipt?: AdminWebhookReceiptDto;
 }
 
 export interface AdminWalletPayoutHistoryEntryDto {

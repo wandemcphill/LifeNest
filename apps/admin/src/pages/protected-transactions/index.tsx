@@ -9,12 +9,25 @@ import type {
   AdminCreateDisputeEvidenceDto,
   EscrowDisputeStatus,
   EscrowFeeTierDto,
+  ProtectedTransactionDto,
   ProtectedTransactionEntityType,
   TransactionProtectionPolicyDto,
   TrustSignalSnapshotDto,
 } from '../../types/admin-api';
 import { listEscrowReconciliationReports } from '../../modules/finance/platform-revenue';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
+import {
+  AdminAlert,
+  AdminButton,
+  AdminFacts,
+  AdminField,
+  AdminPanel,
+  adminInputStyle,
+  formatAmount,
+  formatWhen,
+  messageFromUnknown,
+  textOrMissing,
+} from '../../modules/ui/admin-console';
 import {
   protectedTransactionFailureDetail,
   protectedTransactionFailureKind,
@@ -56,6 +69,10 @@ export default function ProtectedTransactionsPage() {
     Record<string, ReadonlyArray<TrustSignalSnapshotDto>>
   >({});
   const [trustSignalErrors, setTrustSignalErrors] = useState<Record<string, string>>({});
+  const [escrowLookupId, setEscrowLookupId] = useState('');
+  const [escrowDetail, setEscrowDetail] = useState<ProtectedTransactionDto>();
+  const [escrowDetailError, setEscrowDetailError] = useState<string>();
+  const [escrowDetailBusy, setEscrowDetailBusy] = useState(false);
 
   const load = useCallback(async () => {
     setReadState((current) => ({
@@ -251,29 +268,109 @@ export default function ProtectedTransactionsPage() {
     }
   }
 
+  async function lookupEscrowDetail() {
+    const id = escrowLookupId.trim();
+    if (!id) {
+      setEscrowDetailError('Enter an escrow id or payment reference.');
+      return;
+    }
+
+    setEscrowDetailBusy(true);
+    setEscrowDetailError(undefined);
+    setEscrowDetail(undefined);
+    try {
+      const detail = await authorizedRequest((token) =>
+        adminApiForToken(token).protectedTransactions.get(id),
+      );
+      if (!detail?.id) {
+        throw new Error('Escrow detail was not found.');
+      }
+      setEscrowDetail(detail);
+    } catch (caught) {
+      setEscrowDetailError(
+        messageFromUnknown(caught, 'Escrow detail could not be loaded.'),
+      );
+    } finally {
+      setEscrowDetailBusy(false);
+    }
+  }
+
   return (
-    <ProtectedTransactionMonitor
-      data={readState.data}
-      loadState={readState.status}
-      loadMessage={readState.message}
-      loadedAt={readState.loadedAt}
-      sources={readState.sources}
-      usingFallback={false}
-      signInRequired={readState.signInRequired}
-      onRetry={load}
-      onDisputeTransition={transitionDispute}
-      onRelease={releaseEscrow}
-      onCreateEvidence={createEvidence}
-      onRunTimeouts={runTimeouts}
-      timeoutNotice={timeoutNotice}
-      feeTiers={feeTiers}
-      feeTiersError={feeTiersError}
-      policies={policies}
-      policiesError={policiesError}
-      onLoadTrustSignals={loadTrustSignals}
-      trustSignalsByEscrowId={trustSignalsByEscrowId}
-      trustSignalErrors={trustSignalErrors}
-    />
+    <div>
+      <AdminPanel title="Escrow detail lookup" meta="GET /protected-transactions/:id">
+        <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(180px, 1fr) auto' }}>
+          <AdminField label="Escrow id or payment reference">
+            <input
+              value={escrowLookupId}
+              onChange={(event) => setEscrowLookupId(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminButton disabled={escrowDetailBusy} onClick={() => void lookupEscrowDetail()}>
+            {escrowDetailBusy ? 'Loading…' : 'Load escrow'}
+          </AdminButton>
+        </div>
+        {escrowDetailError ? <AdminAlert tone="error" message={escrowDetailError} /> : null}
+        {escrowDetail ? (
+          <AdminFacts
+            items={[
+              { label: 'Id', value: textOrMissing(escrowDetail.id) },
+              {
+                label: 'Protected reference',
+                value: textOrMissing(escrowDetail.protectedReference),
+              },
+              { label: 'Status', value: textOrMissing(escrowDetail.status) },
+              {
+                label: 'Protection mode',
+                value: textOrMissing(escrowDetail.protectionMode),
+              },
+              {
+                label: 'Principal',
+                value: formatAmount(escrowDetail.principalAmount, escrowDetail.currency),
+              },
+              {
+                label: 'Total payment',
+                value: formatAmount(escrowDetail.totalPaymentAmount, escrowDetail.currency),
+              },
+              { label: 'Buyer', value: textOrMissing(escrowDetail.buyerId) },
+              { label: 'Recipient', value: textOrMissing(escrowDetail.recipientId) },
+              {
+                label: 'Entity',
+                value: `${textOrMissing(escrowDetail.entityType)} · ${textOrMissing(escrowDetail.entityId)}`,
+              },
+              {
+                label: 'Payment reference',
+                value: textOrMissing(escrowDetail.paymentReference),
+              },
+              { label: 'Created', value: formatWhen(escrowDetail.createdAt) },
+              { label: 'Updated', value: formatWhen(escrowDetail.updatedAt) },
+            ]}
+          />
+        ) : null}
+      </AdminPanel>
+      <ProtectedTransactionMonitor
+        data={readState.data}
+        loadState={readState.status}
+        loadMessage={readState.message}
+        loadedAt={readState.loadedAt}
+        sources={readState.sources}
+        usingFallback={false}
+        signInRequired={readState.signInRequired}
+        onRetry={load}
+        onDisputeTransition={transitionDispute}
+        onRelease={releaseEscrow}
+        onCreateEvidence={createEvidence}
+        onRunTimeouts={runTimeouts}
+        timeoutNotice={timeoutNotice}
+        feeTiers={feeTiers}
+        feeTiersError={feeTiersError}
+        policies={policies}
+        policiesError={policiesError}
+        onLoadTrustSignals={loadTrustSignals}
+        trustSignalsByEscrowId={trustSignalsByEscrowId}
+        trustSignalErrors={trustSignalErrors}
+      />
+    </div>
   );
 }
 

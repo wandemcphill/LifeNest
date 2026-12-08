@@ -1,4 +1,9 @@
+import { adminApiForToken } from '../../lib/admin-api';
 import { resolveAdminApiBaseUrl } from '../../lib/admin-runtime-config';
+import type {
+  CreatorUploadMetadataInputDto,
+  CreatorUploadModerationSubmissionDto,
+} from '../../types/admin-api';
 
 export type ModerationCaseStatus =
   | 'open'
@@ -161,6 +166,19 @@ export async function probeModerationText(
     body: JSON.stringify({ content }),
   });
 }
+
+export async function submitCreatorUploadMetadata(
+  input: CreatorUploadMetadataInputDto,
+  options: { accessToken?: string } = {},
+) {
+  if (!options.accessToken) {
+    throw new Error('Creator upload metadata probe requires an access token.');
+  }
+
+  return adminApiForToken(options.accessToken).moderation.submitCreatorUploadMetadata(input);
+}
+
+export type { CreatorUploadMetadataInputDto, CreatorUploadModerationSubmissionDto };
 
 export async function applyModerationCaseAction(
   id: string,

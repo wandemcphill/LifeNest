@@ -22,6 +22,8 @@ import type {
   AdminVisitSafetyNoteInputDto,
   AdminVisitSafetyNoteResultDto,
   AdminVisitSafetySessionListQuery,
+  AdminPaymentTransactionListQuery,
+  AdminWalletAccountDto,
   AdminWalletCreditInputDto,
   AdminWalletLedgerEntryDto,
   AdminWalletLedgerIntegrityDto,
@@ -32,6 +34,9 @@ import type {
   AdminWalletPayoutTransitionInputDto,
   AdminWalletSettlementInputDto,
   AdminWalletSettlementResultDto,
+  AdminWebhookIdempotencyStatusDto,
+  AdminWebhookReceiptDto,
+  AdminWebhookReceiptSummaryDto,
   AdminCredentialDocumentStatusInputDto,
   AdminCredentialUploadIntentDto,
   AdminCredentialUploadIntentInputDto,
@@ -88,6 +93,7 @@ import type {
   PaymentReconciliationReportDto,
   PaymentRefundAccountingDto,
   PaymentRefundDto,
+  PaymentTransactionDto,
   InitiateRefundDto,
   ReconcileRefundInputDto,
   UnresolvedRefundsResponseDto,
@@ -1214,6 +1220,73 @@ export function createAdminFinanceApi(client = defaultAdminApiClient) {
         {
           method: 'GET',
           query,
+          retry: true,
+        },
+      );
+    },
+
+    getWalletAccount(accountId: string, accountType?: string) {
+      return client.request<AdminWalletAccountDto>(
+        pathWithParams(API_ENDPOINTS.wallets.account, { accountId }),
+        {
+          method: 'GET',
+          query: accountType ? { accountType } : {},
+          retry: true,
+        },
+      );
+    },
+
+    listWalletLedger(accountId: string) {
+      return client.request<ReadonlyArray<AdminWalletLedgerEntryDto>>(
+        pathWithParams(API_ENDPOINTS.wallets.ledger, { accountId }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+
+    listPaymentTransactions(query: AdminPaymentTransactionListQuery = {}) {
+      return client.request<ReadonlyArray<PaymentTransactionDto>>(
+        API_ENDPOINTS.payments.transactions,
+        {
+          method: 'GET',
+          query,
+          retry: true,
+        },
+      );
+    },
+
+    listWebhookReceipts(query: { provider?: string } = {}) {
+      return client.request<ReadonlyArray<AdminWebhookReceiptDto>>(
+        API_ENDPOINTS.payments.webhookReceipts,
+        {
+          method: 'GET',
+          query,
+          retry: true,
+        },
+      );
+    },
+
+    getWebhookReceiptSummary(query: { provider?: string } = {}) {
+      return client.request<AdminWebhookReceiptSummaryDto>(
+        API_ENDPOINTS.payments.webhookReceiptSummary,
+        {
+          method: 'GET',
+          query,
+          retry: true,
+        },
+      );
+    },
+
+    getWebhookIdempotencyStatus(provider: string, eventId: string) {
+      return client.request<AdminWebhookIdempotencyStatusDto>(
+        pathWithParams(API_ENDPOINTS.payments.webhookReceiptIdempotency, {
+          provider,
+          eventId,
+        }),
+        {
+          method: 'GET',
           retry: true,
         },
       );
