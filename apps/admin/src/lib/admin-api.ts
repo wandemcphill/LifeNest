@@ -943,12 +943,19 @@ export function createAdminProtectedTransactionsApi(client = defaultAdminApiClie
       );
     },
 
-    release(id: string, input: AdminReleaseProtectedTransactionDto = {}) {
+    release(id: string, input: AdminReleaseProtectedTransactionDto = {}, pin?: string) {
       return client.request<EscrowReleaseAttemptDto, AdminReleaseProtectedTransactionDto>(
         pathWithParams(API_ENDPOINTS.protectedTransactions.release, { id }),
         {
           method: 'POST',
           body: input,
+          ...(pin
+            ? {
+                headers: {
+                  'x-lifenest-pin': pin,
+                },
+              }
+            : {}),
         },
       );
     },

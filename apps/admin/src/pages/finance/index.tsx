@@ -40,6 +40,7 @@ import type {
   AdminWalletSettlementPurpose,
   AdminWalletSettlementResultDto,
   PaymentReconciliationReportDto,
+  PaymentRefundAccountingDto,
   PaymentRefundDto,
   PaymentStatus,
   UnresolvedRefundsResponseDto,
@@ -72,6 +73,7 @@ interface FinanceSnapshot {
   reconciliation: SectionResult<LedgerReconciliationRecord>;
   reports: SectionResult<PaymentReconciliationReportDto[]>;
   unresolvedRefunds: SectionResult<UnresolvedRefundsResponseDto>;
+  refunds: SectionResult<ReadonlyArray<PaymentRefundDto>>;
 }
 
 const FinancePage: GuardedAdminPage = () => {
@@ -111,6 +113,10 @@ const FinancePage: GuardedAdminPage = () => {
   const [refundReason, setRefundReason] = useState('');
   const [refundKey, setRefundKey] = useState(newRefundIdempotencyKey);
   const [refundResult, setRefundResult] = useState<PaymentRefundDto>();
+  const [lookupRefundReference, setLookupRefundReference] = useState('');
+  const [lookupAccountingReference, setLookupAccountingReference] = useState('');
+  const [refundDetail, setRefundDetail] = useState<PaymentRefundDto>();
+  const [refundAccounting, setRefundAccounting] = useState<PaymentRefundAccountingDto>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -199,6 +205,60 @@ const FinancePage: GuardedAdminPage = () => {
       await load();
     } catch (error) {
       setActionError(messageFromUnknown(error, 'Refund reconcile failed.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function onLookupRefund(event: FormEvent) {
+    event.preventDefault();
+    const refundReference = lookupRefundReference.trim();
+    if (!refundReference) {
+      setActionError('A refund reference is required before lookup.');
+      return;
+    }
+
+    setBusy('lookup-refund');
+    setActionError(undefined);
+    setRefundDetail(undefined);
+    try {
+      const detail = await authorizedRequest((token) =>
+        adminApiForToken(token).finance.getRefund(refundReference),
+      );
+      if (!detail) {
+        setActionError(`No refund was returned for ${refundReference}.`);
+        return;
+      }
+      setRefundDetail(detail);
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Refund detail could not be loaded.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function onLookupAccounting(event: FormEvent) {
+    event.preventDefault();
+    const paymentReference = lookupAccountingReference.trim();
+    if (!paymentReference) {
+      setActionError('A payment reference is required before accounting lookup.');
+      return;
+    }
+
+    setBusy('lookup-accounting');
+    setActionError(undefined);
+    setRefundAccounting(undefined);
+    try {
+      const accounting = await authorizedRequest((token) =>
+        adminApiForToken(token).finance.getRefundAccounting(paymentReference),
+      );
+      if (!accounting) {
+        setActionError(`No refund accounting was returned for ${paymentReference}.`);
+        return;
+      }
+      setRefundAccounting(accounting);
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Refund accounting could not be loaded.'));
     } finally {
       setBusy(undefined);
     }
@@ -333,6 +393,7 @@ const FinancePage: GuardedAdminPage = () => {
   const reconciliation = snapshot?.reconciliation;
   const reports = snapshot?.reports;
   const unresolved = snapshot?.unresolvedRefunds;
+  const refunds = snapshot?.refunds;
 
   return (
     <AdminPage
@@ -589,6 +650,113 @@ const FinancePage: GuardedAdminPage = () => {
       </AdminPanel>
 
       <AdminPanel
+        title="Refunds"
+        meta={refunds?.ok ? returnedLabel(refunds.data.length, 'refunds') : 'GET /payments/refunds'}
+      >
+        {loading && !refunds ? <AdminState title="Loading refunds" detail="Waiting for the refunds API." /> : null}
+        {refunds && refunds.ok === false ? <AdminAlert tone="error" message={refunds.message} /> : null}
+        {refunds?.ok && refunds.data.length === 0 ? (
+          <AdminState title="No refunds returned" detail="The refund list endpoint returned an empty list." />
+        ) : null}
+        {refunds?.ok
+          ? refunds.data.map((refund) => (
+              <div key={refund.refundReference} style={nestedCardStyle}>
+                <AdminFacts
+                  items={[
+                    { label: 'Refund', value: textOrMissing(refund.refundReference) },
+                    { label: 'Payment', value: textOrMissing(refund.paymentReference) },
+                    { label: 'Status', value: textOrMissing(refund.status) },
+                    { label: 'Amount', value: formatAmount(refund.amount, refund.currency) },
+                    { label: 'Updated', value: formatWhen(refund.updatedAt) },
+                  ]}
+                />
+              </div>
+            ))
+          : null}
+
+        <form onSubmit={(event) => void onLookupRefund(event)} style={{ ...formGridStyle, marginTop: 16 }}>
+          <AdminField label="Refund reference">
+            <input
+              value={lookupRefundReference}
+              onChange={(event) => setLookupRefundReference(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminButton disabled={busy === 'lookup-refund'} type="submit">
+            {busy === 'lookup-refund' ? 'Loading...' : 'Lookup refund'}
+          </AdminButton>
+        </form>
+        {refundDetail ? (
+          <div style={{ marginTop: 12 }}>
+            <AdminFacts
+              items={[
+                { label: 'Refund', value: textOrMissing(refundDetail.refundReference) },
+                { label: 'Payment', value: textOrMissing(refundDetail.paymentReference) },
+                { label: 'Status', value: textOrMissing(refundDetail.status) },
+                { label: 'Amount', value: formatAmount(refundDetail.amount, refundDetail.currency) },
+                { label: 'Provider', value: textOrMissing(refundDetail.provider) },
+                { label: 'Failure', value: textOrMissing(refundDetail.failureReason) },
+              ]}
+            />
+          </div>
+        ) : null}
+
+        <form onSubmit={(event) => void onLookupAccounting(event)} style={{ ...formGridStyle, marginTop: 16 }}>
+          <AdminField label="Payment reference for accounting">
+            <input
+              value={lookupAccountingReference}
+              onChange={(event) => setLookupAccountingReference(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminButton disabled={busy === 'lookup-accounting'} type="submit">
+            {busy === 'lookup-accounting' ? 'Loading...' : 'Lookup refund accounting'}
+          </AdminButton>
+        </form>
+        {refundAccounting ? (
+          <div style={{ marginTop: 12 }}>
+            <AdminFacts
+              items={[
+                { label: 'Payment', value: textOrMissing(refundAccounting.paymentReference) },
+                {
+                  label: 'Payment amount',
+                  value: formatAmount(refundAccounting.paymentAmount, refundAccounting.currency),
+                },
+                {
+                  label: 'Committed',
+                  value: formatAmount(refundAccounting.committedAmount, refundAccounting.currency),
+                },
+                {
+                  label: 'Succeeded',
+                  value: formatAmount(refundAccounting.succeededAmount, refundAccounting.currency),
+                },
+                {
+                  label: 'Pending',
+                  value: formatAmount(refundAccounting.pendingAmount, refundAccounting.currency),
+                },
+                {
+                  label: 'Remaining',
+                  value: formatAmount(refundAccounting.remainingAmount, refundAccounting.currency),
+                },
+                { label: 'Refund rows', value: String(refundAccounting.refunds.length) },
+              ]}
+            />
+            {refundAccounting.refunds.map((refund) => (
+              <div key={`accounting-${refund.refundReference}`} style={nestedCardStyle}>
+                <AdminFacts
+                  items={[
+                    { label: 'Refund', value: textOrMissing(refund.refundReference) },
+                    { label: 'Status', value: textOrMissing(refund.status) },
+                    { label: 'Amount', value: formatAmount(refund.amount, refund.currency) },
+                  ]}
+                />
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </AdminPanel>
+
+      <AdminPanel
         title="Request a refund"
         meta="POST /payments/refunds"
       >
@@ -751,15 +919,16 @@ FinancePage.requiredRoles = ['admin'];
 export default FinancePage;
 
 async function loadFinanceSnapshot(token: string, accountId?: string): Promise<FinanceSnapshot> {
-  const [payouts, integrity, reconciliation, reports, unresolvedRefunds] = await Promise.all([
+  const [payouts, integrity, reconciliation, reports, unresolvedRefunds, refunds] = await Promise.all([
     capture(() => listFinancePayouts(token, accountId)),
     capture(() => fetchLedgerIntegrity(token)),
     capture(() => fetchLedgerReconciliation(token, accountId)),
     capture(() => listPaymentReconciliationReports(token)),
     capture(() => adminApiForToken(token).finance.listUnresolvedRefunds()),
+    capture(() => adminApiForToken(token).finance.listRefunds()),
   ]);
 
-  return { payouts, integrity, reconciliation, reports, unresolvedRefunds };
+  return { payouts, integrity, reconciliation, reports, unresolvedRefunds, refunds };
 }
 
 async function capture<T>(work: () => Promise<T>): Promise<SectionResult<T>> {

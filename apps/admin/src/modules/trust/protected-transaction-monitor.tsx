@@ -1173,6 +1173,13 @@ export function TrustStatusPill({ label }: { label: string }) {
   );
 }
 
+const TERMINAL_ESCROW_STATUSES = new Set<EscrowMonitorStatus>([
+  'released',
+  'refunded',
+  'cancelled',
+  'expired',
+]);
+
 export function ProtectedTransactionMonitor({
   data,
   loadState,
@@ -1184,10 +1191,12 @@ export function ProtectedTransactionMonitor({
   onRetry,
   onAction,
   onDisputeTransition,
+  onRelease,
 }: {
   data?: ProtectedTransactionMonitorData;
   onAction?: (action: ProtectedTransactionAdminAction) => void;
   onDisputeTransition?: (disputeId: string, status: EscrowDisputeStatus) => Promise<void>;
+  onRelease?: (escrowId: string, pin: string) => Promise<void>;
 } & ProtectedTransactionMonitorStateProps) {
   const [lastAction, setLastAction] = useState<ProtectedTransactionAdminAction | undefined>();
   const [readState, setReadState] = useState<ProtectedTransactionMonitorReadState>(
@@ -1404,6 +1413,9 @@ export function ProtectedTransactionMonitor({
                   <InlineNote label="Provider view" value={row.providerVisibleStage} />
                   {row.payoutHoldReason ? <InlineNote label="Hold reason" value={row.payoutHoldReason} /> : null}
                 </div>
+                {onRelease && !TERMINAL_ESCROW_STATUSES.has(row.status) ? (
+                  <EscrowReleaseControl escrowId={row.id} onRelease={onRelease} />
+                ) : null}
                 {canAct ? (
                   <ActionRow
                     targetId={row.id}
@@ -1813,6 +1825,56 @@ const DISPUTE_STATUSES: readonly EscrowDisputeStatus[] = [
   'rejected',
   'cancelled',
 ];
+
+function EscrowReleaseControl({
+  escrowId,
+  onRelease,
+}: {
+  escrowId: string;
+  onRelease: (escrowId: string, pin: string) => Promise<void>;
+}) {
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  async function apply() {
+    if (!/^\d{4}$/.test(pin)) {
+      setError('Enter the 4-digit security PIN for this admin session.');
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      await onRelease(escrowId, pin);
+      setPin('');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'The escrow could not be released.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
+      <label style={{ display: 'grid', gap: 4, color: '#253028', fontSize: 13 }}>
+        Security PIN
+        <input
+          type="password"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={4}
+          value={pin}
+          onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))}
+          style={{ minHeight: 34, borderRadius: 6, border: '1px solid #B9C8B8', padding: '0 8px' }}
+        />
+      </label>
+      <button type="button" disabled={busy} onClick={() => void apply()}>
+        {busy ? 'Releasing...' : 'Release with admin override'}
+      </button>
+      {error ? <p style={{ margin: 0, color: '#991B1B' }}>{error}</p> : null}
+    </div>
+  );
+}
 
 function DisputeStatusControl({
   disputeId,

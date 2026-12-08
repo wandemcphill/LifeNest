@@ -141,6 +141,17 @@ export default function ProtectedTransactionsPage() {
     await load();
   }
 
+  async function releaseEscrow(escrowId: string, pin: string) {
+    await authorizedRequest((token) =>
+      adminApiForToken(token).protectedTransactions.release(
+        escrowId,
+        { method: 'admin_override' },
+        pin,
+      ),
+    );
+    await load();
+  }
+
   return (
     <ProtectedTransactionMonitor
       data={readState.data}
@@ -152,6 +163,7 @@ export default function ProtectedTransactionsPage() {
       signInRequired={readState.signInRequired}
       onRetry={load}
       onDisputeTransition={transitionDispute}
+      onRelease={releaseEscrow}
     />
   );
 }
