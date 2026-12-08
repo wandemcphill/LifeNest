@@ -67,3 +67,9 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-235 | Manual wallet credit | P1 | merged | `POST /wallets/:accountId/credits` had no admin client or finance UI. | Merged in PR 83. Finance records a ledger credit with required reference. |
 | LN-236 | Storefront my orders | P2 | merged | Mobile `listMyOrders` was unused. | Merged in PR 83. Storefront directory lists returned orders. |
 | LN-237 | Search index policy | P2 | merged | Mobile `listSearchableEntities` and `getIndexingPolicy` were unused. | Merged in PR 83. Search panel loads returned entities and policy. |
+| LN-238 | Payment transactions | P1 | merged | Admin had no client or UI for `GET /payments/transactions`. | Merged in PR 85. Finance lists returned payment transactions. |
+| LN-239 | Wallet account and ledger | P1 | merged | Admin wallet account/ledger reads were unused on finance. | Merged in PR 85. Finance looks up account and ledger by id. |
+| LN-240 | Webhook receipts | P1 | merged | Webhook receipt list, summary, and idempotency status had no admin UI. | Merged in PR 85. Finance shows receipts, summary, and idempotency lookup. |
+| LN-241 | Escrow detail | P2 | merged | `protectedTransactions.get` was unused on the escrow monitor page. | Merged in PR 85. Escrow detail lookup shows returned fields only. |
+| LN-242 | Hospital detail | P2 | merged | `hospitals.get` was unused on the hospitals page. | Merged in PR 85. Load detail shows returned hospital fields. |
+| LN-243 | Creator upload metadata | P2 | merged | `submitCreatorUploadMetadata` was unused next to moderation text probes. | Merged in PR 85. Metadata-only probe shows returned submission fields. |
