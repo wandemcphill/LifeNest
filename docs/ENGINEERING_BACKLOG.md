@@ -56,3 +56,8 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-224 | Room detail | P2 | merged | `rooms.getRoom` was unused when selecting a room. | Merged in PR 79. Room select loads `GET /rooms/:id` with replays. |
 | LN-225 | Admin trust signals | P2 | merged | `protectedTransactions.trustSignals` was unused. | Merged in PR 79. Escrow rows load signals on demand. |
 | LN-226 | Mobile ledger integrity | P2 | merged | `WalletRepository.verifyLedgerIntegrity` was unused. | Merged in PR 79. Admin dashboard shows valid/checkedAt/failures. |
+| LN-227 | Verification transitions | P1 | merged | Admin verifications used a local action map; `allowedTransitions` and `resubmit` were unused. | Merged in PR 81. Buttons come from allowed next statuses; rejected/expired can resubmit. |
+| LN-228 | Payout detail | P2 | merged | Admin `finance.getPayout` was unused. | Merged in PR 81. Finance looks up a payout by id or reference. |
+| LN-229 | Replay jobs | P2 | merged | Mobile `listReplayJobs` and `workerProcessReplay` were unused. | Merged in PR 81. Replay detail lists jobs and can process one. |
+| LN-230 | Room replays | P2 | merged | Mobile `listRoomReplays` was unused on the room screen. | Merged in PR 81. Room detail lists returned replays. |
+| LN-231 | Visit GPS log | P2 | merged | Mobile `logGps` was unused next to check-in. | Merged in PR 81. Optional lat/lng/accuracy after a visit session exists. |
