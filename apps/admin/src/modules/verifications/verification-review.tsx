@@ -1,5 +1,7 @@
 import { adminApiForToken, requireAdminApiList } from '../../lib/admin-api';
 import type {
+  AdminCredentialDocumentStatusInputDto,
+  AdminVerificationRecordDto,
   AdminVerificationSubjectTrustDto,
   VerificationStatus,
 } from '../../types/admin-api';
@@ -10,6 +12,7 @@ import {
 
 export type { VerificationRequestRecord };
 export type SubjectTrustRecord = AdminVerificationSubjectTrustDto;
+export type VerificationDetailRecord = AdminVerificationRecordDto;
 
 export async function fetchVerificationRequests(accessToken?: string) {
   if (!accessToken) {
@@ -62,4 +65,37 @@ export async function fetchAllowedTransitions(
     status.trim() as VerificationStatus,
   );
   return requireAdminApiList<VerificationStatus>(next, 'Verification transitions');
+}
+
+export async function fetchVerification(accessToken: string | undefined, id: string) {
+  if (!accessToken) {
+    throw new Error('An access token is required to load verification detail.');
+  }
+  if (!id.trim()) {
+    throw new Error('A verification id is required to load detail.');
+  }
+
+  const record = await adminApiForToken(accessToken).verification.get(id.trim());
+  if (!record?.id) {
+    throw new Error('Verification detail response did not include a verification id.');
+  }
+  return record;
+}
+
+export async function updateCredentialDocumentStatus(
+  accessToken: string | undefined,
+  documentId: string,
+  input: AdminCredentialDocumentStatusInputDto,
+) {
+  if (!accessToken) {
+    throw new Error('An access token is required to update credential document status.');
+  }
+  if (!documentId.trim()) {
+    throw new Error('A credential document id is required.');
+  }
+
+  return adminApiForToken(accessToken).verification.updateCredentialDocumentStatus(
+    documentId.trim(),
+    input,
+  );
 }

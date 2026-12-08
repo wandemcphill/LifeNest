@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   applyModerationCaseAction,
   fetchModerationCases,
+  probeModerationText,
   type ModerationCaseAction,
   type ModerationCaseRecord,
   type ModerationCaseStatus,
   type ModerationSeverity,
   type ModerationSignalRecord,
+  type ModerationTextAssessment,
+  type ModerationTextProbeKind,
 } from '../../modules/moderation/moderation.api';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
 
@@ -259,6 +262,13 @@ export default function ModerationDashboard() {
     id: string;
     action: ModerationCaseAction;
   }>();
+  const [probeContent, setProbeContent] = useState('');
+  const [probeBusy, setProbeBusy] = useState<ModerationTextProbeKind>();
+  const [probeError, setProbeError] = useState<string>();
+  const [probeResult, setProbeResult] = useState<{
+    kind: ModerationTextProbeKind;
+    assessment: ModerationTextAssessment;
+  }>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -348,6 +358,29 @@ export default function ModerationDashboard() {
     }
   }
 
+  async function handleProbe(kind: ModerationTextProbeKind) {
+    const content = probeContent.trim();
+    if (!content) {
+      setProbeError('Enter content before running a moderation probe.');
+      return;
+    }
+
+    setProbeBusy(kind);
+    setProbeError(undefined);
+    setProbeResult(undefined);
+
+    try {
+      const assessment = await authorizedRequest((token) =>
+        probeModerationText(kind, content, { accessToken: token }),
+      );
+      setProbeResult({ kind, assessment });
+    } catch (error) {
+      setProbeError(messageFromError(error));
+    } finally {
+      setProbeBusy(undefined);
+    }
+  }
+
   return (
     <div
       style={{
@@ -415,6 +448,94 @@ export default function ModerationDashboard() {
           </div>
         </div>
       </header>
+
+      <section
+        style={{
+          marginBottom: 24,
+          padding: 16,
+          border: '1px solid #DDE3DA',
+          borderRadius: 8,
+          background: 'white',
+        }}
+      >
+        <h2 style={{ marginTop: 0, fontSize: 18 }}>Text probes</h2>
+        <p style={{ marginTop: 0, color: '#637065', fontSize: 13 }}>
+          Runs analyze, medical-misinformation, or healthcare-marketplace against the content below.
+          A case id appears only when the API creates one.
+        </p>
+        <textarea
+          value={probeContent}
+          onChange={(event) => setProbeContent(event.target.value)}
+          rows={4}
+          placeholder="Paste content to probe"
+          style={{
+            width: '100%',
+            boxSizing: 'border-box',
+            padding: 12,
+            border: '1px solid #DDE3DA',
+            borderRadius: 6,
+            resize: 'vertical',
+          }}
+        />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+          {(
+            [
+              ['analyze', 'Analyze'],
+              ['medical_misinformation', 'Medical misinformation'],
+              ['healthcare_marketplace', 'Healthcare marketplace'],
+            ] as const
+          ).map(([kind, label]) => (
+            <button
+              key={kind}
+              type="button"
+              disabled={Boolean(probeBusy)}
+              onClick={() => void handleProbe(kind)}
+              style={{
+                padding: '8px 12px',
+                border: '1px solid #C9D2C6',
+                borderRadius: 6,
+                background: probeBusy === kind ? '#E8EEE6' : 'white',
+                cursor: probeBusy ? 'wait' : 'pointer',
+              }}
+            >
+              {probeBusy === kind ? `${label}…` : label}
+            </button>
+          ))}
+        </div>
+        {probeError ? <p style={{ color: '#991B1B' }}>{probeError}</p> : null}
+        {probeResult ? (
+          <div style={{ marginTop: 12, fontSize: 13, color: '#3F3F46' }}>
+            <div>
+              Probe {probeResult.kind} · severity {String(probeResult.assessment.severity)} · outcome{' '}
+              {String(probeResult.assessment.reviewOutcome)}
+            </div>
+            <div>
+              Allowed {String(probeResult.assessment.allowed)} · human review{' '}
+              {String(probeResult.assessment.humanReviewRequired)} · escalation{' '}
+              {String(probeResult.assessment.escalationStatus)}
+            </div>
+            <div>
+              Signals{' '}
+              {probeResult.assessment.signals?.length
+                ? probeResult.assessment.signals
+                    .map((signal) => signal.code || signal.message || 'signal')
+                    .join(', ')
+                : 'none returned'}
+            </div>
+            <div>
+              Case{' '}
+              {probeResult.assessment.case?.id
+                ? probeResult.assessment.case.id
+                : probeResult.assessment.caseCreated
+                  ? 'created without id'
+                  : 'none returned'}
+            </div>
+            {probeResult.assessment.publicGuidance ? (
+              <div>Guidance {probeResult.assessment.publicGuidance}</div>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
 
       <div
         style={{

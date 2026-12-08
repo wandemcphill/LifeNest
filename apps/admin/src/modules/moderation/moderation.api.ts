@@ -123,6 +123,45 @@ export async function fetchModerationCases(options: FetchModerationCasesOptions 
   });
 }
 
+export type ModerationTextProbeKind =
+  | 'analyze'
+  | 'medical_misinformation'
+  | 'healthcare_marketplace';
+
+export type ModerationTextAssessment = {
+  allowed: boolean;
+  amplificationAllowed: boolean;
+  reviewOutcome: string;
+  severity: ModerationSeverity | string;
+  signals: ModerationSignalRecord[];
+  escalationRequired: boolean;
+  escalationStatus: string;
+  humanReviewRequired: boolean;
+  safeResponseRequired: boolean;
+  caseCreated?: boolean;
+  case?: { id?: string };
+  publicGuidance?: string;
+};
+
+export async function probeModerationText(
+  kind: ModerationTextProbeKind,
+  content: string,
+  options: { accessToken?: string } = {},
+) {
+  const path =
+    kind === 'analyze'
+      ? '/moderation/analyze'
+      : kind === 'medical_misinformation'
+        ? '/moderation/medical-misinformation'
+        : '/moderation/healthcare-marketplace';
+
+  return moderationRequest<ModerationTextAssessment>(path, {
+    method: 'POST',
+    accessToken: options.accessToken,
+    body: JSON.stringify({ content }),
+  });
+}
+
 export async function applyModerationCaseAction(
   id: string,
   action: ModerationCaseAction,

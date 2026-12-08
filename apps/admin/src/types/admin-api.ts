@@ -675,6 +675,29 @@ export interface AdminWalletSettlementResultDto {
   readonly recipientEntry?: JsonObject;
 }
 
+export interface AdminWalletCreditInputDto {
+  readonly amount: number;
+  readonly reason?: string;
+  readonly reference?: string;
+  readonly idempotencyKey?: string;
+  readonly currency?: string;
+  readonly metadata?: JsonObject;
+}
+
+export interface AdminWalletLedgerEntryDto {
+  readonly id: string;
+  readonly accountId: string;
+  readonly accountType?: string;
+  readonly direction?: string;
+  readonly amount: number;
+  readonly currency?: string;
+  readonly reference?: string;
+  readonly reason?: string;
+  readonly balanceAfter?: number;
+  readonly createdAt?: string;
+  readonly [key: string]: unknown;
+}
+
 export interface AdminWalletPayoutHistoryEntryDto {
   readonly status: AdminWalletPayoutStatus | string;
   readonly at: string;

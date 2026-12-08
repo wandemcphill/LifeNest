@@ -2,6 +2,8 @@ import { requireAdminApiList } from '../../lib/admin-api';
 import type {
   AdminReconciliationReportDto,
   AdminReconciliationReportInputDto,
+  AdminWalletCreditInputDto,
+  AdminWalletLedgerEntryDto,
   AdminWalletLedgerIntegrityDto,
   AdminWalletLedgerReconciliationDto,
   AdminWalletPayoutDto,
@@ -72,6 +74,20 @@ export function settleFinancePayment(
       default:
         throw new Error(`Unsupported settlement kind: ${kind}`);
     }
+  });
+}
+
+export function creditFinanceWallet(
+  token: string,
+  accountId: string,
+  input: AdminWalletCreditInputDto,
+) {
+  return callAdminApi(token, async (api) => {
+    const entry = await api.finance.creditWallet(accountId, input);
+    if (!entry?.id) {
+      throw new Error('Wallet credit response did not include a ledger entry id.');
+    }
+    return entry as AdminWalletLedgerEntryDto;
   });
 }
 

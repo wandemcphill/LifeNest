@@ -22,6 +22,8 @@ import type {
   AdminVisitSafetyNoteInputDto,
   AdminVisitSafetyNoteResultDto,
   AdminVisitSafetySessionListQuery,
+  AdminWalletCreditInputDto,
+  AdminWalletLedgerEntryDto,
   AdminWalletLedgerIntegrityDto,
   AdminWalletLedgerReconciliationDto,
   AdminWalletLedgerReconciliationQuery,
@@ -1240,6 +1242,16 @@ export function createAdminFinanceApi(client = defaultAdminApiClient) {
     settleRoomRental(input: AdminWalletSettlementInputDto) {
       return client.request<AdminWalletSettlementResultDto, AdminWalletSettlementInputDto>(
         API_ENDPOINTS.wallets.roomRentalSettlements,
+        {
+          method: 'POST',
+          body: input,
+        },
+      );
+    },
+
+    creditWallet(accountId: string, input: AdminWalletCreditInputDto) {
+      return client.request<AdminWalletLedgerEntryDto, AdminWalletCreditInputDto>(
+        pathWithParams(API_ENDPOINTS.wallets.credits, { accountId }),
         {
           method: 'POST',
           body: input,
