@@ -117,6 +117,9 @@ class _ProtectedTransactionScreenState
   final _disputeIdController = TextEditingController();
   final _evidenceShaController = TextEditingController();
   final _evidenceTypeController = TextEditingController(text: 'document');
+  final _gpsLatitudeController = TextEditingController();
+  final _gpsLongitudeController = TextEditingController();
+  final _gpsAccuracyController = TextEditingController();
   var _mode = 'escrow_optional';
   var _preference = 'escrow';
   var _releaseMethod = 'pin';
@@ -124,6 +127,7 @@ class _ProtectedTransactionScreenState
   ProtectedTransaction? _transaction;
   EscrowReleaseChallenge? _challenge;
   VisitSafetySession? _visitSession;
+  VisitSafetyLog? _gpsLog;
   List<TrustSignal> _trustSignals = const <TrustSignal>[];
   bool _busy = false;
   String? _notice;
@@ -137,6 +141,9 @@ class _ProtectedTransactionScreenState
     _disputeIdController.dispose();
     _evidenceShaController.dispose();
     _evidenceTypeController.dispose();
+    _gpsLatitudeController.dispose();
+    _gpsLongitudeController.dispose();
+    _gpsAccuracyController.dispose();
     super.dispose();
   }
 
@@ -500,6 +507,64 @@ class _ProtectedTransactionScreenState
                   title: 'Visit ${_visitSession!.status}',
                   subtitle: _visitSession!.suspiciousReasons.join(', '),
                 ),
+                const SizedBox(height: 12),
+                _Section(
+                  title: 'Visit GPS log',
+                  icon: Icons.my_location_outlined,
+                  child: Column(
+                    children: [
+                      TextField(
+                        controller: _gpsLatitudeController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Latitude (optional)',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _gpsLongitudeController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Longitude (optional)',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _gpsAccuracyController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Accuracy meters (optional)',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy ? null : _logGps,
+                          icon: const Icon(Icons.upload_outlined),
+                          label: const Text('Log GPS event'),
+                        ),
+                      ),
+                      if (_gpsLog != null) ...[
+                        const SizedBox(height: 12),
+                        _StatusTile(
+                          icon: Icons.check_circle_outline,
+                          title: 'GPS log ${_gpsLog!.id}',
+                          subtitle:
+                              '${_gpsLog!.eventType} · ${_gpsLog!.createdAt ?? 'time not provided'}',
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ],
             ],
             if (!showCheckout &&
@@ -719,6 +784,31 @@ class _ProtectedTransactionScreenState
     });
   }
 
+  Future<void> _logGps() {
+    return _run(() async {
+      final session = _visitSession;
+      if (session == null || session.id.isEmpty) {
+        setState(() => _notice = 'Check in before logging GPS');
+        return;
+      }
+      final latitude = _optionalDouble(_gpsLatitudeController.text);
+      final longitude = _optionalDouble(_gpsLongitudeController.text);
+      final accuracyMeters = _optionalDouble(_gpsAccuracyController.text);
+      final log = await widget.repository?.logGps(
+        session.id,
+        latitude: latitude,
+        longitude: longitude,
+        accuracyMeters: accuracyMeters,
+      );
+      setState(() {
+        _gpsLog = log;
+        _notice = log == null || log.id.isEmpty
+            ? 'GPS log response did not include a log id'
+            : 'GPS log recorded: ${log.id} (${log.eventType})';
+      });
+    });
+  }
+
   Future<void> _checkIn() {
     return _run(() async {
       final providerId = _recipientController.text.trim();
@@ -770,6 +860,14 @@ class _ProtectedTransactionScreenState
             .map((signal) => TrustSignal(signal: signal, active: true))
             .toList(growable: false) ??
         const <TrustSignal>[];
+  }
+
+  double? _optionalDouble(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) {
+      return null;
+    }
+    return double.tryParse(text);
   }
 }
 

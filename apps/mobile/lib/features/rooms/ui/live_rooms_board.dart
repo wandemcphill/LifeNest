@@ -465,6 +465,7 @@ class LiveRoomPage extends StatefulWidget {
 
 class _LiveRoomPageState extends State<LiveRoomPage> {
   late Future<LiveRoom> _room = _load();
+  late Future<_Section<List<ReplayRecord>>> _roomReplays = _loadRoomReplays();
   final _message = TextEditingController();
   bool _posting = false;
   bool _requesting = false;
@@ -511,9 +512,22 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     return repository.getRoom(widget.roomId);
   }
 
+  Future<_Section<List<ReplayRecord>>> _loadRoomReplays() async {
+    final repository = widget.repository;
+    if (repository == null || widget.roomId.isEmpty) {
+      return const _Section(error: 'Room replays have no repository.');
+    }
+    try {
+      return _Section(value: await repository.listRoomReplays(widget.roomId));
+    } catch (_) {
+      return const _Section(error: 'Room replays could not be loaded.');
+    }
+  }
+
   Future<void> _reload() async {
     setState(() {
       _room = _load();
+      _roomReplays = _loadRoomReplays();
     });
   }
 
@@ -715,6 +729,54 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
                             ),
                         ],
                       ),
+              ),
+              const SizedBox(height: 16),
+              FutureBuilder<_Section<List<ReplayRecord>>>(
+                future: _roomReplays,
+                builder: (context, replaySnapshot) {
+                  if (replaySnapshot.connectionState != ConnectionState.done) {
+                    return const LifeNestSection(
+                      title: 'Room replays',
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  final section =
+                      replaySnapshot.data ??
+                      const _Section<List<ReplayRecord>>(
+                        error: 'Room replays could not be loaded.',
+                      );
+                  if (section.error != null) {
+                    return LifeNestSection(
+                      title: 'Room replays',
+                      child: LifeNestStatusMessage(
+                        title: 'Replays unavailable',
+                        body: section.error!,
+                      ),
+                    );
+                  }
+                  final replays = section.value ?? const <ReplayRecord>[];
+                  return LifeNestSection(
+                    title: 'Room replays',
+                    child: replays.isEmpty
+                        ? const LifeNestStatusMessage(
+                            title: 'No replays',
+                            body: 'This room has no replays yet.',
+                          )
+                        : Column(
+                            children: [
+                              for (final replay in replays)
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(replay.title),
+                                  subtitle: Text('${replay.status} · ${replay.id}'),
+                                  onTap: () => Navigator.of(context).pushNamed(
+                                    '/replays/${replay.id}',
+                                  ),
+                                ),
+                            ],
+                          ),
+                  );
+                },
               ),
             ],
           );
@@ -987,8 +1049,10 @@ class ReplayDetailPage extends StatefulWidget {
 
 class _ReplayDetailPageState extends State<ReplayDetailPage> {
   late Future<ReplayRecord> _replay = _load();
+  late Future<_Section<List<ReplayJob>>> _jobs = _loadJobs();
   bool _processing = false;
   bool _archiving = false;
+  bool _workerProcessing = false;
 
   Future<ReplayRecord> _load() {
     final repository = widget.repository;
@@ -998,9 +1062,27 @@ class _ReplayDetailPageState extends State<ReplayDetailPage> {
     return repository.getReplay(widget.replayId);
   }
 
+  Future<_Section<List<ReplayJob>>> _loadJobs() async {
+    final repository = widget.repository;
+    if (repository == null || widget.replayId.isEmpty) {
+      return const _Section(error: 'Replay jobs have no repository.');
+    }
+    try {
+      final jobs = await repository.listReplayJobs();
+      return _Section(
+        value: jobs
+            .where((job) => job.replayId == widget.replayId)
+            .toList(growable: false),
+      );
+    } catch (_) {
+      return const _Section(error: 'Replay jobs could not be loaded.');
+    }
+  }
+
   Future<void> _reload() async {
     setState(() {
       _replay = _load();
+      _jobs = _loadJobs();
     });
   }
 
@@ -1026,6 +1108,35 @@ class _ReplayDetailPageState extends State<ReplayDetailPage> {
       if (mounted) {
         setState(() {
           _processing = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _workerProcess() async {
+    final repository = widget.repository;
+    if (repository == null) {
+      return;
+    }
+    setState(() {
+      _workerProcessing = true;
+    });
+    try {
+      await repository.workerProcessReplay(widget.replayId);
+      await _reload();
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The replay worker process could not be started.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _workerProcessing = false;
         });
       }
     }
@@ -1099,6 +1210,53 @@ class _ReplayDetailPageState extends State<ReplayDetailPage> {
                 ),
               ),
               const SizedBox(height: 16),
+              FutureBuilder<_Section<List<ReplayJob>>>(
+                future: _jobs,
+                builder: (context, jobsSnapshot) {
+                  if (jobsSnapshot.connectionState != ConnectionState.done) {
+                    return const LifeNestSection(
+                      title: 'Replay jobs',
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  final section =
+                      jobsSnapshot.data ??
+                      const _Section<List<ReplayJob>>(
+                        error: 'Replay jobs could not be loaded.',
+                      );
+                  if (section.error != null) {
+                    return LifeNestSection(
+                      title: 'Replay jobs',
+                      child: LifeNestStatusMessage(
+                        title: 'Jobs unavailable',
+                        body: section.error!,
+                      ),
+                    );
+                  }
+                  final jobs = section.value ?? const <ReplayJob>[];
+                  return LifeNestSection(
+                    title: 'Replay jobs',
+                    child: jobs.isEmpty
+                        ? const LifeNestStatusMessage(
+                            title: 'No jobs',
+                            body:
+                                'No replay jobs were returned for this replay.',
+                          )
+                        : Column(
+                            children: [
+                              for (final job in jobs)
+                                LifeNestRecordCard(
+                                  title: '${job.status} · ${job.attempts} attempts',
+                                  detail: job.error == null || job.error!.isEmpty
+                                      ? '${job.id} · ${job.updatedAt}'
+                                      : '${job.id} · ${job.error}',
+                                ),
+                            ],
+                          ),
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
               LifeNestSection(
                 title: 'Actions',
                 child: Wrap(
@@ -1109,6 +1267,14 @@ class _ReplayDetailPageState extends State<ReplayDetailPage> {
                       onPressed: _processing ? null : _process,
                       child: Text(
                         _processing ? 'Processing...' : 'Process replay',
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: _workerProcessing ? null : _workerProcess,
+                      child: Text(
+                        _workerProcessing
+                            ? 'Worker processing...'
+                            : 'Worker process',
                       ),
                     ),
                     OutlinedButton(
