@@ -61,3 +61,9 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-229 | Replay jobs | P2 | merged | Mobile `listReplayJobs` and `workerProcessReplay` were unused. | Merged in PR 81. Replay detail lists jobs and can process one. |
 | LN-230 | Room replays | P2 | merged | Mobile `listRoomReplays` was unused on the room screen. | Merged in PR 81. Room detail lists returned replays. |
 | LN-231 | Visit GPS log | P2 | merged | Mobile `logGps` was unused next to check-in. | Merged in PR 81. Optional lat/lng/accuracy after a visit session exists. |
+| LN-232 | Verification detail | P1 | merged | Admin `verification.get` was unused. | Merged in PR 83. Load detail shows returned fields only. |
+| LN-233 | Credential document status | P2 | merged | Admin `updateCredentialDocumentStatus` was unused. | Merged in PR 83. Document status updates when detail returns document ids. |
+| LN-234 | Moderation text probes | P2 | merged | Admin analyze / medical-misinformation / healthcare-marketplace were unused. | Merged in PR 83. Text probes show returned assessment fields. |
+| LN-235 | Manual wallet credit | P1 | merged | `POST /wallets/:accountId/credits` had no admin client or finance UI. | Merged in PR 83. Finance records a ledger credit with required reference. |
+| LN-236 | Storefront my orders | P2 | merged | Mobile `listMyOrders` was unused. | Merged in PR 83. Storefront directory lists returned orders. |
+| LN-237 | Search index policy | P2 | merged | Mobile `listSearchableEntities` and `getIndexingPolicy` were unused. | Merged in PR 83. Search panel loads returned entities and policy. |
