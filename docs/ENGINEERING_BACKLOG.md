@@ -46,3 +46,8 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-214 | Admin escrow release | P1 | merged | `POST /protected-transactions/:id/release` with `admin_override` was unused. | Merged in PR 75. Monitor sends PIN via `x-lifenest-pin` and reloads. |
 | LN-215 | Verification list route | P1 | merged | Verifications page GETed POST-only `/verification/requests`. | Merged in PR 75. Page uses `GET /verification` and shows `GET /verification/expiring`. |
 | LN-216 | Refund list and accounting | P2 | merged | `listRefunds`, `getRefund`, and `getRefundAccounting` were unused. | Merged in PR 75. Finance lists refunds and looks up detail or accounting. |
+| LN-217 | Admin user sessions | P1 | merged | `listUserSessions` / `revokeUserSessions` and `GET /users` had no admin page. | Merged in PR 77. `/users` lists profiles and revokes refresh sessions. |
+| LN-218 | Admin dispute evidence | P1 | merged | `createDisputeEvidenceUploadIntent` was unused; DTO lacked required `sha256`. | Merged in PR 77. Dispute rows create an upload intent only. |
+| LN-219 | Mobile dispute evidence | P1 | merged | Mobile repository method was unused on the dispute surface. | Merged in PR 77. Screen requires dispute id and SHA-256. |
+| LN-220 | Escrow timeout run | P2 | merged | `POST /protected-transactions/timeouts/run` client method was unused. | Merged in PR 77. Monitor reports expired and auto-released counts. |
+| LN-221 | No-checkout detection | P2 | merged | `POST /visit-safety/no-checkout/run` had no admin control. | Merged in PR 77. Escalations runs detection and reloads sessions. |
