@@ -51,3 +51,8 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-219 | Mobile dispute evidence | P1 | merged | Mobile repository method was unused on the dispute surface. | Merged in PR 77. Screen requires dispute id and SHA-256. |
 | LN-220 | Escrow timeout run | P2 | merged | `POST /protected-transactions/timeouts/run` client method was unused. | Merged in PR 77. Monitor reports expired and auto-released counts. |
 | LN-221 | No-checkout detection | P2 | merged | `POST /visit-safety/no-checkout/run` had no admin control. | Merged in PR 77. Escalations runs detection and reloads sessions. |
+| LN-222 | Verification subject trust | P1 | merged | `GET /verification/subjects/:subjectType/:subjectId/trust` was unused on the verifications page. | Merged in PR 79. Per-row Load trust shows returned fields only. |
+| LN-223 | Fee tiers and policies | P2 | merged | `listFeeTiers` and `listPolicies` were unused. | Merged in PR 79. Read-only panels on protected transactions. |
+| LN-224 | Room detail | P2 | merged | `rooms.getRoom` was unused when selecting a room. | Merged in PR 79. Room select loads `GET /rooms/:id` with replays. |
+| LN-225 | Admin trust signals | P2 | merged | `protectedTransactions.trustSignals` was unused. | Merged in PR 79. Escrow rows load signals on demand. |
+| LN-226 | Mobile ledger integrity | P2 | merged | `WalletRepository.verifyLedgerIntegrity` was unused. | Merged in PR 79. Admin dashboard shows valid/checkedAt/failures. |
