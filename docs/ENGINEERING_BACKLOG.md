@@ -1,6 +1,6 @@
 # LifeNest engineering backlog
 
-Updated: 2026-12-07. Canonical tree: `LN-nextgen`.
+Updated: 2026-12-08. Canonical tree: `LN-nextgen`.
 
 Status values: uninvestigated, confirmed, in progress, tested, merged, blocked, deferred.
 
@@ -43,3 +43,6 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-211 | Verification review actions | P2 | merged | Admin verifications only approved or rejected. Suspend, revoke, and expire exist on the API. | Merged in PR 72. Buttons follow the allowed status transitions. |
 | LN-212 | Admin audit log | P2 | merged | `GET /audit` is admin-only and had no page. | Merged in PR 72. Audit page lists returned events or an empty state. |
 | LN-213 | Escrow dispute transitions | P2 | merged | Dispute rows had no call to `POST /protected-transactions/disputes/:id/transitions`. | On main at c7c4a23. The monitor sends a chosen recorded status and reloads. |
+| LN-214 | Admin escrow release | P1 | merged | `POST /protected-transactions/:id/release` with `admin_override` was unused. | Merged in PR 75. Monitor sends PIN via `x-lifenest-pin` and reloads. |
+| LN-215 | Verification list route | P1 | merged | Verifications page GETed POST-only `/verification/requests`. | Merged in PR 75. Page uses `GET /verification` and shows `GET /verification/expiring`. |
+| LN-216 | Refund list and accounting | P2 | merged | `listRefunds`, `getRefund`, and `getRefundAccounting` were unused. | Merged in PR 75. Finance lists refunds and looks up detail or accounting. |
