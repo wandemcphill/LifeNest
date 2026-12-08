@@ -27,6 +27,10 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
   late HealthVaultView _view;
   late HealthVaultSnapshot _snapshot;
   Future<HealthVaultSnapshot>? _snapshotFuture;
+  HealthVaultPolicyBundle? _policyBundle;
+  String? _policyError;
+  String? _createError;
+  bool _createBusy = false;
 
   @override
   void initState() {
@@ -34,6 +38,7 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
     _view = HealthVaultView.saved;
     _snapshot = _startingSnapshot();
     _snapshotFuture = _loadSnapshot();
+    _loadPolicy();
   }
 
   @override
@@ -44,6 +49,7 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
         oldWidget.initialSnapshot != widget.initialSnapshot) {
       _snapshot = _startingSnapshot();
       _snapshotFuture = _loadSnapshot();
+      _loadPolicy();
     }
   }
 
@@ -58,6 +64,30 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
     );
   }
 
+  Future<void> _loadPolicy() async {
+    final repository = widget.repository;
+    if (repository == null) {
+      _policyBundle = null;
+      _policyError = null;
+      return;
+    }
+
+    try {
+      final policy = await repository.fetchPolicy();
+      if (!mounted) return;
+      setState(() {
+        _policyBundle = policy;
+        _policyError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _policyBundle = null;
+        _policyError = error.toString();
+      });
+    }
+  }
+
   HealthVaultSnapshot _startingSnapshot() {
     return widget.initialSnapshot ??
         (widget.repository == null
@@ -69,6 +99,307 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
     return widget.repository != null &&
         widget.initialSnapshot == null &&
         snapshot.isOfflineFallback;
+  }
+
+  Future<void> _refreshAfterCreate() async {
+    final repository = widget.repository;
+    if (repository == null) return;
+    final refreshed = await repository.fetchSnapshot();
+    if (!mounted) return;
+    setState(() {
+      _snapshot = refreshed;
+      _snapshotFuture = Future<HealthVaultSnapshot>.value(refreshed);
+      _createError = null;
+    });
+  }
+
+  Future<void> _createSavedReel() async {
+    final repository = widget.repository;
+    if (repository == null || _createBusy) return;
+    final values = await _promptMetadataFields(
+      title: 'Save reel metadata',
+      fields: const [
+        _VaultFormField(keyName: 'reelId', label: 'Reel id'),
+        _VaultFormField(keyName: 'title', label: 'Title'),
+        _VaultFormField(keyName: 'creatorName', label: 'Creator name'),
+        _VaultFormField(keyName: 'district', label: 'District', initial: 'vively'),
+        _VaultFormField(keyName: 'tags', label: 'Tags (comma-separated)'),
+      ],
+    );
+    if (values == null) return;
+    final reelId = values['reelId']?.trim() ?? '';
+    final title = values['title']?.trim() ?? '';
+    final creatorName = values['creatorName']?.trim() ?? '';
+    if (reelId.isEmpty || title.isEmpty || creatorName.isEmpty) {
+      setState(() => _createError = 'Reel id, title, and creator name are required.');
+      return;
+    }
+    setState(() {
+      _createBusy = true;
+      _createError = null;
+    });
+    try {
+      await repository.saveReel(
+        CreateSavedReelInput(
+          reelId: reelId,
+          title: title,
+          creatorName: creatorName,
+          district: values['district']?.trim().isNotEmpty == true
+              ? values['district']!.trim()
+              : 'vively',
+          tags: _splitCsv(values['tags']),
+        ),
+      );
+      await _refreshAfterCreate();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _createError = error.toString());
+    } finally {
+      if (mounted) setState(() => _createBusy = false);
+    }
+  }
+
+  Future<void> _createAiExplanation() async {
+    final repository = widget.repository;
+    if (repository == null || _createBusy) return;
+    final values = await _promptMetadataFields(
+      title: 'Save AI explanation metadata',
+      fields: const [
+        _VaultFormField(keyName: 'promptSummary', label: 'Prompt summary'),
+        _VaultFormField(
+          keyName: 'explanationSummary',
+          label: 'Explanation summary',
+        ),
+        _VaultFormField(
+          keyName: 'confidenceLabel',
+          label: 'Confidence label',
+          initial: 'low',
+        ),
+        _VaultFormField(
+          keyName: 'sourceType',
+          label: 'Source type',
+          initial: 'general',
+        ),
+        _VaultFormField(keyName: 'sourceId', label: 'Source id (optional)'),
+        _VaultFormField(keyName: 'tags', label: 'Tags (comma-separated)'),
+      ],
+    );
+    if (values == null) return;
+    final promptSummary = values['promptSummary']?.trim() ?? '';
+    final explanationSummary = values['explanationSummary']?.trim() ?? '';
+    if (promptSummary.isEmpty || explanationSummary.isEmpty) {
+      setState(
+        () => _createError = 'Prompt summary and explanation summary are required.',
+      );
+      return;
+    }
+    setState(() {
+      _createBusy = true;
+      _createError = null;
+    });
+    try {
+      await repository.saveAiExplanation(
+        CreateSavedAiExplanationInput(
+          promptSummary: promptSummary,
+          explanationSummary: explanationSummary,
+          confidenceLabel: values['confidenceLabel']?.trim().isNotEmpty == true
+              ? values['confidenceLabel']!.trim()
+              : 'low',
+          sourceType: values['sourceType']?.trim().isNotEmpty == true
+              ? values['sourceType']!.trim()
+              : 'general',
+          sourceId: values['sourceId']?.trim().isNotEmpty == true
+              ? values['sourceId']!.trim()
+              : null,
+          tags: _splitCsv(values['tags']),
+        ),
+      );
+      await _refreshAfterCreate();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _createError = error.toString());
+    } finally {
+      if (mounted) setState(() => _createBusy = false);
+    }
+  }
+
+  Future<void> _createReportMetadata() async {
+    final repository = widget.repository;
+    if (repository == null || _createBusy) return;
+    final values = await _promptMetadataFields(
+      title: 'Add report metadata',
+      fields: const [
+        _VaultFormField(keyName: 'displayName', label: 'Display name'),
+        _VaultFormField(keyName: 'reportKind', label: 'Report kind', initial: 'other'),
+        _VaultFormField(keyName: 'fileName', label: 'File name'),
+        _VaultFormField(
+          keyName: 'mimeType',
+          label: 'MIME type',
+          initial: 'application/pdf',
+        ),
+        _VaultFormField(
+          keyName: 'fileSizeBytes',
+          label: 'File size bytes',
+          initial: '0',
+        ),
+        _VaultFormField(keyName: 'issuerName', label: 'Issuer name (optional)'),
+        _VaultFormField(
+          keyName: 'documentDate',
+          label: 'Document date (optional)',
+        ),
+      ],
+    );
+    if (values == null) return;
+    final displayName = values['displayName']?.trim() ?? '';
+    final fileName = values['fileName']?.trim() ?? '';
+    if (displayName.isEmpty || fileName.isEmpty) {
+      setState(() => _createError = 'Display name and file name are required.');
+      return;
+    }
+    setState(() {
+      _createBusy = true;
+      _createError = null;
+    });
+    try {
+      await repository.addReportMetadata(
+        CreateReportMetadataInput(
+          displayName: displayName,
+          fileName: fileName,
+          mimeType: values['mimeType']?.trim().isNotEmpty == true
+              ? values['mimeType']!.trim()
+              : 'application/pdf',
+          fileSizeBytes: int.tryParse(values['fileSizeBytes']?.trim() ?? '') ?? 0,
+          reportKind: values['reportKind']?.trim().isNotEmpty == true
+              ? values['reportKind']!.trim()
+              : 'other',
+          issuerName: values['issuerName']?.trim().isNotEmpty == true
+              ? values['issuerName']!.trim()
+              : null,
+          documentDate: values['documentDate']?.trim().isNotEmpty == true
+              ? values['documentDate']!.trim()
+              : null,
+        ),
+      );
+      await _refreshAfterCreate();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _createError = error.toString());
+    } finally {
+      if (mounted) setState(() => _createBusy = false);
+    }
+  }
+
+  Future<void> _createMilestone() async {
+    final repository = widget.repository;
+    if (repository == null || _createBusy) return;
+    final values = await _promptMetadataFields(
+      title: 'Add milestone',
+      fields: const [
+        _VaultFormField(keyName: 'title', label: 'Title'),
+        _VaultFormField(keyName: 'category', label: 'Category', initial: 'other'),
+        _VaultFormField(keyName: 'status', label: 'Status', initial: 'planned'),
+        _VaultFormField(keyName: 'occurredAt', label: 'Occurred at (optional)'),
+        _VaultFormField(keyName: 'dueAt', label: 'Due at (optional)'),
+        _VaultFormField(keyName: 'noteSummary', label: 'Note summary (optional)'),
+      ],
+    );
+    if (values == null) return;
+    final title = values['title']?.trim() ?? '';
+    if (title.isEmpty) {
+      setState(() => _createError = 'Milestone title is required.');
+      return;
+    }
+    setState(() {
+      _createBusy = true;
+      _createError = null;
+    });
+    try {
+      await repository.addMilestone(
+        CreateMilestoneInput(
+          title: title,
+          category: values['category']?.trim().isNotEmpty == true
+              ? values['category']!.trim()
+              : 'other',
+          status: values['status']?.trim().isNotEmpty == true
+              ? values['status']!.trim()
+              : 'planned',
+          occurredAt: values['occurredAt']?.trim().isNotEmpty == true
+              ? values['occurredAt']!.trim()
+              : null,
+          dueAt: values['dueAt']?.trim().isNotEmpty == true
+              ? values['dueAt']!.trim()
+              : null,
+          noteSummary: values['noteSummary']?.trim().isNotEmpty == true
+              ? values['noteSummary']!.trim()
+              : null,
+        ),
+      );
+      await _refreshAfterCreate();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _createError = error.toString());
+    } finally {
+      if (mounted) setState(() => _createBusy = false);
+    }
+  }
+
+  Future<Map<String, String>?> _promptMetadataFields({
+    required String title,
+    required List<_VaultFormField> fields,
+  }) async {
+    final controllers = <String, TextEditingController>{
+      for (final field in fields)
+        field.keyName: TextEditingController(text: field.initial ?? ''),
+    };
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final field in fields) ...[
+                  TextField(
+                    controller: controllers[field.keyName],
+                    decoration: InputDecoration(labelText: field.label),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(context).pop({
+                  for (final entry in controllers.entries)
+                    entry.key: entry.value.text,
+                });
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
+    return result;
+  }
+
+  List<String> _splitCsv(String? raw) {
+    return (raw ?? '')
+        .split(',')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toList(growable: false);
   }
 
   Future<void> _deleteEntry(HealthVaultView view, String id) async {
@@ -180,6 +511,15 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
                   ),
                   const SizedBox(height: 16),
                 ],
+                if (widget.repository != null) ...[
+                  _PolicyPanel(
+                    bundle: _policyBundle,
+                    error: _policyError,
+                    loading: _policyBundle == null && _policyError == null,
+                    onRetry: _loadPolicy,
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 _SafetyBanner(snapshot: snapshot),
                 const SizedBox(height: 16),
                 _VaultSafeguards(snapshot: snapshot),
@@ -191,18 +531,157 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
                   onSelected: (view) => setState(() => _view = view),
                 ),
                 const SizedBox(height: 16),
+                if (_createError != null) ...[
+                  LifeNestStatusMessage(
+                    title: 'Health Vault create failed',
+                    body: _createError!,
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 _SelectedVaultSection(
                   view: _view,
                   snapshot: snapshot,
+                  createBusy: _createBusy,
                   onInterpretReport: widget.onInterpretReport,
                   onDelete: widget.repository == null
                       ? null
                       : (id) => _deleteEntry(_view, id),
+                  onCreate: widget.repository == null
+                      ? null
+                      : () {
+                          switch (_view) {
+                            case HealthVaultView.saved:
+                              return _createSavedReel();
+                            case HealthVaultView.ai:
+                              return _createAiExplanation();
+                            case HealthVaultView.reports:
+                              return _createReportMetadata();
+                            case HealthVaultView.milestones:
+                              return _createMilestone();
+                          }
+                        },
                 ),
               ],
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+class _VaultFormField {
+  const _VaultFormField({
+    required this.keyName,
+    required this.label,
+    this.initial,
+  });
+
+  final String keyName;
+  final String label;
+  final String? initial;
+}
+
+class _PolicyPanel extends StatelessWidget {
+  const _PolicyPanel({
+    required this.bundle,
+    required this.error,
+    required this.loading,
+    required this.onRetry,
+  });
+
+  final HealthVaultPolicyBundle? bundle;
+  final String? error;
+  final bool loading;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final policy = bundle?.policy;
+    final safety = bundle?.safety;
+
+    return LifeNestSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.policy_outlined, color: Color(0xFF18181B)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Vault policy',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              TextButton(onPressed: onRetry, child: const Text('Reload')),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (loading)
+            Text(
+              'Loading policy from the Health Vault API…',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: const Color(0xFF52525B),
+              ),
+            )
+          else if (error != null)
+            Text(
+              error!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: const Color(0xFF991B1B),
+              ),
+            )
+          else if (policy != null && safety != null) ...[
+            Text(
+              'Classification ${policy.classification} · visibility ${policy.visibilityLabel} · persistence ${policy.persistence}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: const Color(0xFF52525B),
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              [
+                policy.fileBodiesStored
+                    ? 'File bodies may be stored'
+                    : 'File bodies excluded',
+                policy.extractedReportValuesStored
+                    ? 'Extracted values may be stored'
+                    : 'Extracted values excluded',
+                policy.diagnosticUseAllowed
+                    ? 'Diagnostic use allowed by policy'
+                    : 'Non-diagnostic only',
+                policy.sharingRequiresExplicitConsent
+                    ? 'Sharing requires consent'
+                    : 'Sharing consent not required',
+              ].join(' · '),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: const Color(0xFF52525B),
+                height: 1.35,
+              ),
+            ),
+            if (safety.professionalEscalationCopy.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                safety.professionalEscalationCopy,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: const Color(0xFF52525B),
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ] else
+            Text(
+              'No policy was returned.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: const Color(0xFF52525B),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -571,14 +1050,18 @@ class _VaultViewSelector extends StatelessWidget {
 class _SelectedVaultSection extends StatelessWidget {
   final HealthVaultView view;
   final HealthVaultSnapshot snapshot;
+  final bool createBusy;
   final ValueChanged<String>? onInterpretReport;
   final Future<void> Function(String id)? onDelete;
+  final Future<void> Function()? onCreate;
 
   const _SelectedVaultSection({
     required this.view,
     required this.snapshot,
+    this.createBusy = false,
     this.onInterpretReport,
     this.onDelete,
+    this.onCreate,
   });
 
   @override
@@ -587,19 +1070,27 @@ class _SelectedVaultSection extends StatelessWidget {
       HealthVaultView.saved => _SavedReelsSection(
         items: snapshot.savedReels,
         onDelete: onDelete,
+        onCreate: onCreate,
+        createBusy: createBusy,
       ),
       HealthVaultView.ai => _AiExplanationSection(
         items: snapshot.savedAiExplanations,
         onDelete: onDelete,
+        onCreate: onCreate,
+        createBusy: createBusy,
       ),
       HealthVaultView.reports => _ReportsSection(
         items: snapshot.reportMetadataEntries,
         onInterpretReport: onInterpretReport,
         onDelete: onDelete,
+        onCreate: onCreate,
+        createBusy: createBusy,
       ),
       HealthVaultView.milestones => _MilestonesSection(
         items: snapshot.milestones,
         onDelete: onDelete,
+        onCreate: onCreate,
+        createBusy: createBusy,
       ),
     };
   }
@@ -608,18 +1099,29 @@ class _SelectedVaultSection extends StatelessWidget {
 class _SavedReelsSection extends StatelessWidget {
   final List<HealthVaultSavedReel> items;
   final Future<void> Function(String id)? onDelete;
+  final Future<void> Function()? onCreate;
+  final bool createBusy;
 
-  const _SavedReelsSection({required this.items, this.onDelete});
+  const _SavedReelsSection({
+    required this.items,
+    this.onDelete,
+    this.onCreate,
+    this.createBusy = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return _VaultSection(
       icon: Icons.bookmark_added_outlined,
       title: 'Saved Reels',
-      action: const LifeNestButton(
-        label: 'Save reel',
+      action: LifeNestButton(
+        label: createBusy ? 'Saving…' : 'Save reel',
         icon: Icons.add_rounded,
-        onPressed: null,
+        onPressed: createBusy || onCreate == null
+            ? null
+            : () {
+                onCreate!();
+              },
         tone: LifeNestButtonTone.quiet,
       ),
       empty: const LifeNestStatePanel.empty(
@@ -659,18 +1161,29 @@ class _SavedReelsSection extends StatelessWidget {
 class _AiExplanationSection extends StatelessWidget {
   final List<HealthVaultSavedAiExplanation> items;
   final Future<void> Function(String id)? onDelete;
+  final Future<void> Function()? onCreate;
+  final bool createBusy;
 
-  const _AiExplanationSection({required this.items, this.onDelete});
+  const _AiExplanationSection({
+    required this.items,
+    this.onDelete,
+    this.onCreate,
+    this.createBusy = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return _VaultSection(
       icon: Icons.psychology_alt_outlined,
       title: 'Saved AI Explanations',
-      action: const LifeNestButton(
-        label: 'Save summary',
+      action: LifeNestButton(
+        label: createBusy ? 'Saving…' : 'Save summary',
         icon: Icons.add_rounded,
-        onPressed: null,
+        onPressed: createBusy || onCreate == null
+            ? null
+            : () {
+                onCreate!();
+              },
         tone: LifeNestButtonTone.quiet,
       ),
       empty: const LifeNestStatePanel.empty(
@@ -709,11 +1222,15 @@ class _ReportsSection extends StatelessWidget {
   final List<HealthVaultReportMetadataEntry> items;
   final ValueChanged<String>? onInterpretReport;
   final Future<void> Function(String id)? onDelete;
+  final Future<void> Function()? onCreate;
+  final bool createBusy;
 
   const _ReportsSection({
     required this.items,
     this.onInterpretReport,
     this.onDelete,
+    this.onCreate,
+    this.createBusy = false,
   });
 
   @override
@@ -721,10 +1238,14 @@ class _ReportsSection extends StatelessWidget {
     return _VaultSection(
       icon: Icons.description_outlined,
       title: 'Uploaded Report Metadata',
-      action: const LifeNestButton(
-        label: 'Add metadata',
+      action: LifeNestButton(
+        label: createBusy ? 'Saving…' : 'Add metadata',
         icon: Icons.upload_file_outlined,
-        onPressed: null,
+        onPressed: createBusy || onCreate == null
+            ? null
+            : () {
+                onCreate!();
+              },
         tone: LifeNestButtonTone.quiet,
       ),
       empty: const LifeNestStatePanel.empty(
@@ -823,18 +1344,29 @@ class _ReportMetadataCard extends StatelessWidget {
 class _MilestonesSection extends StatelessWidget {
   final List<HealthVaultMilestone> items;
   final Future<void> Function(String id)? onDelete;
+  final Future<void> Function()? onCreate;
+  final bool createBusy;
 
-  const _MilestonesSection({required this.items, this.onDelete});
+  const _MilestonesSection({
+    required this.items,
+    this.onDelete,
+    this.onCreate,
+    this.createBusy = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return _VaultSection(
       icon: Icons.flag_outlined,
       title: 'Milestones',
-      action: const LifeNestButton(
-        label: 'Add milestone',
+      action: LifeNestButton(
+        label: createBusy ? 'Saving…' : 'Add milestone',
         icon: Icons.add_rounded,
-        onPressed: null,
+        onPressed: createBusy || onCreate == null
+            ? null
+            : () {
+                onCreate!();
+              },
         tone: LifeNestButtonTone.quiet,
       ),
       empty: const LifeNestStatePanel.empty(

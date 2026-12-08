@@ -128,6 +128,8 @@ class _ProtectedTransactionScreenState
   EscrowReleaseChallenge? _challenge;
   VisitSafetySession? _visitSession;
   VisitSafetyLog? _gpsLog;
+  List<VisitSafetyLog> _visitLogs = const <VisitSafetyLog>[];
+  String? _visitLogsError;
   List<TrustSignal> _trustSignals = const <TrustSignal>[];
   bool _busy = false;
   String? _notice;
@@ -562,6 +564,47 @@ class _ProtectedTransactionScreenState
                               '${_gpsLog!.eventType} · ${_gpsLog!.createdAt ?? 'time not provided'}',
                         ),
                       ],
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy ? null : _loadVisitLogs,
+                          icon: const Icon(Icons.list_alt_outlined),
+                          label: const Text('Load logs'),
+                        ),
+                      ),
+                      if (_visitLogsError != null) ...[
+                        const SizedBox(height: 12),
+                        _StatusTile(
+                          icon: Icons.error_outline,
+                          title: 'Visit logs unavailable',
+                          subtitle: _visitLogsError!,
+                        ),
+                      ],
+                      if (_visitLogs.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        for (final log in _visitLogs)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _StatusTile(
+                              icon: Icons.timeline_outlined,
+                              title: log.eventType.isEmpty
+                                  ? (log.id.isEmpty ? 'Log' : log.id)
+                                  : log.eventType,
+                              subtitle: [
+                                if (log.createdAt != null &&
+                                    log.createdAt!.isNotEmpty)
+                                  log.createdAt!,
+                                if (log.latitude != null &&
+                                    log.longitude != null)
+                                  '${log.latitude}, ${log.longitude}',
+                                if (log.accuracyMeters != null)
+                                  '±${log.accuracyMeters}m',
+                                if (log.id.isNotEmpty) log.id,
+                              ].where((part) => part.isNotEmpty).join(' · '),
+                            ),
+                          ),
+                      ],
                     ],
                   ),
                 ),
@@ -806,6 +849,38 @@ class _ProtectedTransactionScreenState
             ? 'GPS log response did not include a log id'
             : 'GPS log recorded: ${log.id} (${log.eventType})';
       });
+    });
+  }
+
+  Future<void> _loadVisitLogs() {
+    return _run(() async {
+      final session = _visitSession;
+      if (session == null || session.id.isEmpty) {
+        setState(() {
+          _visitLogsError = 'Check in before loading visit logs.';
+          _visitLogs = const <VisitSafetyLog>[];
+          _notice = 'Check in before loading visit logs';
+        });
+        return;
+      }
+      try {
+        final logs =
+            await widget.repository?.visitSafetyLogs(session.id) ??
+            const <VisitSafetyLog>[];
+        setState(() {
+          _visitLogs = logs;
+          _visitLogsError = null;
+          _notice = logs.isEmpty
+              ? 'No visit logs were returned for this session'
+              : 'Loaded ${logs.length} visit log${logs.length == 1 ? '' : 's'}';
+        });
+      } catch (error) {
+        setState(() {
+          _visitLogs = const <VisitSafetyLog>[];
+          _visitLogsError = error.toString();
+          _notice = 'Visit logs could not be loaded';
+        });
+      }
     });
   }
 
