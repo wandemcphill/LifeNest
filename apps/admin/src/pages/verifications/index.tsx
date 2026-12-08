@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminApiForToken } from '../../lib/admin-api';
 import {
+  fetchAllowedTransitions,
   fetchExpiringVerifications,
   fetchSubjectTrust,
   fetchVerificationRequests,
@@ -15,6 +16,10 @@ export default function VerificationsPage() {
   const [expiring, setExpiring] = useState<VerificationRequestRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [expiringError, setExpiringError] = useState<string | null>(null);
+  const [transitionsByStatus, setTransitionsByStatus] = useState<
+    Record<string, readonly VerificationAction[]>
+  >({});
+  const [transitionsError, setTransitionsError] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [trustByRecordId, setTrustByRecordId] = useState<Record<string, SubjectTrustRecord>>({});
   const [trustErrors, setTrustErrors] = useState<Record<string, string>>({});
@@ -33,12 +38,38 @@ export default function VerificationsPage() {
         nextExpiringError =
           reason instanceof Error ? reason.message : 'Expiring verifications could not be loaded.';
       }
-      return { next, nextExpiring, nextExpiringError };
+
+      const statuses = Array.from(
+        new Set(next.map((record) => record.status).filter((status) => status.trim().length > 0)),
+      );
+      const nextTransitions: Record<string, readonly VerificationAction[]> = {};
+      let nextTransitionsError: string | null = null;
+      for (const status of statuses) {
+        try {
+          const allowed = await fetchAllowedTransitions(token, status);
+          nextTransitions[status] = actionsFromAllowedTransitions(status, allowed);
+        } catch (reason: unknown) {
+          nextTransitionsError =
+            reason instanceof Error
+              ? reason.message
+              : 'Allowed verification transitions could not be loaded.';
+        }
+      }
+
+      return {
+        next,
+        nextExpiring,
+        nextExpiringError,
+        nextTransitions,
+        nextTransitionsError,
+      };
     })
-      .then(({ next, nextExpiring, nextExpiringError }) => {
+      .then(({ next, nextExpiring, nextExpiringError, nextTransitions, nextTransitionsError }) => {
         setRecords(next);
         setExpiring(nextExpiring);
         setExpiringError(nextExpiringError);
+        setTransitionsByStatus(nextTransitions);
+        setTransitionsError(nextTransitionsError);
         setError(null);
       })
       .catch((reason: unknown) => {
@@ -76,6 +107,8 @@ export default function VerificationsPage() {
             return verification.revoke(id);
           case 'expire':
             return verification.expire(id);
+          case 'resubmit':
+            return verification.resubmit(id);
         }
       });
       await load();
@@ -116,16 +149,18 @@ export default function VerificationsPage() {
       <h1 style={{ marginTop: 0 }}>Verifications</h1>
       {loading ? <p>Loading verification requests.</p> : null}
       {error ? <p>{error}</p> : null}
+      {transitionsError ? <p>{transitionsError}</p> : null}
       {!loading && !error && records.length === 0 ? <p>No verification requests.</p> : null}
       <ul>
         {records.map((record) => {
           const trust = trustByRecordId[record.id];
+          const actions = transitionsByStatus[record.status] ?? [];
           return (
             <li key={record.id} style={{ marginBottom: 12 }}>
               <div>
                 {record.id} · {record.subjectType} {record.subjectId} · {record.status}
               </div>
-              {actionsForStatus(record.status).map((action) => (
+              {actions.map((action) => (
                 <button
                   key={action}
                   type="button"
@@ -195,7 +230,14 @@ export default function VerificationsPage() {
   );
 }
 
-type VerificationAction = 'review' | 'approve' | 'reject' | 'suspend' | 'revoke' | 'expire';
+type VerificationAction =
+  | 'review'
+  | 'approve'
+  | 'reject'
+  | 'suspend'
+  | 'revoke'
+  | 'expire'
+  | 'resubmit';
 
 const actionLabel: Record<VerificationAction, string> = {
   review: 'Start review',
@@ -204,16 +246,45 @@ const actionLabel: Record<VerificationAction, string> = {
   suspend: 'Suspend',
   revoke: 'Revoke',
   expire: 'Expire',
+  resubmit: 'Resubmit',
 };
 
-const actionsByStatus: Record<string, readonly VerificationAction[]> = {
-  pending: ['review', 'reject'],
-  submitted: ['review', 'reject', 'suspend'],
-  in_review: ['approve', 'reject', 'suspend', 'revoke'],
-  approved: ['suspend', 'revoke', 'expire'],
-  suspended: ['review', 'reject', 'revoke'],
-};
-
-function actionsForStatus(status: string) {
-  return actionsByStatus[status] ?? [];
+function actionsFromAllowedTransitions(
+  currentStatus: string,
+  allowed: readonly string[],
+): VerificationAction[] {
+  const actions: VerificationAction[] = [];
+  for (const next of allowed) {
+    if (next === 'in_review') {
+      actions.push('review');
+      continue;
+    }
+    if (next === 'approved') {
+      actions.push('approve');
+      continue;
+    }
+    if (next === 'rejected') {
+      actions.push('reject');
+      continue;
+    }
+    if (next === 'suspended') {
+      actions.push('suspend');
+      continue;
+    }
+    if (next === 'revoked') {
+      actions.push('revoke');
+      continue;
+    }
+    if (next === 'expired') {
+      actions.push('expire');
+      continue;
+    }
+    if (
+      next === 'submitted' &&
+      (currentStatus === 'rejected' || currentStatus === 'expired')
+    ) {
+      actions.push('resubmit');
+    }
+  }
+  return Array.from(new Set(actions));
 }

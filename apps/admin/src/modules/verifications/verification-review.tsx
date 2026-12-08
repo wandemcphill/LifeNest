@@ -1,5 +1,8 @@
-import { adminApiForToken } from '../../lib/admin-api';
-import type { AdminVerificationSubjectTrustDto } from '../../types/admin-api';
+import { adminApiForToken, requireAdminApiList } from '../../lib/admin-api';
+import type {
+  AdminVerificationSubjectTrustDto,
+  VerificationStatus,
+} from '../../types/admin-api';
 import {
   verificationRequestsFromPayload,
   type VerificationRequestRecord,
@@ -42,4 +45,21 @@ export async function fetchSubjectTrust(
     subjectType.trim(),
     subjectId.trim(),
   );
+}
+
+export async function fetchAllowedTransitions(
+  accessToken: string | undefined,
+  status: string,
+) {
+  if (!accessToken) {
+    throw new Error('An access token is required to load allowed transitions.');
+  }
+  if (!status.trim()) {
+    throw new Error('A verification status is required to load allowed transitions.');
+  }
+
+  const next = await adminApiForToken(accessToken).verification.allowedTransitions(
+    status.trim() as VerificationStatus,
+  );
+  return requireAdminApiList<VerificationStatus>(next, 'Verification transitions');
 }

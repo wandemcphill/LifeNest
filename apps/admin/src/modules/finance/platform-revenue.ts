@@ -38,6 +38,16 @@ export function listFinancePayouts(token: string, accountId?: string) {
   });
 }
 
+export function getFinancePayout(token: string, payoutIdOrReference: string) {
+  return callAdminApi(token, async (api) => {
+    const payout = await api.finance.getPayout(payoutIdOrReference);
+    if (!payout?.id) {
+      throw new Error('Payout detail response did not include a payout id.');
+    }
+    return payout;
+  });
+}
+
 export function transitionFinancePayout(
   token: string,
   payoutId: string,

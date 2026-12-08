@@ -6,6 +6,7 @@ import {
   createPaymentReconciliationReport,
   fetchLedgerIntegrity,
   fetchLedgerReconciliation,
+  getFinancePayout,
   getPaymentReconciliationReport,
   listFinancePayouts,
   listPaymentReconciliationReports,
@@ -117,6 +118,8 @@ const FinancePage: GuardedAdminPage = () => {
   const [lookupAccountingReference, setLookupAccountingReference] = useState('');
   const [refundDetail, setRefundDetail] = useState<PaymentRefundDto>();
   const [refundAccounting, setRefundAccounting] = useState<PaymentRefundAccountingDto>();
+  const [lookupPayoutReference, setLookupPayoutReference] = useState('');
+  const [payoutDetail, setPayoutDetail] = useState<AdminWalletPayoutDto>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -205,6 +208,29 @@ const FinancePage: GuardedAdminPage = () => {
       await load();
     } catch (error) {
       setActionError(messageFromUnknown(error, 'Refund reconcile failed.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function onLookupPayout(event: FormEvent) {
+    event.preventDefault();
+    const payoutIdOrReference = lookupPayoutReference.trim();
+    if (!payoutIdOrReference) {
+      setActionError('A payout id or reference is required before lookup.');
+      return;
+    }
+
+    setBusy('lookup-payout');
+    setActionError(undefined);
+    setPayoutDetail(undefined);
+    try {
+      const detail = await authorizedRequest((token) =>
+        getFinancePayout(token, payoutIdOrReference),
+      );
+      setPayoutDetail(detail);
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'Payout detail could not be loaded.'));
     } finally {
       setBusy(undefined);
     }
@@ -566,6 +592,52 @@ const FinancePage: GuardedAdminPage = () => {
         title="Payouts"
         meta={payouts?.ok ? returnedLabel(payouts.data.length, 'payouts') : 'GET /wallets/payouts'}
       >
+        <form onSubmit={(event) => void onLookupPayout(event)} style={{ ...formGridStyle, marginBottom: 16 }}>
+          <AdminField label="Payout id or reference">
+            <input
+              value={lookupPayoutReference}
+              onChange={(event) => setLookupPayoutReference(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminButton disabled={busy === 'lookup-payout'} type="submit">
+            {busy === 'lookup-payout' ? 'Loading...' : 'Lookup payout'}
+          </AdminButton>
+        </form>
+        {payoutDetail ? (
+          <div style={{ marginBottom: 16 }}>
+            <AdminFacts
+              items={[
+                { label: 'Payout', value: textOrMissing(payoutDetail.id) },
+                { label: 'Reference', value: textOrMissing(payoutDetail.reference) },
+                { label: 'Account', value: textOrMissing(payoutDetail.accountId) },
+                { label: 'Type', value: textOrMissing(payoutDetail.accountType) },
+                { label: 'Status', value: textOrMissing(payoutDetail.status) },
+                { label: 'Amount', value: formatAmount(payoutDetail.amount, payoutDetail.currency) },
+                { label: 'Provider', value: textOrMissing(payoutDetail.provider) },
+                { label: 'Provider reference', value: textOrMissing(payoutDetail.providerReference) },
+                { label: 'Requested', value: formatWhen(payoutDetail.requestedAt) },
+                { label: 'Updated', value: formatWhen(payoutDetail.updatedAt) },
+                {
+                  label: 'History rows',
+                  value: String(payoutDetail.history?.length ?? 0),
+                },
+              ]}
+            />
+            {(payoutDetail.history ?? []).map((entry, index) => (
+              <div key={`${payoutDetail.id}-history-${index}`} style={nestedCardStyle}>
+                <AdminFacts
+                  items={[
+                    { label: 'Status', value: textOrMissing(entry.status) },
+                    { label: 'At', value: formatWhen(entry.at) },
+                    { label: 'Provider reference', value: textOrMissing(entry.providerReference) },
+                    { label: 'Failure', value: textOrMissing(entry.failureReason) },
+                  ]}
+                />
+              </div>
+            ))}
+          </div>
+        ) : null}
         {loading && !payouts ? <AdminState title="Loading payouts" detail="Waiting for the wallet API." /> : null}
         {payouts && payouts.ok === false ? <AdminAlert tone="error" message={payouts.message} /> : null}
         {payouts?.ok && payouts.data.length === 0 ? (
