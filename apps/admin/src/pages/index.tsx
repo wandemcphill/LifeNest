@@ -69,6 +69,13 @@ const liveCards: readonly LiveCard[] = [
     detail: 'Active rooms and replay operations from the analytics and rooms APIs.',
   },
   {
+    title: 'Audit log',
+    href: '/audit',
+    label: 'Administration',
+    detail: 'Recent audit events from the audit API. Admin role required.',
+    adminOnly: true,
+  },
+  {
     title: 'Reports',
     href: '/reports',
     label: 'Member reports',
