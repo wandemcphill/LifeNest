@@ -49,6 +49,16 @@ export function addVisitSafetyAdminNote(
   });
 }
 
+export function runVisitSafetyNoCheckoutDetection(token: string) {
+  return callAdminApi(token, async (api) => {
+    const result = await api.escalations.runNoCheckoutDetection();
+    if (!result || typeof result.checkedAt !== 'string' || !Array.isArray(result.flagged)) {
+      throw new Error('No-checkout detection response did not include checkedAt and flagged.');
+    }
+    return result;
+  });
+}
+
 export function caseHasEscalationSignal(caseRecord: AdminModerationCaseDto) {
   if (caseRecord.escalationRequired) {
     return true;

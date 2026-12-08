@@ -403,6 +403,7 @@ export function createAdminApi(client = defaultAdminApiClient) {
   return {
     client,
     auth: createAdminAuthApi(client),
+    users: createAdminUsersApi(client),
     moderation: createAdminModerationApi(client),
     verification: createAdminVerificationApi(client),
     protectedTransactions: createAdminProtectedTransactionsApi(client),
@@ -414,6 +415,24 @@ export function createAdminApi(client = defaultAdminApiClient) {
     escalations: createAdminEscalationsApi(client),
     reports: createAdminReportsApi(client),
     audit: createAdminAuditApi(client),
+  } as const;
+}
+
+export interface AdminUserProfileRecord {
+  readonly id: string;
+  readonly displayName?: string;
+  readonly role?: string;
+  readonly district?: string;
+}
+
+export function createAdminUsersApi(client = defaultAdminApiClient) {
+  return {
+    list() {
+      return client.request<ReadonlyArray<AdminUserProfileRecord>>(API_ENDPOINTS.users.list, {
+        method: 'GET',
+        retry: true,
+      });
+    },
   } as const;
 }
 
@@ -972,7 +991,7 @@ export function createAdminProtectedTransactionsApi(client = defaultAdminApiClie
 
     createDisputeEvidenceUploadIntent(
       disputeId: string,
-      input: AdminCreateDisputeEvidenceDto = {},
+      input: AdminCreateDisputeEvidenceDto,
     ) {
       return client.request<
         AdminDisputeEvidenceUploadResponseDto,
@@ -1468,6 +1487,16 @@ export function createAdminEscalationsApi(client = defaultAdminApiClient) {
           body: input,
         },
       );
+    },
+
+    runNoCheckoutDetection(input: { now?: string } = {}) {
+      return client.request<{
+        readonly checkedAt: string;
+        readonly flagged: ReadonlyArray<VisitSafetySessionDto>;
+      }>(API_ENDPOINTS.visitSafety.noCheckoutDetection, {
+        method: 'POST',
+        body: input,
+      });
     },
   } as const;
 }

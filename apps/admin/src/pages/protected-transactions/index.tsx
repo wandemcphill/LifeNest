@@ -5,7 +5,7 @@ import {
   fetchEscrowDisputes,
   fetchProtectedTransactions,
 } from '../../lib/admin-api';
-import type { EscrowDisputeStatus } from '../../types/admin-api';
+import type { AdminCreateDisputeEvidenceDto, EscrowDisputeStatus } from '../../types/admin-api';
 import { listEscrowReconciliationReports } from '../../modules/finance/platform-revenue';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
 import {
@@ -40,6 +40,7 @@ export default function ProtectedTransactionsPage() {
     sources: [],
     message: 'Loading protected transaction operations...',
   });
+  const [timeoutNotice, setTimeoutNotice] = useState<string>();
 
   const load = useCallback(async () => {
     setReadState((current) => ({
@@ -152,6 +153,26 @@ export default function ProtectedTransactionsPage() {
     await load();
   }
 
+  async function createEvidence(disputeId: string, input: AdminCreateDisputeEvidenceDto) {
+    await authorizedRequest((token) =>
+      adminApiForToken(token).protectedTransactions.createDisputeEvidenceUploadIntent(
+        disputeId,
+        input,
+      ),
+    );
+    await load();
+  }
+
+  async function runTimeouts() {
+    const result = await authorizedRequest((token) =>
+      adminApiForToken(token).protectedTransactions.runTimeouts({}),
+    );
+    setTimeoutNotice(
+      `Timeouts checked at ${result.checkedAt}: ${result.expired.length} expired, ${result.autoReleased.length} auto-released.`,
+    );
+    await load();
+  }
+
   return (
     <ProtectedTransactionMonitor
       data={readState.data}
@@ -164,6 +185,9 @@ export default function ProtectedTransactionsPage() {
       onRetry={load}
       onDisputeTransition={transitionDispute}
       onRelease={releaseEscrow}
+      onCreateEvidence={createEvidence}
+      onRunTimeouts={runTimeouts}
+      timeoutNotice={timeoutNotice}
     />
   );
 }
