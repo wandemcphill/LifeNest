@@ -40,5 +40,5 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 
 | ID | Domain | Severity | Status | Evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
-| LN-211 | Verification review actions | P2 | tested | Admin verifications only approved or rejected. Suspend, revoke, and expire exist on the API. | Buttons follow the allowed status transitions. Admin build passed. |
-| LN-212 | Admin audit log | P2 | tested | `GET /audit` is admin-only and had no page. | Audit page lists returned events or an empty state. Admin build passed. |
+| LN-211 | Verification review actions | P2 | merged | Admin verifications only approved or rejected. Suspend, revoke, and expire exist on the API. | Merged in PR 72. Buttons follow the allowed status transitions. |
+| LN-212 | Admin audit log | P2 | merged | `GET /audit` is admin-only and had no page. | Merged in PR 72. Audit page lists returned events or an empty state. |
