@@ -6,6 +6,7 @@ import {
   listEscalationCases,
   listVisitSafetyLogs,
   listVisitSafetySessions,
+  runVisitSafetyNoCheckoutDetection,
   type EscalationCaseRecord,
   type VisitSafetyLogRecord,
   type VisitSafetySessionRecord,
@@ -94,6 +95,25 @@ export default function EscalationsPage() {
     return signalOnly ? cases.data.filter(caseHasEscalationSignal) : cases.data;
   }, [cases, signalOnly]);
 
+  async function runNoCheckoutDetection() {
+    setBusy(true);
+    setActionError(undefined);
+    setNotice(undefined);
+    try {
+      const result = await authorizedRequest((token) =>
+        runVisitSafetyNoCheckoutDetection(token),
+      );
+      setNotice(
+        `No-checkout detection checked at ${result.checkedAt}: ${result.flagged.length} session(s) flagged.`,
+      );
+      await load();
+    } catch (error) {
+      setActionError(messageFromUnknown(error, 'No-checkout detection could not be run.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitNote() {
     if (!selectedSessionId) {
       setActionError('Select a visit session before adding a note.');
@@ -151,9 +171,14 @@ export default function EscalationsPage() {
       title="Escalations"
       description="Severity and escalation signals come from moderation cases. Visit notes are posted to the visit-safety admin note API."
       actions={
-        <AdminButton disabled={loading} onClick={() => void load()}>
-          {loading ? 'Refreshing...' : 'Refresh'}
-        </AdminButton>
+        <AdminToolbar>
+          <AdminButton disabled={loading || busy} onClick={() => void runNoCheckoutDetection()}>
+            {busy ? 'Working...' : 'Run no-checkout detection'}
+          </AdminButton>
+          <AdminButton disabled={loading} onClick={() => void load()}>
+            {loading ? 'Refreshing...' : 'Refresh'}
+          </AdminButton>
+        </AdminToolbar>
       }
     >
       {loadError ? <AdminAlert tone="error" message={loadError} /> : null}

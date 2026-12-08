@@ -264,7 +264,9 @@ export interface AdminLogoutResponseDto {
 }
 
 export interface AdminRevokeSessionsResponseDto {
-  readonly revoked: number;
+  readonly userId?: string;
+  readonly deviceId?: string;
+  readonly revokedCount: number;
   readonly sessions: ReadonlyArray<RefreshSessionDto>;
 }
 
@@ -560,7 +562,9 @@ export interface AdminOpenEscrowDisputeDto {
 }
 
 export interface AdminCreateDisputeEvidenceDto {
+  readonly sha256: string;
   readonly evidenceType?: string;
+  readonly mimeType?: string;
   readonly contentType?: string;
   readonly filename?: string;
   readonly submittedById?: string;

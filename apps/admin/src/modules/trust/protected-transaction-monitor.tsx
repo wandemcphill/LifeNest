@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { resolveAdminApiBaseUrl } from '../../lib/admin-runtime-config';
-import type { EscrowDisputeStatus } from '../../types/admin-api';
+import type { AdminCreateDisputeEvidenceDto, EscrowDisputeStatus } from '../../types/admin-api';
 import {
   protectedTransactionFailureDetail,
   protectedTransactionFailureKind,
@@ -1192,13 +1192,21 @@ export function ProtectedTransactionMonitor({
   onAction,
   onDisputeTransition,
   onRelease,
+  onCreateEvidence,
+  onRunTimeouts,
+  timeoutNotice,
 }: {
   data?: ProtectedTransactionMonitorData;
   onAction?: (action: ProtectedTransactionAdminAction) => void;
   onDisputeTransition?: (disputeId: string, status: EscrowDisputeStatus) => Promise<void>;
   onRelease?: (escrowId: string, pin: string) => Promise<void>;
+  onCreateEvidence?: (disputeId: string, input: AdminCreateDisputeEvidenceDto) => Promise<void>;
+  onRunTimeouts?: () => Promise<void>;
+  timeoutNotice?: string;
 } & ProtectedTransactionMonitorStateProps) {
   const [lastAction, setLastAction] = useState<ProtectedTransactionAdminAction | undefined>();
+  const [timeoutBusy, setTimeoutBusy] = useState(false);
+  const [timeoutError, setTimeoutError] = useState<string>();
   const [readState, setReadState] = useState<ProtectedTransactionMonitorReadState>(
     data
       ? readStateFromExternalData(data, {
@@ -1364,6 +1372,34 @@ export function ProtectedTransactionMonitor({
             Last action: {lastAction.action} on {lastAction.targetId}
           </div>
         ) : null}
+        {onRunTimeouts ? (
+          <div style={{ display: 'grid', gap: 8, minWidth: 220 }}>
+            <button
+              type="button"
+              style={buttonStyle}
+              disabled={timeoutBusy}
+              onClick={() => {
+                setTimeoutBusy(true);
+                setTimeoutError(undefined);
+                void onRunTimeouts()
+                  .catch((caught) => {
+                    setTimeoutError(
+                      caught instanceof Error ? caught.message : 'Timeout run failed.',
+                    );
+                  })
+                  .finally(() => setTimeoutBusy(false));
+              }}
+            >
+              {timeoutBusy ? 'Running timeouts...' : 'Run escrow timeouts'}
+            </button>
+            {timeoutNotice ? (
+              <div style={{ color: '#425047', fontSize: 13 }}>{timeoutNotice}</div>
+            ) : null}
+            {timeoutError ? (
+              <div style={{ color: '#991B1B', fontSize: 13 }}>{timeoutError}</div>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       <LoadStateBanner
@@ -1520,6 +1556,9 @@ export function ProtectedTransactionMonitor({
                     currentStatus={row.status}
                     onTransition={onDisputeTransition}
                   />
+                ) : null}
+                {onCreateEvidence ? (
+                  <DisputeEvidenceControl disputeId={row.id} onCreateEvidence={onCreateEvidence} />
                 ) : null}
                 {canAct ? (
                   <ActionRow
@@ -1825,6 +1864,82 @@ const DISPUTE_STATUSES: readonly EscrowDisputeStatus[] = [
   'rejected',
   'cancelled',
 ];
+
+function DisputeEvidenceControl({
+  disputeId,
+  onCreateEvidence,
+}: {
+  disputeId: string;
+  onCreateEvidence: (disputeId: string, input: AdminCreateDisputeEvidenceDto) => Promise<void>;
+}) {
+  const [sha256, setSha256] = useState('');
+  const [evidenceType, setEvidenceType] = useState('document');
+  const [mimeType, setMimeType] = useState('application/pdf');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+
+  async function apply() {
+    const hash = sha256.trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(hash)) {
+      setError('Enter a 64-character hex SHA-256 of the evidence file.');
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      await onCreateEvidence(disputeId, {
+        sha256: hash,
+        evidenceType: evidenceType.trim() || 'document',
+        mimeType: mimeType.trim() || 'application/pdf',
+      });
+      setSha256('');
+      setNotice('Evidence upload intent created. The file itself was not uploaded by this page.');
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : 'The evidence upload intent could not be created.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
+      <label style={{ display: 'grid', gap: 4, color: '#253028', fontSize: 13 }}>
+        Evidence SHA-256
+        <input
+          value={sha256}
+          onChange={(event) => setSha256(event.target.value)}
+          style={{ minHeight: 34, borderRadius: 6, border: '1px solid #B9C8B8', padding: '0 8px' }}
+          placeholder="64-char hex digest"
+        />
+      </label>
+      <label style={{ display: 'grid', gap: 4, color: '#253028', fontSize: 13 }}>
+        Evidence type
+        <input
+          value={evidenceType}
+          onChange={(event) => setEvidenceType(event.target.value)}
+          style={{ minHeight: 34, borderRadius: 6, border: '1px solid #B9C8B8', padding: '0 8px' }}
+        />
+      </label>
+      <label style={{ display: 'grid', gap: 4, color: '#253028', fontSize: 13 }}>
+        MIME type
+        <input
+          value={mimeType}
+          onChange={(event) => setMimeType(event.target.value)}
+          style={{ minHeight: 34, borderRadius: 6, border: '1px solid #B9C8B8', padding: '0 8px' }}
+        />
+      </label>
+      <button type="button" disabled={busy} onClick={() => void apply()}>
+        {busy ? 'Creating intent...' : 'Create evidence upload intent'}
+      </button>
+      {notice ? <p style={{ margin: 0, color: '#166534' }}>{notice}</p> : null}
+      {error ? <p style={{ margin: 0, color: '#991B1B' }}>{error}</p> : null}
+    </div>
+  );
+}
 
 function EscrowReleaseControl({
   escrowId,

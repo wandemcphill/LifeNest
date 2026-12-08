@@ -114,6 +114,9 @@ class _ProtectedTransactionScreenState
   final _recipientController = TextEditingController();
   final _pinController = TextEditingController();
   final _disputeController = TextEditingController();
+  final _disputeIdController = TextEditingController();
+  final _evidenceShaController = TextEditingController();
+  final _evidenceTypeController = TextEditingController(text: 'document');
   var _mode = 'escrow_optional';
   var _preference = 'escrow';
   var _releaseMethod = 'pin';
@@ -131,6 +134,9 @@ class _ProtectedTransactionScreenState
     _recipientController.dispose();
     _pinController.dispose();
     _disputeController.dispose();
+    _disputeIdController.dispose();
+    _evidenceShaController.dispose();
+    _evidenceTypeController.dispose();
     super.dispose();
   }
 
@@ -416,6 +422,37 @@ class _ProtectedTransactionScreenState
                         label: const Text('Open dispute'),
                       ),
                     ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _disputeIdController,
+                      decoration: const InputDecoration(
+                        labelText: 'Dispute id',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _evidenceShaController,
+                      decoration: const InputDecoration(
+                        labelText: 'Evidence SHA-256',
+                        hintText: '64-character hex digest',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _evidenceTypeController,
+                      decoration: const InputDecoration(
+                        labelText: 'Evidence type',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        onPressed: _busy ? null : _createEvidenceIntent,
+                        icon: const Icon(Icons.upload_file_outlined),
+                        label: const Text('Create evidence upload intent'),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -625,13 +662,60 @@ class _ProtectedTransactionScreenState
         setState(() => _notice = 'No transaction selected');
         return;
       }
-      await widget.repository?.openDispute(
+      final opened = await widget.repository?.openDispute(
         transactionId,
         reason: _disputeController.text.trim().isEmpty
             ? 'Completion evidence needs review'
             : _disputeController.text.trim(),
       );
-      setState(() => _notice = 'Dispute opened');
+      final disputeId = opened?['id']?.toString();
+      if (disputeId != null && disputeId.isNotEmpty) {
+        _disputeIdController.text = disputeId;
+      }
+      setState(
+        () => _notice = disputeId == null || disputeId.isEmpty
+            ? 'Dispute opened'
+            : 'Dispute opened: $disputeId',
+      );
+    });
+  }
+
+  Future<void> _createEvidenceIntent() {
+    return _run(() async {
+      final disputeId = _disputeIdController.text.trim();
+      if (disputeId.isEmpty) {
+        setState(() => _notice = 'Enter a dispute id before creating evidence intent');
+        return;
+      }
+      final sha256 = _evidenceShaController.text.trim().toLowerCase();
+      if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(sha256)) {
+        setState(
+          () => _notice = 'Enter a 64-character hex SHA-256 of the evidence file',
+        );
+        return;
+      }
+      final evidenceType = _evidenceTypeController.text.trim().isEmpty
+          ? 'document'
+          : _evidenceTypeController.text.trim();
+      final result = await widget.repository?.createDisputeEvidenceUploadIntent(
+        disputeId,
+        sha256: sha256,
+        evidenceType: evidenceType,
+      );
+      final evidence = result?['evidence'];
+      final evidenceId = evidence is Map
+          ? evidence['id']?.toString()
+          : null;
+      final hasUploadIntent = result?['uploadIntent'] != null;
+      setState(() {
+        _notice = evidenceId == null || evidenceId.isEmpty
+            ? (hasUploadIntent
+                ? 'Evidence upload intent created'
+                : 'Evidence intent response returned without an evidence id')
+            : (hasUploadIntent
+                ? 'Evidence upload intent created: $evidenceId'
+                : 'Evidence recorded without upload intent: $evidenceId');
+      });
     });
   }
 
