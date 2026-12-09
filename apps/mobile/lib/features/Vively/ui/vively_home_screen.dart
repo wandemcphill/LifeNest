@@ -135,7 +135,7 @@ class _VivelyHomeScreenState extends State<VivelyHomeScreen> {
     VoidCallback? onRetry,
   }) {
     return Scaffold(
-      backgroundColor: theme.surface,
+      backgroundColor: const Color(0xFFF6F6F2),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -162,7 +162,7 @@ class _VivelyHomeScreenState extends State<VivelyHomeScreen> {
     bool offline = false,
   }) {
     return Scaffold(
-      backgroundColor: theme.surface,
+      backgroundColor: const Color(0xFFF6F6F2),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -261,50 +261,63 @@ class _VivelyHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stops = theme.gradientStops.isNotEmpty
-        ? theme.gradientStops
-        : [theme.primary, theme.primaryDark];
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: stops,
+          colors: [
+            Color(0xFF0F2E24),
+            Color(0xFF174536),
+            Color(0xFF283A3B),
+          ],
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: theme.primary.withValues(alpha: 0.24),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: theme.accent.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Text(
+              theme.subtitle,
+              style: const TextStyle(
+                color: Color(0xFFFCE7F0),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           Semantics(
             header: true,
             child: Text(
               theme.label,
               style: const TextStyle(
+                fontFamily: 'Georgia',
                 color: Colors.white,
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
+                fontSize: 28,
+                letterSpacing: -0.4,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            theme.subtitle,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.92),
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(
             theme.summary,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.95),
-              fontSize: 14,
-              height: 1.35,
+              color: Colors.white.withValues(alpha: 0.88),
+              fontSize: 14.5,
+              height: 1.45,
             ),
           ),
         ],

@@ -1,24 +1,37 @@
 import 'package:flutter/material.dart';
 
 class LifeNestColors {
-  static const ivory = Color(0xFFFAF9F6);
-  static const ivory2 = Color(0xFFF4F2ED);
-  static const ivory3 = Color(0xFFEAE7E0);
-  static const charcoal = Color(0xFF18181B);
-  static const charcoal2 = Color(0xFF27272A);
-  static const charcoal3 = Color(0xFF3F3F46);
-  static const muted = Color(0xFF71717A);
-  static const muted2 = Color(0xFFA1A1AA);
+  static const brandPrimary = Color(0xFF0F3D2E);
+  static const brandPrimaryDark = Color(0xFF0A2B20);
+  static const brandPrimarySoft = Color(0xFF185A43);
+  static const brandSurface = Color(0xFFEBF4F0);
+  static const brandSurfaceMuted = Color(0xFFF3F8F5);
+  static const borderSubtle = Color(0xFFE3E6E0);
+  static const borderStrong = Color(0xFFCDD4CC);
 
-  static const background = Color(0xFFF6F4F0);
+  static const statusSuccess = Color(0xFF157A4B);
+  static const statusWarning = Color(0xFFB45309);
+  static const statusDanger = Color(0xFFB42318);
+  static const statusInfo = Color(0xFF165D78);
+
+  static const ivory = Color(0xFFFAF9F6);
+  static const ivory2 = Color(0xFFF3F4F0);
+  static const ivory3 = Color(0xFFE3E6E0);
+  static const charcoal = Color(0xFF121C17);
+  static const charcoal2 = Color(0xFF2F3E36);
+  static const charcoal3 = Color(0xFF47574E);
+  static const muted = Color(0xFF63736A);
+  static const muted2 = Color(0xFF93A199);
+
+  static const background = Color(0xFFF6F6F2);
   static const warm = Color(0xFFFFF5EF);
-  static const calm = Color(0xFFF0FFF7);
+  static const calm = Color(0xFFF0FAF5);
   static const surface = Colors.white;
-  static const rail = Color(0xFF111112);
+  static const rail = Color(0xFF0F291E);
   static const railHover = Color(0x14FFFFFF);
-  static const railActive = Color(0x21FFFFFF);
-  static const railText = Color(0xD9FFFFFF);
-  static const railTextMuted = Color(0x73FFFFFF);
+  static const railActive = Color(0x24FFFFFF);
+  static const railText = Color(0xE6FFFFFF);
+  static const railTextMuted = Color(0x8CFFFFFF);
 
   static const vivelyPrimary = Color(0xFFC96A8E);
   static const vivelyPrimaryDark = Color(0xFFA84E73);

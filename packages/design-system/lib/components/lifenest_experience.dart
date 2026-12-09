@@ -285,12 +285,12 @@ class LifeNestRecordCard extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: const Color(0xFFFDFCFA),
+        color: Colors.white,
         shape: RoundedRectangleBorder(
-          side: const BorderSide(color: Color(0xFFE7E5E4)),
-          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: LifeNestColors.borderSubtle),
+          borderRadius: BorderRadius.circular(14),
         ),
         clipBehavior: Clip.antiAlias,
         child: onTap == null
@@ -323,13 +323,15 @@ class LifeNestDistrictCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tone = locked ? LifeNestColors.muted2 : accent;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: const Color(0xFFFDFCFA),
+        color: selected ? LifeNestColors.brandSurfaceMuted : Colors.white,
         shape: RoundedRectangleBorder(
           side: BorderSide(
-            color: selected ? accent : const Color(0xFFE7E5E4),
+            color: selected ? LifeNestColors.brandPrimary : LifeNestColors.borderSubtle,
             width: selected ? 1.5 : 1,
           ),
           borderRadius: BorderRadius.circular(14),
@@ -337,65 +339,84 @@ class LifeNestDistrictCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: locked ? null : onTap,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(width: 4, color: locked ? LifeNestColors.muted2 : accent),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                label,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 18,
-                                  color: locked
-                                      ? LifeNestColors.muted
-                                      : LifeNestColors.charcoal,
-                                ),
-                              ),
-                            ),
-                            if (selected)
-                              const Text(
-                                'Active',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: LifeNestColors.charcoal,
-                                ),
-                              )
-                            else if (locked)
-                              const Icon(Icons.lock_outline_rounded, size: 18)
-                            else
-                              const Icon(Icons.chevron_right_rounded, size: 20),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          subtitle,
-                          style: const TextStyle(
-                            color: LifeNestColors.charcoal2,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          summary,
-                          style: const TextStyle(
-                            color: LifeNestColors.muted,
-                            fontSize: 14,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
+                Row(
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: tone,
+                        shape: BoxShape.circle,
+                      ),
                     ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                          letterSpacing: -0.2,
+                          color: locked
+                              ? LifeNestColors.muted
+                              : LifeNestColors.charcoal,
+                        ),
+                      ),
+                    ),
+                    if (selected)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: LifeNestColors.brandSurface,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'Active',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: LifeNestColors.brandPrimary,
+                          ),
+                        ),
+                      )
+                    else if (locked)
+                      const Icon(
+                        Icons.lock_outline_rounded,
+                        size: 18,
+                        color: LifeNestColors.muted,
+                      )
+                    else
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: LifeNestColors.muted,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    color: LifeNestColors.charcoal2,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  summary,
+                  style: const TextStyle(
+                    color: LifeNestColors.muted,
+                    fontSize: 13,
+                    height: 1.35,
                   ),
                 ),
               ],
@@ -417,12 +438,12 @@ class LifeNestStatusPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFDFCFA),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE7E5E4)),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: LifeNestColors.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

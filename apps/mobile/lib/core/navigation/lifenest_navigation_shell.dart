@@ -49,6 +49,7 @@ class LifeNestNavigationShell extends StatelessWidget {
   final VoidCallback? onNotificationsPressed;
   final VoidCallback? onCartPressed;
   final VoidCallback? onSafetyPressed;
+  final VoidCallback? onSettingsPressed;
   final bool isOffline;
   final int unreadNotifications;
   final int cartItemCount;
@@ -65,6 +66,7 @@ class LifeNestNavigationShell extends StatelessWidget {
     this.onNotificationsPressed,
     this.onCartPressed,
     this.onSafetyPressed,
+    this.onSettingsPressed,
     this.isOffline = false,
     this.unreadNotifications = 0,
     this.cartItemCount = 0,
@@ -88,7 +90,7 @@ class LifeNestNavigationShell extends StatelessWidget {
 
           if (useRail) {
             return Scaffold(
-              backgroundColor: const Color(0xFFF6F4F0),
+              backgroundColor: const Color(0xFFF6F6F2),
               body: Row(
                 children: [
                   LifeNestNavigationRail(
@@ -97,6 +99,7 @@ class LifeNestNavigationShell extends StatelessWidget {
                     onDestinationSelected: onDestinationSelected,
                     onDistrictSelected: onDistrictSelected,
                     onSafetyPressed: onSafetyPressed,
+                    onSettingsPressed: onSettingsPressed,
                   ),
                   Expanded(
                     child: Column(
@@ -124,7 +127,7 @@ class LifeNestNavigationShell extends StatelessWidget {
           }
 
           return Scaffold(
-            backgroundColor: const Color(0xFFF6F4F0),
+            backgroundColor: const Color(0xFFF6F6F2),
             body: Column(
               children: [
                 LifeNestShellTopBar(
@@ -189,17 +192,17 @@ class LifeNestShellTopBar extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 64),
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        constraints: const BoxConstraints(minHeight: 62),
+        padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
         decoration: const BoxDecoration(
-          color: Color(0xFFF6F4F0),
+          color: Colors.white,
           border: Border(
-            bottom: BorderSide(color: Color(0xFFE7E5E4)),
+            bottom: BorderSide(color: Color(0xFFE3E6E0)),
           ),
         ),
         child: Row(
           children: [
-            const _LifeNestMark(),
+            const _LifeNestMark(size: 32),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -208,9 +211,10 @@ class LifeNestShellTopBar extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: 'Georgia',
-                  fontSize: 22,
+                  fontSize: 21,
+                  letterSpacing: -0.3,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF18181B),
+                  color: Color(0xFF121C17),
                 ),
               ),
             ),
@@ -232,7 +236,10 @@ class LifeNestShellTopBar extends StatelessWidget {
                 count: cartItemCount,
                 onPressed: onCartPressed,
               ),
-            if (showSafety) _SafetySlot(onPressed: onSafetyPressed),
+            if (showSafety) ...[
+              const SizedBox(width: 4),
+              _SafetySlot(onPressed: onSafetyPressed),
+            ],
           ],
         ),
       ),
@@ -253,12 +260,12 @@ class LifeNestDistrictSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 56,
+      height: 54,
       width: double.infinity,
-      decoration: BoxDecoration(
-        color: const Color(0xFFF6F4F0),
-        border: const Border(
-          bottom: BorderSide(color: Color(0xFFE7E5E4)),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF6F6F2),
+        border: Border(
+          bottom: BorderSide(color: Color(0xFFE3E6E0)),
         ),
       ),
       child: ListView.separated(
@@ -286,6 +293,7 @@ class LifeNestNavigationRail extends StatelessWidget {
   final ValueChanged<LifeNestHandrailDestination>? onDestinationSelected;
   final ValueChanged<LifeNestDistrict>? onDistrictSelected;
   final VoidCallback? onSafetyPressed;
+  final VoidCallback? onSettingsPressed;
 
   const LifeNestNavigationRail({
     super.key,
@@ -294,6 +302,7 @@ class LifeNestNavigationRail extends StatelessWidget {
     this.onDestinationSelected,
     this.onDistrictSelected,
     this.onSafetyPressed,
+    this.onSettingsPressed,
   });
 
   @override
@@ -303,9 +312,14 @@ class LifeNestNavigationRail extends StatelessWidget {
     return SafeArea(
       right: false,
       child: Container(
-        width: 248,
-        color: const Color(0xFFF6F4F0),
-        padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+        width: 256,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(
+            right: BorderSide(color: Color(0xFFE3E6E0)),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(14, 18, 14, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -320,9 +334,10 @@ class LifeNestNavigationRail extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: 'Georgia',
-                      color: Color(0xFF18181B),
+                      color: Color(0xFF121C17),
                       fontWeight: FontWeight.w700,
-                      fontSize: 18,
+                      fontSize: 19,
+                      letterSpacing: -0.3,
                     ),
                   ),
                 ),
@@ -331,7 +346,7 @@ class LifeNestNavigationRail extends StatelessWidget {
             const SizedBox(height: 14),
             LifeNestStatusBadge(
               label: activeDistrict?.label ?? 'LifeNest',
-              color: Color(activeDistrict?.primaryColorValue ?? 0xFF18181B),
+              color: Color(activeDistrict?.primaryColorValue ?? 0xFF0F3D2E),
             ),
             const SizedBox(height: 18),
             for (final destination in LifeNestHandrailDestination.values)
@@ -341,18 +356,22 @@ class LifeNestNavigationRail extends StatelessWidget {
                 onTap: () => onDestinationSelected?.call(destination),
               ),
             const SizedBox(height: 16),
-            Text(
-              'Districts',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: const Color(0xFF71717A),
-                fontWeight: FontWeight.w800,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                'Districts',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: const Color(0xFF63736A),
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.3,
+                ),
               ),
             ),
             const SizedBox(height: 8),
             Expanded(
               child: ListView.separated(
                 itemCount: DistrictRegistry.districts.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 6),
+                separatorBuilder: (context, index) => const SizedBox(height: 4),
                 itemBuilder: (context, index) {
                   final district = DistrictRegistry.districts[index];
                   final selected = district.id == activeDistrict?.id;
@@ -368,11 +387,11 @@ class LifeNestNavigationRail extends StatelessWidget {
                 },
               ),
             ),
-            const SizedBox(height: 12),
+            const Divider(height: 20, color: Color(0xFFE3E6E0)),
             _RailUtilityTile(
               icon: Icons.settings_outlined,
               label: 'Settings',
-              onTap: () {},
+              onTap: onSettingsPressed,
             ),
             const SizedBox(height: 8),
             _RailSafetyTile(onTap: onSafetyPressed),
@@ -398,11 +417,11 @@ class LifeNestBottomHandrail extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Container(
-        height: 72,
+        height: 70,
         decoration: const BoxDecoration(
-          color: Color(0xFFF6F4F0),
+          color: Colors.white,
           border: Border(
-            top: BorderSide(color: Color(0xFFE7E5E4)),
+            top: BorderSide(color: Color(0xFFE3E6E0)),
           ),
         ),
         child: Row(
@@ -411,7 +430,7 @@ class LifeNestBottomHandrail extends StatelessWidget {
               _HandrailItem(
                 destination: destination,
                 selected: selectedDestination == destination,
-                activeColor: const Color(0xFF18181B),
+                activeColor: const Color(0xFF0F3D2E),
                 onTap: onDestinationSelected,
               ),
           ],
@@ -458,22 +477,25 @@ class _RailUtilityTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const brandPine = Color(0xFF0F3D2E);
+    final foreground = selected ? brandPine : const Color(0xFF2F3E36);
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          margin: const EdgeInsets.only(bottom: 4),
+          constraints: const BoxConstraints(minHeight: 42),
+          margin: const EdgeInsets.only(bottom: 3),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFFE7E5E4) : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            color: selected ? const Color(0xFFEBF4F0) : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
             children: [
-              Icon(icon, color: const Color(0xFF18181B)),
+              Icon(icon, size: 20, color: foreground),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -481,8 +503,9 @@ class _RailUtilityTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: const Color(0xFF18181B),
-                    fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
+                    color: foreground,
+                    fontSize: 13.5,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   ),
                 ),
               ),
@@ -514,24 +537,24 @@ class _RailDistrictTile extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         onTap: locked ? null : onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 38),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFFFDFCFA) : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            border: Border(
-              left: BorderSide(color: locked ? const Color(0xFFA1A1AA) : color, width: 3),
+            color: selected ? const Color(0xFFF3F8F5) : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? const Color(0xFFCDE1D6) : Colors.transparent,
             ),
           ),
           child: Row(
             children: [
               Icon(
                 locked ? Icons.lock_outline_rounded : Icons.circle,
-                size: locked ? 16 : 10,
-                color: locked ? const Color(0xFFA1A1AA) : color,
+                size: locked ? 15 : 8,
+                color: locked ? const Color(0xFF93A199) : color,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -540,8 +563,13 @@ class _RailDistrictTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: locked ? const Color(0xFF71717A) : const Color(0xFF18181B),
-                    fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
+                    color: locked
+                        ? const Color(0xFF63736A)
+                        : selected
+                        ? const Color(0xFF0F3D2E)
+                        : const Color(0xFF2F3E36),
+                    fontSize: 13.5,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   ),
                 ),
               ),
@@ -563,26 +591,31 @@ class _RailSafetyTile extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 46),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: const Color(0xFFFDFCFA),
-            border: Border.all(color: const Color(0xFFE7E5E4)),
-            borderRadius: BorderRadius.circular(8),
+            color: const Color(0xFFEBF4F0),
+            border: Border.all(color: const Color(0xFFCDE1D6)),
+            borderRadius: BorderRadius.circular(10),
           ),
           child: const Row(
             children: [
-              Icon(Icons.health_and_safety_outlined, color: Color(0xFF18181B)),
+              Icon(
+                Icons.health_and_safety_outlined,
+                size: 20,
+                color: Color(0xFF0F3D2E),
+              ),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Safety',
                   style: TextStyle(
-                    color: Color(0xFF18181B),
-                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF0F3D2E),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
@@ -622,15 +655,20 @@ class _HandrailItem extends StatelessWidget {
         child: InkWell(
           onTap: () => onTap?.call(destination),
           child: SizedBox(
-            height: 72,
+            height: 70,
             child: Stack(
               alignment: Alignment.topCenter,
               children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 140),
-                  width: selected ? 34 : 0,
-                  height: 2,
-                  color: activeColor,
+                  width: selected ? 32 : 0,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: activeColor,
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(3),
+                    ),
+                  ),
                 ),
                 Center(
                   child: Column(
@@ -675,7 +713,12 @@ class _IconSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(tooltip: tooltip, onPressed: onPressed, icon: Icon(icon));
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      color: const Color(0xFF2F3E36),
+      icon: Icon(icon),
+    );
   }
 }
 
@@ -739,9 +782,9 @@ class _SafetySlot extends StatelessWidget {
       tooltip: 'Safety resources',
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        backgroundColor: const Color(0xFFFDFCFA),
-        foregroundColor: const Color(0xFF18181B),
-        minimumSize: const Size.square(48),
+        backgroundColor: const Color(0xFFEBF4F0),
+        foregroundColor: const Color(0xFF0F3D2E),
+        minimumSize: const Size.square(44),
       ),
       icon: const Icon(Icons.health_and_safety_outlined),
     );
