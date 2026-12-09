@@ -73,6 +73,18 @@ export default function VerificationsPage() {
   const [intentBusy, setIntentBusy] = useState(false);
   const [intentError, setIntentError] = useState<string | null>(null);
   const [intentResult, setIntentResult] = useState<AdminCredentialUploadIntentDto>();
+  const [licenseProfessionalId, setLicenseProfessionalId] = useState('');
+  const [licenseNumber, setLicenseNumber] = useState('');
+  const [hospitalId, setHospitalId] = useState('');
+  const [registrationNumber, setRegistrationNumber] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewResult, setReviewResult] = useState<{
+    verified?: boolean;
+    id?: string;
+    status?: string;
+    subjectId?: string;
+  }>();
 
   const load = useCallback(() => {
     setLoading(true);
@@ -222,6 +234,45 @@ export default function VerificationsPage() {
       );
     } finally {
       setIntentBusy(false);
+    }
+  }
+
+  async function submitLicenseReview(kind: 'professional' | 'hospital') {
+    const professionalId = licenseProfessionalId.trim();
+    const license = licenseNumber.trim();
+    const facilityId = hospitalId.trim();
+    const registration = registrationNumber.trim();
+    if (kind === 'professional' && (!professionalId || !license)) {
+      setReviewError('Professional id and license number are required.');
+      setReviewResult(undefined);
+      return;
+    }
+    if (kind === 'hospital' && (!facilityId || !registration)) {
+      setReviewError('Hospital id and registration number are required.');
+      setReviewResult(undefined);
+      return;
+    }
+    setReviewBusy(true);
+    setReviewError(null);
+    setReviewResult(undefined);
+    try {
+      const result = await authorizedRequest((token) =>
+        kind === 'professional'
+          ? adminApiForToken(token).verification.verifyProfessionalLicense({
+              professionalId,
+              licenseNumber: license,
+            })
+          : adminApiForToken(token).verification.verifyHospitalRegistration({
+              hospitalId: facilityId,
+              registrationNumber: registration,
+            }),
+      );
+      setReviewResult(result);
+      await load();
+    } catch (reason: unknown) {
+      setReviewError(reason instanceof Error ? reason.message : 'License review could not be submitted.');
+    } finally {
+      setReviewBusy(false);
     }
   }
 
@@ -575,6 +626,54 @@ export default function VerificationsPage() {
                   : 'not returned'}
             </div>
             <div>Signed URL {intentResult.upload?.signedUrl ? 'returned' : 'not returned'}</div>
+          </div>
+        ) : null}
+      </section>
+
+      <section
+        style={{
+          marginBottom: 24,
+          padding: 16,
+          border: '1px solid #D6D3D1',
+          borderRadius: 8,
+          background: 'white',
+        }}
+      >
+        <h2 style={{ marginTop: 0, fontSize: 18 }}>License review intake</h2>
+        <p style={{ marginTop: 0, color: '#57534E', fontSize: 13 }}>
+          Submits a license or registration for review. It does not approve or mark the record verified.
+        </p>
+        <div style={{ display: 'grid', gap: 10, maxWidth: 520 }}>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Professional id
+            <input value={licenseProfessionalId} onChange={(event) => setLicenseProfessionalId(event.target.value)} style={{ padding: 8 }} />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            License number
+            <input value={licenseNumber} onChange={(event) => setLicenseNumber(event.target.value)} style={{ padding: 8 }} />
+          </label>
+          <button type="button" disabled={reviewBusy} onClick={() => void submitLicenseReview('professional')} style={{ justifySelf: 'start', padding: '8px 12px' }}>
+            Submit professional license
+          </button>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Hospital id
+            <input value={hospitalId} onChange={(event) => setHospitalId(event.target.value)} style={{ padding: 8 }} />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Registration number
+            <input value={registrationNumber} onChange={(event) => setRegistrationNumber(event.target.value)} style={{ padding: 8 }} />
+          </label>
+          <button type="button" disabled={reviewBusy} onClick={() => void submitLicenseReview('hospital')} style={{ justifySelf: 'start', padding: '8px 12px' }}>
+            Submit hospital registration
+          </button>
+        </div>
+        {reviewError ? <p style={{ color: '#991B1B' }}>{reviewError}</p> : null}
+        {reviewResult ? (
+          <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
+            <div>Verified {reviewResult.verified === true ? 'yes' : 'no'}</div>
+            <div>Status {reviewResult.status ?? 'not returned'}</div>
+            <div>Id {reviewResult.id ?? 'not returned'}</div>
+            <div>Subject {reviewResult.subjectId ?? 'not returned'}</div>
           </div>
         ) : null}
       </section>

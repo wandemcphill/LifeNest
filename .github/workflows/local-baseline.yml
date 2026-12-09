@@ -129,6 +129,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: healthcare-marketplace.spec.ts
 
+      - name: License review intake tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: license-review-intake.spec.ts
+
       - name: Consultation notification wiring tests
         run: node scripts/run-api-direct-tests.mjs
         env:

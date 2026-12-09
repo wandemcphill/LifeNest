@@ -1,4 +1,4 @@
-import { Injectable, Optional } from "@nestjs/common";
+import { BadRequestException, Injectable, Optional } from "@nestjs/common";
 import { AuditService } from "../audit/audit.service";
 import { HealthcareMarketplacePersistenceService } from "../healthcare-marketplace/healthcare-marketplace-persistence.service";
 import { StorageService } from "../storage/storage.service";
@@ -456,48 +456,48 @@ export class VerificationService {
   }
 
   verifyProfessionalLicense(
-    input: { professionalId?: string; licenseNumber?: string } = {},
+    input: { professionalId?: string; licenseNumber?: string; submittedBy?: string } = {},
   ) {
+    const professionalId = this.requiredIdentifier(input.professionalId, "professionalId");
+    const licenseNumber = this.requiredIdentifier(input.licenseNumber, "licenseNumber");
     const submitted = this.submitVerification({
       subjectType: "professional",
-      subjectId: input.professionalId || "professional:demo",
+      subjectId: professionalId,
+      submittedBy: input.submittedBy,
       credentialType: "professional_license",
-      evidence: {
-        licenseNumber: input.licenseNumber || "unprovided",
-      },
+      evidence: { licenseNumber },
     });
-    const inReview = this.beginReview(
-      submitted.id,
-      "Professional license review started",
-    );
-    const approved = this.approve(inReview.id, "Professional license approved");
 
     return Object.freeze({
-      verified: true,
-      ...approved,
+      verified: false,
+      id: submitted.id,
+      subjectId: submitted.subjectId,
+      subjectType: submitted.subjectType,
+      credentialType: submitted.credentialType,
+      status: submitted.status,
     });
   }
 
   verifyHospital(
-    input: { hospitalId?: string; registrationNumber?: string } = {},
+    input: { hospitalId?: string; registrationNumber?: string; submittedBy?: string } = {},
   ) {
+    const hospitalId = this.requiredIdentifier(input.hospitalId, "hospitalId");
+    const registrationNumber = this.requiredIdentifier(input.registrationNumber, "registrationNumber");
     const submitted = this.submitVerification({
       subjectType: "hospital",
-      subjectId: input.hospitalId || "hospital:demo",
+      subjectId: hospitalId,
+      submittedBy: input.submittedBy,
       credentialType: "facility_registration",
-      evidence: {
-        registrationNumber: input.registrationNumber || "unprovided",
-      },
+      evidence: { registrationNumber },
     });
-    const inReview = this.beginReview(
-      submitted.id,
-      "Hospital verification review started",
-    );
-    const approved = this.approve(inReview.id, "Hospital approved");
 
     return Object.freeze({
-      verified: true,
-      ...approved,
+      verified: false,
+      id: submitted.id,
+      subjectId: submitted.subjectId,
+      subjectType: submitted.subjectType,
+      credentialType: submitted.credentialType,
+      status: submitted.status,
     });
   }
 
@@ -701,6 +701,17 @@ export class VerificationService {
     }
 
     return value.trim();
+  }
+
+  private requiredIdentifier(value: unknown, field: string) {
+    if (typeof value !== "string" || value.trim().length === 0) {
+      throw new BadRequestException(`${field} is required`);
+    }
+    const text = value.trim();
+    if (text.endsWith(":demo") || text.toLowerCase() === "unprovided") {
+      throw new BadRequestException(`${field} must be a real identifier.`);
+    }
+    return text;
   }
 
   private optionalIso(value?: string) {
