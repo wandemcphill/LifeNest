@@ -154,6 +154,11 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
 
   Future<void> _book(List<ConsultationSlot> slots) async {
     final repository = _repository;
+    final professionalId = _professional.text.trim();
+    if (professionalId.isEmpty || professionalId.endsWith(':demo')) {
+      setState(() => _message = 'Enter the professional for this visit.');
+      return;
+    }
     if (repository == null || slots.isEmpty || _submitting) {
       setState(() {
         _message = repository == null
@@ -178,7 +183,6 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
       return;
     }
     final slot = selected;
-    final professionalId = _professional.text.trim();
     final patientId = _selectedPatientId ?? widget.patientId;
     final mode = _deliveryType == 'home_visit' ? 'in_person' : _mode;
     setState(() {
@@ -412,6 +416,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
               const SizedBox(height: 12),
             ],
             TextField(
+              key: const ValueKey('booking-professional'),
               controller: _professional,
               style: const TextStyle(color: careInk),
               decoration: const InputDecoration(

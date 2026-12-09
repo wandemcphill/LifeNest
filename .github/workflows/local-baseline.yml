@@ -134,6 +134,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: license-review-intake.spec.ts
 
+      - name: Consultation and intake party id tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: party-id-fail-closed.spec.ts
+
       - name: Consultation notification wiring tests
         run: node scripts/run-api-direct-tests.mjs
         env:

@@ -34,6 +34,7 @@ void main() {
           careCircleRepository: careCircle,
           currentUserId: 'guardian-1',
           patientId: 'guardian-1',
+          professionalId: 'professional-1',
         ),
       ),
     );
