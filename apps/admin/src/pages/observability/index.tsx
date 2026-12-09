@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   adminApiForToken,
+  type AdminSearchEntityType,
   type ObservabilityCoverageRecord,
   type ObservabilityIncidentSnapshotRecord,
 } from '../../lib/admin-api';
@@ -25,7 +26,16 @@ import {
 } from '../../modules/ui/admin-console';
 
 type SectionResult<T> = { ok: true; data: T } | { ok: false; message: string };
-type ObservabilityTab = 'incidents' | 'runtime' | 'analytics';
+type ObservabilityTab = 'incidents' | 'runtime' | 'analytics' | 'search';
+
+const SEARCH_ENTITY_TYPES: ReadonlyArray<AdminSearchEntityType> = [
+  'room',
+  'professional',
+  'storefront',
+  'hospital',
+  'laboratory',
+  'support_group',
+];
 
 const INCIDENT_KINDS: ReadonlyArray<{ readonly kind: string; readonly label: string }> = [
   { kind: 'stuck_release_pending', label: 'Stuck Release Pending' },
@@ -61,6 +71,24 @@ export default function ObservabilityPage() {
   const [report, setReport] = useState<SectionResult<Record<string, unknown>>>();
   const [reportLoading, setReportLoading] = useState(false);
 
+  const [searchEntities, setSearchEntities] = useState<SectionResult<readonly string[]>>();
+  const [indexingPolicy, setIndexingPolicy] = useState<SectionResult<Record<string, unknown>>>();
+  const [searchQueryText, setSearchQueryText] = useState('');
+  const [searchQueryType, setSearchQueryType] = useState<'' | AdminSearchEntityType>('');
+  const [searchResult, setSearchResult] = useState<SectionResult<Record<string, unknown>>>();
+  const [searchBusy, setSearchBusy] = useState(false);
+
+  const [indexDocId, setIndexDocId] = useState('');
+  const [indexDocType, setIndexDocType] = useState<AdminSearchEntityType>('hospital');
+  const [indexDocTitle, setIndexDocTitle] = useState('');
+  const [indexDocDistrict, setIndexDocDistrict] = useState('');
+  const [indexDocTags, setIndexDocTags] = useState('');
+  const [indexDocVerified, setIndexDocVerified] = useState(true);
+  const [indexDocSafe, setIndexDocSafe] = useState(true);
+  const [indexDocApproved, setIndexDocApproved] = useState(true);
+  const [indexResult, setIndexResult] = useState<SectionResult<Record<string, unknown>>>();
+  const [indexBusy, setIndexBusy] = useState(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(undefined);
@@ -69,20 +97,24 @@ export default function ObservabilityPage() {
     try {
       const next = await authorizedRequest(async (token) => {
         const api = adminApiForToken(token);
-        const [incidentsRes, coverageRes, metricsRes, pipelineRes, retentionRes] = await Promise.all([
+        const [incidentsRes, coverageRes, metricsRes, pipelineRes, retentionRes, entitiesRes, policyRes] = await Promise.all([
           capture(async () => normalizeSnapshots(await api.observability.listIncidents())),
           capture(() => api.observability.getCoverage()),
           capture(() => api.observability.getMetrics()),
           capture(() => api.analytics.getPipeline(scopedDistrict)),
           capture(() => api.analytics.getRetention(scopedDistrict)),
+          capture(() => api.search.listEntities()),
+          capture(() => api.search.getIndexingPolicy()),
         ]);
-        return { incidentsRes, coverageRes, metricsRes, pipelineRes, retentionRes };
+        return { incidentsRes, coverageRes, metricsRes, pipelineRes, retentionRes, entitiesRes, policyRes };
       });
       setIncidents(next.incidentsRes);
       setCoverage(next.coverageRes);
       setMetrics(next.metricsRes);
       setPipeline(next.pipelineRes);
       setRetention(next.retentionRes);
+      setSearchEntities(next.entitiesRes);
+      setIndexingPolicy(next.policyRes);
     } catch (error) {
       setIncidents(undefined);
       setCoverage(undefined);
@@ -150,6 +182,82 @@ export default function ObservabilityPage() {
     return incidents.data.filter((item) => item.status === 'fail').length;
   }, [incidents]);
 
+  const runSearchProbe = useCallback(async () => {
+    setSearchBusy(true);
+    try {
+      const res = await authorizedRequest((token) =>
+        capture(() =>
+          adminApiForToken(token).search.query({
+            ...(searchQueryText.trim() ? { q: searchQueryText.trim() } : {}),
+            ...(district.trim() ? { district: district.trim() } : {}),
+            ...(searchQueryType ? { type: searchQueryType } : {}),
+            limit: 20,
+          }),
+        ),
+      );
+      setSearchResult(res);
+    } catch (error) {
+      setSearchResult({
+        ok: false,
+        message: messageFromUnknown(error, 'Search probe failed.'),
+      });
+    } finally {
+      setSearchBusy(false);
+    }
+  }, [authorizedRequest, district, searchQueryText, searchQueryType]);
+
+  const submitIndexDocument = useCallback(async () => {
+    if (!indexDocId.trim() || !indexDocTitle.trim()) {
+      setIndexResult({
+        ok: false,
+        message: 'Document ID and title are required to index a search document.',
+      });
+      return;
+    }
+
+    setIndexBusy(true);
+    try {
+      const tags = indexDocTags
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
+      const res = await authorizedRequest((token) =>
+        capture(async () => {
+          const out = await adminApiForToken(token).search.indexDocument({
+            id: indexDocId.trim(),
+            type: indexDocType,
+            title: indexDocTitle.trim(),
+            ...(indexDocDistrict.trim() ? { district: indexDocDistrict.trim() } : {}),
+            verified: indexDocVerified,
+            moderationSafe: indexDocSafe,
+            approved: indexDocApproved,
+            approvalStatus: indexDocApproved ? 'approved' : 'pending',
+            tags,
+          });
+          return out as unknown as Record<string, unknown>;
+        }),
+      );
+      setIndexResult(res);
+    } catch (error) {
+      setIndexResult({
+        ok: false,
+        message: messageFromUnknown(error, 'Document indexing request failed.'),
+      });
+    } finally {
+      setIndexBusy(false);
+    }
+  }, [
+    authorizedRequest,
+    indexDocApproved,
+    indexDocDistrict,
+    indexDocId,
+    indexDocSafe,
+    indexDocTags,
+    indexDocTitle,
+    indexDocType,
+    indexDocVerified,
+  ]);
+
   return (
     <AdminPage
       eyebrow="Platform & Security Operations"
@@ -174,6 +282,7 @@ export default function ObservabilityPage() {
           },
           { id: 'runtime', label: 'Runtime Metrics & Coverage' },
           { id: 'analytics', label: 'Analytics Pipeline & Retention' },
+          { id: 'search', label: 'Search Index Ops' },
         ]}
       />
 
@@ -430,6 +539,156 @@ export default function ObservabilityPage() {
             {loading && !retention ? <AdminState title="Loading retention" detail="Querying district retention telemetry." /> : null}
             {retention && retention.ok === false ? <AdminAlert tone="error" message={retention.message} /> : null}
             {retention?.ok ? <RecordInspector data={retention.data} /> : null}
+          </AdminPanel>
+        </div>
+      ) : null}
+
+      {tab === 'search' ? (
+        <div style={{ display: 'grid', gap: 18 }}>
+          <AdminPanel title="Searchable entities & indexing policy" meta="GET /search/entities · GET /search/indexing-policy">
+            {searchEntities && searchEntities.ok === false ? (
+              <AdminAlert tone="error" message={searchEntities.message} />
+            ) : null}
+            {searchEntities?.ok ? (
+              <div style={{ marginBottom: 14 }}>
+                <AdminFacts
+                  items={[
+                    { label: 'Indexed entity types', value: searchEntities.data.join(', ') || 'None' },
+                  ]}
+                />
+              </div>
+            ) : null}
+            {indexingPolicy && indexingPolicy.ok === false ? (
+              <AdminAlert tone="error" message={indexingPolicy.message} />
+            ) : null}
+            {indexingPolicy?.ok ? <RecordInspector data={indexingPolicy.data} /> : null}
+          </AdminPanel>
+
+          <AdminPanel title="Live search probe" meta="GET /search">
+            <div style={filterGridStyle}>
+              <AdminField label="Query">
+                <input
+                  value={searchQueryText}
+                  onChange={(event) => setSearchQueryText(event.target.value)}
+                  placeholder="Search professionals, hospitals, rooms..."
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="Entity type">
+                <select
+                  value={searchQueryType}
+                  onChange={(event) => setSearchQueryType(event.target.value as '' | AdminSearchEntityType)}
+                  style={adminInputStyle}
+                >
+                  <option value="">All types</option>
+                  {SEARCH_ENTITY_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </AdminField>
+              <AdminField label="District">
+                <input
+                  value={district}
+                  onChange={(event) => setDistrict(event.target.value)}
+                  placeholder="Optional district scope"
+                  style={adminInputStyle}
+                />
+              </AdminField>
+            </div>
+            <div style={{ marginTop: 14 }}>
+              <AdminButton variant="primary" disabled={searchBusy} onClick={() => void runSearchProbe()}>
+                {searchBusy ? 'Searching...' : 'Run search probe'}
+              </AdminButton>
+            </div>
+            {searchResult ? (
+              <div style={{ marginTop: 14 }}>
+                {searchResult.ok === false ? (
+                  <AdminAlert tone="error" message={searchResult.message} />
+                ) : (
+                  <RecordInspector data={searchResult.data} />
+                )}
+              </div>
+            ) : null}
+          </AdminPanel>
+
+          <AdminPanel title="Index search document" meta="POST /search/index">
+            <div style={filterGridStyle}>
+              <AdminField label="Document ID">
+                <input
+                  value={indexDocId}
+                  onChange={(event) => setIndexDocId(event.target.value)}
+                  placeholder="Entity UUID"
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="Entity type">
+                <select
+                  value={indexDocType}
+                  onChange={(event) => setIndexDocType(event.target.value as AdminSearchEntityType)}
+                  style={adminInputStyle}
+                >
+                  {SEARCH_ENTITY_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </AdminField>
+              <AdminField label="Title">
+                <input
+                  value={indexDocTitle}
+                  onChange={(event) => setIndexDocTitle(event.target.value)}
+                  placeholder="Public display title"
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="District (optional)">
+                <input
+                  value={indexDocDistrict}
+                  onChange={(event) => setIndexDocDistrict(event.target.value)}
+                  placeholder="e.g. medsphere"
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="Tags (comma-separated)">
+                <input
+                  value={indexDocTags}
+                  onChange={(event) => setIndexDocTags(event.target.value)}
+                  placeholder="cardiology, verified"
+                  style={adminInputStyle}
+                />
+              </AdminField>
+            </div>
+            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginTop: 12 }}>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 700, color: 'var(--ln-ink-secondary)' }}>
+                <input type="checkbox" checked={indexDocVerified} onChange={(e) => setIndexDocVerified(e.target.checked)} />
+                Verified
+              </label>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 700, color: 'var(--ln-ink-secondary)' }}>
+                <input type="checkbox" checked={indexDocSafe} onChange={(e) => setIndexDocSafe(e.target.checked)} />
+                Moderation safe
+              </label>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 700, color: 'var(--ln-ink-secondary)' }}>
+                <input type="checkbox" checked={indexDocApproved} onChange={(e) => setIndexDocApproved(e.target.checked)} />
+                Approved
+              </label>
+            </div>
+            <div style={{ marginTop: 14 }}>
+              <AdminButton variant="primary" disabled={indexBusy} onClick={() => void submitIndexDocument()}>
+                {indexBusy ? 'Indexing...' : 'Submit document to search index'}
+              </AdminButton>
+            </div>
+            {indexResult ? (
+              <div style={{ marginTop: 14 }}>
+                {indexResult.ok === false ? (
+                  <AdminAlert tone="error" message={indexResult.message} />
+                ) : (
+                  <RecordInspector data={indexResult.data} />
+                )}
+              </div>
+            ) : null}
           </AdminPanel>
         </div>
       ) : null}

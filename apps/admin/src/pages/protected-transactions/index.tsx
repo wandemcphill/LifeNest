@@ -20,6 +20,7 @@ import { useAdminAuth } from '../../modules/auth/admin-auth';
 import {
   AdminAlert,
   AdminButton,
+  AdminConfirmDialog,
   AdminFacts,
   AdminField,
   AdminPage,
@@ -85,6 +86,24 @@ export default function ProtectedTransactionsPage() {
   const [quoteEntityId, setQuoteEntityId] = useState('');
   const [quoteResult, setQuoteResult] = useState<ProtectedTransactionQuoteDto>();
   const [quoteError, setQuoteError] = useState<string>();
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    detail: string;
+    confirmLabel: string;
+    destructive?: boolean;
+    resolve: (confirmed: boolean) => void;
+  }>();
+
+  function requestConfirmation(options: {
+    title: string;
+    detail: string;
+    confirmLabel: string;
+    destructive?: boolean;
+  }): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      setConfirmState({ ...options, resolve });
+    });
+  }
   const [quoteBusy, setQuoteBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -221,6 +240,13 @@ export default function ProtectedTransactionsPage() {
   }, [load]);
 
   async function transitionDispute(disputeId: string, status: EscrowDisputeStatus) {
+    const confirmed = await requestConfirmation({
+      title: `Transition dispute to "${status}"?`,
+      detail: `Dispute ${disputeId} will be updated to status "${status}". Confirm supporting evidence and resolution terms before applying.`,
+      confirmLabel: `Set ${status}`,
+      destructive: status.includes('refund') || status.includes('closed') || status.includes('resolved'),
+    });
+    if (!confirmed) return;
     await authorizedRequest((token) =>
       adminApiForToken(token).protectedTransactions.transitionDispute(disputeId, { status }),
     );
@@ -228,6 +254,13 @@ export default function ProtectedTransactionsPage() {
   }
 
   async function releaseEscrow(escrowId: string, pin: string) {
+    const confirmed = await requestConfirmation({
+      title: 'Release escrow via admin override?',
+      detail: `Escrow ${escrowId} will be released immediately via admin_override using the supplied operator PIN. This transfers protected funds to the recipient.`,
+      confirmLabel: 'Release escrow',
+      destructive: true,
+    });
+    if (!confirmed) return;
     await authorizedRequest((token) =>
       adminApiForToken(token).protectedTransactions.release(
         escrowId,
@@ -249,6 +282,13 @@ export default function ProtectedTransactionsPage() {
   }
 
   async function runTimeouts() {
+    const confirmed = await requestConfirmation({
+      title: 'Run escrow timeout sweep?',
+      detail: 'This evaluates all open protected transactions for deadline expiry and eligible auto-releases.',
+      confirmLabel: 'Run timeout sweep',
+      destructive: true,
+    });
+    if (!confirmed) return;
     const result = await authorizedRequest((token) =>
       adminApiForToken(token).protectedTransactions.runTimeouts({}),
     );
@@ -259,6 +299,13 @@ export default function ProtectedTransactionsPage() {
   }
 
   async function configureFeeTier(tier: EscrowFeeTierDto) {
+    const confirmed = await requestConfirmation({
+      title: 'Replace stored escrow fee tiers?',
+      detail: 'Submitting replaces the entire configured fee tier table with the entered tier definition. Verify rate, bounds, and currency before continuing.',
+      confirmLabel: 'Replace fee tiers',
+      destructive: true,
+    });
+    if (!confirmed) return;
     const returned = await authorizedRequest((token) =>
       adminApiForToken(token).protectedTransactions.configureFeeTiers({ tiers: [tier] }),
     );
@@ -559,6 +606,24 @@ export default function ProtectedTransactionsPage() {
           </AdminPanel>
         </>
       )}
+
+      <AdminConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ''}
+        detail={confirmState?.detail ?? ''}
+        confirmLabel={confirmState?.confirmLabel ?? 'Confirm'}
+        destructive={confirmState?.destructive}
+        onCancel={() => {
+          const resolve = confirmState?.resolve;
+          setConfirmState(undefined);
+          resolve?.(false);
+        }}
+        onConfirm={() => {
+          const resolve = confirmState?.resolve;
+          setConfirmState(undefined);
+          resolve?.(true);
+        }}
+      />
     </AdminPage>
   );
 }

@@ -27,6 +27,7 @@ import { ReconciliationDetail } from '../../modules/reports/reconciliation-detai
 import {
   AdminAlert,
   AdminButton,
+  AdminConfirmDialog,
   AdminFacts,
   AdminField,
   AdminPage,
@@ -106,6 +107,13 @@ const FinancePage: GuardedAdminPage = () => {
   const [notice, setNotice] = useState<string>();
   const [actionError, setActionError] = useState<string>();
   const [busy, setBusy] = useState<string>();
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    detail: string;
+    confirmLabel: string;
+    destructive?: boolean;
+    run: () => Promise<void>;
+  }>();
   const [selectedReportId, setSelectedReportId] = useState<string>();
   const [reportDetail, setReportDetail] = useState<PaymentReconciliationReportDto>();
   const [reportDetailError, setReportDetailError] = useState<string>();
@@ -204,27 +212,35 @@ const FinancePage: GuardedAdminPage = () => {
       return;
     }
 
-    setBusy('initiate-refund');
-    setActionError(undefined);
-    setNotice(undefined);
-    try {
-      const created = await authorizedRequest((token) =>
-        adminApiForToken(token).finance.initiateRefund({
-          paymentReference,
-          idempotencyKey: refundKey,
-          ...(amount !== undefined ? { amount } : {}),
-          ...(refundReason.trim() ? { reason: refundReason.trim() } : {}),
-        }),
-      );
-      setRefundResult(created);
-      setNotice(`Refund ${created.refundReference} is ${created.status}.`);
-      setRefundKey(newRefundIdempotencyKey());
-      await load();
-    } catch (error) {
-      setActionError(messageFromUnknown(error, 'Refund request failed.'));
-    } finally {
-      setBusy(undefined);
-    }
+    setPendingConfirm({
+      title: 'Initiate payment refund?',
+      detail: `Request a refund for payment reference ${paymentReference}${amount !== undefined ? ` (amount: ${amount})` : ' (full refundable amount)'}. This sends a refund mutation to the payments API.`,
+      confirmLabel: 'Initiate refund',
+      destructive: true,
+      run: async () => {
+        setBusy('initiate-refund');
+        setActionError(undefined);
+        setNotice(undefined);
+        try {
+          const created = await authorizedRequest((token) =>
+            adminApiForToken(token).finance.initiateRefund({
+              paymentReference,
+              idempotencyKey: refundKey,
+              ...(amount !== undefined ? { amount } : {}),
+              ...(refundReason.trim() ? { reason: refundReason.trim() } : {}),
+            }),
+          );
+          setRefundResult(created);
+          setNotice(`Refund ${created.refundReference} is ${created.status}.`);
+          setRefundKey(newRefundIdempotencyKey());
+          await load();
+        } catch (error) {
+          setActionError(messageFromUnknown(error, 'Refund request failed.'));
+        } finally {
+          setBusy(undefined);
+        }
+      },
+    });
   }
 
   async function onReconcile(refundReference: string, allowAuthoritativeNotFoundRetry: boolean) {
@@ -365,31 +381,39 @@ const FinancePage: GuardedAdminPage = () => {
       return;
     }
 
-    setBusy('settle');
-    setActionError(undefined);
-    setNotice(undefined);
-    setSettlement(undefined);
+    setPendingConfirm({
+      title: 'Record treasury settlement?',
+      detail: `Settle ${parsedAmount} ${currency.trim() || 'NGN'} (${settlementKind}) to ${recipientType} ${recipientId.trim()}. This writes authoritative ledger entries.`,
+      confirmLabel: 'Record settlement',
+      destructive: true,
+      run: async () => {
+        setBusy('settle');
+        setActionError(undefined);
+        setNotice(undefined);
+        setSettlement(undefined);
 
-    try {
-      const result = await authorizedRequest((token) =>
-        settleFinancePayment(token, settlementKind, {
-          amount: parsedAmount,
-          recipientId: recipientId.trim(),
-          recipientType,
-          ...(reference.trim() ? { reference: reference.trim() } : {}),
-          ...(currency.trim() ? { currency: currency.trim() } : {}),
-          ...(purpose ? { purpose } : {}),
-          ...(subscriptionId.trim() ? { subscriptionId: subscriptionId.trim() } : {}),
-          ...(roomRentalId.trim() ? { roomRentalId: roomRentalId.trim() } : {}),
-        }),
-      );
-      setSettlement(result);
-      setNotice(`Settlement ${result.reference} was recorded by the wallet API.`);
-    } catch (error) {
-      setActionError(messageFromUnknown(error, 'Settlement could not be recorded.'));
-    } finally {
-      setBusy(undefined);
-    }
+        try {
+          const result = await authorizedRequest((token) =>
+            settleFinancePayment(token, settlementKind, {
+              amount: parsedAmount,
+              recipientId: recipientId.trim(),
+              recipientType,
+              ...(reference.trim() ? { reference: reference.trim() } : {}),
+              ...(currency.trim() ? { currency: currency.trim() } : {}),
+              ...(purpose ? { purpose } : {}),
+              ...(subscriptionId.trim() ? { subscriptionId: subscriptionId.trim() } : {}),
+              ...(roomRentalId.trim() ? { roomRentalId: roomRentalId.trim() } : {}),
+            }),
+          );
+          setSettlement(result);
+          setNotice(`Settlement ${result.reference} was recorded by the wallet API.`);
+        } catch (error) {
+          setActionError(messageFromUnknown(error, 'Settlement could not be recorded.'));
+        } finally {
+          setBusy(undefined);
+        }
+      },
+    });
   }
 
   async function onCreditWallet(event: FormEvent<HTMLFormElement>) {
@@ -411,28 +435,36 @@ const FinancePage: GuardedAdminPage = () => {
       return;
     }
 
-    setBusy('credit');
-    setActionError(undefined);
-    setNotice(undefined);
-    setCreditEntry(undefined);
+    setPendingConfirm({
+      title: 'Post manual wallet credit?',
+      detail: `Credit ${parsedAmount} to wallet account ${account} with reference "${referenceValue}". This writes an irreversible ledger credit without moving external provider funds.`,
+      confirmLabel: 'Post wallet credit',
+      destructive: true,
+      run: async () => {
+        setBusy('credit');
+        setActionError(undefined);
+        setNotice(undefined);
+        setCreditEntry(undefined);
 
-    try {
-      const entry = await authorizedRequest((token) =>
-        creditFinanceWallet(token, account, {
-          amount: parsedAmount,
-          reference: referenceValue,
-          ...(creditReason.trim() ? { reason: creditReason.trim() } : {}),
-        }),
-      );
-      setCreditEntry(entry);
-      setNotice(
-        `Admin credit ${entry.id} was recorded on the ledger. No payment provider moved funds.`,
-      );
-    } catch (error) {
-      setActionError(messageFromUnknown(error, 'Wallet credit could not be recorded.'));
-    } finally {
-      setBusy(undefined);
-    }
+        try {
+          const entry = await authorizedRequest((token) =>
+            creditFinanceWallet(token, account, {
+              amount: parsedAmount,
+              reference: referenceValue,
+              ...(creditReason.trim() ? { reason: creditReason.trim() } : {}),
+            }),
+          );
+          setCreditEntry(entry);
+          setNotice(
+            `Admin credit ${entry.id} was recorded on the ledger. No payment provider moved funds.`,
+          );
+        } catch (error) {
+          setActionError(messageFromUnknown(error, 'Wallet credit could not be recorded.'));
+        } finally {
+          setBusy(undefined);
+        }
+      },
+    });
   }
 
   async function onTransition(payout: AdminWalletPayoutDto) {
@@ -446,46 +478,55 @@ const FinancePage: GuardedAdminPage = () => {
       return;
     }
 
-    setBusy(`payout:${payout.id}`);
-    setActionError(undefined);
-    setNotice(undefined);
+    const targetStatus = nextStatus;
+    setPendingConfirm({
+      title: `Transition payout to "${targetStatus}"?`,
+      detail: `Payout ${payout.id} will transition from ${payout.status} to ${targetStatus}. Confirm that ledger and provider settlement references are accurate.`,
+      confirmLabel: `Mark ${targetStatus}`,
+      destructive: targetStatus === 'failed' || targetStatus === 'cancelled' || targetStatus === 'paid',
+      run: async () => {
+        setBusy(`payout:${payout.id}`);
+        setActionError(undefined);
+        setNotice(undefined);
 
-    try {
-      const updated = await authorizedRequest((token) =>
-        transitionFinancePayout(token, payout.id, {
-          status: nextStatus,
-          ...(providerReference.trim() ? { providerReference: providerReference.trim() } : {}),
-          ...(failureReason.trim() ? { failureReason: failureReason.trim() } : {}),
-        }),
-      );
+        try {
+          const updated = await authorizedRequest((token) =>
+            transitionFinancePayout(token, payout.id, {
+              status: targetStatus,
+              ...(providerReference.trim() ? { providerReference: providerReference.trim() } : {}),
+              ...(failureReason.trim() ? { failureReason: failureReason.trim() } : {}),
+            }),
+          );
 
-      if (!updated?.id) {
-        throw new Error('Payout transition response did not include a payout.');
-      }
+          if (!updated?.id) {
+            throw new Error('Payout transition response did not include a payout.');
+          }
 
-      setSnapshot((current) => {
-        if (!current?.payouts.ok) {
-          return current;
+          setSnapshot((current) => {
+            if (!current?.payouts.ok) {
+              return current;
+            }
+
+            return {
+              ...current,
+              payouts: {
+                ok: true,
+                data: current.payouts.data.map((item) => (item.id === updated.id ? updated : item)),
+              },
+            };
+          });
+          setNotice(`Payout ${updated.id} is now ${updated.status}.`);
+          setTransitionPayoutId(undefined);
+          setNextStatus('');
+          setProviderReference('');
+          setFailureReason('');
+        } catch (error) {
+          setActionError(messageFromUnknown(error, 'Payout transition failed.'));
+        } finally {
+          setBusy(undefined);
         }
-
-        return {
-          ...current,
-          payouts: {
-            ok: true,
-            data: current.payouts.data.map((item) => (item.id === updated.id ? updated : item)),
-          },
-        };
-      });
-      setNotice(`Payout ${updated.id} is now ${updated.status}.`);
-      setTransitionPayoutId(undefined);
-      setNextStatus('');
-      setProviderReference('');
-      setFailureReason('');
-    } catch (error) {
-      setActionError(messageFromUnknown(error, 'Payout transition failed.'));
-    } finally {
-      setBusy(undefined);
-    }
+      },
+    });
   }
 
   async function onLookupWallet(event: FormEvent) {
@@ -1408,6 +1449,23 @@ const FinancePage: GuardedAdminPage = () => {
         {reportDetail ? <ReconciliationDetail report={reportDetail} /> : null}
       </AdminPanel>
       ) : null}
+
+      <AdminConfirmDialog
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title ?? ''}
+        detail={pendingConfirm?.detail ?? ''}
+        confirmLabel={pendingConfirm?.confirmLabel ?? 'Confirm'}
+        destructive={pendingConfirm?.destructive}
+        busy={Boolean(busy)}
+        onCancel={() => setPendingConfirm(undefined)}
+        onConfirm={() => {
+          const action = pendingConfirm?.run;
+          setPendingConfirm(undefined);
+          if (action) {
+            void action();
+          }
+        }}
+      />
     </AdminPage>
   );
 };
