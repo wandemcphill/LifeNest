@@ -185,8 +185,9 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
       _submitting = true;
       _message = null;
     });
+    final marketplace = widget.marketplaceRepository;
+    String? heldSlotId;
     try {
-      final marketplace = widget.marketplaceRepository;
       if (marketplace != null) {
         final readiness = await marketplace.checkSlotHoldReadiness(
           HealthcareProviderSlotHoldReadinessRequest(
@@ -208,7 +209,7 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
           });
           return;
         }
-        await marketplace.createSlotHold(
+        final hold = await marketplace.createSlotHold(
           HealthcareProviderSlotHoldRequest(
             professionalId: professionalId,
             scheduledFor: slot.startsAt,
@@ -223,6 +224,17 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
                 'mobile-hold-$professionalId-${slot.startsAt}-${patientId ?? 'self'}',
           ),
         );
+        final createdHoldId = hold.id.trim();
+        if (createdHoldId.isEmpty) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _message = 'That time could not be held for booking.';
+          });
+          return;
+        }
+        heldSlotId = createdHoldId;
       }
 
       final booked = await repository.book(
@@ -230,12 +242,14 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
           professionalId: professionalId,
           patientId: patientId,
           scheduledFor: slot.startsAt,
+          durationMinutes: _slotDurationMinutes(slot) ?? 30,
           mode: mode,
           deliveryType: _deliveryType,
           homeVisitAddress: _deliveryType == 'home_visit'
               ? {'address': _address.text.trim(), 'country': 'Nigeria'}
               : null,
           reason: _reason.text,
+          holdId: heldSlotId,
         ),
       );
       if (!mounted) {
@@ -257,11 +271,26 @@ class _BookConsultationScreenState extends State<BookConsultationScreen> {
         '/consultations/${Uri.encodeComponent(booked.id)}',
       );
     } catch (error) {
+      var releaseFailed = false;
+      final holdToRelease = heldSlotId;
+      if (holdToRelease != null && marketplace != null) {
+        try {
+          await marketplace.releaseSlotHold(
+            holdToRelease,
+            reason: 'booking_failed',
+          );
+        } catch (_) {
+          releaseFailed = true;
+        }
+      }
       if (!mounted) {
         return;
       }
+      final failure = _bookingFailureMessage(error);
       setState(() {
-        _message = _bookingFailureMessage(error);
+        _message = releaseFailed
+            ? '$failure The time may stay held until it expires.'
+            : failure;
       });
     } finally {
       if (mounted) {

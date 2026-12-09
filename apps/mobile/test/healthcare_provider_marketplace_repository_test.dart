@@ -186,6 +186,30 @@ void main() {
       expect(hold.idempotencyKey, 'hold-once');
     },
   );
+
+  test('releases a slot hold with the booking failure reason', () async {
+    final apiClient = _FakeApiClient(
+      postBodies: {
+        LifeNestApiEndpoints.consultationHoldRelease('slot-hold-1'): {
+          ..._slotHoldResponse(),
+          'status': 'released',
+        },
+      },
+    );
+    final repository = HealthcareProviderMarketplaceRepository(apiClient);
+
+    final released = await repository.releaseSlotHold(
+      ' slot-hold-1 ',
+      reason: ' booking_failed ',
+    );
+
+    expect(
+      apiClient.postPaths.single,
+      LifeNestApiEndpoints.consultationHoldRelease('slot-hold-1'),
+    );
+    expect(apiClient.lastBody, {'reason': 'booking_failed'});
+    expect(released.status, 'released');
+  });
 }
 
 class _FakeApiClient extends ApiClient {

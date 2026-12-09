@@ -119,6 +119,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: consultation-access.spec.ts
 
+      - name: Healthcare marketplace slot hold booking tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: healthcare-marketplace.spec.ts
+
       - name: Consultation notification wiring tests
         run: node scripts/run-api-direct-tests.mjs
         env:
