@@ -237,7 +237,7 @@ class _LiveRoomsBoardState extends State<LiveRoomsBoard> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
-            backgroundColor: Color(0xFFF6F4F0),
+            backgroundColor: Color(0xFFF6F6F2),
             body: Center(child: CircularProgressIndicator()),
           );
         }
@@ -261,7 +261,7 @@ class _LiveRoomsBoardState extends State<LiveRoomsBoard> {
           ),
         };
         return Scaffold(
-          backgroundColor: const Color(0xFFF6F4F0),
+          backgroundColor: const Color(0xFFF6F6F2),
           body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 112),
           children: [
@@ -606,7 +606,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F4F0),
+      backgroundColor: const Color(0xFFF6F6F2),
       body: FutureBuilder<LiveRoom>(
         future: _room,
         builder: (context, snapshot) {
@@ -904,7 +904,7 @@ class _SupportGroupPageState extends State<SupportGroupPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F4F0),
+      backgroundColor: const Color(0xFFF6F6F2),
       body: FutureBuilder<SupportGroup>(
         future: _group,
         builder: (context, snapshot) {
@@ -1172,7 +1172,7 @@ class _ReplayDetailPageState extends State<ReplayDetailPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F4F0),
+      backgroundColor: const Color(0xFFF6F6F2),
       body: FutureBuilder<ReplayRecord>(
         future: _replay,
         builder: (context, snapshot) {

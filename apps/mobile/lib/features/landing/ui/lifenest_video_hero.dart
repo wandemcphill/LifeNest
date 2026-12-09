@@ -107,7 +107,7 @@ class _LifeNestVideoHeroState extends State<LifeNestVideoHero> {
           top: 8,
           child: IconButton(
             tooltip: 'Pause',
-            color: const Color(0xFFF6F4F0),
+            color: const Color(0xFFF6F6F2),
             onPressed: _onPausePressed,
             icon: const Icon(Icons.pause_rounded),
           ),
@@ -137,7 +137,7 @@ class _LifeNestLockup extends StatelessWidget {
             fontFamily: 'Georgia',
             fontSize: 22,
             fontWeight: FontWeight.w700,
-            color: Color(0xFFF6F4F0),
+            color: Color(0xFFF6F6F2),
           ),
         ),
       ],

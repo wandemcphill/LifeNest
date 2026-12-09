@@ -4,7 +4,7 @@ import 'package:lifenest_design_system/districts/district_registry.dart';
 
 import '../../profile/data/member_profile_repository.dart';
 
-const _paper = Color(0xFFF6F4F0);
+const _paper = Color(0xFFF6F6F2);
 const _ink = Color(0xFF18181B);
 
 /// District picker with every lane open, including NextGen.

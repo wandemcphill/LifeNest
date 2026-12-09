@@ -4,7 +4,7 @@ import 'package:lifenest_design_system/components/lifenest_experience.dart';
 import '../../../core/network/api_client.dart';
 import '../data/analytics_repository.dart';
 
-const _paper = Color(0xFFF6F4F0);
+const _paper = Color(0xFFF6F6F2);
 
 class AnalyticsOverviewScreen extends StatefulWidget {
   const AnalyticsOverviewScreen({

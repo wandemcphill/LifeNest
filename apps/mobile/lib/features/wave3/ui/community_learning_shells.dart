@@ -208,7 +208,7 @@ class Wave3CommunityLearningShell extends StatelessWidget {
                 body:
                     'Static healthcare-safe room surfaces for lobby, waiting, consent, consultation, and recovery states.',
                 tiles: _roomTiles,
-                accent: const Color(0xFF2563EB),
+                accent: const Color(0xFF0F3D2E),
               ),
             ],
             if (sections.contains(Wave3ShellSection.supportGroups)) ...[
@@ -397,7 +397,7 @@ class _DistrictHomeCard extends StatelessWidget {
     final isMedSphere = district.token == LifeNestDistrictToken.medSphere;
 
     return LifeNestSurfaceCard(
-      backgroundColor: const Color(0xFFF6F4F0),
+      backgroundColor: const Color(0xFFF6F6F2),
       borderColor: primary.withValues(alpha: 0.24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

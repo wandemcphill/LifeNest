@@ -589,7 +589,7 @@ class _Wave6FeatureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final districtColor = Color(feature.district.primaryColorValue);
-    final softColor = const Color(0xFFF6F4F0);
+    final softColor = const Color(0xFFF6F6F2);
     final tone = feature.locked ? const Color(0xFF71717A) : districtColor;
 
     return LifeNestSurfaceCard(

@@ -4,7 +4,7 @@ import 'package:lifenest_design_system/components/lifenest_experience.dart';
 import '../../storefronts/data/storefront_cart_repository.dart';
 import '../../storefronts/ui/product_detail_screen.dart';
 
-const _paper = Color(0xFFF6F4F0);
+const _paper = Color(0xFFF6F6F2);
 const _ink = Color(0xFF18181B);
 
 /// HerbalNest home. Product claims are shown as listed and are not gated.

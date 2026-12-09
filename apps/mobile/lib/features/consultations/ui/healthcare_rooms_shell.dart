@@ -32,7 +32,7 @@ extension HealthcareRoomKindUi on HealthcareRoomKind {
 
   Color get color => switch (this) {
     HealthcareRoomKind.consultation => const Color(0xFF18181B),
-    HealthcareRoomKind.support => const Color(0xFF2563EB),
+    HealthcareRoomKind.support => const Color(0xFF0F3D2E),
     HealthcareRoomKind.live => const Color(0xFF18181B),
     HealthcareRoomKind.waiting => const Color(0xFF18181B),
   };
@@ -60,7 +60,7 @@ extension HealthcareRoomLifecycleUi on HealthcareRoomLifecycle {
   };
 
   Color get color => switch (this) {
-    HealthcareRoomLifecycle.scheduled => const Color(0xFF2563EB),
+    HealthcareRoomLifecycle.scheduled => const Color(0xFF0F3D2E),
     HealthcareRoomLifecycle.waiting => const Color(0xFF18181B),
     HealthcareRoomLifecycle.active => const Color(0xFF18181B),
     HealthcareRoomLifecycle.degraded => const Color(0xFF18181B),
@@ -232,7 +232,7 @@ class HealthcareRoomsScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F4F0),
+      backgroundColor: const Color(0xFFF6F6F2),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
@@ -547,7 +547,7 @@ class HealthcareConsultationRoom extends StatelessWidget {
               const LifeNestStatusBadge(
                 label: 'Patient-visible notes',
                 icon: Icons.note_alt_outlined,
-                color: Color(0xFF2563EB),
+                color: Color(0xFF0F3D2E),
               ),
             ],
           ),
@@ -1460,7 +1460,7 @@ class _SupportMessage extends StatelessWidget {
               LifeNestStatusBadge(
                 label: state,
                 icon: Icons.admin_panel_settings_outlined,
-                color: const Color(0xFF2563EB),
+                color: const Color(0xFF0F3D2E),
               ),
             ],
           ),

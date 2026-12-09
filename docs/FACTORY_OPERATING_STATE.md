@@ -46,8 +46,9 @@ Newly discovered actionable gaps (`LN-266`+):
 | LN-274 | Admin Observability & Ops Analytics | P1 | merged (PR #109) | Added `/observability` console wired to `/ops/observability/*` (coverage, metrics, 8 incident detectors) and `/analytics/*` (pipeline, report, retention). |
 | LN-275 | Admin Escalations, Rooms & Reports Upgrade | P1 | merged (PR #109) | Upgraded `/escalations`, `/rooms`, and `/reports` to tabbed master-detail layouts with `StatusBadge`, `CopyableId`, and `AdminConfirmDialog`. |
 | LN-276 | Mobile Signed-Out Landing & Core Care Surfaces | P1 | merged (PR #110) | Redesigned `SignedOutLanding` (centered frosted alabaster card, Clinical Pine CTA, outlined inputs) and aligned District Homes, Care Paper, Health Vault, and Wallet to Clinical Pine + Warm Alabaster tokens. |
-| LN-277 | Admin Search Index Operations Parity | P1 | in progress (PR #111) | Added `createAdminSearchApi` and `Search Index Ops` tab on `/observability` covering `GET /search/entities`, `GET /search/indexing-policy`, `GET /search`, and `POST /search/index` (14/14 Admin/Moderator API controller parity). |
-| LN-278 | Admin Financial & Escrow Confirm Guards | P1 | in progress (PR #111) | Guarded all destructive/financial mutations on `/finance` and `/protected-transactions` with `AdminConfirmDialog`. |
+| LN-277 | Admin Search Index Operations Parity | P1 | merged (PR #111) | Added `createAdminSearchApi` and `Search Index Ops` tab on `/observability` covering `GET /search/entities`, `GET /search/indexing-policy`, `GET /search`, and `POST /search/index` (14/14 Admin/Moderator API controller parity). |
+| LN-278 | Admin Financial & Escrow Confirm Guards | P1 | merged (PR #111) | Guarded all destructive/financial mutations on `/finance` and `/protected-transactions` with `AdminConfirmDialog`. |
+| LN-279 | Mobile Full-Ecosystem Surface Unification | P1 | in progress (PR #112) | Unified all 44 remaining Flutter routes across consultations, Care Circle, commerce, rooms, messaging, auth, NextGen, and moderation onto Clinical Pine (`#0F3D2E`) + Warm Alabaster (`#F6F6F2`). |
 
 ---
 
@@ -90,4 +91,5 @@ Newly discovered actionable gaps (`LN-266`+):
 3. **PR #108 (MERGED — `c10d1c0`)**: `fix/mobile-noop-handlers-ln-273` — Eliminated all 15 remaining empty `() {}` handlers across `apps/mobile/lib` and wired live `FypReelsShell` Search & Notifications actions.
 4. **PR #109 (MERGED — `b49e22b`)**: `feat/admin-observability-and-ops-master-detail` — Delivered `LN-274` (`/observability` console) and `LN-275` (`/escalations`, `/rooms`, `/reports` master-detail & confirmation upgrades) with all 5 CI checks green.
 5. **PR #110 (MERGED — `ff75f6d`)**: `feat/mobile-landing-and-district-care-redesign` — Delivered `LN-276` (Signed-Out Landing redesign + District Homes, Care Paper, Health Vault, and Wallet Clinical Pine unification) with 333/333 Flutter tests and all 5 CI checks green.
-6. **PR #111 (ACTIVE)**: `feat/admin-search-parity-and-financial-confirm-guards` — Delivering `LN-277` (14/14 Admin/Moderator controller parity via Search Index Ops) and `LN-278` (`AdminConfirmDialog` guards across `/finance` and `/protected-transactions`).
+6. **PR #111 (MERGED — `f416d32`)**: `feat/admin-search-parity-and-financial-confirm-guards` — Delivered `LN-277` (14/14 Admin/Moderator controller parity via Search Index Ops) and `LN-278` (`AdminConfirmDialog` guards across `/finance` and `/protected-transactions`) with all 5 CI checks green.
+7. **PR #112 (ACTIVE)**: `feat/mobile-ecosystem-clinical-pine-unification` — Delivering `LN-279` (100% ecosystem Warm Alabaster + Clinical Pine visual consistency across all 44 remaining Flutter routes).

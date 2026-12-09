@@ -6,7 +6,7 @@ import '../../../core/network/api_client.dart';
 import '../../wallet/data/payment_intent_repository.dart';
 import '../data/storefront_cart_repository.dart';
 
-const _paper = Color(0xFFF6F4F0);
+const _paper = Color(0xFFF6F6F2);
 const _ink = Color(0xFF18181B);
 
 class MemberCheckoutScreen extends StatefulWidget {

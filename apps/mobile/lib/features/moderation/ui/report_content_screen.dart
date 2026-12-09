@@ -4,7 +4,7 @@ import 'package:lifenest_design_system/components/lifenest_experience.dart';
 import '../../../core/widgets/lifenest_primitives.dart';
 import '../data/member_report_repository.dart';
 
-const _paper = Color(0xFFF6F4F0);
+const _paper = Color(0xFFF6F6F2);
 const _ink = Color(0xFF18181B);
 
 class ReportContentScreen extends StatefulWidget {

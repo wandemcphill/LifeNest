@@ -76,7 +76,7 @@ class _LifeNestEntryGateState extends State<LifeNestEntryGate> {
           return const Scaffold(
             backgroundColor: Color(0xFF14120F),
             body: Center(
-              child: CircularProgressIndicator(color: Color(0xFFF6F4F0)),
+              child: CircularProgressIndicator(color: Color(0xFFF6F6F2)),
             ),
           );
         }
