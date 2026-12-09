@@ -25,16 +25,16 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 
 | ID | Domain | Severity | Status | Reason |
 | --- | --- | --- | --- | --- |
-| LN-201 | Email, SMS, push | P1 | in progress | Provider delivery now returns sent false unless Resend, SendGrid, Twilio, or FCM accepts the message. | `channel-delivery.ts`. OTP email uses the same path. Push jobs no longer report a placeholder success. |
-| LN-202 | Paystack and Korapay transfers | P1 | in progress | Withdrawal can request a live transfer. Missing secret keys fail before the wallet debit. | `provider-transfer.ts` and `createTransferLive`. |
-| LN-203 | LiveKit egress | P1 | in progress | Room recording asks LiveKit egress and records when it was not started. | `livekit-egress.ts` on `startRecording`. |
-| LN-204 | OpenSearch | P2 | in progress | Search uses OpenSearch only when `OPENSEARCH_URL` is set and the query succeeds. Otherwise Postgres results stay in place. | `opensearch.ts`. |
+| LN-201 | Email, SMS, push | P1 | merged | Provider delivery returns sent false unless Resend, SendGrid, Twilio, or FCM accepts the message. | Merged in PR 100. `channel-and-transfer-fail-closed.spec.ts`. |
+| LN-202 | Paystack and Korapay transfers | P1 | merged | Withdrawal can request a live transfer. Missing secret keys fail before the wallet debit. | Merged in PR 100. `provider-transfer.ts`. |
+| LN-203 | LiveKit egress | P1 | merged | Room recording asks LiveKit egress and records when it was not started. | Merged in PR 100. `livekit-egress.ts`. |
+| LN-204 | OpenSearch | P2 | merged | Search uses OpenSearch only when `OPENSEARCH_URL` is set and the query succeeds. Otherwise Postgres results stay in place. | Merged in PR 100. `opensearch.ts`. |
 | LN-205 | Lab and pharmacy admin pages | P2 | merged | Hospital review exists. Lab and pharmacy review routes had no admin page. | Merged in PR 70. Laboratories and pharmacies pages call the existing review routes. |
 | LN-206 | Settings sessions and devices | P2 | merged | Auth device and session routes exist. Settings did not call them. | Merged in PR 70. Settings lists trusted devices and sessions and can revoke them. |
 | LN-207 | Storefront follow and ratings | P2 | merged | Follower and rating routes exist. Storefront screens did not call them. | Merged in PR 70. Catalog follow and 1-5 rating call the storefront routes. |
 | LN-208 | Ranked search client | P2 | merged | `POST /search/ranked` exists. The routed search panel called `GET /search` only. | Merged in PR 70. The search panel posts the ranked search. |
 | LN-209 | Person follow graph | P2 | deferred | No member follow-graph model. Do not invent one. |
-| LN-210 | Youth, guardian consent, crisis, prescription, herbal claims | P0 | in progress | Guardian review can be saved as pending and does not grant consent. Crisis, prescription, and herbal catalog screens stay mounted. Search still does not invent an approved herbal storefront. | Parent settings and `/support/crisis` remain the member paths. |
+| LN-210 | Youth, guardian consent, crisis, prescription, herbal claims | P0 | merged | Guardian review can be saved as pending and does not grant consent. Crisis, prescription, and herbal catalog screens stay mounted. Search still does not invent an approved herbal storefront. | Merged in PR 100. Parent settings and `/support/crisis` remain the member paths. |
 
 ## In progress
 
@@ -90,3 +90,5 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-258 | Notification delivery failure | P1 | merged | Opening an alert swallowed a failed delivery ack and still marked it read. `POST /notifications/:id/failed` was admin-only, so the member could not record that failure. | Merged in PR 96. A failed delivery calls `markFailed` with `delivery_ack_failed` and does not mark read. The owner, a moderator, or an admin can record delivered or failed. `notifications_screen_test.dart` passed in CI. |
 | LN-259 | Credential upload intent | P1 | merged | Admin `verification.createCredentialUploadIntent` was unused, and its client type omitted required `sha256` and `mimeType`. | Merged in PR 97. Verifications creates a private intent from subject id, SHA-256, and MIME type. The page shows returned document and upload fields and says the file was not uploaded. Admin production build passed in CI. |
 | LN-260 | Fee tiers and policies | P1 | merged | Fee tiers and policies were read-only. `configureFeeTiers` replaces the whole table, and `upsertPolicy` writes one policy. | Merged in PR 98. Admin forms send only entered values. A fee submit says it replaces every stored tier. A policy submit does not change other policies. Admin production build passed in CI. |
+| LN-261 | Admin OTP | P1 | merged | Admin login did not call the OTP routes. | Merged in PR 100. Request and verify call the API. A code is described as delivered only after the API accepts it. Password sign-in still works when delivery is not configured. |
+| LN-262 | Wallet withdrawal | P1 | merged | `withdraw` was unused and did not send a PIN or idempotency key. | Merged in PR 100. The wallet screen submits the amount, PIN, and idempotency key. A Paystack or Korapay transfer is requested only with bank details, and missing keys fail before the debit. |
