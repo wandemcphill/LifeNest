@@ -22,10 +22,10 @@ const actionsByStatus: Record<string, readonly PharmacyReviewAction[]> = {
   submitted: ['review', 'reject', 'suspend'],
   in_review: ['approve', 'reject', 'suspend'],
   approved: ['suspend', 'revoke', 'expire'],
-  rejected: [],
+  rejected: ['resubmit'],
   suspended: ['review', 'reject', 'revoke'],
   revoked: ['review'],
-  expired: ['review'],
+  expired: ['review', 'resubmit'],
 };
 
 const actionLabel: Record<PharmacyReviewAction, string> = {
@@ -35,6 +35,7 @@ const actionLabel: Record<PharmacyReviewAction, string> = {
   suspend: 'Suspend',
   revoke: 'Revoke',
   expire: 'Expire',
+  resubmit: 'Resubmit',
 };
 
 const PharmaciesPage: GuardedAdminPage = () => {
@@ -46,6 +47,8 @@ const PharmaciesPage: GuardedAdminPage = () => {
   const [actionError, setActionError] = useState<string>();
   const [actionNotice, setActionNotice] = useState<string>();
   const [busyId, setBusyId] = useState<string>();
+  const [detailById, setDetailById] = useState<Record<string, PharmacyVerificationRecord>>({});
+  const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,6 +93,8 @@ const PharmaciesPage: GuardedAdminPage = () => {
               return api.pharmacies.revoke(id);
             case 'expire':
               return api.pharmacies.expire(id);
+            case 'resubmit':
+              return api.pharmacies.resubmit(id);
           }
         }),
       );
@@ -98,12 +103,45 @@ const PharmaciesPage: GuardedAdminPage = () => {
       }
       setRows((current) =>
         current
-          .map((row) => (row.id === id ? updated : row))
+          .map((row) => (row.id === id ? { ...row, ...updated } : row))
           .filter((row) => !statusFilter || (row.verificationStatus || row.status) === statusFilter),
       );
+      setDetailById((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
       setActionNotice(`${actionLabel[action]} completed for ${updated.pharmacyId || updated.id}.`);
     } catch (error) {
       setActionError(messageFromUnknown(error, 'Pharmacy review action failed.'));
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
+  async function loadDetail(id: string) {
+    setBusyId(id);
+    setDetailErrors((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    try {
+      const detail = await authorizedRequest((token) =>
+        callAdminApi(token, async (api) => {
+          const record = await api.pharmacies.get(id);
+          if (!record?.id) {
+            throw new Error('Pharmacy detail response did not include a verification.');
+          }
+          return record;
+        }),
+      );
+      setDetailById((current) => ({ ...current, [id]: detail }));
+    } catch (error) {
+      setDetailErrors((current) => ({
+        ...current,
+        [id]: messageFromUnknown(error, 'Pharmacy detail could not be loaded.'),
+      }));
     } finally {
       setBusyId(undefined);
     }
@@ -142,6 +180,7 @@ const PharmaciesPage: GuardedAdminPage = () => {
         const status = row.verificationStatus || row.status || '';
         const actions = actionsByStatus[status] ?? [];
         const busy = busyId === row.id;
+        const detail = detailById[row.id];
         return (
           <AdminPanel key={row.id} title={row.pharmacyId || row.id} meta={status || 'unknown'}>
             <AdminFacts
@@ -153,6 +192,9 @@ const PharmaciesPage: GuardedAdminPage = () => {
               ]}
             />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+              <AdminButton disabled={Boolean(busyId)} onClick={() => void loadDetail(row.id)}>
+                {busy ? 'Working...' : 'Load detail'}
+              </AdminButton>
               {actions.length === 0 ? (
                 <span style={{ color: '#647067', fontSize: 13 }}>
                   No review transition is available from {textOrMissing(status)}.
@@ -164,6 +206,60 @@ const PharmaciesPage: GuardedAdminPage = () => {
                 </AdminButton>
               ))}
             </div>
+            {detailErrors[row.id] ? <AdminAlert tone="error" message={detailErrors[row.id]} /> : null}
+            {detail ? (
+              <div style={{ marginTop: 12 }}>
+                <AdminFacts
+                  items={[
+                    { label: 'Detail id', value: textOrMissing(detail.id) },
+                    { label: 'Pharmacy', value: textOrMissing(detail.pharmacyId) },
+                    { label: 'Submitted by', value: textOrMissing(detail.submittedBy) },
+                    { label: 'Status', value: textOrMissing(detail.verificationStatus || detail.status) },
+                    { label: 'Premises license', value: textOrMissing(detail.premisesLicense) },
+                    {
+                      label: 'Superintendent license',
+                      value: textOrMissing(detail.superintendentPharmacistLicense),
+                    },
+                    {
+                      label: 'NAFDAC numbers',
+                      value: detail.nafdacRegistrationNumbers?.length
+                        ? detail.nafdacRegistrationNumbers.join(', ')
+                        : 'none returned',
+                    },
+                    { label: 'Jurisdiction', value: textOrMissing(detail.jurisdiction) },
+                    { label: 'Fulfillment', value: textOrMissing(detail.fulfillmentStatus) },
+                    { label: 'Appeal', value: textOrMissing(detail.appealState) },
+                    { label: 'Expires', value: formatWhen(detail.expiresAt) },
+                    { label: 'Approved', value: formatWhen(detail.approvedAt) },
+                    { label: 'Suspended', value: formatWhen(detail.suspendedAt) },
+                    { label: 'Suspension reason', value: textOrMissing(detail.suspensionReason) },
+                    { label: 'Revoked', value: formatWhen(detail.revokedAt) },
+                    { label: 'Revocation reason', value: textOrMissing(detail.revocationReason) },
+                    { label: 'Invalidated', value: formatWhen(detail.invalidatedAt) },
+                    {
+                      label: 'Review statuses',
+                      value: detail.reviewHistory?.length
+                        ? detail.reviewHistory
+                            .map((entry) => entry.status)
+                            .filter((entryStatus): entryStatus is string => Boolean(entryStatus))
+                            .join(', ') || 'none returned'
+                        : 'none returned',
+                    },
+                    {
+                      label: 'Discovery',
+                      value:
+                        detail.discoveryEligible === true
+                          ? 'Eligible'
+                          : detail.discoveryEligible === false
+                            ? 'Not eligible'
+                            : 'Not provided',
+                    },
+                    { label: 'Created', value: formatWhen(detail.createdAt) },
+                    { label: 'Updated', value: formatWhen(detail.updatedAt) },
+                  ]}
+                />
+              </div>
+            ) : null}
           </AdminPanel>
         );
       })}
