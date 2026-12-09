@@ -166,7 +166,7 @@ export function AdminToolbar({ children }: { children: ReactNode }) {
 export function AdminFacts({
   items,
 }: {
-  items: ReadonlyArray<{ label: string; value: string; mono?: boolean }>;
+  items: ReadonlyArray<{ label: string; value: ReactNode; mono?: boolean }>;
 }) {
   return (
     <dl className="ln-facts">

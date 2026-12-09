@@ -22,7 +22,8 @@ interface NavItem {
     | 'radio'
     | 'users'
     | 'history'
-    | 'radar';
+    | 'radar'
+    | 'activity';
 }
 
 interface NavGroup {
@@ -65,6 +66,7 @@ export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
     title: 'Platform & Security',
     items: [
       { label: 'Live Rooms', href: '/rooms', icon: 'radio' },
+      { label: 'Observability & Analytics', href: '/observability', icon: 'activity' },
       { label: 'Users & Sessions', href: '/users', icon: 'users', adminOnly: true },
       { label: 'Audit Log', href: '/audit', icon: 'history', adminOnly: true },
       { label: 'Security Signals', href: '/security', icon: 'radar', adminOnly: true },
@@ -312,6 +314,12 @@ function NavIcon({ kind }: { kind: NavItem['icon'] }) {
           <circle cx="12" cy="12" r="9" />
           <circle cx="12" cy="12" r="4.5" />
           <path d="M12 12l6-4" />
+        </svg>
+      );
+    case 'activity':
+      return (
+        <svg {...props}>
+          <polyline points="22 12 18 12 15 20 9 4 6 12 2 12" />
         </svg>
       );
   }

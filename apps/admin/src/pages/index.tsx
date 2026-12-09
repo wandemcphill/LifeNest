@@ -100,6 +100,11 @@ const OPERATIONS_DOMAINS: readonly OperationsDomain[] = [
         detail: 'Monitor active rooms by district, inspect room analytics, and process or archive replays.',
       },
       {
+        title: 'Observability & Analytics',
+        href: '/observability',
+        detail: 'Inspect live incident detectors, runtime metrics, coverage, and district retention analytics.',
+      },
+      {
         title: 'Users & Sessions',
         href: '/users',
         detail: 'Inspect member profiles and revoke active refresh sessions or individual devices.',

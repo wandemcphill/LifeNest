@@ -42,7 +42,9 @@ Newly discovered actionable gaps (`LN-266`+):
 | LN-270 | Mobile Navigation Shell | P1 | merged (PR #107) | Wired `onSettingsPressed` in `LifeNestNavigationShell`/`AppShell` to open `/settings` with regression test `app_shell_settings_rail_test.dart`. |
 | LN-271 | Admin Console UX & Shell | P0 | merged (PR #106) | Built clinical pine + alabaster design system, persistent responsive sidebar shell, tabbed `verifications`/`moderation`/`protected-transactions`/`finance`, and master-detail clinical queues. |
 | LN-272 | Mobile Design System & Theme | P1 | merged (PR #107) | Replaced pink seed and unloaded `DMSans` with Deep Clinical Pine (`#0F3D2E`) + Warm Alabaster (`#F6F6F2`) across `packages/design-system`, `apps/mobile`, navigation shell, primitives, and `VivelyHomeScreen`; regenerated goldens and verified 333/333 tests green. |
-| LN-273 | Mobile No-Op Controls Audit | P2 | in progress (PR #108) | Wired live `Search` & `Notifications` callbacks in `FypReelsShell` from `AppShell` and replaced all remaining empty `() {}` handlers across `fyp_reels_shell`, `commerce_creator_shells`, `healthcare_rooms_shell`, `onboarding_skeletons`, and `account_onboarding_shell`. |
+| LN-273 | Mobile No-Op Controls Audit | P2 | merged (PR #108) | Wired live `Search` & `Notifications` callbacks in `FypReelsShell` from `AppShell` and replaced all remaining empty `() {}` handlers across `apps/mobile/lib`. |
+| LN-274 | Admin Observability & Ops Analytics | P1 | in progress (PR #109) | Added `/observability` console wired to `/ops/observability/*` (coverage, metrics, 8 incident detectors) and `/analytics/*` (pipeline, report, retention). |
+| LN-275 | Admin Escalations, Rooms & Reports Upgrade | P1 | in progress (PR #109) | Upgraded `/escalations`, `/rooms`, and `/reports` to tabbed master-detail layouts with `StatusBadge`, `CopyableId`, and `AdminConfirmDialog`. |
 
 ---
 
@@ -82,4 +84,5 @@ Newly discovered actionable gaps (`LN-266`+):
 
 1. **PR #106 (MERGED — `5bb1d4c`)**: `feat/admin-clinical-ops-redesign-and-parity` — Delivered `LN-266`, `LN-267`, `LN-268`, `LN-269`, and `LN-271` with all 5 CI checks green.
 2. **PR #107 (MERGED — `10e2a21`)**: `feat/mobile-design-system-and-shell-redesign` — Delivered `LN-270` and `LN-272` with 333/333 Flutter tests and all 5 CI checks green.
-3. **PR #108 (ACTIVE)**: `fix/mobile-noop-handlers-ln-273` — Eliminating all 15 remaining empty `() {}` handlers across `apps/mobile/lib` and wiring live `FypReelsShell` Search & Notifications actions.
+3. **PR #108 (MERGED — `c10d1c0`)**: `fix/mobile-noop-handlers-ln-273` — Eliminated all 15 remaining empty `() {}` handlers across `apps/mobile/lib` and wired live `FypReelsShell` Search & Notifications actions.
+4. **PR #109 (ACTIVE)**: `feat/admin-observability-and-ops-master-detail` — Delivering `LN-274` (`/observability` console) and `LN-275` (`/escalations`, `/rooms`, `/reports` master-detail & confirmation upgrades).

@@ -17,12 +17,16 @@ import {
 import {
   AdminAlert,
   AdminButton,
+  AdminConfirmDialog,
   AdminFacts,
   AdminField,
   AdminPage,
   AdminPanel,
   AdminState,
+  AdminTabs,
   AdminToolbar,
+  CopyableId,
+  StatusBadge,
   adminInputStyle,
   formatWhen,
   messageFromUnknown,
@@ -31,9 +35,11 @@ import {
 } from '../../modules/ui/admin-console';
 
 type SectionResult<T> = { ok: true; data: T } | { ok: false; message: string };
+type RoomsTab = 'directory' | 'active_rooms' | 'active_replays';
 
 export default function RoomsPage() {
   const { authorizedRequest } = useAdminAuth();
+  const [tab, setTab] = useState<RoomsTab>('directory');
   const [district, setDistrict] = useState('');
   const districtRef = useRef(district);
   districtRef.current = district;
@@ -50,6 +56,7 @@ export default function RoomsPage() {
   const [actionError, setActionError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [busyReplay, setBusyReplay] = useState<string>();
+  const [confirmArchiveReplayId, setConfirmArchiveReplayId] = useState<string>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -149,7 +156,8 @@ export default function RoomsPage() {
             : [updated, ...current.data],
         };
       });
-      setNotice(`Replay ${updated.id} is ${updated.status}.`);
+      setConfirmArchiveReplayId(undefined);
+      setNotice(`Replay ${updated.id} is now ${updated.status}.`);
     } catch (error) {
       setActionError(messageFromUnknown(error, 'Replay action failed.'));
     } finally {
@@ -159,27 +167,27 @@ export default function RoomsPage() {
 
   return (
     <AdminPage
-      eyebrow="Rooms"
-      title="Active rooms"
-      description="Active rankings come from analytics. Replay actions use the rooms replay endpoints for the selected room. Empty sections mean the API returned no rows."
+      eyebrow="Platform & Security Operations"
+      title="Live Rooms & Replays"
+      description="Monitor live rooms by district, inspect engagement analytics, and process or archive room replays."
       actions={
         <AdminButton disabled={loading} onClick={() => void load()}>
           {loading ? 'Refreshing...' : 'Refresh'}
         </AdminButton>
       }
     >
-      <AdminPanel title="District filter">
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 320px) auto', gap: 12, alignItems: 'end' }}>
+      <AdminPanel title="District scope filter">
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 340px) auto', gap: 12, alignItems: 'end' }}>
           <AdminField label="District">
             <input
               value={district}
               onChange={(event) => setDistrict(event.target.value)}
-              placeholder="Leave blank for the API default scope"
+              placeholder="Leave blank for all districts (e.g. vively, medsphere)"
               style={adminInputStyle}
             />
           </AdminField>
-          <AdminButton disabled={loading} onClick={() => void load()}>
-            Apply
+          <AdminButton variant="primary" disabled={loading} onClick={() => void load()}>
+            Apply filter
           </AdminButton>
         </div>
       </AdminPanel>
@@ -188,142 +196,208 @@ export default function RoomsPage() {
       {actionError ? <AdminAlert tone="error" message={actionError} /> : null}
       {notice ? <AdminAlert tone="success" message={notice} /> : null}
 
-      <EntitySection
-        title="Active rooms"
-        meta="GET /analytics/active/rooms"
-        loading={loading}
-        result={activeRooms}
-        emptyTitle="No active rooms returned"
-        emptyDetail="The analytics active-rooms endpoint returned an empty list."
-      />
-      <EntitySection
-        title="Active replays"
-        meta="GET /analytics/active/replays"
-        loading={loading}
-        result={activeReplays}
-        emptyTitle="No active replays returned"
-        emptyDetail="The analytics active-replays endpoint returned an empty list."
+      <AdminTabs<RoomsTab>
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          {
+            id: 'directory',
+            label: 'Room Directory & Replay Ops',
+            count: directory?.ok ? directory.data.length : undefined,
+          },
+          {
+            id: 'active_rooms',
+            label: 'Active Live Rooms',
+            count: activeRooms?.ok ? activeRooms.data.length : undefined,
+          },
+          {
+            id: 'active_replays',
+            label: 'Active Replays',
+            count: activeReplays?.ok ? activeReplays.data.length : undefined,
+          },
+        ]}
       />
 
-      <AdminPanel
-        title="Room directory"
-        meta={directory?.ok ? returnedLabel(directory.data.length, 'rooms') : 'GET /rooms'}
-      >
-        {loading && !directory ? <AdminState title="Loading rooms" detail="Reading the rooms API." /> : null}
-        {directory && directory.ok === false ? <AdminAlert tone="error" message={directory.message} /> : null}
-        {directory?.ok && directory.data.length === 0 ? (
-          <AdminState title="No rooms returned" detail="The rooms list endpoint returned an empty list." />
-        ) : null}
-        {directory?.ok ? (
-          <div style={{ display: 'grid', gap: 10 }}>
-            {directory.data.map((room) => (
-              <div key={room.id} style={nestedCardStyle}>
-                <AdminFacts
-                  items={[
-                    { label: 'Room', value: textOrMissing(room.title) },
-                    { label: 'Id', value: textOrMissing(room.id) },
-                    { label: 'District', value: textOrMissing(room.district) },
-                    { label: 'Type', value: textOrMissing(room.type) },
-                    { label: 'Host', value: textOrMissing(room.hostId) },
-                    {
-                      label: 'Participants',
-                      value:
-                        typeof room.participantCount === 'number'
-                          ? String(room.participantCount)
-                          : typeof room.presence?.visibleCount === 'number'
-                            ? String(room.presence.visibleCount)
-                            : 'Not provided',
-                    },
-                  ]}
-                />
-                <div style={{ marginTop: 10 }}>
-                  <AdminButton tone={selectedRoomId === room.id ? 'selected' : 'default'} onClick={() => void loadRoom(room.id)}>
-                    {selectedRoomId === room.id ? 'Selected' : 'Open replay ops'}
-                  </AdminButton>
+      {tab === 'directory' ? (
+        <div className="ln-split">
+          <AdminPanel
+            title="Room directory"
+            meta={directory?.ok ? returnedLabel(directory.data.length, 'rooms') : 'GET /rooms'}
+          >
+            {loading && !directory ? <AdminState title="Loading rooms" detail="Reading the rooms API." /> : null}
+            {directory && directory.ok === false ? <AdminAlert tone="error" message={directory.message} /> : null}
+            {directory?.ok && directory.data.length === 0 ? (
+              <AdminState title="No rooms returned" detail="The rooms list endpoint returned an empty list." />
+            ) : null}
+            {directory?.ok ? (
+              <div style={{ display: 'grid', gap: 10 }}>
+                {directory.data.map((room) => {
+                  const isSelected = selectedRoomId === room.id;
+                  return (
+                    <div
+                      key={room.id}
+                      className="ln-nested-card"
+                      style={{
+                        borderColor: isSelected ? 'var(--ln-accent)' : undefined,
+                        background: isSelected ? 'var(--ln-accent-soft)' : undefined,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: 13.5, color: 'var(--ln-ink)' }}>{textOrMissing(room.title)}</strong>
+                          {room.district ? <StatusBadge status={room.district} /> : null}
+                          {room.type ? <StatusBadge status={room.type} /> : null}
+                        </div>
+                        <AdminButton tone={isSelected ? 'selected' : 'default'} onClick={() => void loadRoom(room.id)}>
+                          {isSelected ? 'Inspecting' : 'Open replay ops'}
+                        </AdminButton>
+                      </div>
+                      <AdminFacts
+                        items={[
+                          { label: 'Room ID', value: <CopyableId value={room.id} /> },
+                          { label: 'Host', value: <CopyableId value={room.hostId} /> },
+                          {
+                            label: 'Participants',
+                            value:
+                              typeof room.participantCount === 'number'
+                                ? String(room.participantCount)
+                                : typeof room.presence?.visibleCount === 'number'
+                                  ? String(room.presence.visibleCount)
+                                  : 'Not provided',
+                          },
+                        ]}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </AdminPanel>
+
+          <div className="ln-split-sticky">
+            <AdminPanel
+              title="Room analytics & replay operations"
+              meta={selectedRoomId ? `Room ${selectedRoomId}` : 'Select a room'}
+            >
+              {!selectedRoomId ? (
+                <AdminState title="No room selected" detail="Choose a room from the directory to inspect analytics and manage replays." />
+              ) : null}
+              {roomLoading ? <AdminState title="Loading room telemetry" detail="Reading room detail, analytics, and replay records." /> : null}
+              {roomDetail && roomDetail.ok === false ? <AdminAlert tone="error" message={roomDetail.message} /> : null}
+              {roomDetail?.ok ? (
+                <div style={{ marginBottom: 14 }}>
+                  <AdminFacts
+                    items={[
+                      { label: 'Room', value: textOrMissing(roomDetail.data.title) },
+                      { label: 'Room ID', value: <CopyableId value={roomDetail.data.id} /> },
+                      { label: 'District', value: textOrMissing(roomDetail.data.district) },
+                      { label: 'Mode', value: textOrMissing(roomDetail.data.mode) },
+                      { label: 'Visibility', value: textOrMissing(roomDetail.data.visibility) },
+                      { label: 'Host', value: <CopyableId value={roomDetail.data.hostId} /> },
+                      { label: 'Created', value: formatWhen(roomDetail.data.createdAt) },
+                    ]}
+                  />
                 </div>
-              </div>
-            ))}
+              ) : null}
+              {analytics && analytics.ok === false ? <AdminAlert tone="error" message={analytics.message} /> : null}
+              {analytics?.ok ? (
+                <div style={{ marginBottom: 14 }}>
+                  <div className="ln-field-label" style={{ marginBottom: 6 }}>
+                    Engagement analytics
+                  </div>
+                  <AdminFacts
+                    items={[
+                      { label: 'Peak participants', value: textOrMissing(analytics.data.peakParticipants) },
+                      { label: 'Unique participants', value: textOrMissing(analytics.data.uniqueParticipants) },
+                      { label: 'Replay views', value: textOrMissing(analytics.data.replayViews) },
+                      { label: 'Tracked events', value: textOrMissing(analytics.data.trackedEvents) },
+                      { label: 'Avg watch (min)', value: textOrMissing(analytics.data.averageWatchTimeMinutes) },
+                    ]}
+                  />
+                </div>
+              ) : null}
+              {roomReplays && roomReplays.ok === false ? <AdminAlert tone="error" message={roomReplays.message} /> : null}
+              {roomReplays?.ok && roomReplays.data.length === 0 ? (
+                <AdminState title="No replays returned" detail="This room currently has no replay recordings." />
+              ) : null}
+              {roomReplays?.ok && roomReplays.data.length > 0 ? (
+                <div style={{ display: 'grid', gap: 10 }}>
+                  {roomReplays.data.map((replay) => (
+                    <div key={replay.id} className="ln-nested-card">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                        <strong style={{ fontSize: 13.5, color: 'var(--ln-ink)' }}>{textOrMissing(replay.title)}</strong>
+                        <StatusBadge status={replay.status} />
+                      </div>
+                      <AdminFacts
+                        items={[
+                          { label: 'Replay ID', value: <CopyableId value={replay.id} /> },
+                          { label: 'Creator', value: <CopyableId value={replay.creatorId} /> },
+                          { label: 'Updated', value: formatWhen(replay.updatedAt) },
+                        ]}
+                      />
+                      <div style={{ marginTop: 10 }}>
+                        <AdminToolbar>
+                          <AdminButton
+                            variant="primary"
+                            disabled={Boolean(busyReplay)}
+                            onClick={() => void runReplayAction(replay.id, 'process')}
+                          >
+                            {busyReplay === `process:${replay.id}` ? 'Processing...' : 'Process replay'}
+                          </AdminButton>
+                          <AdminButton
+                            variant="danger"
+                            disabled={Boolean(busyReplay)}
+                            onClick={() => setConfirmArchiveReplayId(replay.id)}
+                          >
+                            {busyReplay === `archive:${replay.id}` ? 'Archiving...' : 'Archive replay'}
+                          </AdminButton>
+                        </AdminToolbar>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </AdminPanel>
           </div>
-        ) : null}
-      </AdminPanel>
+        </div>
+      ) : null}
 
-      <AdminPanel title="Replay operations" meta={selectedRoomId ? `Room ${selectedRoomId}` : 'Select a room'}>
-        {!selectedRoomId ? (
-          <AdminState title="No room selected" detail="Choose a room from the directory to load its replays." />
-        ) : null}
-        {roomLoading ? <AdminState title="Loading room replays" detail="Reading room replay and analytics endpoints." /> : null}
-        {roomDetail && roomDetail.ok === false ? <AdminAlert tone="error" message={roomDetail.message} /> : null}
-        {roomDetail?.ok ? (
-          <AdminFacts
-            items={[
-              { label: 'Room', value: textOrMissing(roomDetail.data.title) },
-              { label: 'Id', value: textOrMissing(roomDetail.data.id) },
-              { label: 'District', value: textOrMissing(roomDetail.data.district) },
-              { label: 'Type', value: textOrMissing(roomDetail.data.type) },
-              { label: 'Mode', value: textOrMissing(roomDetail.data.mode) },
-              { label: 'Host', value: textOrMissing(roomDetail.data.hostId) },
-              { label: 'Visibility', value: textOrMissing(roomDetail.data.visibility) },
-              {
-                label: 'Participants',
-                value:
-                  typeof roomDetail.data.participantCount === 'number'
-                    ? String(roomDetail.data.participantCount)
-                    : typeof roomDetail.data.presence?.visibleCount === 'number'
-                      ? String(roomDetail.data.presence.visibleCount)
-                      : 'Not provided',
-              },
-              { label: 'Created', value: formatWhen(roomDetail.data.createdAt) },
-            ]}
-          />
-        ) : null}
-        {analytics && analytics.ok === false ? <AdminAlert tone="error" message={analytics.message} /> : null}
-        {analytics?.ok ? (
-          <AdminFacts
-            items={[
-              { label: 'Title', value: textOrMissing(analytics.data.title) },
-              { label: 'Peak participants', value: textOrMissing(analytics.data.peakParticipants) },
-              { label: 'Unique participants', value: textOrMissing(analytics.data.uniqueParticipants) },
-              { label: 'Replay views', value: textOrMissing(analytics.data.replayViews) },
-              { label: 'Tracked events', value: textOrMissing(analytics.data.trackedEvents) },
-              { label: 'Average watch minutes', value: textOrMissing(analytics.data.averageWatchTimeMinutes) },
-            ]}
-          />
-        ) : null}
-        {roomReplays && roomReplays.ok === false ? <AdminAlert tone="error" message={roomReplays.message} /> : null}
-        {roomReplays?.ok && roomReplays.data.length === 0 ? (
-          <AdminState title="No replays returned" detail="This room's replay endpoint returned an empty list." />
-        ) : null}
-        {roomReplays?.ok
-          ? roomReplays.data.map((replay) => (
-              <div key={replay.id} style={nestedCardStyle}>
-                <AdminFacts
-                  items={[
-                    { label: 'Replay', value: textOrMissing(replay.title) },
-                    { label: 'Id', value: textOrMissing(replay.id) },
-                    { label: 'Status', value: textOrMissing(replay.status) },
-                    { label: 'Room', value: textOrMissing(replay.roomId) },
-                    { label: 'Creator', value: textOrMissing(replay.creatorId) },
-                    { label: 'Updated', value: formatWhen(replay.updatedAt) },
-                  ]}
-                />
-                <AdminToolbar>
-                  <AdminButton
-                    disabled={Boolean(busyReplay)}
-                    onClick={() => void runReplayAction(replay.id, 'process')}
-                  >
-                    {busyReplay === `process:${replay.id}` ? 'Processing...' : 'Process'}
-                  </AdminButton>
-                  <AdminButton
-                    disabled={Boolean(busyReplay)}
-                    onClick={() => void runReplayAction(replay.id, 'archive')}
-                  >
-                    {busyReplay === `archive:${replay.id}` ? 'Archiving...' : 'Archive'}
-                  </AdminButton>
-                </AdminToolbar>
-              </div>
-            ))
-          : null}
-      </AdminPanel>
+      {tab === 'active_rooms' ? (
+        <EntitySection
+          title="Active live rooms"
+          meta="GET /analytics/active/rooms"
+          loading={loading}
+          result={activeRooms}
+          emptyTitle="No active rooms returned"
+          emptyDetail="The analytics active-rooms endpoint returned an empty list."
+        />
+      ) : null}
+
+      {tab === 'active_replays' ? (
+        <EntitySection
+          title="Active replays"
+          meta="GET /analytics/active/replays"
+          loading={loading}
+          result={activeReplays}
+          emptyTitle="No active replays returned"
+          emptyDetail="The analytics active-replays endpoint returned an empty list."
+        />
+      ) : null}
+
+      <AdminConfirmDialog
+        open={Boolean(confirmArchiveReplayId)}
+        title="Archive room replay?"
+        detail={`Replay ${confirmArchiveReplayId ?? ''} will be archived and removed from active playback listings.`}
+        confirmLabel="Archive replay"
+        destructive
+        busy={Boolean(busyReplay)}
+        onCancel={() => setConfirmArchiveReplayId(undefined)}
+        onConfirm={() => {
+          if (confirmArchiveReplayId) {
+            void runReplayAction(confirmArchiveReplayId, 'archive');
+          }
+        }}
+      />
     </AdminPage>
   );
 }
@@ -348,29 +422,35 @@ function EntitySection({
       {loading && !result ? <AdminState title={`Loading ${title.toLowerCase()}`} detail="Waiting for analytics." /> : null}
       {result && result.ok === false ? <AdminAlert tone="error" message={result.message} /> : null}
       {result?.ok && result.data.length === 0 ? <AdminState title={emptyTitle} detail={emptyDetail} /> : null}
-      {result?.ok
-        ? result.data.map((entity) => (
-            <div key={entity.id} style={nestedCardStyle}>
+      {result?.ok ? (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {result.data.map((entity) => (
+            <div key={entity.id} className="ln-nested-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 13.5, color: 'var(--ln-ink)' }}>{textOrMissing(entity.title)}</strong>
+                  {entity.district ? <StatusBadge status={entity.district} /> : null}
+                  {entity.type ? <StatusBadge status={entity.type} /> : null}
+                </div>
+                <span style={{ fontSize: 12, color: 'var(--ln-muted)' }}>Score: {textOrMissing(entity.score)}</span>
+              </div>
               <AdminFacts
                 items={[
-                  { label: 'Title', value: textOrMissing(entity.title) },
-                  { label: 'Id', value: textOrMissing(entity.id) },
-                  { label: 'Type', value: textOrMissing(entity.type) },
-                  { label: 'District', value: textOrMissing(entity.district) },
-                  { label: 'Creator', value: textOrMissing(entity.creatorId) },
-                  { label: 'Score', value: textOrMissing(entity.score) },
+                  { label: 'ID', value: <CopyableId value={entity.id} /> },
+                  { label: 'Creator', value: <CopyableId value={entity.creatorId} /> },
                   { label: 'Last activity', value: formatWhen(entity.lastActivityAt) },
                 ]}
               />
               <MetricList metrics={entity.metrics} />
               {entity.rankReasons?.length ? (
-                <p style={{ margin: '10px 0 0', color: '#5D665F', fontSize: 13, lineHeight: 1.45 }}>
+                <p style={{ margin: '10px 0 0', color: 'var(--ln-ink-secondary)', fontSize: 13, lineHeight: 1.45 }}>
                   {entity.rankReasons.join(' · ')}
                 </p>
               ) : null}
             </div>
-          ))
-        : null}
+          ))}
+        </div>
+      ) : null}
     </AdminPanel>
   );
 }
@@ -379,7 +459,7 @@ function MetricList({ metrics }: { metrics?: Record<string, number> }) {
   const entries = Object.entries(metrics ?? {}).filter(([, value]) => typeof value === 'number' && Number.isFinite(value));
 
   if (entries.length === 0) {
-    return <p style={{ margin: '10px 0 0', color: '#647067', fontSize: 13 }}>No metrics were returned.</p>;
+    return null;
   }
 
   return (
@@ -409,11 +489,3 @@ function isUnauthorized(error: unknown) {
       (error as { status?: number }).status === 401,
   );
 }
-
-const nestedCardStyle = {
-  marginTop: 12,
-  padding: 12,
-  border: '1px solid #E1E5DD',
-  borderRadius: 8,
-  background: '#FBFCFA',
-};
