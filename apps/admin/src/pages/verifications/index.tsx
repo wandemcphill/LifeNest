@@ -3,19 +3,33 @@ import { adminApiForToken } from '../../lib/admin-api';
 import {
   fetchAllowedTransitions,
   fetchExpiringVerifications,
+  fetchMyVerifications,
   fetchSubjectTrust,
   fetchVerification,
   fetchVerificationRequests,
+  submitVerification,
   updateCredentialDocumentStatus,
   type SubjectTrustRecord,
   type VerificationDetailRecord,
   type VerificationRequestRecord,
 } from '../../modules/verifications/verification-review';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
+import type { AdminVerificationSubjectType } from '../../types/admin-api';
+
+const subjectTypeOptions = [
+  'professional',
+  'pharmacy',
+  'hospital',
+  'lab',
+  'laboratory',
+  'storefront',
+  'creator',
+] as const satisfies ReadonlyArray<AdminVerificationSubjectType>;
 
 export default function VerificationsPage() {
   const { authorizedRequest } = useAdminAuth();
   const [records, setRecords] = useState<VerificationRequestRecord[]>([]);
+  const [queueMode, setQueueMode] = useState<'all' | 'mine'>('all');
   const [expiring, setExpiring] = useState<VerificationRequestRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [expiringError, setExpiringError] = useState<string | null>(null);
@@ -36,18 +50,35 @@ export default function VerificationsPage() {
   const [documentNotices, setDocumentNotices] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [submitSubjectType, setSubmitSubjectType] =
+    useState<AdminVerificationSubjectType>('professional');
+  const [submitSubjectId, setSubmitSubjectId] = useState('');
+  const [submitCredentialType, setSubmitCredentialType] = useState('');
+  const [submitDocumentIds, setSubmitDocumentIds] = useState('');
+  const [submitExpiresAt, setSubmitExpiresAt] = useState('');
+  const [submitBusy, setSubmitBusy] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitNotice, setSubmitNotice] = useState<string | null>(null);
+  const [submittedDetail, setSubmittedDetail] = useState<VerificationDetailRecord>();
 
   const load = useCallback(() => {
     setLoading(true);
     return authorizedRequest(async (token) => {
-      const next = await fetchVerificationRequests(token);
+      const next =
+        queueMode === 'mine'
+          ? await fetchMyVerifications(token)
+          : await fetchVerificationRequests(token);
       let nextExpiring: VerificationRequestRecord[] = [];
       let nextExpiringError: string | null = null;
-      try {
-        nextExpiring = await fetchExpiringVerifications(token);
-      } catch (reason: unknown) {
-        nextExpiringError =
-          reason instanceof Error ? reason.message : 'Expiring verifications could not be loaded.';
+      if (queueMode === 'all') {
+        try {
+          nextExpiring = await fetchExpiringVerifications(token);
+        } catch (reason: unknown) {
+          nextExpiringError =
+            reason instanceof Error
+              ? reason.message
+              : 'Expiring verifications could not be loaded.';
+        }
       }
 
       const statuses = Array.from(
@@ -84,16 +115,68 @@ export default function VerificationsPage() {
         setError(null);
       })
       .catch((reason: unknown) => {
-        setError(reason instanceof Error ? reason.message : 'Verification requests could not be loaded.');
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : queueMode === 'mine'
+              ? 'Verifications filed by you could not be loaded.'
+              : 'Verification requests could not be loaded.',
+        );
       })
       .finally(() => {
         setLoading(false);
       });
-  }, [authorizedRequest]);
+  }, [authorizedRequest, queueMode]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function submitIntake() {
+    const subjectId = submitSubjectId.trim();
+    if (!subjectId) {
+      setSubmitError('Subject id is required. Do not submit without a real subject id.');
+      return;
+    }
+
+    const documentIds = submitDocumentIds
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean);
+
+    setSubmitBusy(true);
+    setSubmitError(null);
+    setSubmitNotice(null);
+    setSubmittedDetail(undefined);
+    try {
+      const submitted = await authorizedRequest((token) =>
+        submitVerification(token, {
+          subjectType: submitSubjectType,
+          subjectId,
+          credentialType: submitCredentialType.trim() || undefined,
+          documentIds: documentIds.length ? documentIds : undefined,
+          expiresAt: submitExpiresAt.trim() || undefined,
+        }),
+      );
+      let detail = submitted;
+      try {
+        detail = await authorizedRequest((token) => fetchVerification(token, submitted.id));
+      } catch {
+        // Submit response is still shown when get fails.
+      }
+      setSubmittedDetail(detail);
+      setSubmitNotice(
+        `Submitted ${detail.id} · status ${detail.status}. Evidence and notes may be stripped on submit.`,
+      );
+      await load();
+    } catch (reason: unknown) {
+      setSubmitError(
+        reason instanceof Error ? reason.message : 'Verification could not be submitted.',
+      );
+    } finally {
+      setSubmitBusy(false);
+    }
+  }
 
   async function decide(id: string, action: VerificationAction) {
     setBusyId(id);
@@ -238,10 +321,136 @@ export default function VerificationsPage() {
   return (
     <main style={{ minHeight: '100vh', padding: 32, background: '#F6F4F0', color: '#18181B' }}>
       <h1 style={{ marginTop: 0 }}>Verifications</h1>
-      {loading ? <p>Loading verification requests.</p> : null}
+
+      <section
+        style={{
+          marginBottom: 24,
+          padding: 16,
+          border: '1px solid #D6D3D1',
+          borderRadius: 8,
+          background: 'white',
+        }}
+      >
+        <h2 style={{ marginTop: 0, fontSize: 18 }}>Submit verification</h2>
+        <p style={{ marginTop: 0, color: '#57534E', fontSize: 13 }}>
+          Creates a submitted record for review. Subject id is required. This does not approve.
+        </p>
+        <div style={{ display: 'grid', gap: 10, maxWidth: 520 }}>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Subject type
+            <select
+              value={submitSubjectType}
+              onChange={(event) =>
+                setSubmitSubjectType(event.target.value as AdminVerificationSubjectType)
+              }
+              style={{ padding: 8 }}
+            >
+              {subjectTypeOptions.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Subject id
+            <input
+              value={submitSubjectId}
+              onChange={(event) => setSubmitSubjectId(event.target.value)}
+              style={{ padding: 8 }}
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Credential type (optional)
+            <input
+              value={submitCredentialType}
+              onChange={(event) => setSubmitCredentialType(event.target.value)}
+              style={{ padding: 8 }}
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Document ids (comma-separated, optional)
+            <input
+              value={submitDocumentIds}
+              onChange={(event) => setSubmitDocumentIds(event.target.value)}
+              style={{ padding: 8 }}
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Expires at (optional)
+            <input
+              value={submitExpiresAt}
+              onChange={(event) => setSubmitExpiresAt(event.target.value)}
+              style={{ padding: 8 }}
+              placeholder="ISO timestamp"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={submitBusy}
+            onClick={() => void submitIntake()}
+            style={{ justifySelf: 'start', padding: '8px 12px' }}
+          >
+            {submitBusy ? 'Submitting…' : 'Submit for review'}
+          </button>
+        </div>
+        {submitError ? <p style={{ color: '#991B1B' }}>{submitError}</p> : null}
+        {submitNotice ? <p style={{ color: '#166534' }}>{submitNotice}</p> : null}
+        {submittedDetail ? (
+          <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
+            <div>
+              {submittedDetail.id} · {submittedDetail.subjectType} {submittedDetail.subjectId} ·{' '}
+              {submittedDetail.status}
+            </div>
+            <div>
+              Credential {submittedDetail.credentialType ?? 'not provided'} · submitted by{' '}
+              {submittedDetail.submittedBy ?? 'not provided'}
+            </div>
+            <div>Expires {submittedDetail.expiresAt ?? 'not provided'}</div>
+          </div>
+        ) : null}
+      </section>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+        <button
+          type="button"
+          disabled={loading || queueMode === 'all'}
+          onClick={() => setQueueMode('all')}
+          style={{ padding: '8px 12px' }}
+        >
+          Review queue
+        </button>
+        <button
+          type="button"
+          disabled={loading || queueMode === 'mine'}
+          onClick={() => setQueueMode('mine')}
+          style={{ padding: '8px 12px' }}
+        >
+          Filed by me
+        </button>
+      </div>
+
+      {loading ? (
+        <p>
+          {queueMode === 'mine'
+            ? 'Loading verifications filed by you.'
+            : 'Loading verification requests.'}
+        </p>
+      ) : null}
       {error ? <p>{error}</p> : null}
       {transitionsError ? <p>{transitionsError}</p> : null}
-      {!loading && !error && records.length === 0 ? <p>No verification requests.</p> : null}
+      {!loading && !error && records.length === 0 ? (
+        <p>
+          {queueMode === 'mine'
+            ? 'No verifications filed by you were returned. Evidence and notes are stripped on this endpoint.'
+            : 'No verification requests.'}
+        </p>
+      ) : null}
+      {queueMode === 'mine' && records.length > 0 ? (
+        <p style={{ color: '#57534E', fontSize: 13 }}>
+          Filed by me. Evidence and notes are stripped by the API.
+        </p>
+      ) : null}
       <ul>
         {records.map((record) => {
           const trust = trustByRecordId[record.id];
@@ -391,20 +600,22 @@ export default function VerificationsPage() {
         })}
       </ul>
 
-      <section style={{ marginTop: 32 }}>
-        <h2>Expiring</h2>
-        {expiringError ? <p>{expiringError}</p> : null}
-        {!loading && !expiringError && expiring.length === 0 ? (
-          <p>No expiring verifications.</p>
-        ) : null}
-        <ul>
-          {expiring.map((record) => (
-            <li key={`expiring-${record.id}`} style={{ marginBottom: 8 }}>
-              {record.id} · {record.subjectType} {record.subjectId} · {record.status}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {queueMode === 'all' ? (
+        <section style={{ marginTop: 32 }}>
+          <h2>Expiring</h2>
+          {expiringError ? <p>{expiringError}</p> : null}
+          {!loading && !expiringError && expiring.length === 0 ? (
+            <p>No expiring verifications.</p>
+          ) : null}
+          <ul>
+            {expiring.map((record) => (
+              <li key={`expiring-${record.id}`} style={{ marginBottom: 8 }}>
+                {record.id} · {record.subjectType} {record.subjectId} · {record.status}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </main>
   );
 }
