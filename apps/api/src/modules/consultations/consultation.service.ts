@@ -1013,8 +1013,10 @@ export class ConsultationService implements OnModuleInit {
     const hold = input.holdId
       ? await this.requireActiveHold(input.holdId)
       : undefined;
-    const professionalId =
-      hold?.professionalId || input.professionalId || "professional:demo";
+    const professionalId = this.requiredPartyId(
+      hold?.professionalId || input.professionalId,
+      "professionalId",
+    );
     const scheduledFor = hold?.startsAt || input.scheduledFor || input.startsAt || now;
     const durationMinutes =
       hold?.durationMinutes || this.normalizeDuration(input.durationMinutes);
@@ -1061,7 +1063,10 @@ export class ConsultationService implements OnModuleInit {
     const bookingId = this.createId("consultation");
     const booking = Object.freeze({
       id: bookingId,
-      patientId: hold?.patientId || input.patientId || "patient:demo",
+      patientId: this.requiredPartyId(
+        hold?.patientId || input.patientId,
+        "patientId",
+      ),
       professionalId,
       scheduledFor: availability.startsAt,
       endsAt: availability.endsAt,
@@ -1186,7 +1191,10 @@ export class ConsultationService implements OnModuleInit {
     input: ConsultationSlotHoldInput = {},
   ): Promise<ConsultationSlotHold> {
     const now = new Date();
-    const professionalId = input.professionalId || "professional:demo";
+    const professionalId = this.requiredPartyId(
+      input.professionalId,
+      "professionalId",
+    );
     const scheduledFor = input.scheduledFor || input.startsAt || now.toISOString();
     const durationMinutes = this.normalizeDuration(input.durationMinutes);
     const mode = input.mode || "video";
@@ -1199,7 +1207,7 @@ export class ConsultationService implements OnModuleInit {
       }
     }
     const urgency = input.urgency || "routine";
-    const patientId = input.patientId || "patient:demo";
+    const patientId = this.requiredPartyId(input.patientId, "patientId");
     const existing = input.idempotencyKey
       ? Array.from(this.slotHolds.values()).find(
           (hold) =>
@@ -3944,6 +3952,17 @@ export class ConsultationService implements OnModuleInit {
     }
 
     return normalized;
+  }
+
+  private requiredPartyId(value: unknown, field: string) {
+    if (typeof value !== "string" || value.trim().length === 0) {
+      throw new BadRequestException(`${field} is required`);
+    }
+    const text = value.trim();
+    if (text.endsWith(":demo") || text.toLowerCase() === "unprovided") {
+      throw new BadRequestException(`${field} must be a real identifier.`);
+    }
+    return text;
   }
 
   private assertValidHomeVisitAddress(

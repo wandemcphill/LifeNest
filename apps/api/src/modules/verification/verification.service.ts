@@ -143,7 +143,7 @@ export class VerificationService {
   ) {}
 
   createCredentialUploadIntent(input: CredentialUploadIntentInput = {}) {
-    const ownerId = input.ownerId || "user:demo";
+    const ownerId = this.requiredIdentifier(input.ownerId, "ownerId");
     const sha256 = this.requiredText(input.sha256, "sha256");
     const mimeType = this.requiredText(input.mimeType, "mimeType");
     const credentialType = this.normalizeCredentialType(input.credentialType);
@@ -196,11 +196,13 @@ export class VerificationService {
 
   submitVerification(input: VerificationSubmissionInput): VerificationRecord {
     const now = new Date().toISOString();
+    const subjectId = this.requiredIdentifier(input.subjectId, "subjectId");
+    const submission = { ...input, subjectId };
     const documentIds = this.uniqueStrings(input.documentIds || []);
-    this.assertCredentialDocumentsMatchSubmission(input, documentIds);
+    this.assertCredentialDocumentsMatchSubmission(submission, documentIds);
     const record = Object.freeze({
       id: this.createId("verification"),
-      subjectId: input.subjectId || `${input.subjectType}:demo`,
+      subjectId,
       subjectType: input.subjectType,
       submittedBy: input.submittedBy,
       credentialType: input.credentialType,

@@ -12,6 +12,7 @@ class TestServiceUnavailableException extends Error {
 }
 
 const nestCommonStub = {
+  BadRequestException: class BadRequestException extends Error {},
   Body: decoratorFactory,
   Controller: decoratorFactory,
   Get: decoratorFactory,

@@ -1,5 +1,5 @@
 
-import { Injectable, Optional } from "@nestjs/common";
+import { BadRequestException, Injectable, Optional } from "@nestjs/common";
 import type { OnModuleInit } from "@nestjs/common";
 import { HealthcareMarketplacePersistenceService } from "../healthcare-marketplace/healthcare-marketplace-persistence.service";
 
@@ -175,9 +175,10 @@ export class PharmacyVerificationService implements OnModuleInit {
 
   submitPharmacy(input: PharmacyVerificationInput = {}): PharmacyVerificationRecord {
     const now = new Date().toISOString();
+    const pharmacyId = this.requiredPharmacyId(input.pharmacyId);
     const record = this.freezeRecord({
       id: this.createId("pharmacy_verification"),
-      pharmacyId: input.pharmacyId || "pharmacy:demo",
+      pharmacyId,
       submittedBy: input.submittedBy,
       status: "submitted" as const,
       verificationStatus: "submitted" as const,
@@ -662,6 +663,17 @@ export class PharmacyVerificationService implements OnModuleInit {
     return new Date(
       new Date(isoNow).getTime() + DEFAULT_PHARMACY_TRUST_TTL_DAYS * 24 * 60 * 60 * 1000,
     ).toISOString();
+  }
+
+  private requiredPharmacyId(value: unknown) {
+    if (typeof value !== "string" || value.trim().length === 0) {
+      throw new BadRequestException("pharmacyId is required");
+    }
+    const text = value.trim();
+    if (text.endsWith(":demo") || text.toLowerCase() === "unprovided") {
+      throw new BadRequestException("pharmacyId must be a real identifier.");
+    }
+    return text;
   }
 
   private optionalText(value?: string): string | undefined {

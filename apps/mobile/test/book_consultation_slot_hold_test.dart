@@ -80,6 +80,29 @@ void main() {
     expect(find.text('That time could not be held for booking.'), findsOneWidget);
   });
 
+  testWidgets('booking does not hold a visit without a real professional', (
+    tester,
+  ) async {
+    final consultations = _FakeConsultationRepository();
+    final marketplace = _FakeMarketplace(holdId: 'hold-1');
+
+    await _pumpBooking(
+      tester,
+      consultations: consultations,
+      marketplace: marketplace,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('booking-professional')),
+      'professional:demo',
+    );
+    await tester.tap(find.text('Request this time'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter the professional for this visit.'), findsOneWidget);
+    expect(consultations.bookedCommands, isEmpty);
+    expect(marketplace.created, isEmpty);
+  });
+
   testWidgets('a failed hold release tells the member the time may stay held', (
     tester,
   ) async {
@@ -185,6 +208,7 @@ class _FakeMarketplace extends HealthcareProviderMarketplaceRepository {
   final String holdId;
   final bool releaseFails;
   final released = <String>[];
+  final created = <String>[];
 
   @override
   Future<HealthcareProviderSlotHoldReadiness> checkSlotHoldReadiness(
@@ -202,6 +226,7 @@ class _FakeMarketplace extends HealthcareProviderMarketplaceRepository {
   Future<HealthcareProviderSlotHold> createSlotHold(
     HealthcareProviderSlotHoldRequest request,
   ) async {
+    created.add(request.professionalId);
     return _hold(holdId, 'held');
   }
 
