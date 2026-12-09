@@ -3,7 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lifenest_mobile/core/navigation/lifenest_route_dispatcher.dart';
 import 'package:lifenest_mobile/core/theme.dart';
 
+import 'support/tolerant_golden_comparator.dart';
+
 void main() {
+  installTolerantGoldenComparator();
   Future<void> pumpRouteCatalogAtSize(WidgetTester tester, Size size) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;

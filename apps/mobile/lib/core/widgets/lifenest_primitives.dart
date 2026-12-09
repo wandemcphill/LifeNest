@@ -27,13 +27,13 @@ class LifeNestButton extends StatelessWidget {
     final theme = Theme.of(context);
     final enabled = onPressed != null && !loading;
     final foreground = switch (tone) {
-      LifeNestButtonTone.primary => const Color(0xFFF6F4F0),
-      LifeNestButtonTone.quiet => const Color(0xFF18181B),
+      LifeNestButtonTone.primary => Colors.white,
+      LifeNestButtonTone.quiet => const Color(0xFF121C17),
       LifeNestButtonTone.danger => Colors.white,
     };
     final background = switch (tone) {
-      LifeNestButtonTone.primary => const Color(0xFF18181B),
-      LifeNestButtonTone.quiet => const Color(0xFFFDFCFA),
+      LifeNestButtonTone.primary => const Color(0xFF0F3D2E),
+      LifeNestButtonTone.quiet => Colors.white,
       LifeNestButtonTone.danger => theme.colorScheme.error,
     };
 
@@ -41,14 +41,15 @@ class LifeNestButton extends StatelessWidget {
       onPressed: enabled ? onPressed : null,
       style: FilledButton.styleFrom(
         backgroundColor: background,
-        disabledBackgroundColor: const Color(0xFFF6F4F0),
+        disabledBackgroundColor: const Color(0xFFECEFE9),
         foregroundColor: foreground,
-        disabledForegroundColor: const Color(0xFFA1A1AA),
+        disabledForegroundColor: const Color(0xFF93A199),
         side: tone == LifeNestButtonTone.quiet
-            ? const BorderSide(color: Color(0xFFE7E5E4))
+            ? const BorderSide(color: Color(0xFFCDD4CC))
             : null,
-        minimumSize: const Size(48, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        minimumSize: const Size(48, 46),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
       icon: loading
           ? SizedBox.square(
@@ -89,13 +90,13 @@ class LifeNestSurfaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(12);
+    final radius = BorderRadius.circular(14);
     final content = Padding(padding: padding, child: child);
 
     return Material(
-      color: backgroundColor ?? const Color(0xFFFDFCFA),
+      color: backgroundColor ?? Colors.white,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: borderColor ?? const Color(0xFFE7E5E4)),
+        side: BorderSide(color: borderColor ?? const Color(0xFFE3E6E0)),
         borderRadius: radius,
       ),
       clipBehavior: Clip.antiAlias,
@@ -127,7 +128,8 @@ class LifeNestDistrictChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = Color(district.primaryColorValue);
-    final ink = const Color(0xFF18181B);
+    const brandPine = Color(0xFF0F3D2E);
+    const ink = Color(0xFF121C17);
 
     return Semantics(
       button: true,
@@ -137,43 +139,55 @@ class LifeNestDistrictChip extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(999),
           onTap: locked ? null : onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
             curve: Curves.easeOut,
-            constraints: const BoxConstraints(minHeight: 40),
-            padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+            constraints: const BoxConstraints(minHeight: 38),
+            padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
             decoration: BoxDecoration(
-              color: const Color(0xFFFDFCFA),
+              color: selected ? brandPine : Colors.white,
               border: Border.all(
-                color: selected ? ink : const Color(0xFFE7E5E4),
+                color: selected ? brandPine : const Color(0xFFE3E6E0),
               ),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(999),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 3,
-                  height: 16,
+                  width: 8,
+                  height: 8,
                   decoration: BoxDecoration(
-                    color: locked ? const Color(0xFFA1A1AA) : accent,
-                    borderRadius: BorderRadius.circular(2),
+                    color: locked
+                        ? const Color(0xFF93A199)
+                        : selected
+                        ? Colors.white.withValues(alpha: 0.9)
+                        : accent,
+                    shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Text(
                   district.label,
                   style: TextStyle(
-                    color: locked ? const Color(0xFF71717A) : ink,
+                    color: locked
+                        ? const Color(0xFF63736A)
+                        : selected
+                        ? Colors.white
+                        : ink,
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
                   ),
                 ),
                 if (locked) ...[
                   const SizedBox(width: 6),
-                  const Icon(Icons.lock_outline_rounded, size: 14, color: Color(0xFF71717A)),
+                  const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 14,
+                    color: Color(0xFF63736A),
+                  ),
                 ],
               ],
             ),
@@ -198,9 +212,9 @@ class LifeNestStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = color ?? const Color(0xFF18181B);
-    final labelStyle = const TextStyle(
-      color: Color(0xFF18181B),
+    final tone = color ?? const Color(0xFF0F3D2E);
+    final labelStyle = TextStyle(
+      color: tone,
       fontSize: 12,
       fontWeight: FontWeight.w700,
     );
@@ -219,20 +233,28 @@ class LifeNestStatusBadge extends StatelessWidget {
 
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: const Color(0xFFFDFCFA),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFFE7E5E4)),
+            color: tone.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: tone.withValues(alpha: 0.24)),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+            padding: const EdgeInsets.fromLTRB(9, 4, 10, 4),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(width: 3, height: 12, color: tone),
-                const SizedBox(width: 6),
                 if (icon != null) ...[
-                  Icon(icon, size: 14, color: const Color(0xFF18181B)),
+                  Icon(icon, size: 13.5, color: tone),
                   const SizedBox(width: 5),
+                ] else ...[
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: tone,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                 ],
                 if (bounded)
                   Flexible(fit: FlexFit.loose, child: labelText)

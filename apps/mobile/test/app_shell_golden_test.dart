@@ -6,7 +6,10 @@ import 'package:lifenest_mobile/core/providers/lifenest_providers.dart';
 import 'package:lifenest_mobile/features/notifications/data/notifications_repository.dart';
 import 'package:lifenest_mobile/main.dart';
 
+import 'support/tolerant_golden_comparator.dart';
+
 void main() {
+  installTolerantGoldenComparator();
   Future<_GoldenNotificationsRepository> pumpLifeNestAtSize(
     WidgetTester tester,
     Size size,

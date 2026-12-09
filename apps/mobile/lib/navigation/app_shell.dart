@@ -408,6 +408,7 @@ class _AppShellState extends State<AppShell> {
       onDistrictSelected: _selectDistrict,
       onSearchPressed: _openSearch,
       onSafetyPressed: _showSafetyResources,
+      onSettingsPressed: () => _openRoute('/settings'),
       onNotificationsPressed: _openNotifications,
       onCartPressed: () async {
         await Navigator.of(
