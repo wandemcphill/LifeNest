@@ -373,6 +373,8 @@ class _AppShellState extends State<AppShell> {
         return FypReelsShell(
           activeCategory: district.id,
           repository: _providers.read(_providers.nestReelRepository),
+          onSearchPressed: _openSearch,
+          onNotificationsPressed: _openNotifications,
         );
       case LifeNestHandrailDestination.rooms:
         return LiveRoomsBoard(
