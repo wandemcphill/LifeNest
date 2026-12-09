@@ -3,6 +3,7 @@ import type {
   AdminCredentialDocumentStatusInputDto,
   AdminVerificationRecordDto,
   AdminVerificationSubjectTrustDto,
+  AdminVerificationSubmissionDto,
   VerificationStatus,
 } from '../../types/admin-api';
 import {
@@ -80,6 +81,42 @@ export async function fetchVerification(accessToken: string | undefined, id: str
     throw new Error('Verification detail response did not include a verification id.');
   }
   return record;
+}
+
+export async function submitVerification(
+  accessToken: string | undefined,
+  input: AdminVerificationSubmissionDto,
+) {
+  if (!accessToken) {
+    throw new Error('An access token is required to submit a verification.');
+  }
+  const subjectId = input.subjectId?.trim();
+  const subjectType = input.subjectType?.trim();
+  if (!subjectType) {
+    throw new Error('Subject type is required to submit a verification.');
+  }
+  if (!subjectId) {
+    throw new Error('Subject id is required to submit a verification.');
+  }
+
+  const record = await adminApiForToken(accessToken).verification.submit({
+    ...input,
+    subjectId,
+    subjectType: subjectType as AdminVerificationSubmissionDto['subjectType'],
+  });
+  if (!record?.id) {
+    throw new Error('Verification submit response did not include a verification id.');
+  }
+  return record;
+}
+
+export async function fetchMyVerifications(accessToken?: string) {
+  if (!accessToken) {
+    throw new Error('An access token is required to load verifications filed by you.');
+  }
+
+  const records = await adminApiForToken(accessToken).verification.mine();
+  return verificationRequestsFromPayload(records);
 }
 
 export async function updateCredentialDocumentStatus(

@@ -11,6 +11,7 @@ import type {
   EscrowFeeTierDto,
   ProtectedTransactionDto,
   ProtectedTransactionEntityType,
+  ProtectedTransactionQuoteDto,
   TransactionProtectionPolicyDto,
   TrustSignalSnapshotDto,
 } from '../../types/admin-api';
@@ -73,6 +74,15 @@ export default function ProtectedTransactionsPage() {
   const [escrowDetail, setEscrowDetail] = useState<ProtectedTransactionDto>();
   const [escrowDetailError, setEscrowDetailError] = useState<string>();
   const [escrowDetailBusy, setEscrowDetailBusy] = useState(false);
+  const [quoteAmount, setQuoteAmount] = useState('');
+  const [quoteCurrency, setQuoteCurrency] = useState('NGN');
+  const [quotePreference, setQuotePreference] = useState<'direct' | 'escrow'>('escrow');
+  const [quoteRecipientId, setQuoteRecipientId] = useState('');
+  const [quoteEntityType, setQuoteEntityType] = useState('');
+  const [quoteEntityId, setQuoteEntityId] = useState('');
+  const [quoteResult, setQuoteResult] = useState<ProtectedTransactionQuoteDto>();
+  const [quoteError, setQuoteError] = useState<string>();
+  const [quoteBusy, setQuoteBusy] = useState(false);
 
   const load = useCallback(async () => {
     setReadState((current) => ({
@@ -295,8 +305,135 @@ export default function ProtectedTransactionsPage() {
     }
   }
 
+  async function runQuotePreview() {
+    const amount = Number(quoteAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setQuoteError('Enter a positive amount for the quote preview.');
+      return;
+    }
+
+    setQuoteBusy(true);
+    setQuoteError(undefined);
+    setQuoteResult(undefined);
+    try {
+      const quote = await authorizedRequest((token) =>
+        adminApiForToken(token).protectedTransactions.quote({
+          amount,
+          currency: quoteCurrency.trim() || 'NGN',
+          protectionPreference: quotePreference,
+          recipientId: quoteRecipientId.trim() || undefined,
+          entityType: (quoteEntityType.trim() || undefined) as
+            | ProtectedTransactionEntityType
+            | undefined,
+          entityId: quoteEntityId.trim() || undefined,
+        }),
+      );
+      if (quote == null || typeof quote.amount !== 'number') {
+        throw new Error('Quote preview response did not include an amount.');
+      }
+      setQuoteResult(quote);
+    } catch (caught) {
+      setQuoteError(messageFromUnknown(caught, 'Quote preview could not be loaded.'));
+    } finally {
+      setQuoteBusy(false);
+    }
+  }
+
   return (
     <div>
+      <AdminPanel
+        title="Escrow quote preview"
+        meta="POST /protected-transactions/quote · preview only, not a price lock"
+      >
+        <div
+          style={{
+            display: 'grid',
+            gap: 12,
+            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+          }}
+        >
+          <AdminField label="Amount">
+            <input
+              value={quoteAmount}
+              onChange={(event) => setQuoteAmount(event.target.value)}
+              style={adminInputStyle}
+              inputMode="decimal"
+            />
+          </AdminField>
+          <AdminField label="Currency">
+            <input
+              value={quoteCurrency}
+              onChange={(event) => setQuoteCurrency(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminField label="Protection preference">
+            <select
+              value={quotePreference}
+              onChange={(event) =>
+                setQuotePreference(event.target.value === 'direct' ? 'direct' : 'escrow')
+              }
+              style={adminInputStyle}
+            >
+              <option value="escrow">escrow</option>
+              <option value="direct">direct</option>
+            </select>
+          </AdminField>
+          <AdminField label="Recipient id (optional)">
+            <input
+              value={quoteRecipientId}
+              onChange={(event) => setQuoteRecipientId(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminField label="Entity type (optional)">
+            <input
+              value={quoteEntityType}
+              onChange={(event) => setQuoteEntityType(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+          <AdminField label="Entity id (optional)">
+            <input
+              value={quoteEntityId}
+              onChange={(event) => setQuoteEntityId(event.target.value)}
+              style={adminInputStyle}
+            />
+          </AdminField>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <AdminButton disabled={quoteBusy} onClick={() => void runQuotePreview()}>
+            {quoteBusy ? 'Quoting…' : 'Preview quote'}
+          </AdminButton>
+        </div>
+        {quoteError ? <AdminAlert tone="error" message={quoteError} /> : null}
+        {quoteResult ? (
+          <AdminFacts
+            items={[
+              {
+                label: 'Amount',
+                value: formatAmount(quoteResult.amount, quoteResult.currency),
+              },
+              { label: 'Protection mode', value: textOrMissing(quoteResult.protectionMode) },
+              { label: 'Use escrow', value: String(quoteResult.useEscrow) },
+              {
+                label: 'Escrow fee',
+                value: formatAmount(quoteResult.escrowFeeAmount, quoteResult.currency),
+              },
+              {
+                label: 'Total payment',
+                value: formatAmount(quoteResult.totalPaymentAmount, quoteResult.currency),
+              },
+              {
+                label: 'Trust signals',
+                value: quoteResult.trustSignals?.length
+                  ? quoteResult.trustSignals.join(', ')
+                  : 'none returned',
+              },
+            ]}
+          />
+        ) : null}
+      </AdminPanel>
       <AdminPanel title="Escrow detail lookup" meta="GET /protected-transactions/:id">
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(180px, 1fr) auto' }}>
           <AdminField label="Escrow id or payment reference">
