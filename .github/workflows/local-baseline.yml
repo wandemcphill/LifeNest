@@ -119,6 +119,11 @@ jobs:
         env:
           API_DIRECT_TEST_FILTER: consultation-access.spec.ts
 
+      - name: Channel delivery and provider transfer fail-closed tests
+        run: node scripts/run-api-direct-tests.mjs
+        env:
+          API_DIRECT_TEST_FILTER: channel-and-transfer-fail-closed.spec.ts
+
       - name: Healthcare marketplace slot hold booking tests
         run: node scripts/run-api-direct-tests.mjs
         env:

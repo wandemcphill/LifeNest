@@ -106,8 +106,8 @@ class _ParentGuardianConsentScreenState
         _requested = saved.parentGuardianReviewRequested;
         _statusTitle = 'Preference saved';
         _status = saved.parentGuardianReviewRequested
-            ? 'A parent or guardian review was requested on this profile. NextGen stays open, and this is not legal consent.'
-            : 'The optional review preference is off. NextGen stays open, and this is not legal consent.';
+            ? 'A guardian review was requested and is pending. Consent is not granted until a guardian accepts it. NextGen stays open.'
+            : 'No guardian review is pending. Consent was not granted, and NextGen stays open.';
       });
     } catch (_) {
       if (!mounted) {
@@ -145,8 +145,8 @@ class _ParentGuardianConsentScreenState
             const LifeNestStatusMessage(
               title: 'Does not lock NextGen',
               body:
-                  'This page does not collect a young person\'s details or '
-                  'record a legal consent decision. Collections and guides stay open.',
+                  'This page can store a pending guardian review. It does not '
+                  'collect a young person\'s private details, and the switch does not grant consent.',
             ),
             if (_status != null && _statusTitle != null) ...[
               const SizedBox(height: 12),

@@ -1,15 +1,21 @@
-
 import { Injectable } from '@nestjs/common';
+import { deliverChannel } from '../channel-delivery';
 
 @Injectable()
 export class PushNotificationWorker {
-  sendNotification(userId: string, payload: Record<string, unknown> = {}) {
+  async sendNotification(userId: string, payload: Record<string, unknown> = {}) {
+    const delivery = await deliverChannel('push', {
+      deviceToken: `${payload.deviceToken || payload.token || ''}`,
+      title: `${payload.title || 'LifeNest'}`,
+      body: `${payload.body || ''}`,
+    });
     return {
-      delivered: true,
+      delivered: delivery.sent,
       userId,
-      payload,
-      worker: 'local-push-notification-worker',
-      deliveredAt: new Date().toISOString(),
+      provider: delivery.provider,
+      reason: delivery.reason,
+      worker: delivery.sent ? delivery.provider : 'push-not-sent',
+      deliveredAt: delivery.sent ? new Date().toISOString() : undefined,
     };
   }
 }

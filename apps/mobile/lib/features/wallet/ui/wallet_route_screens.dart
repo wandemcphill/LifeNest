@@ -3,6 +3,7 @@ import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../../../core/config/lifenest_ui_config.dart';
 import '../../../core/widgets/lifenest_primitives.dart';
+import '../../auth/ui/security_pin_prompt.dart';
 import '../data/payment_intent_repository.dart';
 import '../data/wallet_repository.dart';
 
@@ -151,9 +152,155 @@ class _WalletOverviewScreenState extends State<WalletOverviewScreen> {
                   ],
                 ),
               ),
+              WalletWithdrawalSection(
+                repository: widget.walletRepository,
+                accountId: widget.accountId,
+              ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class WalletWithdrawalSection extends StatefulWidget {
+  const WalletWithdrawalSection({super.key, this.repository, this.accountId});
+
+  final WalletRepository? repository;
+  final String? accountId;
+
+  @override
+  State<WalletWithdrawalSection> createState() => _WalletWithdrawalSectionState();
+}
+
+class _WalletWithdrawalSectionState extends State<WalletWithdrawalSection> {
+  final _amount = TextEditingController();
+  final _bankCode = TextEditingController();
+  final _accountNumber = TextEditingController();
+  final _accountName = TextEditingController();
+  String _provider = '';
+  bool _submitting = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _bankCode.dispose();
+    _accountNumber.dispose();
+    _accountName.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final repository = widget.repository;
+    final accountId = widget.accountId?.trim() ?? '';
+    final amount = num.tryParse(_amount.text.trim());
+    if (repository == null || accountId.isEmpty) {
+      setState(() => _message = 'Withdrawal needs a connected wallet and account.');
+      return;
+    }
+    if (amount == null || amount <= 0) {
+      setState(() => _message = 'Enter an amount greater than zero.');
+      return;
+    }
+    if (_provider.isNotEmpty &&
+        (_bankCode.text.trim().isEmpty ||
+            _accountNumber.text.trim().isEmpty ||
+            _accountName.text.trim().isEmpty)) {
+      setState(() => _message = 'A provider transfer needs bank code, account number, and account name.');
+      return;
+    }
+    final pin = await askSecurityPin(
+      context,
+      purpose: 'Enter your 4-digit security PIN to withdraw from this wallet.',
+    );
+    if (!mounted || pin == null) {
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _message = null;
+    });
+    try {
+      final result = await repository.withdraw(
+        accountId,
+        amount: amount,
+        idempotencyKey: 'withdraw-$accountId-${DateTime.now().toUtc().microsecondsSinceEpoch}',
+        pin: pin,
+        provider: _provider.isEmpty ? null : _provider,
+        bankCode: _bankCode.text,
+        accountNumber: _accountNumber.text,
+        accountName: _accountName.text,
+      );
+      if (!mounted) return;
+      final balance = result.availableBalance == null
+          ? 'No balance was returned.'
+          : 'Returned balance ${result.availableBalance}.';
+      setState(() {
+        _message = result.success
+            ? 'Withdrawal ${result.status}. $balance'
+            : 'Withdrawal was not completed (${result.status}). $balance';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _message = 'Withdrawal was not sent. $error');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LifeNestSection(
+      title: 'Withdraw',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Moves a recorded wallet amount. A Paystack or Korapay transfer is sent only when that provider is configured.',
+            style: TextStyle(color: _ink, fontSize: 13),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('wallet-withdraw-amount'),
+            controller: _amount,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Amount'),
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: _provider,
+            decoration: const InputDecoration(labelText: 'Provider transfer'),
+            items: const [
+              DropdownMenuItem(value: '', child: Text('Ledger only')),
+              DropdownMenuItem(value: 'paystack', child: Text('Paystack')),
+              DropdownMenuItem(value: 'korapay', child: Text('Korapay')),
+            ],
+            onChanged: _submitting ? null : (value) => setState(() => _provider = value ?? ''),
+          ),
+          TextField(
+            controller: _bankCode,
+            decoration: const InputDecoration(labelText: 'Bank code'),
+          ),
+          TextField(
+            controller: _accountNumber,
+            decoration: const InputDecoration(labelText: 'Account number'),
+          ),
+          TextField(
+            controller: _accountName,
+            decoration: const InputDecoration(labelText: 'Account name'),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            key: const ValueKey('wallet-withdraw-submit'),
+            onPressed: _submitting ? null : _submit,
+            child: Text(_submitting ? 'Withdrawing...' : 'Withdraw'),
+          ),
+          if (_message != null) ...[
+            const SizedBox(height: 8),
+            Text(_message!, key: const ValueKey('wallet-withdraw-message')),
+          ],
+        ],
       ),
     );
   }

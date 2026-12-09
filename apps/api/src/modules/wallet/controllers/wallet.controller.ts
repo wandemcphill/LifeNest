@@ -6,6 +6,7 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import { ResourceOwner } from '../../../common/decorators/resource-owner.decorator';
 import { ResourceOwnerGuard } from '../../../common/guards/resource-owner.guard';
 import { PilotFreezeCheck } from '../../healthcare-marketplace-ops/healthcare-pilot-freeze.decorator';
+import { assertTransferConfigured, executeProviderTransfer } from '../../payments/provider-transfer';
 import { WalletAccountType, WalletService } from '../wallet.service';
 import {
   WalletCreditDto,
@@ -161,17 +162,44 @@ export class WalletController {
   @Post(':accountId/withdrawals')
   @ProtectedAction({ purpose: 'wallet_withdrawal' })
   @PilotFreezeCheck('freeze_payouts')
-  withdraw(
+  async withdraw(
     @Param('accountId') accountId: string,
     @Body() body: WalletWithdrawalDto,
     @CurrentUser() currentUser?: RequestUser,
   ) {
-    return this.wallets.withdraw(
-      accountId,
-      Number(body.amount),
-      currentUser?.id,
-      this.requiredIdempotencyKey(body, 'Wallet withdrawals require reference or idempotencyKey.'),
-    );
+    const reference = this.requiredIdempotencyKey(body, 'Wallet withdrawals require reference or idempotencyKey.');
+    const provider = body.provider === 'paystack' || body.provider === 'korapay' ? body.provider : undefined;
+    if (body.provider && !provider) {
+      throw new BadRequestException('Withdrawal provider must be paystack or korapay.');
+    }
+    if (provider) {
+      const accountNumber = `${body.accountNumber || ''}`.trim();
+      const bankCode = `${body.bankCode || ''}`.trim();
+      const accountName = `${body.accountName || ''}`.trim();
+      if (!accountNumber || !bankCode || !accountName) {
+        throw new BadRequestException('A provider transfer needs account number, bank code, and account name.');
+      }
+      assertTransferConfigured(provider);
+      const result = await this.wallets.withdraw(accountId, Number(body.amount), currentUser?.id, reference);
+      if (result && typeof result === 'object' && 'success' in result && result.success === false) {
+        return result;
+      }
+      const transfer = await executeProviderTransfer({
+        provider,
+        amount: Number(body.amount),
+        reference,
+        accountNumber,
+        bankCode,
+        accountName,
+        reason: 'LifeNest wallet withdrawal',
+      });
+      return {
+        ...result,
+        success: transfer.sent,
+        providerTransfer: transfer,
+      };
+    }
+    return this.wallets.withdraw(accountId, Number(body.amount), currentUser?.id, reference);
   }
 
   private requiredIdempotencyKey(body: any, message: string): string {

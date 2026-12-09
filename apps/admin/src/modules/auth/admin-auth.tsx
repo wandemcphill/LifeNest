@@ -126,6 +126,26 @@ function loginAdmin(email: string, password: string, deviceId: string) {
   });
 }
 
+export function requestAdminOtp(email: string) {
+  return adminApiRequest<{ email: string; purpose: string; expiresAt: string }>(
+    API_ENDPOINTS.auth.otpRequest,
+    {
+      method: 'POST',
+      body: { email, purpose: 'admin_login' },
+    },
+  );
+}
+
+export function verifyAdminOtp(email: string, code: string) {
+  return adminApiRequest<{ verified: boolean; email: string; purpose: string }>(
+    API_ENDPOINTS.auth.otpVerify,
+    {
+      method: 'POST',
+      body: { email, code, purpose: 'admin_login' },
+    },
+  );
+}
+
 function refreshAdminSession(refreshToken: string, deviceId?: string) {
   return adminApiRequest<AdminAuthResponse>(API_ENDPOINTS.auth.refresh, {
     method: 'POST',

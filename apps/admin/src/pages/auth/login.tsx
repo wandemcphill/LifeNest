@@ -3,6 +3,8 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   AdminApiError,
   getSafeAdminNextPath,
+  requestAdminOtp,
+  verifyAdminOtp,
   type GuardedAdminPage,
   useAdminAuth,
 } from '../../modules/auth/admin-auth';
@@ -12,6 +14,11 @@ const Login: GuardedAdminPage = () => {
   const { login, session, loading, error: sessionError } = useAdminAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpStatus, setOtpStatus] = useState<string>();
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [requestingOtp, setRequestingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
   const nextPath = useMemo(() => getSafeAdminNextPath(router.query.next), [router.query.next]);
@@ -23,6 +30,50 @@ const Login: GuardedAdminPage = () => {
       void router.replace(nextPath || '/');
     }
   }, [nextPath, router, session]);
+
+  async function onRequestOtp() {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setError('Email is required before a code can be requested.');
+      return;
+    }
+    setRequestingOtp(true);
+    setError(undefined);
+    setOtpStatus(undefined);
+    setOtpVerified(false);
+    try {
+      const response = await requestAdminOtp(normalizedEmail);
+      setOtpStatus(
+        `A code was accepted for delivery to ${response.email}. Enter that code. This page does not display it.`,
+      );
+    } catch (caught) {
+      setOtpStatus(undefined);
+      setError(loginErrorMessage(caught));
+    } finally {
+      setRequestingOtp(false);
+    }
+  }
+
+  async function onVerifyOtp() {
+    const normalizedEmail = email.trim().toLowerCase();
+    const code = otpCode.trim();
+    if (!normalizedEmail || !code) {
+      setError('Email and the delivered code are required.');
+      return;
+    }
+    setVerifyingOtp(true);
+    setError(undefined);
+    try {
+      const response = await verifyAdminOtp(normalizedEmail, code);
+      setOtpVerified(response.verified === true);
+      setOtpStatus(response.verified === true ? 'Code verified.' : 'Code was not verified.');
+    } catch (caught) {
+      setOtpVerified(false);
+      setError(loginErrorMessage(caught));
+    } finally {
+      setVerifyingOtp(false);
+    }
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,6 +115,25 @@ const Login: GuardedAdminPage = () => {
             style={inputStyle}
           />
         </label>
+
+        <div style={{ display: 'grid', gap: 8 }}>
+          <button type="button" disabled={requestingOtp || loading} onClick={() => void onRequestOtp()} style={buttonStyle}>
+            {requestingOtp ? 'Requesting code...' : 'Request one-time code'}
+          </button>
+          <label style={labelStyle}>
+            Delivered code
+            <input
+              value={otpCode}
+              onChange={(event) => setOtpCode(event.target.value)}
+              autoComplete="one-time-code"
+              style={inputStyle}
+            />
+          </label>
+          <button type="button" disabled={verifyingOtp || loading} onClick={() => void onVerifyOtp()} style={buttonStyle}>
+            {verifyingOtp ? 'Checking code...' : 'Verify code'}
+          </button>
+          {otpStatus ? <p style={{ margin: 0, color: '#3F5C49', fontSize: 13 }}>{otpStatus}</p> : null}
+        </div>
 
         <label style={labelStyle}>
           Password

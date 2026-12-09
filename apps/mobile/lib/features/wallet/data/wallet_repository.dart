@@ -1,6 +1,7 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_json.dart';
 import '../../../core/network/lifenest_api_contracts.dart';
+import '../../../core/network/security_pin_header.dart';
 
 class WalletAccountTypes {
   static const customer = 'customer';
@@ -90,10 +91,26 @@ class WalletRepository {
   Future<WalletWithdrawalResult> withdraw(
     String accountId, {
     required num amount,
+    required String idempotencyKey,
+    String? pin,
+    String? provider,
+    String? bankCode,
+    String? accountNumber,
+    String? accountName,
   }) async {
     final response = await _apiClient.post(
       LifeNestApiEndpoints.walletWithdrawals(accountId),
-      body: {'amount': amount},
+      headers: securityPinHeaders(pin),
+      body: {
+        'amount': amount,
+        'idempotencyKey': idempotencyKey.trim(),
+        if (provider != null && provider.trim().isNotEmpty) 'provider': provider.trim(),
+        if (bankCode != null && bankCode.trim().isNotEmpty) 'bankCode': bankCode.trim(),
+        if (accountNumber != null && accountNumber.trim().isNotEmpty)
+          'accountNumber': accountNumber.trim(),
+        if (accountName != null && accountName.trim().isNotEmpty)
+          'accountName': accountName.trim(),
+      },
     );
 
     return WalletWithdrawalResult.fromJson(ApiJson.map(response.body));
