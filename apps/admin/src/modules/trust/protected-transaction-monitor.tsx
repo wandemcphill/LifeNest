@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { resolveAdminApiBaseUrl } from '../../lib/admin-runtime-config';
@@ -1910,9 +1911,9 @@ function LoadStateBanner({
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {readState.signInRequired && readState.state === 'error' ? (
-            <a href="/auth/login" style={{ ...buttonStyle, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>
+            <Link href="/auth/login" style={{ ...buttonStyle, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>
               Sign in
-            </a>
+            </Link>
           ) : null}
           {onRetry && readState.state !== 'loading' ? (
             <button type="button" style={buttonStyle} onClick={onRetry}>

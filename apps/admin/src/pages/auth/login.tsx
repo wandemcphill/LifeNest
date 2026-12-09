@@ -8,12 +8,14 @@ import {
   type GuardedAdminPage,
   useAdminAuth,
 } from '../../modules/auth/admin-auth';
+import { AdminAlert, AdminButton, AdminField, StatusBadge } from '../../modules/ui/admin-console';
 
 const Login: GuardedAdminPage = () => {
   const router = useRouter();
   const { login, session, loading, error: sessionError } = useAdminAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otpOpen, setOtpOpen] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [otpStatus, setOtpStatus] = useState<string>();
   const [otpVerified, setOtpVerified] = useState(false);
@@ -34,7 +36,7 @@ const Login: GuardedAdminPage = () => {
   async function onRequestOtp() {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) {
-      setError('Email is required before a code can be requested.');
+      setError('Enter your operator email before requesting a one-time code.');
       return;
     }
     setRequestingOtp(true);
@@ -43,9 +45,8 @@ const Login: GuardedAdminPage = () => {
     setOtpVerified(false);
     try {
       const response = await requestAdminOtp(normalizedEmail);
-      setOtpStatus(
-        `A code was accepted for delivery to ${response.email}. Enter that code. This page does not display it.`,
-      );
+      setOtpOpen(true);
+      setOtpStatus(`A verification code was accepted for delivery to ${response.email}.`);
     } catch (caught) {
       setOtpStatus(undefined);
       setError(loginErrorMessage(caught));
@@ -58,7 +59,7 @@ const Login: GuardedAdminPage = () => {
     const normalizedEmail = email.trim().toLowerCase();
     const code = otpCode.trim();
     if (!normalizedEmail || !code) {
-      setError('Email and the delivered code are required.');
+      setError('Enter both your email and the delivered code to verify.');
       return;
     }
     setVerifyingOtp(true);
@@ -66,7 +67,7 @@ const Login: GuardedAdminPage = () => {
     try {
       const response = await verifyAdminOtp(normalizedEmail, code);
       setOtpVerified(response.verified === true);
-      setOtpStatus(response.verified === true ? 'Code verified.' : 'Code was not verified.');
+      setOtpStatus(response.verified === true ? 'One-time code verified.' : 'Code was not verified.');
     } catch (caught) {
       setOtpVerified(false);
       setError(loginErrorMessage(caught));
@@ -99,152 +100,182 @@ const Login: GuardedAdminPage = () => {
   }
 
   return (
-    <main style={pageStyle}>
-      <form onSubmit={onSubmit} style={panelStyle}>
-        <p style={eyebrowStyle}>LifeNest Admin</p>
-        <h1 style={titleStyle}>Sign In</h1>
+    <div className="ln-auth-shell">
+      <aside className="ln-auth-aside">
+        <div>
+          <div className="ln-brand-link">
+            <span className="ln-brand-mark" aria-hidden="true">
+              LN
+            </span>
+            <span>
+              <span className="ln-brand-name">LifeNest</span>
+              <span className="ln-brand-sub">Clinical &amp; Trust Operations</span>
+            </span>
+          </div>
 
-        <label style={labelStyle}>
-          Email
-          <input
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            autoComplete="email"
-            inputMode="email"
-            required
-            style={inputStyle}
-          />
-        </label>
+          <h2 className="ln-auth-aside-title">Clinical safety, trust governance, and treasury control.</h2>
+          <p className="ln-auth-aside-copy">
+            Authorized operators manage medical credentialing, pharmacy compliance, escrow oversight, and safety
+            escalations from one audited workspace.
+          </p>
 
-        <div style={{ display: 'grid', gap: 8 }}>
-          <button type="button" disabled={requestingOtp || loading} onClick={() => void onRequestOtp()} style={buttonStyle}>
-            {requestingOtp ? 'Requesting code...' : 'Request one-time code'}
-          </button>
-          <label style={labelStyle}>
-            Delivered code
-            <input
-              value={otpCode}
-              onChange={(event) => setOtpCode(event.target.value)}
-              autoComplete="one-time-code"
-              style={inputStyle}
-            />
-          </label>
-          <button type="button" disabled={verifyingOtp || loading} onClick={() => void onVerifyOtp()} style={buttonStyle}>
-            {verifyingOtp ? 'Checking code...' : 'Verify code'}
-          </button>
-          {otpStatus ? <p style={{ margin: 0, color: '#3F5C49', fontSize: 13 }}>{otpStatus}</p> : null}
+          <ul className="ln-auth-pillars">
+            <li>
+              <span className="ln-auth-pillar-dot" aria-hidden="true" />
+              <span>Role-scoped access for Administrators and Trust &amp; Safety Moderators</span>
+            </li>
+            <li>
+              <span className="ln-auth-pillar-dot" aria-hidden="true" />
+              <span>Fail-closed financial, clinical, and verification audit trail</span>
+            </li>
+            <li>
+              <span className="ln-auth-pillar-dot" aria-hidden="true" />
+              <span>Live session tracking with immediate refresh revocation</span>
+            </li>
+          </ul>
         </div>
 
-        <label style={labelStyle}>
-          Password
-          <input
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            autoComplete="current-password"
-            type="password"
-            required
-            style={inputStyle}
-          />
-        </label>
+        <div style={{ fontSize: 12, color: '#8CA89A' }}>
+          LifeNest Health Platform · Restricted Operator Environment
+        </div>
+      </aside>
 
-        {visibleError ? (
-          <div role="alert" style={errorStyle}>
-            {visibleError}
+      <main className="ln-auth-main">
+        <div className="ln-auth-card">
+          <div className="ln-auth-mobile-brand">
+            <div className="ln-brand-mark" aria-hidden="true">
+              LN
+            </div>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--ln-ink)' }}>LifeNest</div>
+              <div style={{ fontSize: 11, color: 'var(--ln-ink-soft)', fontWeight: 600 }}>
+                Clinical &amp; Trust Operations
+              </div>
+            </div>
           </div>
-        ) : null}
+          <div style={{ marginBottom: 22 }}>
+            <h1 className="ln-page-title" style={{ fontSize: 24 }}>
+              Operator sign in
+            </h1>
+            <p className="ln-page-desc" style={{ marginTop: 6 }}>
+              Use your LifeNest operator credentials to access live clinical and trust consoles.
+            </p>
+          </div>
 
-        <button type="submit" disabled={submitting || loading} style={buttonStyle}>
-          {submitting ? 'Signing in...' : 'Sign in'}
-        </button>
-      </form>
-    </main>
+          {visibleError ? <AdminAlert tone="error" message={visibleError} /> : null}
+
+          <form onSubmit={onSubmit} style={{ display: 'grid', gap: 14 }}>
+            <AdminField label="Work email">
+              <input
+                className="ln-input"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                autoComplete="email"
+                inputMode="email"
+                placeholder="operator@lifenest.health"
+                required
+              />
+            </AdminField>
+
+            <AdminField label="Password">
+              <input
+                className="ln-input"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
+                type="password"
+                placeholder="Enter your password"
+                required
+              />
+            </AdminField>
+
+            <div style={{ marginTop: 4 }}>
+              <AdminButton
+                type="submit"
+                variant="primary"
+                disabled={submitting || loading}
+                style={{ width: '100%', minHeight: 42 }}
+              >
+                {submitting ? 'Signing in...' : 'Sign in to console'}
+              </AdminButton>
+            </div>
+          </form>
+
+          <div className="ln-otp-box">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ln-ink)' }}>
+                  One-time verification code
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--ln-muted)', marginTop: 2 }}>
+                  Optional secondary check when OTP delivery is enabled.
+                </div>
+              </div>
+              {otpVerified ? (
+                <StatusBadge status="verified" label="Verified" />
+              ) : (
+                <AdminButton size="sm" variant="ghost" onClick={() => setOtpOpen((prev) => !prev)}>
+                  {otpOpen ? 'Hide' : 'Use code'}
+                </AdminButton>
+              )}
+            </div>
+
+            {otpOpen ? (
+              <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <AdminButton
+                    size="sm"
+                    disabled={requestingOtp || loading}
+                    onClick={() => void onRequestOtp()}
+                  >
+                    {requestingOtp ? 'Requesting...' : 'Send code to email'}
+                  </AdminButton>
+                </div>
+
+                <AdminField label="Delivered code">
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      className="ln-input ln-mono"
+                      value={otpCode}
+                      onChange={(event) => setOtpCode(event.target.value)}
+                      autoComplete="one-time-code"
+                      placeholder="6-digit code"
+                    />
+                    <AdminButton
+                      size="sm"
+                      disabled={verifyingOtp || loading}
+                      onClick={() => void onVerifyOtp()}
+                    >
+                      {verifyingOtp ? 'Checking...' : 'Verify'}
+                    </AdminButton>
+                  </div>
+                </AdminField>
+
+                {otpStatus ? (
+                  <p
+                    role="status"
+                    style={{
+                      margin: 0,
+                      color: otpVerified ? 'var(--ln-ok-ink)' : 'var(--ln-ink-secondary)',
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {otpStatus}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </main>
+    </div>
   );
 };
 
 Login.publicRoute = true;
 
 export default Login;
-
-const pageStyle = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  minHeight: '100vh',
-  padding: 24,
-  background: '#F7F5F2',
-  color: '#1F2923',
-  fontFamily:
-    'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-};
-
-const panelStyle = {
-  width: 'min(100%, 420px)',
-  padding: 32,
-  border: '1px solid #DDE3DA',
-  borderRadius: 8,
-  background: 'white',
-  boxShadow: '0 1px 2px rgba(22, 33, 27, 0.05)',
-};
-
-const eyebrowStyle = {
-  margin: '0 0 8px',
-  color: '#647067',
-  fontSize: 13,
-  fontWeight: 800,
-  textTransform: 'uppercase' as const,
-};
-
-const titleStyle = {
-  margin: '0 0 24px',
-  color: '#17211B',
-  fontSize: 30,
-  lineHeight: 1.15,
-};
-
-const labelStyle = {
-  display: 'grid',
-  gap: 8,
-  marginTop: 16,
-  color: '#344139',
-  fontSize: 13,
-  fontWeight: 800,
-};
-
-const inputStyle = {
-  width: '100%',
-  minHeight: 42,
-  boxSizing: 'border-box' as const,
-  padding: '10px 12px',
-  border: '1px solid #C9D3C7',
-  borderRadius: 6,
-  color: '#1F2923',
-  fontSize: 15,
-};
-
-const buttonStyle = {
-  width: '100%',
-  minHeight: 42,
-  marginTop: 22,
-  border: '1px solid #223027',
-  borderRadius: 6,
-  background: '#223027',
-  color: '#FFFFFF',
-  fontSize: 14,
-  fontWeight: 800,
-  cursor: 'pointer',
-};
-
-const errorStyle = {
-  marginTop: 16,
-  padding: 12,
-  border: '1px solid #EDB8B8',
-  borderRadius: 6,
-  background: '#FCE8E8',
-  color: '#991B1B',
-  fontSize: 13,
-  fontWeight: 700,
-  lineHeight: 1.4,
-};
 
 function loginErrorMessage(error: unknown) {
   if (error instanceof AdminApiError && error.status === 401) {

@@ -22,7 +22,9 @@ import {
   AdminButton,
   AdminFacts,
   AdminField,
+  AdminPage,
   AdminPanel,
+  AdminTabs,
   adminInputStyle,
   formatAmount,
   formatWhen,
@@ -73,6 +75,7 @@ export default function ProtectedTransactionsPage() {
   const [escrowLookupId, setEscrowLookupId] = useState('');
   const [escrowDetail, setEscrowDetail] = useState<ProtectedTransactionDto>();
   const [escrowDetailError, setEscrowDetailError] = useState<string>();
+  const [activeTab, setActiveTab] = useState<'monitor' | 'tools'>('monitor');
   const [escrowDetailBusy, setEscrowDetailBusy] = useState(false);
   const [quoteAmount, setQuoteAmount] = useState('');
   const [quoteCurrency, setQuoteCurrency] = useState('NGN');
@@ -361,176 +364,202 @@ export default function ProtectedTransactionsPage() {
   }
 
   return (
-    <div>
-      <AdminPanel
-        title="Escrow quote preview"
-        meta="POST /protected-transactions/quote · preview only, not a price lock"
-      >
-        <div
-          style={{
-            display: 'grid',
-            gap: 12,
-            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-          }}
-        >
-          <AdminField label="Amount">
-            <input
-              value={quoteAmount}
-              onChange={(event) => setQuoteAmount(event.target.value)}
-              style={adminInputStyle}
-              inputMode="decimal"
-            />
-          </AdminField>
-          <AdminField label="Currency">
-            <input
-              value={quoteCurrency}
-              onChange={(event) => setQuoteCurrency(event.target.value)}
-              style={adminInputStyle}
-            />
-          </AdminField>
-          <AdminField label="Protection preference">
-            <select
-              value={quotePreference}
-              onChange={(event) =>
-                setQuotePreference(event.target.value === 'direct' ? 'direct' : 'escrow')
-              }
-              style={adminInputStyle}
-            >
-              <option value="escrow">escrow</option>
-              <option value="direct">direct</option>
-            </select>
-          </AdminField>
-          <AdminField label="Recipient id (optional)">
-            <input
-              value={quoteRecipientId}
-              onChange={(event) => setQuoteRecipientId(event.target.value)}
-              style={adminInputStyle}
-            />
-          </AdminField>
-          <AdminField label="Entity type (optional)">
-            <input
-              value={quoteEntityType}
-              onChange={(event) => setQuoteEntityType(event.target.value)}
-              style={adminInputStyle}
-            />
-          </AdminField>
-          <AdminField label="Entity id (optional)">
-            <input
-              value={quoteEntityId}
-              onChange={(event) => setQuoteEntityId(event.target.value)}
-              style={adminInputStyle}
-            />
-          </AdminField>
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <AdminButton disabled={quoteBusy} onClick={() => void runQuotePreview()}>
-            {quoteBusy ? 'Quoting…' : 'Preview quote'}
-          </AdminButton>
-        </div>
-        {quoteError ? <AdminAlert tone="error" message={quoteError} /> : null}
-        {quoteResult ? (
-          <AdminFacts
-            items={[
-              {
-                label: 'Amount',
-                value: formatAmount(quoteResult.amount, quoteResult.currency),
-              },
-              { label: 'Protection mode', value: textOrMissing(quoteResult.protectionMode) },
-              { label: 'Use escrow', value: String(quoteResult.useEscrow) },
-              {
-                label: 'Escrow fee',
-                value: formatAmount(quoteResult.escrowFeeAmount, quoteResult.currency),
-              },
-              {
-                label: 'Total payment',
-                value: formatAmount(quoteResult.totalPaymentAmount, quoteResult.currency),
-              },
-              {
-                label: 'Trust signals',
-                value: quoteResult.trustSignals?.length
-                  ? quoteResult.trustSignals.join(', ')
-                  : 'none returned',
-              },
-            ]}
-          />
-        ) : null}
-      </AdminPanel>
-      <AdminPanel title="Escrow detail lookup" meta="GET /protected-transactions/:id">
-        <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(180px, 1fr) auto' }}>
-          <AdminField label="Escrow id or payment reference">
-            <input
-              value={escrowLookupId}
-              onChange={(event) => setEscrowLookupId(event.target.value)}
-              style={adminInputStyle}
-            />
-          </AdminField>
-          <AdminButton disabled={escrowDetailBusy} onClick={() => void lookupEscrowDetail()}>
-            {escrowDetailBusy ? 'Loading…' : 'Load escrow'}
-          </AdminButton>
-        </div>
-        {escrowDetailError ? <AdminAlert tone="error" message={escrowDetailError} /> : null}
-        {escrowDetail ? (
-          <AdminFacts
-            items={[
-              { label: 'Id', value: textOrMissing(escrowDetail.id) },
-              {
-                label: 'Protected reference',
-                value: textOrMissing(escrowDetail.protectedReference),
-              },
-              { label: 'Status', value: textOrMissing(escrowDetail.status) },
-              {
-                label: 'Protection mode',
-                value: textOrMissing(escrowDetail.protectionMode),
-              },
-              {
-                label: 'Principal',
-                value: formatAmount(escrowDetail.principalAmount, escrowDetail.currency),
-              },
-              {
-                label: 'Total payment',
-                value: formatAmount(escrowDetail.totalPaymentAmount, escrowDetail.currency),
-              },
-              { label: 'Buyer', value: textOrMissing(escrowDetail.buyerId) },
-              { label: 'Recipient', value: textOrMissing(escrowDetail.recipientId) },
-              {
-                label: 'Entity',
-                value: `${textOrMissing(escrowDetail.entityType)} · ${textOrMissing(escrowDetail.entityId)}`,
-              },
-              {
-                label: 'Payment reference',
-                value: textOrMissing(escrowDetail.paymentReference),
-              },
-              { label: 'Created', value: formatWhen(escrowDetail.createdAt) },
-              { label: 'Updated', value: formatWhen(escrowDetail.updatedAt) },
-            ]}
-          />
-        ) : null}
-      </AdminPanel>
-      <ProtectedTransactionMonitor
-        data={readState.data}
-        loadState={readState.status}
-        loadMessage={readState.message}
-        loadedAt={readState.loadedAt}
-        sources={readState.sources}
-        usingFallback={false}
-        signInRequired={readState.signInRequired}
-        onRetry={load}
-        onDisputeTransition={transitionDispute}
-        onRelease={releaseEscrow}
-        onCreateEvidence={createEvidence}
-        onRunTimeouts={runTimeouts}
-        timeoutNotice={timeoutNotice}
-        feeTiers={feeTiers}
-        feeTiersError={feeTiersError}
-        onConfigureFeeTiers={configureFeeTier}
-        policies={policies}
-        policiesError={policiesError}
-        onUpsertPolicy={savePolicy}
-        onLoadTrustSignals={loadTrustSignals}
-        trustSignalsByEscrowId={trustSignalsByEscrowId}
-        trustSignalErrors={trustSignalErrors}
+    <AdminPage
+      title="Protected Transactions & TrustCore"
+      description="Monitor live escrow holds, manage dispute evidence and transitions, run timeout sweeps, and configure fee tiers and protection policies."
+    >
+      <AdminTabs
+        active={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          { id: 'monitor', label: 'Escrow, Disputes & Policies' },
+          { id: 'tools', label: 'Quote Preview & Escrow Lookup' },
+        ]}
       />
-    </div>
+
+      {activeTab === 'monitor' ? (
+        <ProtectedTransactionMonitor
+          data={readState.data}
+          loadState={readState.status}
+          loadMessage={readState.message}
+          loadedAt={readState.loadedAt}
+          sources={readState.sources}
+          usingFallback={false}
+          signInRequired={readState.signInRequired}
+          onRetry={load}
+          onDisputeTransition={transitionDispute}
+          onRelease={releaseEscrow}
+          onCreateEvidence={createEvidence}
+          onRunTimeouts={runTimeouts}
+          timeoutNotice={timeoutNotice}
+          feeTiers={feeTiers}
+          feeTiersError={feeTiersError}
+          onConfigureFeeTiers={configureFeeTier}
+          policies={policies}
+          policiesError={policiesError}
+          onUpsertPolicy={savePolicy}
+          onLoadTrustSignals={loadTrustSignals}
+          trustSignalsByEscrowId={trustSignalsByEscrowId}
+          trustSignalErrors={trustSignalErrors}
+        />
+      ) : (
+        <>
+          <AdminPanel
+            title="Escrow quote preview"
+            meta="Dry-run fee and protection mode preview (does not lock pricing or create an escrow)."
+          >
+            <div className="ln-form-grid">
+              <AdminField label="Amount">
+                <input
+                  value={quoteAmount}
+                  onChange={(event) => setQuoteAmount(event.target.value)}
+                  style={adminInputStyle}
+                  inputMode="decimal"
+                />
+              </AdminField>
+              <AdminField label="Currency">
+                <input
+                  value={quoteCurrency}
+                  onChange={(event) => setQuoteCurrency(event.target.value)}
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="Protection preference">
+                <select
+                  value={quotePreference}
+                  onChange={(event) =>
+                    setQuotePreference(event.target.value === 'direct' ? 'direct' : 'escrow')
+                  }
+                  style={adminInputStyle}
+                >
+                  <option value="escrow">escrow</option>
+                  <option value="direct">direct</option>
+                </select>
+              </AdminField>
+              <AdminField label="Recipient ID (optional)">
+                <input
+                  value={quoteRecipientId}
+                  onChange={(event) => setQuoteRecipientId(event.target.value)}
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="Entity type (optional)">
+                <input
+                  value={quoteEntityType}
+                  onChange={(event) => setQuoteEntityType(event.target.value)}
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="Entity ID (optional)">
+                <input
+                  value={quoteEntityId}
+                  onChange={(event) => setQuoteEntityId(event.target.value)}
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <div>
+                <AdminButton variant="primary" disabled={quoteBusy} onClick={() => void runQuotePreview()}>
+                  {quoteBusy ? 'Quoting...' : 'Preview quote'}
+                </AdminButton>
+              </div>
+            </div>
+            {quoteError ? <AdminAlert tone="error" message={quoteError} /> : null}
+            {quoteResult ? (
+              <div style={{ marginTop: 16 }}>
+                <AdminFacts
+                  items={[
+                    {
+                      label: 'Amount',
+                      value: formatAmount(quoteResult.amount, quoteResult.currency),
+                      mono: true,
+                    },
+                    { label: 'Protection mode', value: textOrMissing(quoteResult.protectionMode) },
+                    { label: 'Use escrow', value: quoteResult.useEscrow ? 'Yes' : 'No' },
+                    {
+                      label: 'Escrow fee',
+                      value: formatAmount(quoteResult.escrowFeeAmount, quoteResult.currency),
+                      mono: true,
+                    },
+                    {
+                      label: 'Total payment',
+                      value: formatAmount(quoteResult.totalPaymentAmount, quoteResult.currency),
+                      mono: true,
+                    },
+                    {
+                      label: 'Trust signals',
+                      value: quoteResult.trustSignals?.length
+                        ? quoteResult.trustSignals.join(', ')
+                        : 'None returned',
+                    },
+                  ]}
+                />
+              </div>
+            ) : null}
+          </AdminPanel>
+
+          <AdminPanel title="Escrow detail lookup" meta="Inspect an escrow record by ID or payment reference.">
+            <div className="ln-form-grid">
+              <AdminField label="Escrow ID or payment reference">
+                <input
+                  value={escrowLookupId}
+                  onChange={(event) => setEscrowLookupId(event.target.value)}
+                  style={adminInputStyle}
+                  placeholder="escrow ID or reference"
+                />
+              </AdminField>
+              <div>
+                <AdminButton variant="primary" disabled={escrowDetailBusy} onClick={() => void lookupEscrowDetail()}>
+                  {escrowDetailBusy ? 'Loading...' : 'Load escrow'}
+                </AdminButton>
+              </div>
+            </div>
+            {escrowDetailError ? <AdminAlert tone="error" message={escrowDetailError} /> : null}
+            {escrowDetail ? (
+              <div style={{ marginTop: 16 }}>
+                <AdminFacts
+                  items={[
+                    { label: 'ID', value: textOrMissing(escrowDetail.id), mono: true },
+                    {
+                      label: 'Protected reference',
+                      value: textOrMissing(escrowDetail.protectedReference),
+                      mono: true,
+                    },
+                    { label: 'Status', value: textOrMissing(escrowDetail.status) },
+                    {
+                      label: 'Protection mode',
+                      value: textOrMissing(escrowDetail.protectionMode),
+                    },
+                    {
+                      label: 'Principal',
+                      value: formatAmount(escrowDetail.principalAmount, escrowDetail.currency),
+                      mono: true,
+                    },
+                    {
+                      label: 'Total payment',
+                      value: formatAmount(escrowDetail.totalPaymentAmount, escrowDetail.currency),
+                      mono: true,
+                    },
+                    { label: 'Buyer', value: textOrMissing(escrowDetail.buyerId), mono: true },
+                    { label: 'Recipient', value: textOrMissing(escrowDetail.recipientId), mono: true },
+                    {
+                      label: 'Entity',
+                      value: `${textOrMissing(escrowDetail.entityType)} · ${textOrMissing(escrowDetail.entityId)}`,
+                    },
+                    {
+                      label: 'Payment reference',
+                      value: textOrMissing(escrowDetail.paymentReference),
+                      mono: true,
+                    },
+                    { label: 'Created', value: formatWhen(escrowDetail.createdAt) },
+                    { label: 'Updated', value: formatWhen(escrowDetail.updatedAt) },
+                  ]}
+                />
+              </div>
+            ) : null}
+          </AdminPanel>
+        </>
+      )}
+    </AdminPage>
   );
 }
 

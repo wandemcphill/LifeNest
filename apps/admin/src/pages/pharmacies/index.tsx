@@ -5,13 +5,18 @@ import { requireAdminApiList } from '../../lib/admin-api';
 import {
   AdminAlert,
   AdminButton,
+  AdminConfirmDialog,
   AdminFacts,
   AdminPage,
   AdminPanel,
   AdminState,
-  AdminToolbar,
+  ClinicalReviewNav,
+  CopyableId,
+  StatusBadge,
   formatWhen,
+  humanizeStatus,
   messageFromUnknown,
+  returnedLabel,
   textOrMissing,
 } from '../../modules/ui/admin-console';
 import type { PharmacyReviewAction, PharmacyVerificationRecord } from '../../lib/admin-api';
@@ -38,17 +43,26 @@ const actionLabel: Record<PharmacyReviewAction, string> = {
   resubmit: 'Resubmit',
 };
 
+const DESTRUCTIVE_ACTIONS = new Set<PharmacyReviewAction>(['reject', 'suspend', 'revoke', 'expire']);
+
 const PharmaciesPage: GuardedAdminPage = () => {
   const { authorizedRequest } = useAdminAuth();
   const [statusFilter, setStatusFilter] = useState('');
+  const [search, setSearch] = useState('');
   const [rows, setRows] = useState<PharmacyVerificationRecord[]>([]);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [detailById, setDetailById] = useState<Record<string, PharmacyVerificationRecord>>({});
+  const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
   const [actionError, setActionError] = useState<string>();
   const [actionNotice, setActionNotice] = useState<string>();
-  const [busyId, setBusyId] = useState<string>();
-  const [detailById, setDetailById] = useState<Record<string, PharmacyVerificationRecord>>({});
-  const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
+  const [busyKey, setBusyKey] = useState<string>();
+  const [confirmState, setConfirmState] = useState<{
+    id: string;
+    label: string;
+    action: PharmacyReviewAction;
+  }>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,7 +88,7 @@ const PharmaciesPage: GuardedAdminPage = () => {
   }, [load]);
 
   async function applyAction(id: string, action: PharmacyReviewAction) {
-    setBusyId(id);
+    setBusyKey(`${id}:${action}`);
     setActionError(undefined);
     setActionNotice(undefined);
     try {
@@ -106,21 +120,19 @@ const PharmaciesPage: GuardedAdminPage = () => {
           .map((row) => (row.id === id ? { ...row, ...updated } : row))
           .filter((row) => !statusFilter || (row.verificationStatus || row.status) === statusFilter),
       );
-      setDetailById((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
+      setDetailById((current) => ({ ...current, [id]: { ...current[id], ...updated } }));
       setActionNotice(`${actionLabel[action]} completed for ${updated.pharmacyId || updated.id}.`);
     } catch (error) {
       setActionError(messageFromUnknown(error, 'Pharmacy review action failed.'));
     } finally {
-      setBusyId(undefined);
+      setBusyKey(undefined);
+      setConfirmState(undefined);
     }
   }
 
-  async function loadDetail(id: string) {
-    setBusyId(id);
+  async function inspectPharmacy(id: string) {
+    setSelectedId(id);
+    setBusyKey(`${id}:detail`);
     setDetailErrors((current) => {
       const next = { ...current };
       delete next[id];
@@ -143,126 +155,278 @@ const PharmaciesPage: GuardedAdminPage = () => {
         [id]: messageFromUnknown(error, 'Pharmacy detail could not be loaded.'),
       }));
     } finally {
-      setBusyId(undefined);
+      setBusyKey(undefined);
     }
   }
 
+  const query = search.trim().toLowerCase();
+  const filtered = query
+    ? rows.filter((r) =>
+        [r.id, r.pharmacyId, r.jurisdiction, r.premisesLicense].filter(Boolean).join(' ').toLowerCase().includes(query),
+      )
+    : rows;
+
+  const activeRow = (selectedId && detailById[selectedId]) || rows.find((row) => row.id === selectedId);
+  const activeStatus = activeRow ? activeRow.verificationStatus || activeRow.status || '' : '';
+
   return (
     <AdminPage
-      eyebrow="Medical review"
       title="Pharmacies"
-      description="Pharmacy verification records and review actions come from the medical pharmacy APIs. This page does not add treatment or product-claim text."
+      description="Audit pharmacy premises and superintendent licenses, NAFDAC numbers, and verification lifecycle transitions."
+      subnav={<ClinicalReviewNav active="pharmacies" />}
       actions={
         <AdminButton disabled={loading} onClick={() => void load()}>
           {loading ? 'Refreshing...' : 'Refresh'}
         </AdminButton>
       }
     >
-      <AdminToolbar>
-        {statusFilters.map((filter) => (
-          <AdminButton
-            key={filter || 'all'}
-            tone={statusFilter === filter ? 'selected' : 'default'}
-            onClick={() => setStatusFilter(filter)}
-          >
-            {filter || 'All'}
-          </AdminButton>
-        ))}
-      </AdminToolbar>
       {loadError ? <AdminAlert tone="error" message={loadError} /> : null}
       {actionError ? <AdminAlert tone="error" message={actionError} /> : null}
       {actionNotice ? <AdminAlert tone="success" message={actionNotice} /> : null}
-      {loading && rows.length === 0 ? <AdminState title="Loading pharmacies" detail="Waiting for the medical API." /> : null}
-      {!loading && !loadError && rows.length === 0 ? (
-        <AdminState title="No pharmacy verifications returned" detail="The verification list is empty for this filter." />
-      ) : null}
-      {rows.map((row) => {
-        const status = row.verificationStatus || row.status || '';
-        const actions = actionsByStatus[status] ?? [];
-        const busy = busyId === row.id;
-        const detail = detailById[row.id];
-        return (
-          <AdminPanel key={row.id} title={row.pharmacyId || row.id} meta={status || 'unknown'}>
-            <AdminFacts
-              items={[
-                { label: 'Verification', value: row.id },
-                { label: 'Jurisdiction', value: textOrMissing(row.jurisdiction) },
-                { label: 'Discovery', value: row.discoveryEligible ? 'Eligible' : 'Not eligible' },
-                { label: 'Updated', value: formatWhen(row.updatedAt) },
-              ]}
-            />
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-              <AdminButton disabled={Boolean(busyId)} onClick={() => void loadDetail(row.id)}>
-                {busy ? 'Working...' : 'Load detail'}
+
+      <AdminPanel>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 12,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div className="ln-toolbar" style={{ marginBottom: 0 }}>
+            {statusFilters.map((filter) => (
+              <AdminButton
+                key={filter || 'all'}
+                size="sm"
+                tone={statusFilter === filter ? 'selected' : 'default'}
+                onClick={() => setStatusFilter(filter)}
+              >
+                {filter ? humanizeStatus(filter) : 'All statuses'}
               </AdminButton>
-              {actions.length === 0 ? (
-                <span style={{ color: '#647067', fontSize: 13 }}>
-                  No review transition is available from {textOrMissing(status)}.
-                </span>
-              ) : null}
-              {actions.map((action) => (
-                <AdminButton key={action} disabled={Boolean(busyId)} onClick={() => void applyAction(row.id, action)}>
-                  {busy ? 'Working...' : actionLabel[action]}
-                </AdminButton>
-              ))}
-            </div>
-            {detailErrors[row.id] ? <AdminAlert tone="error" message={detailErrors[row.id]} /> : null}
-            {detail ? (
-              <div style={{ marginTop: 12 }}>
+            ))}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <input
+              className="ln-input"
+              style={{ width: 220, minHeight: 34 }}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Filter pharmacy or jurisdiction..."
+              aria-label="Filter pharmacy verifications"
+            />
+            <span style={{ color: 'var(--ln-muted)', fontSize: 12, fontWeight: 700 }}>
+              {returnedLabel(filtered.length, 'verifications')}
+            </span>
+          </div>
+        </div>
+      </AdminPanel>
+
+      {loading && rows.length === 0 ? (
+        <AdminState title="Loading pharmacies" detail="Waiting for the pharmacy verification API." />
+      ) : null}
+
+      {!loading && !loadError && filtered.length === 0 ? (
+        <AdminState
+          title="No pharmacy verifications returned"
+          detail="The verification list is empty for this filter."
+        />
+      ) : null}
+
+      {filtered.length > 0 ? (
+        <div className="ln-split">
+          <div className="ln-table-wrap">
+            <table className="ln-table">
+              <thead>
+                <tr>
+                  <th>Pharmacy</th>
+                  <th>Jurisdiction</th>
+                  <th>Discovery</th>
+                  <th>Status</th>
+                  <th>Inspect</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((row) => {
+                  const selected = row.id === selectedId;
+                  return (
+                    <tr key={row.id} data-selected={selected ? 'true' : 'false'}>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{row.pharmacyId || row.id}</div>
+                        <div className="ln-mono" style={{ color: 'var(--ln-muted)', marginTop: 2 }}>
+                          {row.id}
+                        </div>
+                      </td>
+                      <td>{textOrMissing(row.jurisdiction)}</td>
+                      <td>
+                        <StatusBadge
+                          status={row.discoveryEligible ? 'approved' : 'neutral'}
+                          label={row.discoveryEligible ? 'Eligible' : 'Not eligible'}
+                        />
+                      </td>
+                      <td>
+                        <StatusBadge status={row.verificationStatus || row.status} />
+                      </td>
+                      <td>
+                        <AdminButton
+                          size="sm"
+                          tone={selected ? 'selected' : 'default'}
+                          disabled={busyKey === `${row.id}:detail`}
+                          onClick={() => void inspectPharmacy(row.id)}
+                        >
+                          {busyKey === `${row.id}:detail` ? 'Loading...' : selected ? 'Selected' : 'Inspect'}
+                        </AdminButton>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="ln-split-sticky">
+            {activeRow ? (
+              <AdminPanel
+                title={activeRow.pharmacyId || activeRow.id}
+                meta={`Updated ${formatWhen(activeRow.updatedAt)}`}
+                actions={<StatusBadge status={activeStatus} />}
+              >
+                {detailErrors[activeRow.id] ? (
+                  <AdminAlert tone="error" message={detailErrors[activeRow.id]} />
+                ) : null}
+
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ln-muted)', textTransform: 'uppercase' }}>
+                    Verification ID
+                  </div>
+                  <CopyableId value={activeRow.id} />
+                </div>
+
+                <h3 style={{ margin: '12px 0 8px', fontSize: 13, color: 'var(--ln-ink)' }}>
+                  Regulatory &amp; Licensing
+                </h3>
                 <AdminFacts
                   items={[
-                    { label: 'Detail id', value: textOrMissing(detail.id) },
-                    { label: 'Pharmacy', value: textOrMissing(detail.pharmacyId) },
-                    { label: 'Submitted by', value: textOrMissing(detail.submittedBy) },
-                    { label: 'Status', value: textOrMissing(detail.verificationStatus || detail.status) },
-                    { label: 'Premises license', value: textOrMissing(detail.premisesLicense) },
+                    { label: 'Premises license', value: textOrMissing(activeRow.premisesLicense), mono: true },
                     {
                       label: 'Superintendent license',
-                      value: textOrMissing(detail.superintendentPharmacistLicense),
+                      value: textOrMissing(activeRow.superintendentPharmacistLicense),
+                      mono: true,
                     },
                     {
                       label: 'NAFDAC numbers',
-                      value: detail.nafdacRegistrationNumbers?.length
-                        ? detail.nafdacRegistrationNumbers.join(', ')
-                        : 'none returned',
+                      value: activeRow.nafdacRegistrationNumbers?.length
+                        ? activeRow.nafdacRegistrationNumbers.join(', ')
+                        : 'Not provided',
+                      mono: true,
                     },
-                    { label: 'Jurisdiction', value: textOrMissing(detail.jurisdiction) },
-                    { label: 'Fulfillment', value: textOrMissing(detail.fulfillmentStatus) },
-                    { label: 'Appeal', value: textOrMissing(detail.appealState) },
-                    { label: 'Expires', value: formatWhen(detail.expiresAt) },
-                    { label: 'Approved', value: formatWhen(detail.approvedAt) },
-                    { label: 'Suspended', value: formatWhen(detail.suspendedAt) },
-                    { label: 'Suspension reason', value: textOrMissing(detail.suspensionReason) },
-                    { label: 'Revoked', value: formatWhen(detail.revokedAt) },
-                    { label: 'Revocation reason', value: textOrMissing(detail.revocationReason) },
-                    { label: 'Invalidated', value: formatWhen(detail.invalidatedAt) },
-                    {
-                      label: 'Review statuses',
-                      value: detail.reviewHistory?.length
-                        ? detail.reviewHistory
-                            .map((entry) => entry.status)
-                            .filter((entryStatus): entryStatus is string => Boolean(entryStatus))
-                            .join(', ') || 'none returned'
-                        : 'none returned',
-                    },
+                    { label: 'Jurisdiction', value: textOrMissing(activeRow.jurisdiction) },
+                    { label: 'Expires', value: formatWhen(activeRow.expiresAt) },
+                  ]}
+                />
+
+                <h3 style={{ margin: '16px 0 8px', fontSize: 13, color: 'var(--ln-ink)' }}>
+                  Compliance &amp; Lifecycle
+                </h3>
+                <AdminFacts
+                  items={[
+                    { label: 'Submitted by', value: textOrMissing(activeRow.submittedBy), mono: true },
+                    { label: 'Fulfillment', value: textOrMissing(activeRow.fulfillmentStatus) },
+                    { label: 'Appeal state', value: textOrMissing(activeRow.appealState) },
                     {
                       label: 'Discovery',
                       value:
-                        detail.discoveryEligible === true
+                        activeRow.discoveryEligible === true
                           ? 'Eligible'
-                          : detail.discoveryEligible === false
+                          : activeRow.discoveryEligible === false
                             ? 'Not eligible'
                             : 'Not provided',
                     },
-                    { label: 'Created', value: formatWhen(detail.createdAt) },
-                    { label: 'Updated', value: formatWhen(detail.updatedAt) },
+                    { label: 'Approved', value: formatWhen(activeRow.approvedAt) },
+                    { label: 'Suspended', value: formatWhen(activeRow.suspendedAt) },
+                    { label: 'Suspension reason', value: textOrMissing(activeRow.suspensionReason) },
+                    { label: 'Revoked', value: formatWhen(activeRow.revokedAt) },
+                    { label: 'Revocation reason', value: textOrMissing(activeRow.revocationReason) },
+                    {
+                      label: 'Review history',
+                      value: activeRow.reviewHistory?.length
+                        ? activeRow.reviewHistory
+                            .map((entry) => entry.status)
+                            .filter((entryStatus): entryStatus is string => Boolean(entryStatus))
+                            .join(' -> ')
+                        : 'None returned',
+                    },
                   ]}
                 />
-              </div>
-            ) : null}
-          </AdminPanel>
-        );
-      })}
+
+                <div
+                  className="ln-toolbar"
+                  style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--ln-border)', marginBottom: 0 }}
+                >
+                  {(() => {
+                    const actions = actionsByStatus[activeStatus] ?? [];
+                    if (actions.length === 0) {
+                      return (
+                        <span style={{ color: 'var(--ln-muted)', fontSize: 13 }}>
+                          No review transition is available from {humanizeStatus(activeStatus)}.
+                        </span>
+                      );
+                    }
+                    return actions.map((action) => {
+                      const isDestructive = DESTRUCTIVE_ACTIONS.has(action);
+                      return (
+                        <AdminButton
+                          key={action}
+                          size="sm"
+                          variant={action === 'approve' ? 'primary' : isDestructive ? 'danger' : 'default'}
+                          disabled={Boolean(busyKey)}
+                          onClick={() => {
+                            if (isDestructive) {
+                              setConfirmState({
+                                id: activeRow.id,
+                                label: activeRow.pharmacyId || activeRow.id,
+                                action,
+                              });
+                            } else {
+                              void applyAction(activeRow.id, action);
+                            }
+                          }}
+                        >
+                          {busyKey === `${activeRow.id}:${action}` ? 'Working...' : actionLabel[action]}
+                        </AdminButton>
+                      );
+                    });
+                  })()}
+                </div>
+              </AdminPanel>
+            ) : (
+              <AdminState
+                title="Select a pharmacy verification"
+                detail="Choose a row on the left to inspect regulatory licenses and apply review transitions."
+              />
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      <AdminConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState ? `${actionLabel[confirmState.action]} pharmacy verification?` : ''}
+        detail={
+          confirmState
+            ? `This will mark pharmacy ${confirmState.label} as ${confirmState.action} and affect pharmacy discovery and fulfillment eligibility.`
+            : ''
+        }
+        confirmLabel={confirmState ? actionLabel[confirmState.action] : 'Confirm'}
+        destructive
+        busy={Boolean(busyKey)}
+        onCancel={() => setConfirmState(undefined)}
+        onConfirm={() => {
+          if (confirmState) {
+            void applyAction(confirmState.id, confirmState.action);
+          }
+        }}
+      />
     </AdminPage>
   );
 };
