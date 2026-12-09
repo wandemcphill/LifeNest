@@ -13,6 +13,7 @@ import { randomUUID } from 'crypto';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ReplayProcessingQueue } from '../../queues/replay-processing.queue';
 import { ConsultationService } from '../consultations/consultation.service';
+import { startLiveKitRoomEgress } from '../livekit/livekit-egress';
 import { LiveKitTokenService } from '../livekit/services/livekit-token.service';
 import { RealtimeEventService } from '../realtime/realtime-event.service';
 import { ReplayService } from '../replays/replay.service';
@@ -1052,11 +1053,13 @@ export class RoomService {
     this.fallbackRecordings.set(room.id, recordings);
     room.recordings = recordings;
 
+    const egress = await startLiveKitRoomEgress(room.id);
     const result = {
       event: ROOM_REALTIME_EVENTS.RECORDING_STARTED,
       roomId: room.id,
       activeRecordingId: room.activeRecordingId,
       recording: { ...recording },
+      egress,
     };
     this.publishRoomRealtime(room.id, result, data);
     return result;

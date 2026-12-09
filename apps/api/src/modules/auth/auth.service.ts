@@ -18,6 +18,7 @@ import {
   verifyAuthSecret,
 } from '../../common/security/secret-hashing';
 import { AuditService } from '../audit/audit.service';
+import { OtpEmailDelivery } from './otp-delivery';
 import { SecurityService } from '../security/security.service';
 
 export type { AuthRole };
@@ -140,9 +141,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     @Optional() private readonly auditService?: AuditService,
     @Optional() private readonly securityService?: SecurityService,
-    @Optional() private readonly otpDelivery?: {
-      deliver(input: { email: string; purpose: string; code: string }): Promise<void> | void;
-    },
+    @Optional() private readonly otpDelivery?: OtpEmailDelivery,
   ) {}
 
   async register(input: RegisterInput) {

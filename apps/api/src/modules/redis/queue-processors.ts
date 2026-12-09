@@ -1,4 +1,5 @@
 import type { Job } from 'bullmq';
+import { deliverChannel } from '../notifications/channel-delivery';
 import {
   queueDeadLetterDescriptor,
   queueIdempotency,
@@ -37,14 +38,18 @@ export const LIFENEST_QUEUE_PROCESSORS: Record<
       );
     }
     const deviceToken = `${payload.deviceToken || payload.token || ''}`.trim();
+    const delivery = await deliverChannel('push', {
+      deviceToken,
+      title: `${payload.title || payload.type || 'LifeNest'}`,
+      body: `${payload.body || payload.targetRoute || ''}`,
+    });
     return createQueueProcessorResult(
       'push-notifications',
       job,
       payload,
-      deviceToken
-        ? 'No push provider is configured, so the notification was not sent.'
-        : 'Push delivery has no device token, so the notification was not sent.',
-      'failed',
+      delivery.reason,
+      delivery.sent ? 'completed' : 'failed',
+      delivery,
     );
   },
   'moderation-events': createPlaceholderProcessor(

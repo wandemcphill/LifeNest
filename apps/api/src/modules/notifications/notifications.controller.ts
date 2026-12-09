@@ -1,6 +1,7 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { canManageSecurity } from '../../common/auth/roles';
+import { deliverChannel, type DeliveryChannel } from './channel-delivery';
 import { NotificationService, NotificationState, NotificationStatus } from './notification.service';
 
 @Controller('notifications')
@@ -12,6 +13,25 @@ export class NotificationsController {
     return this.notifications.enqueueDurable({
       ...body,
       userId: this.writeUserId(body?.userId, currentUser),
+    });
+  }
+
+  @Post('channels')
+  deliverConfiguredChannel(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    if (!canManageSecurity(currentUser?.role)) {
+      throw new ForbiddenException('Only an admin or moderator can send a channel message.');
+    }
+    const channel = body?.channel;
+    if (channel !== 'email' && channel !== 'sms' && channel !== 'push') {
+      throw new BadRequestException('channel must be email, sms, or push.');
+    }
+    return deliverChannel(channel as DeliveryChannel, {
+      to: body?.to,
+      subject: body?.subject,
+      text: body?.text,
+      deviceToken: body?.deviceToken,
+      title: body?.title,
+      body: body?.body,
     });
   }
 

@@ -2,6 +2,7 @@ import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/guards/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { searchOpenSearch } from './opensearch';
 import {
   SearchDocument,
   SearchFilters,
@@ -30,11 +31,11 @@ export class SearchController {
     @Query('limit') limit?: string,
   ) {
     await this.search.hydrateFromPersistence();
-    return this.search.search(
+    return this.withOpenSearch(this.search.search(
       query,
       { district, type, limit: this.limitFromQuery(limit) },
       this.geoRankingFromQuery(latitude, longitude, radiusKm),
-    );
+    ), query);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -49,7 +50,27 @@ export class SearchController {
   @Post('ranked')
   async ranked(@Body() body: RankedSearchBody) {
     await this.search.hydrateFromPersistence();
-    return this.search.search(body?.query ?? '', body?.filters ?? {}, body?.ranking ?? {});
+    return this.withOpenSearch(
+      this.search.search(body?.query ?? '', body?.filters ?? {}, body?.ranking ?? {}),
+      body?.query ?? '',
+    );
+  }
+
+  private async withOpenSearch<T extends { limit: number; results: unknown[] }>(local: T, query: string) {
+    const url = `${process.env.OPENSEARCH_URL || ''}`.trim();
+    if (!url) {
+      return local;
+    }
+    try {
+      const results = await searchOpenSearch(url, query, local.limit);
+      return { ...local, results, engine: 'opensearch' as const };
+    } catch (error) {
+      return {
+        ...local,
+        engine: 'postgres' as const,
+        openSearch: error instanceof Error ? error.message : 'OpenSearch query failed.',
+      };
+    }
   }
 
   @Get('entities')

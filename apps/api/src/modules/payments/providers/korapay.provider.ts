@@ -309,6 +309,58 @@ export class KorapayProvider {
     }
   }
 
+  async createTransferLive(input: {
+    amount: number;
+    currency?: string;
+    reference: string;
+    accountNumber: string;
+    bankCode: string;
+    accountName: string;
+    reason?: string;
+  }) {
+    const secretKey = this.secretKey();
+    const fetchImpl = this.fetchImpl();
+    const currency = (input.currency || 'NGN').trim().toUpperCase();
+    const response = await fetchImpl(`${this.baseUrl()}/merchant/api/v1/transactions/disburse`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        reference: input.reference,
+        destination: {
+          type: 'bank_account',
+          amount: input.amount,
+          currency,
+          narration: input.reason || 'LifeNest withdrawal',
+          bank_account: {
+            bank: input.bankCode,
+            account: input.accountNumber,
+          },
+          customer: { name: input.accountName },
+        },
+      }),
+    });
+    const body = await this.parseResponse(response);
+    if (!response.ok || this.booleanValue(body, 'status') === false) {
+      return {
+        sent: false as const,
+        provider: 'korapay' as const,
+        reference: input.reference,
+        reason: `Korapay transfer was not accepted (${response.status}).`,
+      };
+    }
+    const data = this.recordValue(body, 'data');
+    return {
+      sent: true as const,
+      provider: 'korapay' as const,
+      reference: input.reference,
+      providerReference: this.stringValue(data, 'reference') || input.reference,
+      reason: 'Korapay accepted the transfer.',
+    };
+  }
+
   private secretKey(): string {
     const key =
       this.options.secretKey ||

@@ -25,16 +25,16 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 
 | ID | Domain | Severity | Status | Reason |
 | --- | --- | --- | --- | --- |
-| LN-201 | Email, SMS, push | P1 | blocked | No provider credentials. Do not report a send that did not happen. |
-| LN-202 | Paystack and Korapay transfers | P1 | blocked | Sandbox certification is partial. No live transfer execution in this cycle. |
-| LN-203 | LiveKit egress and creator go-live | P1 | deferred | Out of scope until a room-provisioning path exists. Scheduling copy already says live rooms are unavailable. |
-| LN-204 | OpenSearch | P2 | blocked | No OpenSearch client in the API. Postgres `SearchDocument` is the index for this cycle. |
+| LN-201 | Email, SMS, push | P1 | in progress | Provider delivery now returns sent false unless Resend, SendGrid, Twilio, or FCM accepts the message. | `channel-delivery.ts`. OTP email uses the same path. Push jobs no longer report a placeholder success. |
+| LN-202 | Paystack and Korapay transfers | P1 | in progress | Withdrawal can request a live transfer. Missing secret keys fail before the wallet debit. | `provider-transfer.ts` and `createTransferLive`. |
+| LN-203 | LiveKit egress | P1 | in progress | Room recording asks LiveKit egress and records when it was not started. | `livekit-egress.ts` on `startRecording`. |
+| LN-204 | OpenSearch | P2 | in progress | Search uses OpenSearch only when `OPENSEARCH_URL` is set and the query succeeds. Otherwise Postgres results stay in place. | `opensearch.ts`. |
 | LN-205 | Lab and pharmacy admin pages | P2 | merged | Hospital review exists. Lab and pharmacy review routes had no admin page. | Merged in PR 70. Laboratories and pharmacies pages call the existing review routes. |
 | LN-206 | Settings sessions and devices | P2 | merged | Auth device and session routes exist. Settings did not call them. | Merged in PR 70. Settings lists trusted devices and sessions and can revoke them. |
 | LN-207 | Storefront follow and ratings | P2 | merged | Follower and rating routes exist. Storefront screens did not call them. | Merged in PR 70. Catalog follow and 1-5 rating call the storefront routes. |
 | LN-208 | Ranked search client | P2 | merged | `POST /search/ranked` exists. The routed search panel called `GET /search` only. | Merged in PR 70. The search panel posts the ranked search. |
 | LN-209 | Person follow graph | P2 | deferred | No member follow-graph model. Do not invent one. |
-| LN-210 | Youth, guardian consent, crisis, prescription, herbal claims | P0 | deferred | Policy-gated. Do not collect or invent these flows. |
+| LN-210 | Youth, guardian consent, crisis, prescription, herbal claims | P0 | in progress | Guardian review can be saved as pending and does not grant consent. Crisis, prescription, and herbal catalog screens stay mounted. Search still does not invent an approved herbal storefront. | Parent settings and `/support/crisis` remain the member paths. |
 
 ## In progress
 

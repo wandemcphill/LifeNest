@@ -335,6 +335,75 @@ export class PaystackProvider {
     }
   }
 
+  async createTransferLive(input: {
+    amount: number;
+    currency?: string;
+    reference: string;
+    accountNumber: string;
+    bankCode: string;
+    accountName: string;
+    reason?: string;
+  }) {
+    const secretKey = this.secretKey();
+    const fetchImpl = this.fetchImpl();
+    const currency = (input.currency || 'NGN').trim().toUpperCase();
+    const recipientResponse = await fetchImpl(`${this.baseUrl()}/transferrecipient`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        type: 'nuban',
+        name: input.accountName,
+        account_number: input.accountNumber,
+        bank_code: input.bankCode,
+        currency,
+      }),
+    });
+    const recipientBody = await this.parseResponse(recipientResponse);
+    const recipientCode = this.stringValue(this.recordValue(recipientBody, 'data'), 'recipient_code');
+    if (!recipientResponse.ok || !recipientCode) {
+      return {
+        sent: false as const,
+        provider: 'paystack' as const,
+        reference: input.reference,
+        reason: `Paystack recipient was not created (${recipientResponse.status}).`,
+      };
+    }
+    const transferResponse = await fetchImpl(`${this.baseUrl()}/transfer`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        source: 'balance',
+        amount: this.toSubunitAmount(input.amount),
+        recipient: recipientCode,
+        reference: input.reference,
+        reason: input.reason || 'LifeNest withdrawal',
+      }),
+    });
+    const transferBody = await this.parseResponse(transferResponse);
+    const transferData = this.recordValue(transferBody, 'data');
+    if (!transferResponse.ok || !this.booleanValue(transferBody, 'status')) {
+      return {
+        sent: false as const,
+        provider: 'paystack' as const,
+        reference: input.reference,
+        reason: `Paystack transfer was not accepted (${transferResponse.status}).`,
+      };
+    }
+    return {
+      sent: true as const,
+      provider: 'paystack' as const,
+      reference: input.reference,
+      providerReference: this.stringValue(transferData, 'transfer_code') || this.stringValue(transferData, 'reference'),
+      reason: 'Paystack accepted the transfer.',
+    };
+  }
+
   private secretKey(): string {
     const key = this.options.secretKey || process.env.PAYSTACK_SECRET_KEY;
     if (!key || !key.trim()) {
