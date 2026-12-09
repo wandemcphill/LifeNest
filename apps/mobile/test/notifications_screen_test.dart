@@ -141,6 +141,82 @@ void main() {
 
     expect(find.text('Room 42 route'), findsOneWidget);
   });
+
+  testWidgets('a failed delivery is recorded and the alert is not marked read', (
+    tester,
+  ) async {
+    final repository = _FakeNotificationsRepository(
+      failDelivery: true,
+      notifications: <LifeNestNotification>[
+        LifeNestNotification.fromJson(
+          _notificationJson(
+            id: 'notification-route',
+            title: 'Room is live',
+            body: 'Open the live room route.',
+            metadata: const <String, Object?>{'roomId': 'room-42'},
+          ),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        routes: <String, WidgetBuilder>{
+          '/live/rooms/room-42': (_) => const Scaffold(
+                body: Text('Room 42 route'),
+              ),
+        },
+        home: NotificationScreen(repository: repository, userId: 'user-1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Room is live'));
+    await tester.pumpAndSettle();
+
+    expect(repository.delivered, ['notification-route']);
+    expect(repository.failed, ['notification-route']);
+    expect(repository.failureReasons, ['delivery_ack_failed']);
+    expect(repository.read, isEmpty);
+    expect(find.text('Room 42 route'), findsOneWidget);
+  });
+
+  testWidgets('a delivered alert is marked read and is not recorded as failed', (
+    tester,
+  ) async {
+    final repository = _FakeNotificationsRepository(
+      notifications: <LifeNestNotification>[
+        LifeNestNotification.fromJson(
+          _notificationJson(
+            id: 'notification-route',
+            title: 'Room is live',
+            body: 'Open the live room route.',
+            metadata: const <String, Object?>{'roomId': 'room-42'},
+          ),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        routes: <String, WidgetBuilder>{
+          '/live/rooms/room-42': (_) => const Scaffold(
+                body: Text('Room 42 route'),
+              ),
+        },
+        home: NotificationScreen(repository: repository, userId: 'user-1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Room is live'));
+    await tester.pumpAndSettle();
+
+    expect(repository.delivered, ['notification-route']);
+    expect(repository.read, ['notification-route']);
+    expect(repository.failed, isEmpty);
+    expect(find.text('Room 42 route'), findsOneWidget);
+  });
 }
 
 Map<String, Object?> _notificationJson({
@@ -193,11 +269,18 @@ Map<String, Object?> _notificationJson({
 }
 
 class _FakeNotificationsRepository extends NotificationsRepository {
-  _FakeNotificationsRepository({required this.notifications})
-    : super(ApiClient(baseUri: Uri.parse('http://localhost/api')));
+  _FakeNotificationsRepository({
+    required this.notifications,
+    this.failDelivery = false,
+  }) : super(ApiClient(baseUri: Uri.parse('http://localhost/api')));
 
   final List<LifeNestNotification> notifications;
+  final bool failDelivery;
   String? lastUserId;
+  final delivered = <String>[];
+  final read = <String>[];
+  final failed = <String>[];
+  final failureReasons = <String?>[];
 
   @override
   Future<List<LifeNestNotification>> listNotifications({
@@ -207,5 +290,30 @@ class _FakeNotificationsRepository extends NotificationsRepository {
     lastUserId = userId;
 
     return notifications;
+  }
+
+  @override
+  Future<LifeNestNotification> markDelivered(String notificationId) async {
+    delivered.add(notificationId);
+    if (failDelivery) {
+      throw StateError('delivery down');
+    }
+    return notifications.first;
+  }
+
+  @override
+  Future<LifeNestNotification> markRead(String notificationId) async {
+    read.add(notificationId);
+    return notifications.first;
+  }
+
+  @override
+  Future<LifeNestNotification> markFailed(
+    String notificationId, {
+    String? failureReason,
+  }) async {
+    failed.add(notificationId);
+    failureReasons.add(failureReason);
+    return notifications.first;
   }
 }
