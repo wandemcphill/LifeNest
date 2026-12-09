@@ -428,6 +428,7 @@ export function createAdminApi(client = defaultAdminApiClient) {
     security: createAdminSecurityApi(client),
     observability: createAdminObservabilityApi(client),
     analytics: createAdminAnalyticsApi(client),
+    search: createAdminSearchApi(client),
   } as const;
 }
 
@@ -1487,6 +1488,61 @@ export function createAdminAnalyticsApi(client = defaultAdminApiClient) {
         method: 'GET',
         query: district ? { district } : {},
         retry: true,
+      });
+    },
+  } as const;
+}
+
+export type AdminSearchEntityType =
+  | 'room'
+  | 'professional'
+  | 'storefront'
+  | 'hospital'
+  | 'laboratory'
+  | 'support_group';
+
+export interface AdminSearchDocumentInput {
+  readonly id: string;
+  readonly type: AdminSearchEntityType;
+  readonly title: string;
+  readonly district?: string;
+  readonly verified: boolean;
+  readonly moderationSafe: boolean;
+  readonly approved?: boolean;
+  readonly approvalStatus?: 'approved' | 'pending' | 'rejected';
+  readonly tags: readonly string[];
+}
+
+export function createAdminSearchApi(client = defaultAdminApiClient) {
+  return {
+    listEntities() {
+      return client.request<ReadonlyArray<string>>('/search/entities', {
+        method: 'GET',
+        retry: true,
+      });
+    },
+    getIndexingPolicy() {
+      return client.request<Record<string, unknown>>('/search/indexing-policy', {
+        method: 'GET',
+        retry: true,
+      });
+    },
+    query(params: { q?: string; district?: string; type?: string; limit?: number } = {}) {
+      return client.request<Record<string, unknown>>('/search', {
+        method: 'GET',
+        query: params,
+        retry: true,
+      });
+    },
+    indexDocument(input: AdminSearchDocumentInput) {
+      return client.request<{
+        readonly indexed: boolean;
+        readonly reason?: string;
+        readonly rejectionReasons?: ReadonlyArray<string>;
+        readonly document?: Record<string, unknown>;
+      }>('/search/index', {
+        method: 'POST',
+        body: input,
       });
     },
   } as const;
