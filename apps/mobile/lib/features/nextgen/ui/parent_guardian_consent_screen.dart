@@ -106,8 +106,8 @@ class _ParentGuardianConsentScreenState
         _requested = saved.parentGuardianReviewRequested;
         _statusTitle = 'Preference saved';
         _status = saved.parentGuardianReviewRequested
-            ? 'A guardian review was requested and is pending. Consent is not granted until a guardian accepts it. NextGen stays open.'
-            : 'No guardian review is pending. Consent was not granted, and NextGen stays open.';
+            ? 'A guardian review was requested and is pending. Consent is not granted until a guardian accepts it. This is not legal consent by itself, and NextGen stays open.'
+            : 'No guardian review is pending. This is not legal consent, and NextGen stays open.';
       });
     } catch (_) {
       if (!mounted) {
