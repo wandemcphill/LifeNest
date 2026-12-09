@@ -1179,7 +1179,11 @@ class _ControlButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () {},
+          onTap: () {
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              SnackBar(content: Text('$tooltip is active inside a joined live room.')),
+            );
+          },
           child: SizedBox(
             width: 78,
             height: 58,

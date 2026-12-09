@@ -110,7 +110,10 @@ class LifeNestOnboardingSkeleton extends StatelessWidget {
                     ),
                   ),
                 ),
-                TextButton(onPressed: () {}, child: const Text('Skip')),
+                TextButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  child: const Text('Skip'),
+                ),
               ],
             ),
             const SizedBox(height: 22),
@@ -122,7 +125,7 @@ class LifeNestOnboardingSkeleton extends StatelessWidget {
             const NextGenSensitiveFlowPlaceholder(),
             const SizedBox(height: 18),
             FilledButton.icon(
-              onPressed: () {},
+              onPressed: () => Navigator.of(context).maybePop(),
               icon: const Icon(Icons.arrow_forward),
               label: const Text('Continue'),
               style: FilledButton.styleFrom(
@@ -188,7 +191,7 @@ class LifeNestSignInSkeleton extends StatelessWidget {
             _InputShell(label: 'Password', icon: Icons.password),
             const SizedBox(height: 18),
             FilledButton.icon(
-              onPressed: () {},
+              onPressed: () => Navigator.of(context).pushNamed('/auth/login'),
               icon: const Icon(Icons.login),
               label: const Text('Sign in'),
               style: FilledButton.styleFrom(
@@ -200,7 +203,7 @@ class LifeNestSignInSkeleton extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              onPressed: () {},
+              onPressed: () => Navigator.of(context).pushNamed('/account/security'),
               icon: const Icon(Icons.pin_outlined),
               label: const Text('Use security PIN'),
               style: OutlinedButton.styleFrom(

@@ -899,7 +899,13 @@ class _AppreciationComposerCard extends StatelessWidget {
           LifeNestButton(
             label: 'Review appreciation',
             icon: Icons.arrow_forward_rounded,
-            onPressed: () {},
+            onPressed: () {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                const SnackBar(
+                  content: Text('Creator appreciation is sent from a signed-in wallet session.'),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -1155,7 +1161,9 @@ class _StorefrontCard extends StatelessWidget {
                   label: 'Manage store',
                   icon: Icons.settings_outlined,
                   tone: LifeNestButtonTone.quiet,
-                  onPressed: () {},
+                  onPressed: () {
+                    Navigator.of(context).pushNamed('/storefronts');
+                  },
                 ),
               ],
             ),
@@ -1365,7 +1373,13 @@ class _CheckoutPreviewCard extends StatelessWidget {
           LifeNestButton(
             label: 'Pay with Paystack',
             icon: Icons.lock_outline_rounded,
-            onPressed: () {},
+            onPressed: () {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                const SnackBar(
+                  content: Text('Start checkout from an active storefront cart to initiate payment.'),
+                ),
+              );
+            },
           ),
         ],
       ),

@@ -539,14 +539,28 @@ class _AccountSurfaceCard extends StatelessWidget {
                   icon: data.locked
                       ? Icons.lock_outline_rounded
                       : Icons.arrow_forward_rounded,
-                  onPressed: data.locked ? null : () {},
+                  onPressed: data.locked
+                      ? null
+                      : () {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            SnackBar(
+                              content: Text('${data.primaryActionLabel} opens from the active onboarding flow.'),
+                            ),
+                          );
+                        },
                 ),
                 if (data.secondaryActionLabel != null)
                   LifeNestButton(
                     label: data.secondaryActionLabel!,
                     icon: Icons.mail_outline_rounded,
                     tone: LifeNestButtonTone.quiet,
-                    onPressed: () {},
+                    onPressed: () {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        SnackBar(
+                          content: Text('${data.secondaryActionLabel} opens from the active onboarding flow.'),
+                        ),
+                      );
+                    },
                   ),
               ],
             ),
@@ -810,11 +824,11 @@ class _LoadingAccountStatePreview extends StatelessWidget {
           const SizedBox(height: 8),
           const LifeNestSkeletonBox(height: 14, width: 220),
           const SizedBox(height: 14),
-          LifeNestButton(
+          const LifeNestButton(
             label: 'Creating account',
             icon: Icons.person_add_alt_1_outlined,
             loading: true,
-            onPressed: () {},
+            onPressed: null,
           ),
           const SizedBox(height: 12),
           Text(

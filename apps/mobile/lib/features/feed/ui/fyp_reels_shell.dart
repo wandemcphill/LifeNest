@@ -14,11 +14,15 @@ class FypReelsShell extends StatefulWidget {
     this.actionIdempotencyKeyGenerator,
     this.followingMode = false,
     this.allowCatalogPreview = false,
+    this.onSearchPressed,
+    this.onNotificationsPressed,
   });
 
   final NestReelRepository? repository;
   final String activeCategory;
   final NestReelIdempotencyKeyGenerator? actionIdempotencyKeyGenerator;
+  final VoidCallback? onSearchPressed;
+  final VoidCallback? onNotificationsPressed;
 
   /// Following stays empty until a follow graph exists. It does not reuse
   /// the ranked For You feed.
@@ -258,7 +262,11 @@ class _FypReelsShellState extends State<FypReelsShell> {
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
           children: [
-            _FeedHeader(response: response),
+            _FeedHeader(
+              response: response,
+              onSearchPressed: widget.onSearchPressed,
+              onNotificationsPressed: widget.onNotificationsPressed,
+            ),
             const SizedBox(height: 16),
             _ModeTabs(theme: theme),
             const SizedBox(height: 12),
@@ -640,7 +648,13 @@ class FypFeatureCard extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: 'More',
-                  onPressed: () {},
+                  onPressed: () {
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      SnackBar(
+                        content: Text('Options for "${post.title}" are available on live posts.'),
+                      ),
+                    );
+                  },
                   icon: const Icon(Icons.more_horiz),
                 ),
               ],
@@ -849,7 +863,13 @@ class FypCompactCard extends StatelessWidget {
             ),
             IconButton(
               tooltip: 'Save',
-              onPressed: () {},
+              onPressed: () {
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  SnackBar(
+                    content: Text('Open "${post.title}" from the live feed to save to Health Vault.'),
+                  ),
+                );
+              },
               icon: const Icon(Icons.bookmark_border),
             ),
           ],
@@ -1055,7 +1075,11 @@ class _MediaControlChip extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: OutlinedButton.icon(
-        onPressed: () {},
+        onPressed: () {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text('$tooltip is available on live Care Feed items.')),
+          );
+        },
         icon: Icon(icon, size: 16),
         label: Text(label),
         style: OutlinedButton.styleFrom(
@@ -1230,9 +1254,15 @@ class _FypLoadingPreviewCard extends StatelessWidget {
 }
 
 class _FeedHeader extends StatelessWidget {
-  const _FeedHeader({this.response});
+  const _FeedHeader({
+    this.response,
+    this.onSearchPressed,
+    this.onNotificationsPressed,
+  });
 
   final NestReelFeedResponse? response;
+  final VoidCallback? onSearchPressed;
+  final VoidCallback? onNotificationsPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -1253,12 +1283,16 @@ class _FeedHeader extends StatelessWidget {
         ),
         IconButton(
           tooltip: 'Search',
-          onPressed: () {},
+          onPressed:
+              onSearchPressed ??
+              () => Navigator.of(context).pushNamed('/search'),
           icon: const Icon(Icons.search),
         ),
         IconButton(
           tooltip: 'Notifications',
-          onPressed: () {},
+          onPressed:
+              onNotificationsPressed ??
+              () => Navigator.of(context).pushNamed('/notifications'),
           icon: const Icon(Icons.notifications_none),
         ),
       ],

@@ -35,14 +35,14 @@ Newly discovered actionable gaps (`LN-266`+):
 
 | ID | Surface | Severity | Status | Gap Summary |
 | --- | --- | --- | --- | --- |
-| LN-266 | Admin / Medical API | P1 | in progress | Backend mounts full Healthcare Professionals review routes (`GET /medical/professionals`, `GET /medical/professionals/:id`, `POST /medical/professionals/:id/{review,approve,reject,suspend,resubmit}`), but `apps/admin` had no API client or `/professionals` review console. |
-| LN-267 | Admin / Security API | P1 | in progress | Backend mounts `GET /security/signals`, `GET /security/signals/:subjectId`, and `GET /security/rate-limits`, but `apps/admin` had no API client or `/security` operations console. |
-| LN-268 | Admin / Audit API | P2 | in progress | `GET /audit` accepts `actorId`, `entityType`, `action`, `limit` and `GET /audit/actors/:actorId` exists, but `/audit` hardcoded `{ limit: 100 }` with zero filter inputs and rendered stacked cards instead of a scannable table. |
-| LN-269 | Admin / Storefronts API | P1 | in progress | Backend mounts `PATCH /storefronts/:id/products/:productId/approval` (admin-only) and admin private catalog listing (`includeUnapproved=true&includeInactive=true`), but `apps/admin` had no storefront product approval console. |
-| LN-270 | Mobile Navigation Shell | P1 | confirmed | `apps/mobile/lib/core/navigation/lifenest_navigation_shell.dart:375` desktop Navigation Rail `Settings` tile had `onTap: () {}` (dead no-op button). |
-| LN-271 | Admin Console UX & Shell | P0 | in progress | 3 pages (`moderation`, `verifications`, `protected-transactions`) bypassed `AdminPage` with no navigation back to Dashboard; zero CSS/hover/focus/responsive rules; raw browser buttons/lists in `verifications`; developer probes pushed above live triage queues; zero confirmation barriers on irreversible clinical/financial mutations. |
-| LN-272 | Mobile Design System & Theme | P1 | confirmed | `LifeNestTheme` seeded the entire app with pink `vivelyPrimary`, declared unloaded `DMSans`, and primitives (`LifeNestDistrictCard`, `LifeNestStatusBadge`, `LifeNestDistrictChip`) relied on repetitive 4px colored left-stripe bars and flat white boxes. |
-| LN-273 | Mobile No-Op Controls Audit | P2 | confirmed | Remaining static preview `onPressed: () {}` handlers in `fyp_reels_shell.dart`, `commerce_creator_shells.dart`, `healthcare_rooms_shell.dart`, and `account_onboarding_shell.dart` need wiring or honest disabled/info states. |
+| LN-266 | Admin / Medical API | P1 | merged (PR #106) | Added `/professionals` review console wired to `GET /medical/professionals`, detail lookup, and review/approve/reject/suspend/resubmit actions with confirmation dialogs. |
+| LN-267 | Admin / Security API | P1 | merged (PR #106) | Added `/security` console wired to `GET /security/signals`, `GET /security/signals/:subjectId`, and `GET /security/rate-limits`. |
+| LN-268 | Admin / Audit API | P2 | merged (PR #106) | Upgraded `/audit` to a dense filterable data table (`actorId`, `entityType`, `action`, `limit`) with click-to-filter actor queries. |
+| LN-269 | Admin / Storefronts API | P1 | merged (PR #106) | Added `/storefronts` console with private catalog review (`includeUnapproved=true&includeInactive=true`) and `PATCH /storefronts/:id/products/:productId/approval`. |
+| LN-270 | Mobile Navigation Shell | P1 | merged (PR #107) | Wired `onSettingsPressed` in `LifeNestNavigationShell`/`AppShell` to open `/settings` with regression test `app_shell_settings_rail_test.dart`. |
+| LN-271 | Admin Console UX & Shell | P0 | merged (PR #106) | Built clinical pine + alabaster design system, persistent responsive sidebar shell, tabbed `verifications`/`moderation`/`protected-transactions`/`finance`, and master-detail clinical queues. |
+| LN-272 | Mobile Design System & Theme | P1 | merged (PR #107) | Replaced pink seed and unloaded `DMSans` with Deep Clinical Pine (`#0F3D2E`) + Warm Alabaster (`#F6F6F2`) across `packages/design-system`, `apps/mobile`, navigation shell, primitives, and `VivelyHomeScreen`; regenerated goldens and verified 333/333 tests green. |
+| LN-273 | Mobile No-Op Controls Audit | P2 | in progress (PR #108) | Wired live `Search` & `Notifications` callbacks in `FypReelsShell` from `AppShell` and replaced all remaining empty `() {}` handlers across `fyp_reels_shell`, `commerce_creator_shells`, `healthcare_rooms_shell`, `onboarding_skeletons`, and `account_onboarding_shell`. |
 
 ---
 
@@ -78,15 +78,8 @@ Newly discovered actionable gaps (`LN-266`+):
 
 ---
 
-## 4. Active Workstreams & Automatic Next Queue
+## 4. Delivered PRs & Active Queue
 
-1. **Active Branch**: `feat/admin-clinical-ops-redesign-and-parity`
-   - Complete Admin Design System (`globals.css`, `_document.tsx`, persistent App Shell, `admin-console.tsx` primitives).
-   - Ship LN-266 (`/professionals`), LN-267 (`/security`), LN-268 (`/audit` filters + table), LN-269 (`/storefronts`), and LN-271 (redesign all 14 existing Admin pages with zero nav traps and confirmation dialogs).
-   - Visually verify in `cursor-ide-browser` at 1440px desktop and 390px mobile, run `npm --workspace apps/admin run build` + canon/typecheck tests, commit, push, PR, and merge.
-2. **Next Queued Branch**: `feat/mobile-design-system-and-shell-redesign`
-   - Fix LN-270 (wire Desktop Rail `Settings` tile cleanly).
-   - Implement LN-272 (bespoke `packages/design-system` + `apps/mobile/lib/core/theme.dart` + `lifenest_primitives.dart` + `lifenest_navigation_shell.dart` + key clinical/vault/wallet/storefront screens).
-   - Run full `flutter analyze`, `flutter test`, update/verify goldens, build Flutter web preview & visually inspect in `cursor-ide-browser`, commit, push, PR, and merge.
-3. **Subsequent Queued Cycle**:
-   - Wire remaining no-op handlers (LN-273), run API/Postgres integration & security review sweep, rediscover any new gaps, and continue loop.
+1. **PR #106 (MERGED — `5bb1d4c`)**: `feat/admin-clinical-ops-redesign-and-parity` — Delivered `LN-266`, `LN-267`, `LN-268`, `LN-269`, and `LN-271` with all 5 CI checks green.
+2. **PR #107 (MERGED — `10e2a21`)**: `feat/mobile-design-system-and-shell-redesign` — Delivered `LN-270` and `LN-272` with 333/333 Flutter tests and all 5 CI checks green.
+3. **PR #108 (ACTIVE)**: `fix/mobile-noop-handlers-ln-273` — Eliminating all 15 remaining empty `() {}` handlers across `apps/mobile/lib` and wiring live `FypReelsShell` Search & Notifications actions.
