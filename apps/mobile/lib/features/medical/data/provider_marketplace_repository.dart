@@ -157,6 +157,22 @@ class HealthcareProviderMarketplaceRepository {
 
     return HealthcareProviderSlotHold.fromJson(ApiJson.map(response.body));
   }
+
+  Future<HealthcareProviderSlotHold> releaseSlotHold(
+    String holdId, {
+    String? reason,
+  }) async {
+    final reservedHoldId = holdId.trim();
+    final note = reason?.trim() ?? '';
+    final response = await _apiClient.post(
+      LifeNestApiEndpoints.consultationHoldRelease(reservedHoldId),
+      body: {
+        if (note.isNotEmpty) 'reason': note,
+      },
+    );
+
+    return HealthcareProviderSlotHold.fromJson(ApiJson.map(response.body));
+  }
 }
 
 class HealthcareProviderMarketplaceSnapshot {

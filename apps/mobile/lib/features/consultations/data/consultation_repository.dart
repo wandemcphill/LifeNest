@@ -536,6 +536,7 @@ class BookConsultationCommand {
     this.urgency = 'routine',
     this.reason,
     this.homeVisitAddress,
+    this.holdId,
   });
 
   final String professionalId;
@@ -547,10 +548,12 @@ class BookConsultationCommand {
   final String urgency;
   final String? reason;
   final Map<String, Object?>? homeVisitAddress;
+  final String? holdId;
 
   Map<String, Object?> toJson() {
     final patient = patientId?.trim() ?? '';
     final note = reason?.trim() ?? '';
+    final reservedHoldId = holdId?.trim() ?? '';
     return {
       if (patient.isNotEmpty) 'patientId': patient,
       'professionalId': professionalId.trim(),
@@ -563,6 +566,7 @@ class BookConsultationCommand {
       if (note.isNotEmpty) 'reason': note,
       if (deliveryType == 'home_visit' && homeVisitAddress != null)
         'homeVisitAddress': homeVisitAddress,
+      if (reservedHoldId.isNotEmpty) 'holdId': reservedHoldId,
     };
   }
 }

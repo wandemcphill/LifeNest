@@ -380,6 +380,18 @@ test("slot holds block concurrent consultation booking until confirmed or releas
       }),
     /slot is unavailable/i,
   );
+  await assert.rejects(
+    () =>
+      consultations.bookConsultation({
+        patientId: "patient-1",
+        professionalId: professional.id,
+        scheduledFor: slot.startsAt,
+        mode: "video",
+        deliveryType: "remote",
+        urgency: "same_day",
+      }),
+    /consultation_slot_held/,
+  );
 
   const booking = await consultations.bookConsultation({ holdId: hold.id });
 

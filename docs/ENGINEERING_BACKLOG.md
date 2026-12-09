@@ -1,6 +1,6 @@
 # LifeNest engineering backlog
 
-Updated: 2026-12-08. Canonical tree: `LN-nextgen`.
+Updated: 2026-12-09. Canonical tree: `LN-nextgen`.
 
 Status values: uninvestigated, confirmed, in progress, tested, merged, blocked, deferred.
 
@@ -82,3 +82,4 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-250 | Escrow quote preview | P2 | merged | Admin `protectedTransactions.quote` was unused. | Merged in PR 89. Protected transactions shows a dry-run quote preview only. |
 | LN-251 | Verification submit intake | P1 | merged | Admin `verification.submit` was unused. | Merged in PR 89. Verifications intake requires subject id and reloads via get. |
 | LN-252 | Verification mine | P2 | merged | Admin `verification.mine` was unused. | Merged in PR 89. Filed by me lists returned rows with stripped evidence/notes. |
+| LN-253 | Consultation booking | P0 | in progress | Booking created a slot hold and then booked without `holdId`, so the new hold made the slot unavailable. A failed booking also left the hold in place. | The book request sends the hold id. A booking failure releases that hold. `healthcare-marketplace.spec.ts` rejects an unscoped book while the hold is active. `book_consultation_slot_hold_test.dart` covers attach, release, empty hold id, and a failed release. |
