@@ -14,7 +14,10 @@ import {
   type VerificationRequestRecord,
 } from '../../modules/verifications/verification-review';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
-import type { AdminVerificationSubjectType } from '../../types/admin-api';
+import type {
+  AdminCredentialUploadIntentDto,
+  AdminVerificationSubjectType,
+} from '../../types/admin-api';
 
 const subjectTypeOptions = [
   'professional',
@@ -60,6 +63,16 @@ export default function VerificationsPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitNotice, setSubmitNotice] = useState<string | null>(null);
   const [submittedDetail, setSubmittedDetail] = useState<VerificationDetailRecord>();
+  const [intentSubjectType, setIntentSubjectType] =
+    useState<AdminVerificationSubjectType>('professional');
+  const [intentSubjectId, setIntentSubjectId] = useState('');
+  const [intentCredentialType, setIntentCredentialType] = useState('');
+  const [intentSha256, setIntentSha256] = useState('');
+  const [intentMimeType, setIntentMimeType] = useState('');
+  const [intentFilename, setIntentFilename] = useState('');
+  const [intentBusy, setIntentBusy] = useState(false);
+  const [intentError, setIntentError] = useState<string | null>(null);
+  const [intentResult, setIntentResult] = useState<AdminCredentialUploadIntentDto>();
 
   const load = useCallback(() => {
     setLoading(true);
@@ -175,6 +188,40 @@ export default function VerificationsPage() {
       );
     } finally {
       setSubmitBusy(false);
+    }
+  }
+
+  async function createUploadIntent() {
+    const subjectId = intentSubjectId.trim();
+    const sha256 = intentSha256.trim();
+    const mimeType = intentMimeType.trim();
+    if (!subjectId || !sha256 || !mimeType) {
+      setIntentError('Subject id, SHA-256, and MIME type are required.');
+      setIntentResult(undefined);
+      return;
+    }
+
+    setIntentBusy(true);
+    setIntentError(null);
+    setIntentResult(undefined);
+    try {
+      const result = await authorizedRequest((token) =>
+        adminApiForToken(token).verification.createCredentialUploadIntent({
+          subjectType: intentSubjectType,
+          subjectId,
+          sha256,
+          mimeType,
+          credentialType: intentCredentialType.trim() || undefined,
+          filename: intentFilename.trim() || undefined,
+        }),
+      );
+      setIntentResult(result);
+    } catch (reason: unknown) {
+      setIntentError(
+        reason instanceof Error ? reason.message : 'Credential upload intent could not be created.',
+      );
+    } finally {
+      setIntentBusy(false);
     }
   }
 
@@ -407,6 +454,127 @@ export default function VerificationsPage() {
               {submittedDetail.submittedBy ?? 'not provided'}
             </div>
             <div>Expires {submittedDetail.expiresAt ?? 'not provided'}</div>
+          </div>
+        ) : null}
+      </section>
+
+      <section
+        style={{
+          marginBottom: 24,
+          padding: 16,
+          border: '1px solid #D6D3D1',
+          borderRadius: 8,
+          background: 'white',
+        }}
+      >
+        <h2 style={{ marginTop: 0, fontSize: 18 }}>Credential upload intent</h2>
+        <p style={{ marginTop: 0, color: '#57534E', fontSize: 13 }}>
+          Creates a private upload intent only. The file is not uploaded from this page.
+        </p>
+        <div style={{ display: 'grid', gap: 10, maxWidth: 520 }}>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Subject type
+            <select
+              value={intentSubjectType}
+              onChange={(event) =>
+                setIntentSubjectType(event.target.value as AdminVerificationSubjectType)
+              }
+              style={{ padding: 8 }}
+            >
+              {subjectTypeOptions.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Subject id
+            <input
+              value={intentSubjectId}
+              onChange={(event) => setIntentSubjectId(event.target.value)}
+              style={{ padding: 8 }}
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            SHA-256
+            <input
+              value={intentSha256}
+              onChange={(event) => setIntentSha256(event.target.value)}
+              style={{ padding: 8 }}
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            MIME type
+            <input
+              value={intentMimeType}
+              onChange={(event) => setIntentMimeType(event.target.value)}
+              style={{ padding: 8 }}
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Credential type (optional)
+            <input
+              value={intentCredentialType}
+              onChange={(event) => setIntentCredentialType(event.target.value)}
+              style={{ padding: 8 }}
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            Filename (optional)
+            <input
+              value={intentFilename}
+              onChange={(event) => setIntentFilename(event.target.value)}
+              style={{ padding: 8 }}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={intentBusy}
+            onClick={() => void createUploadIntent()}
+            style={{ justifySelf: 'start', padding: '8px 12px' }}
+          >
+            {intentBusy ? 'Creating intent…' : 'Create upload intent'}
+          </button>
+        </div>
+        {intentError ? <p style={{ color: '#991B1B' }}>{intentError}</p> : null}
+        {intentResult ? (
+          <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
+            <div>Intent only. The file was not uploaded.</div>
+            <div>Document {intentResult.document?.id ?? 'not returned'}</div>
+            <div>
+              Object key{' '}
+              {intentResult.document?.objectKey ?? intentResult.upload?.objectKey ?? 'not returned'}
+            </div>
+            <div>
+              Allowed{' '}
+              {intentResult.upload?.allowed === true
+                ? 'yes'
+                : intentResult.upload?.allowed === false
+                  ? 'no'
+                  : 'not returned'}
+            </div>
+            <div>
+              Scan{' '}
+              {intentResult.upload?.scanStatus ??
+                intentResult.document?.scanStatus ??
+                'not returned'}
+            </div>
+            <div>
+              Moderation{' '}
+              {intentResult.upload?.moderationStatus ??
+                intentResult.document?.moderationStatus ??
+                'not returned'}
+            </div>
+            <div>
+              Private{' '}
+              {intentResult.document?.private === true
+                ? 'yes'
+                : intentResult.document?.private === false
+                  ? 'no'
+                  : 'not returned'}
+            </div>
+            <div>Signed URL {intentResult.upload?.signedUrl ? 'returned' : 'not returned'}</div>
           </div>
         ) : null}
       </section>

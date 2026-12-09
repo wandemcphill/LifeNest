@@ -459,20 +459,37 @@ export interface AdminVerificationSubjectTrustDto {
 
 export interface AdminCredentialUploadIntentInputDto {
   readonly ownerId?: string;
-  readonly subjectId?: string;
+  readonly subjectId: string;
   readonly subjectType?: AdminVerificationSubjectType;
   readonly credentialType?: string;
-  readonly contentType?: string;
+  readonly sha256: string;
+  readonly mimeType: string;
   readonly filename?: string;
-  readonly metadata?: JsonObject;
+  readonly sizeBytes?: number;
 }
 
 export interface AdminCredentialUploadIntentDto {
-  readonly documentId: string;
-  readonly uploadUrl: string;
-  readonly objectKey: string;
-  readonly expiresAt: string;
-  readonly headers?: Record<string, string>;
+  readonly document?: {
+    readonly id?: string;
+    readonly subjectId?: string;
+    readonly subjectType?: string;
+    readonly credentialType?: string;
+    readonly objectKey?: string;
+    readonly sha256?: string;
+    readonly mimeType?: string;
+    readonly filename?: string;
+    readonly scanStatus?: string;
+    readonly moderationStatus?: string;
+    readonly private?: boolean;
+    readonly createdAt?: string;
+  };
+  readonly upload?: {
+    readonly objectKey?: string;
+    readonly allowed?: boolean;
+    readonly scanStatus?: string;
+    readonly moderationStatus?: string;
+    readonly signedUrl?: unknown;
+  };
 }
 
 export interface AdminCredentialDocumentStatusInputDto {
