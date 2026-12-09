@@ -255,6 +255,27 @@ export default function ProtectedTransactionsPage() {
     await load();
   }
 
+  async function configureFeeTier(tier: EscrowFeeTierDto) {
+    const returned = await authorizedRequest((token) =>
+      adminApiForToken(token).protectedTransactions.configureFeeTiers({ tiers: [tier] }),
+    );
+    setFeeTiers(returned);
+    setFeeTiersError(undefined);
+  }
+
+  async function savePolicy(policy: TransactionProtectionPolicyDto) {
+    const returned = await authorizedRequest((token) =>
+      adminApiForToken(token).protectedTransactions.upsertPolicy(policy),
+    );
+    setPolicies((current) => {
+      const rest = (current ?? []).filter(
+        (item) => !(item.scope === returned.scope && item.scopeId === returned.scopeId),
+      );
+      return [...rest, returned];
+    });
+    setPoliciesError(undefined);
+  }
+
   async function loadTrustSignals(
     escrowId: string,
     entityType: ProtectedTransactionEntityType,
@@ -501,8 +522,10 @@ export default function ProtectedTransactionsPage() {
         timeoutNotice={timeoutNotice}
         feeTiers={feeTiers}
         feeTiersError={feeTiersError}
+        onConfigureFeeTiers={configureFeeTier}
         policies={policies}
         policiesError={policiesError}
+        onUpsertPolicy={savePolicy}
         onLoadTrustSignals={loadTrustSignals}
         trustSignalsByEscrowId={trustSignalsByEscrowId}
         trustSignalErrors={trustSignalErrors}

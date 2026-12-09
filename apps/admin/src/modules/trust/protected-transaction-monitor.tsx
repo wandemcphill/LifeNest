@@ -1204,8 +1204,10 @@ export function ProtectedTransactionMonitor({
   timeoutNotice,
   feeTiers,
   feeTiersError,
+  onConfigureFeeTiers,
   policies,
   policiesError,
+  onUpsertPolicy,
   onLoadTrustSignals,
   trustSignalsByEscrowId,
   trustSignalErrors,
@@ -1219,8 +1221,10 @@ export function ProtectedTransactionMonitor({
   timeoutNotice?: string;
   feeTiers?: ReadonlyArray<EscrowFeeTierDto>;
   feeTiersError?: string;
+  onConfigureFeeTiers?: (tier: EscrowFeeTierDto) => Promise<void>;
   policies?: ReadonlyArray<TransactionProtectionPolicyDto>;
   policiesError?: string;
+  onUpsertPolicy?: (policy: TransactionProtectionPolicyDto) => Promise<void>;
   onLoadTrustSignals?: (
     escrowId: string,
     entityType: ProtectedTransactionEntityType,
@@ -1746,6 +1750,7 @@ export function ProtectedTransactionMonitor({
               ))
             )}
           </div>
+          <FeeTierWriteForm onSubmit={onConfigureFeeTiers} />
         </Panel>
 
         <Panel title="Protection policies">
@@ -1778,6 +1783,7 @@ export function ProtectedTransactionMonitor({
               ))
             )}
           </div>
+          <PolicyWriteForm onSubmit={onUpsertPolicy} />
         </Panel>
       </section>
 
@@ -2296,3 +2302,229 @@ const timelineRowStyle: CSSProperties = {
   borderRadius: 8,
   background: '#F8FAF6',
 };
+
+const writeFieldStyle: CSSProperties = {
+  display: 'grid',
+  gap: 4,
+  fontSize: 13,
+  color: '#243127',
+};
+
+function FeeTierWriteForm({
+  onSubmit,
+}: {
+  onSubmit?: (tier: EscrowFeeTierDto) => Promise<void>;
+}) {
+  const [minAmount, setMinAmount] = useState('');
+  const [maxAmount, setMaxAmount] = useState('');
+  const [feeAmount, setFeeAmount] = useState('');
+  const [currency, setCurrency] = useState('');
+  const [active, setActive] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+
+  async function submit() {
+    const minText = minAmount.trim();
+    const feeText = feeAmount.trim();
+    const currencyText = currency.trim().toUpperCase();
+    const min = Number(minText);
+    const fee = Number(feeText);
+    if (!minText || !Number.isFinite(min) || min < 0) {
+      setError('Min amount must be zero or greater.');
+      setNotice(undefined);
+      return;
+    }
+    if (!feeText || !Number.isFinite(fee) || fee <= 0) {
+      setError('Fee amount must be greater than zero.');
+      setNotice(undefined);
+      return;
+    }
+    if (!/^[A-Z]{3}$/.test(currencyText)) {
+      setError('Enter a 3-letter currency code.');
+      setNotice(undefined);
+      return;
+    }
+    if (active !== 'yes' && active !== 'no') {
+      setError('Choose whether this tier is active.');
+      setNotice(undefined);
+      return;
+    }
+    let max: number | undefined;
+    if (maxAmount.trim()) {
+      max = Number(maxAmount);
+      if (!Number.isFinite(max) || max < min) {
+        setError('Max amount must be a number at least the minimum.');
+        setNotice(undefined);
+        return;
+      }
+    }
+    if (!onSubmit) {
+      setError('Fee tier writes are not connected.');
+      setNotice(undefined);
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      await onSubmit({
+        minAmount: min,
+        ...(max !== undefined ? { maxAmount: max } : {}),
+        feeAmount: fee,
+        currency: currencyText,
+        active: active === 'yes',
+      });
+      setNotice('Stored fee tiers were replaced with this one tier.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Fee tier could not be saved.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      style={{ display: 'grid', gap: 8, marginTop: 12 }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <p style={{ margin: 0, color: '#5C6B61', fontSize: 13 }}>
+        Submitting replaces every stored fee tier with this one tier. Tiers you do not send are not kept.
+      </p>
+      <label style={writeFieldStyle}>
+        Min amount
+        <input value={minAmount} onChange={(event) => setMinAmount(event.target.value)} style={{ padding: 8 }} />
+      </label>
+      <label style={writeFieldStyle}>
+        Max amount (optional)
+        <input value={maxAmount} onChange={(event) => setMaxAmount(event.target.value)} style={{ padding: 8 }} />
+      </label>
+      <label style={writeFieldStyle}>
+        Fee amount
+        <input value={feeAmount} onChange={(event) => setFeeAmount(event.target.value)} style={{ padding: 8 }} />
+      </label>
+      <label style={writeFieldStyle}>
+        Currency
+        <input value={currency} onChange={(event) => setCurrency(event.target.value)} style={{ padding: 8 }} />
+      </label>
+      <label style={writeFieldStyle}>
+        Active
+        <select value={active} onChange={(event) => setActive(event.target.value)} style={{ padding: 8 }}>
+          <option value="">Choose</option>
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
+      </label>
+      <button type="submit" disabled={busy} style={{ justifySelf: 'start', padding: '8px 12px' }}>
+        {busy ? 'Saving tier…' : 'Replace fee tiers'}
+      </button>
+      {error ? <p style={{ margin: 0, color: '#991B1B' }}>{error}</p> : null}
+      {notice ? <p style={{ margin: 0, color: '#166534' }}>{notice}</p> : null}
+    </form>
+  );
+}
+
+function PolicyWriteForm({
+  onSubmit,
+}: {
+  onSubmit?: (policy: TransactionProtectionPolicyDto) => Promise<void>;
+}) {
+  const [scope, setScope] = useState<'' | TransactionProtectionPolicyDto['scope']>('');
+  const [scopeId, setScopeId] = useState('');
+  const [mode, setMode] = useState<'' | TransactionProtectionPolicyDto['mode']>('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+
+  async function submit() {
+    const id = scopeId.trim();
+    if (scope !== 'platform' && scope !== 'category' && scope !== 'provider' && scope !== 'product') {
+      setError('Choose a policy scope.');
+      setNotice(undefined);
+      return;
+    }
+    if (!id) {
+      setError('Scope id is required.');
+      setNotice(undefined);
+      return;
+    }
+    if (mode !== 'direct' && mode !== 'escrow_optional' && mode !== 'escrow_required') {
+      setError('Choose a protection mode.');
+      setNotice(undefined);
+      return;
+    }
+    if (!onSubmit) {
+      setError('Policy writes are not connected.');
+      setNotice(undefined);
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      await onSubmit({ scope, scopeId: id, mode });
+      setNotice(`Saved ${scope} / ${id} as ${mode}. Other policies were not changed.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Policy could not be saved.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      style={{ display: 'grid', gap: 8, marginTop: 12 }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <p style={{ margin: 0, color: '#5C6B61', fontSize: 13 }}>
+        Saves this scope and mode only. It does not change other policies and does not invent metadata.
+      </p>
+      <label style={writeFieldStyle}>
+        Scope
+        <select
+          value={scope}
+          onChange={(event) =>
+            setScope(event.target.value as '' | TransactionProtectionPolicyDto['scope'])
+          }
+          style={{ padding: 8 }}
+        >
+          <option value="">Choose</option>
+          <option value="platform">platform</option>
+          <option value="category">category</option>
+          <option value="provider">provider</option>
+          <option value="product">product</option>
+        </select>
+      </label>
+      <label style={writeFieldStyle}>
+        Scope id
+        <input value={scopeId} onChange={(event) => setScopeId(event.target.value)} style={{ padding: 8 }} />
+      </label>
+      <label style={writeFieldStyle}>
+        Mode
+        <select
+          value={mode}
+          onChange={(event) =>
+            setMode(event.target.value as '' | TransactionProtectionPolicyDto['mode'])
+          }
+          style={{ padding: 8 }}
+        >
+          <option value="">Choose</option>
+          <option value="direct">direct</option>
+          <option value="escrow_optional">escrow_optional</option>
+          <option value="escrow_required">escrow_required</option>
+        </select>
+      </label>
+      <button type="submit" disabled={busy} style={{ justifySelf: 'start', padding: '8px 12px' }}>
+        {busy ? 'Saving policy…' : 'Save policy'}
+      </button>
+      {error ? <p style={{ margin: 0, color: '#991B1B' }}>{error}</p> : null}
+      {notice ? <p style={{ margin: 0, color: '#166534' }}>{notice}</p> : null}
+    </form>
+  );
+}
