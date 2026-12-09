@@ -207,16 +207,27 @@ class _NotificationTile extends StatelessWidget {
     if (repo != null &&
         notification.id.isNotEmpty &&
         notification.status != NotificationStatus.read) {
+      var delivered = false;
       try {
-        try {
-          await repo.markDelivered(notification.id);
-        } catch (_) {
-          // Delivery ack is best-effort; still attempt markRead.
-        }
-        await repo.markRead(notification.id);
-        onMarkedRead?.call();
+        await repo.markDelivered(notification.id);
+        delivered = true;
       } catch (_) {
-        // Navigation still proceeds; unread badge refresh retries later.
+        try {
+          await repo.markFailed(
+            notification.id,
+            failureReason: 'delivery_ack_failed',
+          );
+        } catch (_) {
+          // The failure record could not be saved. Do not mark the alert read.
+        }
+      }
+      if (delivered) {
+        try {
+          await repo.markRead(notification.id);
+          onMarkedRead?.call();
+        } catch (_) {
+          // Delivery was recorded. A missed read ack can be retried later.
+        }
       }
     }
     final routeTarget = notification.routeTarget;

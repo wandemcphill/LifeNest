@@ -395,6 +395,7 @@ class _ProtectedTransactionScreenState
                       ),
                       const SizedBox(height: 12),
                       TextField(
+                        key: const ValueKey('escrow-release-code'),
                         controller: _pinController,
                         decoration: const InputDecoration(
                           labelText: 'Release code',
@@ -738,7 +739,7 @@ class _ProtectedTransactionScreenState
       );
       setState(() {
         _challenge = challenge;
-        _pinController.text = _challenge?.secret ?? '';
+        _pinController.clear();
         _notice = challenge == null
             ? 'Release challenge unavailable'
             : 'Release challenge ready';
@@ -754,6 +755,11 @@ class _ProtectedTransactionScreenState
         _notice = 'Release challenge missing';
         return;
       }
+      final code = _pinController.text.trim();
+      if (code.isEmpty) {
+        setState(() => _notice = 'Enter the release code.');
+        return;
+      }
       final pin = await askSecurityPin(
         context,
         purpose:
@@ -765,7 +771,7 @@ class _ProtectedTransactionScreenState
       await widget.repository?.release(
         transactionId,
         challengeId: challenge.id,
-        code: _pinController.text,
+        code: code,
         method: challenge.method,
         pin: pin,
       );
