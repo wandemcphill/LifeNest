@@ -3,8 +3,8 @@ import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../data/district_home_repository.dart';
 
-const _paper = Color(0xFFF6F4F0);
-const _ink = Color(0xFF18181B);
+const _paper = Color(0xFFF6F6F2);
+const _pine = Color(0xFF0F3D2E);
 
 /// Paper-and-ink home for ThriveMen, FitCircle, and later districts.
 ///
@@ -153,7 +153,7 @@ class _DistrictExperienceHomeState extends State<DistrictExperienceHome> {
                   alignment: Alignment.centerLeft,
                   child: TextButton(
                     onPressed: _reload,
-                    style: TextButton.styleFrom(foregroundColor: _ink),
+                    style: TextButton.styleFrom(foregroundColor: _pine),
                     child: const Text('Retry'),
                   ),
                 ),
@@ -166,7 +166,7 @@ class _DistrictExperienceHomeState extends State<DistrictExperienceHome> {
                 detail: snapshot.focus.summary,
                 trailing: TextButton(
                   onPressed: widget.onLogCheckIn,
-                  style: TextButton.styleFrom(foregroundColor: _ink),
+                  style: TextButton.styleFrom(foregroundColor: _pine),
                   child: Text(snapshot.focus.nextStep),
                 ),
               ),

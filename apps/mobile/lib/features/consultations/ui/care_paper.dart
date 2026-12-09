@@ -3,9 +3,10 @@ import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../data/care_record_source.dart';
 
-const carePaper = Color(0xFFF6F4F0);
-const careInk = Color(0xFF18181B);
-const careMuted = Color(0xFF71717A);
+const carePaper = Color(0xFFF6F6F2);
+const careInk = Color(0xFF121C17);
+const carePine = Color(0xFF0F3D2E);
+const careMuted = Color(0xFF5E6B64);
 
 const careSafetyLine =
     'These records help you reach a professional. They do not diagnose, prescribe, or replace emergency care.';
@@ -63,11 +64,13 @@ Widget careRecordColumn(List<Widget> cards, {required String emptyTitle, require
   );
 }
 
-ButtonStyle get careTextButton => TextButton.styleFrom(foregroundColor: careInk);
+ButtonStyle get careTextButton => TextButton.styleFrom(foregroundColor: carePine);
 
 ButtonStyle get careFilledButton => FilledButton.styleFrom(
-  backgroundColor: careInk,
+  backgroundColor: carePine,
   foregroundColor: carePaper,
+  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
 );
 
 void openCareRoute(BuildContext context, String path) {

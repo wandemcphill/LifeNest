@@ -7,8 +7,8 @@ import '../../auth/ui/security_pin_prompt.dart';
 import '../data/payment_intent_repository.dart';
 import '../data/wallet_repository.dart';
 
-const _paper = Color(0xFFF6F4F0);
-const _ink = Color(0xFF18181B);
+const _paper = Color(0xFFF6F6F2);
+const _ink = Color(0xFF121C17);
 
 /// A wallet credit is allowed only after Nest reports the intent paid and
 /// records the customer credit. An initialized or unavailable intent is not enough.

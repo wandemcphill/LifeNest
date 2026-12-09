@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'data/wallet_repository.dart';
 
-const _paper = Color(0xFFF6F4F0);
-const _ink = Color(0xFF18181B);
+const _paper = Color(0xFFF6F6F2);
+const _ink = Color(0xFF121C17);
 
 class WalletScreen extends StatelessWidget {
   const WalletScreen({super.key, this.supportIntents = _defaultSupportIntents});
