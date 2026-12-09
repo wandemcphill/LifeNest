@@ -207,14 +207,21 @@ class _SignedOutLandingState extends State<SignedOutLanding> {
   InputDecoration _clearField(String label) {
     return InputDecoration(
       labelText: label,
-      labelStyle: const TextStyle(color: Color(0xFF18181B)),
-      filled: true,
-      fillColor: const Color(0x66FFFFFF),
-      enabledBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: Color(0xFF71717A)),
+      labelStyle: const TextStyle(
+        color: Color(0xFF47554E),
+        fontSize: 13.5,
+        fontWeight: FontWeight.w500,
       ),
-      focusedBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: Color(0xFF18181B)),
+      filled: true,
+      fillColor: const Color(0xFFFFFFFF),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFD5DBD4)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF0F3D2E), width: 1.6),
       ),
     );
   }
@@ -222,143 +229,203 @@ class _SignedOutLandingState extends State<SignedOutLanding> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF14120F),
+      backgroundColor: const Color(0xFF0B1F17),
       body: LifeNestVideoHero(
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 72, 24, 32),
-            children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                decoration: BoxDecoration(
-                  color: const Color(0x47F6F4F0),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'What do you want care to feel like?',
-                      style: TextStyle(
-                        fontFamily: 'Georgia',
-                        fontSize: 32,
-                        height: 1.15,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF18181B),
-                        shadows: [
-                          Shadow(color: Color(0xE6F6F4F0), blurRadius: 12),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Sign in or create an account. Districts are chosen inside.',
-                      style: TextStyle(
-                        color: Color(0xFF18181B),
-                        fontSize: 16,
-                        shadows: [
-                          Shadow(color: Color(0xE6F6F4F0), blurRadius: 8),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    TextField(
-                      controller: _email,
-                      style: const TextStyle(color: Color(0xFF18181B)),
-                      decoration: _clearField('Email'),
-                    ),
-                    TextField(
-                      controller: _password,
-                      obscureText: true,
-                      style: const TextStyle(color: Color(0xFF18181B)),
-                      decoration: _clearField('Password'),
-                    ),
-                    if (_creating) ...[
-                      TextField(
-                        controller: _name,
-                        style: const TextStyle(color: Color(0xFF18181B)),
-                        decoration: _clearField('Full name'),
-                      ),
-                      TextField(
-                        controller: _phone,
-                        style: const TextStyle(color: Color(0xFF18181B)),
-                        decoration: _clearField('Phone'),
-                      ),
-                      TextField(
-                        controller: _pin,
-                        style: const TextStyle(color: Color(0xFF18181B)),
-                        decoration: _clearField('PIN'),
-                      ),
-                      TextField(
-                        controller: _recoveryQuestion,
-                        style: const TextStyle(color: Color(0xFF18181B)),
-                        decoration: _clearField('Recovery question'),
-                      ),
-                      TextField(
-                        controller: _recoveryAnswer,
-                        style: const TextStyle(color: Color(0xFF18181B)),
-                        decoration: _clearField('Recovery answer'),
-                      ),
-                      TextField(
-                        controller: _secondRecoveryQuestion,
-                        style: const TextStyle(color: Color(0xFF18181B)),
-                        decoration: _clearField('Second recovery question'),
-                      ),
-                      TextField(
-                        controller: _secondRecoveryAnswer,
-                        style: const TextStyle(color: Color(0xFF18181B)),
-                        decoration: _clearField('Second recovery answer'),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 40, 20, 32),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 22),
+                  decoration: BoxDecoration(
+                    color: const Color(0xF2FBFBF8),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFE3E6E0)),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x330B1F17),
+                        blurRadius: 28,
+                        offset: Offset(0, 12),
                       ),
                     ],
-                    if (_error != null) ...[
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.health_and_safety_outlined,
+                            size: 16,
+                            color: Color(0xFF0F3D2E),
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'LIFENEST HEALTHCARE',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.1,
+                              color: Color(0xFF0F3D2E),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'What do you want care to feel like?',
+                        style: TextStyle(
+                          fontFamily: 'Georgia',
+                          fontSize: 30,
+                          height: 1.15,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF121C17),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Sign in or create an account. Districts are chosen inside.',
+                        style: TextStyle(
+                          color: Color(0xFF47554E),
+                          fontSize: 15,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      TextField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        style: const TextStyle(color: Color(0xFF121C17)),
+                        decoration: _clearField('Email'),
+                      ),
                       const SizedBox(height: 12),
-                      LifeNestStatusMessage(
-                        title: 'Sign-in needs another try',
-                        body: _error!,
+                      TextField(
+                        controller: _password,
+                        obscureText: true,
+                        style: const TextStyle(color: Color(0xFF121C17)),
+                        decoration: _clearField('Password'),
+                      ),
+                      if (_creating) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _name,
+                          style: const TextStyle(color: Color(0xFF121C17)),
+                          decoration: _clearField('Full name'),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _phone,
+                          keyboardType: TextInputType.phone,
+                          style: const TextStyle(color: Color(0xFF121C17)),
+                          decoration: _clearField('Phone'),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _pin,
+                          keyboardType: TextInputType.number,
+                          obscureText: true,
+                          style: const TextStyle(color: Color(0xFF121C17)),
+                          decoration: _clearField('PIN'),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _recoveryQuestion,
+                          style: const TextStyle(color: Color(0xFF121C17)),
+                          decoration: _clearField('Recovery question'),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _recoveryAnswer,
+                          style: const TextStyle(color: Color(0xFF121C17)),
+                          decoration: _clearField('Recovery answer'),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _secondRecoveryQuestion,
+                          style: const TextStyle(color: Color(0xFF121C17)),
+                          decoration: _clearField('Second recovery question'),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _secondRecoveryAnswer,
+                          style: const TextStyle(color: Color(0xFF121C17)),
+                          decoration: _clearField('Second recovery answer'),
+                        ),
+                      ],
+                      if (_error != null) ...[
+                        const SizedBox(height: 14),
+                        LifeNestStatusMessage(
+                          title: 'Sign-in needs another try',
+                          body: _error!,
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF0F3D2E),
+                          foregroundColor: const Color(0xFFF6F6F2),
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onPressed: _busy ? null : _submit,
+                        child: Text(_creating ? 'Create account' : 'Sign in'),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFF0F3D2E),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                            ),
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() {
+                                    _creating = !_creating;
+                                    _error = null;
+                                  }),
+                            child: Text(
+                              _creating
+                                  ? 'I already have an account'
+                                  : 'Create account',
+                            ),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFF47554E),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                            ),
+                            onPressed: _busy
+                                ? null
+                                : () => Navigator.of(
+                                    context,
+                                  ).pushNamed('/auth/password-recovery'),
+                            child: const Text('Password recovery'),
+                          ),
+                        ],
                       ),
                     ],
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF9D174D),
-                        foregroundColor: const Color(0xFFF6F4F0),
-                      ),
-                      onPressed: _busy ? null : _submit,
-                      child: Text(_creating ? 'Create account' : 'Sign in'),
-                    ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF18181B),
-                        backgroundColor: const Color(0x66FFFFFF),
-                      ),
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              _creating = !_creating;
-                              _error = null;
-                            }),
-                      child: Text(
-                        _creating
-                            ? 'I already have an account'
-                            : 'Create account',
-                      ),
-                    ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF18181B),
-                        backgroundColor: const Color(0x66FFFFFF),
-                      ),
-                      onPressed: _busy
-                          ? null
-                          : () => Navigator.of(
-                              context,
-                            ).pushNamed('/auth/password-recovery'),
-                      child: const Text('Password recovery'),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),

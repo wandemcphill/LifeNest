@@ -461,7 +461,7 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
 
   Widget _unavailableVault(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F4F0),
+      backgroundColor: const Color(0xFFF6F6F2),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 20, 18, 32),
@@ -486,7 +486,7 @@ class _HealthVaultShellState extends State<HealthVaultShell> {
     bool repositoryBacked = false,
   }) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFDFCFA),
+      backgroundColor: const Color(0xFFFBFBF8),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -723,11 +723,11 @@ class _VaultDataBanner extends StatelessWidget {
       label: title,
       child: LifeNestSurfaceCard(
         backgroundColor: offline
-            ? const Color(0xFFFDFCFA)
-            : const Color(0xFFFDFCFA),
+            ? const Color(0xFFFBFBF8)
+            : const Color(0xFFFBFBF8),
         borderColor: offline
             ? const Color(0xFFFDE68A)
-            : const Color(0xFFE7E5E4),
+            : const Color(0xFFE3E6E0),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -804,8 +804,8 @@ class _SafetyBanner extends StatelessWidget {
     final theme = Theme.of(context);
 
     return LifeNestSurfaceCard(
-      backgroundColor: const Color(0xFFFDFCFA),
-      borderColor: const Color(0xFFE7E5E4),
+      backgroundColor: const Color(0xFFFBFBF8),
+      borderColor: const Color(0xFFE3E6E0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -869,7 +869,7 @@ class _VaultSafeguards extends StatelessWidget {
             ? 'Sharing remains off until explicit approval.'
             : 'Review sharing controls before exporting records.',
         icon: Icons.verified_user_outlined,
-        color: const Color(0xFF2563EB),
+        color: const Color(0xFF0F3D2E),
       ),
       _SafeguardData(
         label: snapshot.keepsReportBodiesOutOfSnapshots
@@ -969,7 +969,7 @@ class _VaultSummary extends StatelessWidget {
         label: 'AI saves',
         value: counts.savedAiExplanations.toString(),
         icon: Icons.psychology_alt_outlined,
-        color: const Color(0xFF2563EB),
+        color: const Color(0xFF0F3D2E),
       ),
       _VaultMetric(
         label: 'report metadata',
@@ -1194,7 +1194,7 @@ class _AiExplanationSection extends StatelessWidget {
         for (final item in items)
           _RecordCard(
             icon: Icons.psychology_alt_outlined,
-            color: const Color(0xFF2563EB),
+            color: const Color(0xFF0F3D2E),
             title: item.promptSummary,
             subtitle: 'Confidence: ${item.confidenceLabel}',
             badges: [
@@ -1487,8 +1487,8 @@ class _RecordCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFDFCFA),
-        border: Border.all(color: const Color(0xFFE7E5E4)),
+        color: const Color(0xFFFBFBF8),
+        border: Border.all(color: const Color(0xFFE3E6E0)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -1573,8 +1573,8 @@ class _ModeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final foreground = selected ? Colors.white : const Color(0xFF18181B);
-    final background = selected ? const Color(0xFF18181B) : Colors.white;
+    final foreground = selected ? Colors.white : const Color(0xFF121C17);
+    final background = selected ? const Color(0xFF0F3D2E) : Colors.white;
 
     return Semantics(
       button: true,
@@ -1588,7 +1588,7 @@ class _ModeButton extends StatelessWidget {
           foregroundColor: foreground,
           backgroundColor: background,
           side: BorderSide(
-            color: selected ? const Color(0xFF18181B) : const Color(0xFFE7E5E4),
+            color: selected ? const Color(0xFF0F3D2E) : const Color(0xFFE3E6E0),
           ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: theme.textTheme.labelLarge?.copyWith(
@@ -1613,7 +1613,7 @@ class _MetricTile extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFFE7E5E4)),
+        border: Border.all(color: const Color(0xFFE3E6E0)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(

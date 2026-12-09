@@ -43,8 +43,9 @@ Newly discovered actionable gaps (`LN-266`+):
 | LN-271 | Admin Console UX & Shell | P0 | merged (PR #106) | Built clinical pine + alabaster design system, persistent responsive sidebar shell, tabbed `verifications`/`moderation`/`protected-transactions`/`finance`, and master-detail clinical queues. |
 | LN-272 | Mobile Design System & Theme | P1 | merged (PR #107) | Replaced pink seed and unloaded `DMSans` with Deep Clinical Pine (`#0F3D2E`) + Warm Alabaster (`#F6F6F2`) across `packages/design-system`, `apps/mobile`, navigation shell, primitives, and `VivelyHomeScreen`; regenerated goldens and verified 333/333 tests green. |
 | LN-273 | Mobile No-Op Controls Audit | P2 | merged (PR #108) | Wired live `Search` & `Notifications` callbacks in `FypReelsShell` from `AppShell` and replaced all remaining empty `() {}` handlers across `apps/mobile/lib`. |
-| LN-274 | Admin Observability & Ops Analytics | P1 | in progress (PR #109) | Added `/observability` console wired to `/ops/observability/*` (coverage, metrics, 8 incident detectors) and `/analytics/*` (pipeline, report, retention). |
-| LN-275 | Admin Escalations, Rooms & Reports Upgrade | P1 | in progress (PR #109) | Upgraded `/escalations`, `/rooms`, and `/reports` to tabbed master-detail layouts with `StatusBadge`, `CopyableId`, and `AdminConfirmDialog`. |
+| LN-274 | Admin Observability & Ops Analytics | P1 | merged (PR #109) | Added `/observability` console wired to `/ops/observability/*` (coverage, metrics, 8 incident detectors) and `/analytics/*` (pipeline, report, retention). |
+| LN-275 | Admin Escalations, Rooms & Reports Upgrade | P1 | merged (PR #109) | Upgraded `/escalations`, `/rooms`, and `/reports` to tabbed master-detail layouts with `StatusBadge`, `CopyableId`, and `AdminConfirmDialog`. |
+| LN-276 | Mobile Signed-Out Landing & Core Care Surfaces | P1 | in progress (PR #110) | Redesigned `SignedOutLanding` (centered frosted alabaster card, Clinical Pine CTA, outlined inputs) and aligned District Homes, Care Paper, Health Vault, and Wallet to Clinical Pine + Warm Alabaster tokens. |
 
 ---
 
@@ -85,4 +86,5 @@ Newly discovered actionable gaps (`LN-266`+):
 1. **PR #106 (MERGED — `5bb1d4c`)**: `feat/admin-clinical-ops-redesign-and-parity` — Delivered `LN-266`, `LN-267`, `LN-268`, `LN-269`, and `LN-271` with all 5 CI checks green.
 2. **PR #107 (MERGED — `10e2a21`)**: `feat/mobile-design-system-and-shell-redesign` — Delivered `LN-270` and `LN-272` with 333/333 Flutter tests and all 5 CI checks green.
 3. **PR #108 (MERGED — `c10d1c0`)**: `fix/mobile-noop-handlers-ln-273` — Eliminated all 15 remaining empty `() {}` handlers across `apps/mobile/lib` and wired live `FypReelsShell` Search & Notifications actions.
-4. **PR #109 (ACTIVE)**: `feat/admin-observability-and-ops-master-detail` — Delivering `LN-274` (`/observability` console) and `LN-275` (`/escalations`, `/rooms`, `/reports` master-detail & confirmation upgrades).
+4. **PR #109 (MERGED — `b49e22b`)**: `feat/admin-observability-and-ops-master-detail` — Delivered `LN-274` (`/observability` console) and `LN-275` (`/escalations`, `/rooms`, `/reports` master-detail & confirmation upgrades) with all 5 CI checks green.
+5. **PR #110 (ACTIVE)**: `feat/mobile-landing-and-district-care-redesign` — Delivering `LN-276` (Signed-Out Landing redesign + District Homes, Care Paper, Health Vault, and Wallet Clinical Pine unification).
