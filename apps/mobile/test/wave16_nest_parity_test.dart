@@ -336,8 +336,10 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('consult-rx-medicine')), 'Item on file');
     await tester.tap(find.text('Issue'));
     await tester.pumpAndSettle();
+    await _confirmSecurityPin(tester);
 
     expect(repository.issued?.items.single.medicineName, 'Item on file');
+    expect(repository.issuedPin, '2468');
     expect(repository.issued!.toJson().containsKey('signature'), isFalse);
     expect(find.textContaining('is issued'), findsOneWidget);
     expect(find.textContaining('Signed'), findsNothing);
@@ -409,8 +411,10 @@ void main() {
 
     await tester.tap(find.byKey(const Key('video-session-end')));
     await tester.pumpAndSettle();
+    await _confirmSecurityPin(tester);
 
     expect(consultations.completed, 'c1');
+    expect(consultations.completedPin, '2468');
     expect(rooms.leftRoomId, 'consult-c1');
     expect(rooms.leftUserId, 'patient-1');
     expect(link.disconnects, 1);
@@ -614,6 +618,13 @@ class _AnonymousGroups extends SupportGroupRepository {
       fallbackId: threadId,
     );
   }
+}
+
+Future<void> _confirmSecurityPin(WidgetTester tester) async {
+  expect(find.byKey(const ValueKey('security-pin-field')), findsOneWidget);
+  await tester.enterText(find.byKey(const ValueKey('security-pin-field')), '2468');
+  await tester.tap(find.byKey(const ValueKey('security-pin-confirm')));
+  await tester.pumpAndSettle();
 }
 
 class _Visits extends ConsultationRepository {
