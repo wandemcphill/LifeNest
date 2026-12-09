@@ -621,6 +621,7 @@ class _Visits extends ConsultationRepository {
 
   int pays = 0;
   IssuePrescriptionCommand? issued;
+  String? issuedPin;
 
   ConsultationRecord _record() {
     return const ConsultationRecord(
@@ -672,9 +673,11 @@ class _Visits extends ConsultationRepository {
   @override
   Future<PrescriptionRecord> issuePrescription(
     String consultationId,
-    IssuePrescriptionCommand command,
-  ) async {
+    IssuePrescriptionCommand command, {
+    String? pin,
+  }) async {
     issued = command;
+    issuedPin = pin;
     return PrescriptionRecord(
       id: 'rx-9',
       consultationId: consultationId,
@@ -689,10 +692,15 @@ class _VisitComplete extends ConsultationRepository {
   _VisitComplete() : super(ApiClient(baseUri: Uri.parse('http://localhost/api')));
 
   String? completed;
+  String? completedPin;
 
   @override
-  Future<ConsultationRecord> complete(String consultationId) async {
+  Future<ConsultationRecord> complete(
+    String consultationId, {
+    String? pin,
+  }) async {
     completed = consultationId;
+    completedPin = pin;
     return ConsultationRecord(
       id: consultationId,
       professionalId: 'prof-1',
