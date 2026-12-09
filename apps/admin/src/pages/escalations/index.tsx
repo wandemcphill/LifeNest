@@ -14,12 +14,16 @@ import {
 import {
   AdminAlert,
   AdminButton,
+  AdminConfirmDialog,
   AdminFacts,
   AdminField,
   AdminPage,
   AdminPanel,
   AdminState,
+  AdminTabs,
   AdminToolbar,
+  CopyableId,
+  StatusBadge,
   adminInputStyle,
   formatWhen,
   messageFromUnknown,
@@ -40,9 +44,11 @@ const sessionFilters: ReadonlyArray<{ label: string; value: '' | VisitSafetySess
 ];
 
 type SectionResult<T> = { ok: true; data: T } | { ok: false; message: string };
+type EscalationsTab = 'cases' | 'sessions' | 'logs';
 
 export default function EscalationsPage() {
   const { authorizedRequest } = useAdminAuth();
+  const [tab, setTab] = useState<EscalationsTab>('cases');
   const [signalOnly, setSignalOnly] = useState(true);
   const [sessionStatus, setSessionStatus] = useState<'' | VisitSafetySessionStatus>('');
   const [loading, setLoading] = useState(true);
@@ -53,6 +59,7 @@ export default function EscalationsPage() {
   const [selectedSessionId, setSelectedSessionId] = useState<string>();
   const [note, setNote] = useState('');
   const [escalate, setEscalate] = useState(false);
+  const [confirmNoCheckout, setConfirmNoCheckout] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -95,6 +102,11 @@ export default function EscalationsPage() {
     return signalOnly ? cases.data.filter(caseHasEscalationSignal) : cases.data;
   }, [cases, signalOnly]);
 
+  const selectedSession = useMemo(() => {
+    if (!sessions?.ok || !selectedSessionId) return undefined;
+    return sessions.data.find((item) => item.id === selectedSessionId);
+  }, [sessions, selectedSessionId]);
+
   async function runNoCheckoutDetection() {
     setBusy(true);
     setActionError(undefined);
@@ -103,6 +115,7 @@ export default function EscalationsPage() {
       const result = await authorizedRequest((token) =>
         runVisitSafetyNoCheckoutDetection(token),
       );
+      setConfirmNoCheckout(false);
       setNotice(
         `No-checkout detection checked at ${result.checkedAt}: ${result.flagged.length} session(s) flagged.`,
       );
@@ -167,13 +180,17 @@ export default function EscalationsPage() {
 
   return (
     <AdminPage
-      eyebrow="Trust and safety"
-      title="Escalations"
-      description="Severity and escalation signals come from moderation cases. Visit notes are posted to the visit-safety admin note API."
+      eyebrow="Trust & Safety"
+      title="Escalations & Visit Safety"
+      description="High-severity moderation escalations, in-person visit safety sessions, no-checkout sweeps, and immutable safety event logs."
       actions={
         <AdminToolbar>
-          <AdminButton disabled={loading || busy} onClick={() => void runNoCheckoutDetection()}>
-            {busy ? 'Working...' : 'Run no-checkout detection'}
+          <AdminButton
+            variant="primary"
+            disabled={loading || busy}
+            onClick={() => setConfirmNoCheckout(true)}
+          >
+            Run no-checkout sweep
           </AdminButton>
           <AdminButton disabled={loading} onClick={() => void load()}>
             {loading ? 'Refreshing...' : 'Refresh'}
@@ -185,146 +202,235 @@ export default function EscalationsPage() {
       {actionError ? <AdminAlert tone="error" message={actionError} /> : null}
       {notice ? <AdminAlert tone="success" message={notice} /> : null}
 
-      <AdminPanel
-        title="Moderation severity"
-        meta={
-          cases?.ok
-            ? `${returnedLabel(visibleCases.length, 'cases')} from ${cases.data.length} loaded`
-            : 'GET /moderation/cases'
-        }
-      >
-        <AdminToolbar>
-          <AdminButton tone={signalOnly ? 'selected' : 'default'} onClick={() => setSignalOnly(true)}>
-            Escalation signals
-          </AdminButton>
-          <AdminButton tone={!signalOnly ? 'selected' : 'default'} onClick={() => setSignalOnly(false)}>
-            All loaded cases
-          </AdminButton>
-        </AdminToolbar>
-        {loading && !cases ? <AdminState title="Loading moderation cases" detail="Reading the moderation queue." /> : null}
-        {cases && cases.ok === false ? <AdminAlert tone="error" message={cases.message} /> : null}
-        {cases?.ok && visibleCases.length === 0 ? (
-          <AdminState
-            title="No matching cases"
-            detail={
-              signalOnly
-                ? 'None of the loaded moderation cases carried an escalation signal.'
-                : 'The moderation case list was empty.'
-            }
-          />
-        ) : null}
-        {visibleCases.map((caseRecord) => (
-          <div key={caseRecord.id} style={nestedCardStyle}>
-            <AdminFacts
-              items={[
-                { label: 'Case', value: textOrMissing(caseRecord.id) },
-                { label: 'Severity', value: textOrMissing(caseRecord.severity) },
-                { label: 'Status', value: textOrMissing(caseRecord.status) },
-                { label: 'Escalation', value: textOrMissing(caseRecord.escalationStatus) },
-                { label: 'Escalation required', value: textOrMissing(caseRecord.escalationRequired) },
-                { label: 'Source', value: textOrMissing(caseRecord.source) },
-                { label: 'Updated', value: formatWhen(caseRecord.updatedAt) },
-              ]}
-            />
-            <p style={copyStyle}>{textOrMissing(caseRecord.reason || caseRecord.content)}</p>
-            <SignalList signals={caseRecord.signals} />
-          </div>
-        ))}
-      </AdminPanel>
+      <AdminTabs<EscalationsTab>
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'cases', label: 'Escalation Cases', count: visibleCases.length },
+          {
+            id: 'sessions',
+            label: 'Visit Safety Sessions',
+            count: sessions?.ok ? sessions.data.length : undefined,
+          },
+          {
+            id: 'logs',
+            label: 'Safety Logs',
+            count: logs?.ok ? logs.data.length : undefined,
+          },
+        ]}
+      />
 
-      <AdminPanel
-        title="Visit safety sessions"
-        meta={sessions?.ok ? returnedLabel(sessions.data.length, 'sessions') : 'GET /visit-safety/sessions'}
-      >
-        <AdminToolbar>
-          {sessionFilters.map((filter) => (
-            <AdminButton
-              key={filter.value || 'all'}
-              tone={sessionStatus === filter.value ? 'selected' : 'default'}
-              onClick={() => setSessionStatus(filter.value)}
-            >
-              {filter.label}
+      {tab === 'cases' ? (
+        <AdminPanel
+          title="Moderation severity & escalation queue"
+          meta={
+            cases?.ok
+              ? `${returnedLabel(visibleCases.length, 'cases')} from ${cases.data.length} loaded`
+              : 'GET /moderation/cases'
+          }
+        >
+          <AdminToolbar>
+            <AdminButton tone={signalOnly ? 'selected' : 'default'} onClick={() => setSignalOnly(true)}>
+              Escalation signals only
             </AdminButton>
-          ))}
-        </AdminToolbar>
-        {loading && !sessions ? <AdminState title="Loading visit sessions" detail="Reading visit safety." /> : null}
-        {sessions && sessions.ok === false ? <AdminAlert tone="error" message={sessions.message} /> : null}
-        {sessions?.ok && sessions.data.length === 0 ? (
-          <AdminState title="No visit sessions returned" detail="The visit-safety session list was empty." />
-        ) : null}
-        {sessions?.ok
-          ? sessions.data.map((session) => (
-              <div key={session.id} style={nestedCardStyle}>
+            <AdminButton tone={!signalOnly ? 'selected' : 'default'} onClick={() => setSignalOnly(false)}>
+              All loaded cases
+            </AdminButton>
+          </AdminToolbar>
+          {loading && !cases ? <AdminState title="Loading moderation cases" detail="Reading the moderation queue." /> : null}
+          {cases && cases.ok === false ? <AdminAlert tone="error" message={cases.message} /> : null}
+          {cases?.ok && visibleCases.length === 0 ? (
+            <AdminState
+              title="No matching cases"
+              detail={
+                signalOnly
+                  ? 'None of the loaded moderation cases carried an escalation signal.'
+                  : 'The moderation case list was empty.'
+              }
+            />
+          ) : null}
+          <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+            {visibleCases.map((caseRecord) => (
+              <div key={caseRecord.id} className="ln-nested-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <CopyableId value={caseRecord.id} />
+                    <StatusBadge status={caseRecord.severity} />
+                    <StatusBadge status={caseRecord.status} />
+                    {caseRecord.escalationStatus ? <StatusBadge status={caseRecord.escalationStatus} /> : null}
+                  </div>
+                  <span style={{ fontSize: 12, color: 'var(--ln-muted)' }}>{formatWhen(caseRecord.updatedAt)}</span>
+                </div>
                 <AdminFacts
                   items={[
-                    { label: 'Session', value: textOrMissing(session.id) },
-                    { label: 'Status', value: textOrMissing(session.status) },
-                    { label: 'Participant', value: textOrMissing(session.participantId) },
-                    { label: 'Provider', value: textOrMissing(session.providerId) },
-                    { label: 'Suspicious', value: textOrMissing(session.suspicious) },
-                    {
-                      label: 'Reasons',
-                      value: session.suspiciousReasons?.length
-                        ? session.suspiciousReasons.join(', ')
-                        : 'Not provided',
-                    },
-                    { label: 'No checkout', value: formatWhen(session.noCheckoutDetectedAt) },
-                    { label: 'Updated', value: formatWhen(session.updatedAt) },
+                    { label: 'Escalation required', value: textOrMissing(caseRecord.escalationRequired) },
+                    { label: 'Source', value: textOrMissing(caseRecord.source) },
+                    { label: 'Updated', value: formatWhen(caseRecord.updatedAt) },
                   ]}
                 />
-                <div style={{ marginTop: 10 }}>
-                  <AdminButton
-                    tone={selectedSessionId === session.id ? 'selected' : 'default'}
-                    onClick={() => setSelectedSessionId(session.id)}
-                  >
-                    {selectedSessionId === session.id ? 'Selected for note' : 'Add note'}
+                <p style={copyStyle}>{textOrMissing(caseRecord.reason || caseRecord.content)}</p>
+                <SignalList signals={caseRecord.signals} />
+              </div>
+            ))}
+          </div>
+        </AdminPanel>
+      ) : null}
+
+      {tab === 'sessions' ? (
+        <div className="ln-split">
+          <AdminPanel
+            title="Visit safety sessions"
+            meta={sessions?.ok ? returnedLabel(sessions.data.length, 'sessions') : 'GET /visit-safety/sessions'}
+          >
+            <AdminToolbar>
+              {sessionFilters.map((filter) => (
+                <AdminButton
+                  key={filter.value || 'all'}
+                  tone={sessionStatus === filter.value ? 'selected' : 'default'}
+                  onClick={() => setSessionStatus(filter.value)}
+                >
+                  {filter.label}
+                </AdminButton>
+              ))}
+            </AdminToolbar>
+            {loading && !sessions ? <AdminState title="Loading visit sessions" detail="Reading visit safety." /> : null}
+            {sessions && sessions.ok === false ? <AdminAlert tone="error" message={sessions.message} /> : null}
+            {sessions?.ok && sessions.data.length === 0 ? (
+              <AdminState title="No visit sessions returned" detail="The visit-safety session list was empty." />
+            ) : null}
+            {sessions?.ok ? (
+              <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+                {sessions.data.map((session) => {
+                  const isSelected = selectedSessionId === session.id;
+                  return (
+                    <div
+                      key={session.id}
+                      className="ln-nested-card"
+                      style={{
+                        borderColor: isSelected ? 'var(--ln-accent)' : undefined,
+                        background: isSelected ? 'var(--ln-accent-soft)' : undefined,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <CopyableId value={session.id} />
+                          <StatusBadge status={session.status} />
+                          {session.suspicious ? <StatusBadge status="suspicious" /> : null}
+                        </div>
+                        <AdminButton
+                          tone={isSelected ? 'selected' : 'default'}
+                          onClick={() => setSelectedSessionId(session.id)}
+                        >
+                          {isSelected ? 'Selected' : 'Select for note'}
+                        </AdminButton>
+                      </div>
+                      <AdminFacts
+                        items={[
+                          { label: 'Participant', value: <CopyableId value={session.participantId} /> },
+                          { label: 'Provider', value: <CopyableId value={session.providerId} /> },
+                          {
+                            label: 'Suspicious reasons',
+                            value: session.suspiciousReasons?.length
+                              ? session.suspiciousReasons.join(', ')
+                              : 'None',
+                          },
+                          { label: 'No checkout detected', value: formatWhen(session.noCheckoutDetectedAt) },
+                          { label: 'Updated', value: formatWhen(session.updatedAt) },
+                        ]}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </AdminPanel>
+
+          <div className="ln-split-sticky">
+            <AdminPanel
+              title="Visit safety note composer"
+              meta={selectedSessionId ? `Session ${selectedSessionId}` : 'Select a session'}
+            >
+              {!selectedSessionId ? (
+                <AdminState
+                  title="No visit session selected"
+                  detail="Choose a session from the list to attach a safety note or escalate it."
+                />
+              ) : (
+                <div style={{ display: 'grid', gap: 12 }}>
+                  {selectedSession ? (
+                    <AdminFacts
+                      items={[
+                        { label: 'Session ID', value: <CopyableId value={selectedSession.id} /> },
+                        { label: 'Status', value: <StatusBadge status={selectedSession.status} /> },
+                        { label: 'Participant', value: textOrMissing(selectedSession.participantId) },
+                        { label: 'Provider', value: textOrMissing(selectedSession.providerId) },
+                      ]}
+                    />
+                  ) : null}
+                  <AdminField label="Admin safety note">
+                    <textarea
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                      rows={4}
+                      placeholder="Document follow-up contact, safety verification, or escalation context..."
+                      style={{ ...adminInputStyle, minHeight: 100, resize: 'vertical' }}
+                    />
+                  </AdminField>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--ln-ink-secondary)', fontSize: 13, fontWeight: 700 }}>
+                    <input type="checkbox" checked={escalate} onChange={(event) => setEscalate(event.target.checked)} />
+                    Escalate this visit session
+                  </label>
+                  <AdminButton variant="primary" disabled={busy || !selectedSessionId} onClick={() => void submitNote()}>
+                    {busy ? 'Saving...' : escalate ? 'Save note & escalate' : 'Save admin note'}
                   </AdminButton>
                 </div>
-              </div>
-            ))
-          : null}
-        <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
-          <AdminField label="Admin note">
-            <textarea
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              rows={4}
-              style={{ ...adminInputStyle, minHeight: 96, resize: 'vertical' }}
-            />
-          </AdminField>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: '#344139', fontSize: 13, fontWeight: 800 }}>
-            <input type="checkbox" checked={escalate} onChange={(event) => setEscalate(event.target.checked)} />
-            Escalate this session
-          </label>
-          <AdminButton disabled={busy || !selectedSessionId} onClick={() => void submitNote()}>
-            {busy ? 'Saving...' : 'Save admin note'}
-          </AdminButton>
+              )}
+            </AdminPanel>
+          </div>
         </div>
-      </AdminPanel>
+      ) : null}
 
-      <AdminPanel title="Visit safety logs" meta={logs?.ok ? returnedLabel(logs.data.length, 'logs') : 'GET /visit-safety/logs'}>
-        {loading && !logs ? <AdminState title="Loading visit logs" detail="Reading visit safety logs." /> : null}
-        {logs && logs.ok === false ? <AdminAlert tone="error" message={logs.message} /> : null}
-        {logs?.ok && logs.data.length === 0 ? (
-          <AdminState title="No visit logs returned" detail="The visit-safety log list was empty." />
-        ) : null}
-        {logs?.ok
-          ? logs.data.map((log) => (
-              <div key={log.id} style={nestedCardStyle}>
-                <AdminFacts
-                  items={[
-                    { label: 'Log', value: textOrMissing(log.id) },
-                    { label: 'Session', value: textOrMissing(log.sessionId) },
-                    { label: 'Event', value: textOrMissing(log.eventType) },
-                    { label: 'Actor', value: textOrMissing(log.actorId) },
-                    { label: 'Created', value: formatWhen(log.createdAt) },
-                    { label: 'Note', value: noteFromMetadata(log) },
-                  ]}
-                />
-              </div>
-            ))
-          : null}
-      </AdminPanel>
+      {tab === 'logs' ? (
+        <AdminPanel title="Visit safety event logs" meta={logs?.ok ? returnedLabel(logs.data.length, 'logs') : 'GET /visit-safety/logs'}>
+          {loading && !logs ? <AdminState title="Loading visit logs" detail="Reading visit safety logs." /> : null}
+          {logs && logs.ok === false ? <AdminAlert tone="error" message={logs.message} /> : null}
+          {logs?.ok && logs.data.length === 0 ? (
+            <AdminState title="No visit logs returned" detail="The visit-safety log list was empty." />
+          ) : null}
+          {logs?.ok ? (
+            <div style={{ display: 'grid', gap: 10 }}>
+              {logs.data.map((log) => (
+                <div key={log.id} className="ln-nested-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <CopyableId value={log.id} />
+                      <StatusBadge status={log.eventType} />
+                    </div>
+                    <span style={{ fontSize: 12, color: 'var(--ln-muted)' }}>{formatWhen(log.createdAt)}</span>
+                  </div>
+                  <AdminFacts
+                    items={[
+                      { label: 'Session', value: <CopyableId value={log.sessionId} /> },
+                      { label: 'Actor', value: <CopyableId value={log.actorId} /> },
+                      { label: 'Note', value: noteFromMetadata(log) },
+                    ]}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </AdminPanel>
+      ) : null}
+
+      <AdminConfirmDialog
+        open={confirmNoCheckout}
+        title="Run visit safety no-checkout detection?"
+        detail="This scans active checked-in visit sessions for missed checkout deadlines and flags overdue sessions for safety follow-up."
+        confirmLabel="Run detection sweep"
+        busy={busy}
+        onCancel={() => setConfirmNoCheckout(false)}
+        onConfirm={() => void runNoCheckoutDetection()}
+      />
     </AdminPage>
   );
 }
@@ -335,14 +441,14 @@ function SignalList({
   signals?: ReadonlyArray<{ code: string; severity: string; message: string; matchedTerms?: ReadonlyArray<string> }>;
 }) {
   if (!signals?.length) {
-    return <p style={copyStyle}>No signals were returned for this case.</p>;
+    return <p style={copyStyle}>No automated signals were attached to this case.</p>;
   }
 
   return (
-    <ul style={{ margin: '10px 0 0', paddingLeft: 18, color: '#344139', fontSize: 13, lineHeight: 1.5 }}>
+    <ul style={{ margin: '10px 0 0', paddingLeft: 18, color: 'var(--ln-ink-secondary)', fontSize: 13, lineHeight: 1.55 }}>
       {signals.map((signal) => (
         <li key={`${signal.code}-${signal.message}`}>
-          {signal.code} · {signal.severity} · {signal.message}
+          <strong>{signal.code}</strong> · {signal.severity} · {signal.message}
           {signal.matchedTerms?.length ? ` · ${signal.matchedTerms.join(', ')}` : ''}
         </li>
       ))}
@@ -376,17 +482,9 @@ function isUnauthorized(error: unknown) {
   );
 }
 
-const nestedCardStyle = {
-  marginTop: 12,
-  padding: 12,
-  border: '1px solid #E1E5DD',
-  borderRadius: 8,
-  background: '#FBFCFA',
-};
-
 const copyStyle = {
   margin: '10px 0 0',
-  color: '#5D665F',
+  color: 'var(--ln-ink-secondary)',
   fontSize: 13,
-  lineHeight: 1.45,
+  lineHeight: 1.5,
 };

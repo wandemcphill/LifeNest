@@ -426,6 +426,8 @@ export function createAdminApi(client = defaultAdminApiClient) {
     reports: createAdminReportsApi(client),
     audit: createAdminAuditApi(client),
     security: createAdminSecurityApi(client),
+    observability: createAdminObservabilityApi(client),
+    analytics: createAdminAnalyticsApi(client),
   } as const;
 }
 
@@ -1406,6 +1408,86 @@ export function createAdminSecurityApi(client = defaultAdminApiClient) {
           retry: true,
         },
       );
+    },
+  } as const;
+}
+
+export interface ObservabilityIncidentSnapshotRecord {
+  readonly kind: string;
+  readonly checkedAt?: string;
+  readonly status: 'pass' | 'fail' | 'unavailable' | string;
+  readonly severity: 'low' | 'medium' | 'high' | 'critical' | string;
+  readonly summary?: Record<string, unknown>;
+  readonly evidence?: ReadonlyArray<Record<string, unknown>>;
+  readonly runbook?: string;
+}
+
+export interface ObservabilityCoverageRecord {
+  readonly generatedAt?: string;
+  readonly scope?: string;
+  readonly correlationIds?: ReadonlyArray<string>;
+  readonly propagation?: Record<string, string>;
+  readonly runtimeLogs?: ReadonlyArray<string>;
+  readonly incidentSnapshots?: ReadonlyArray<string>;
+}
+
+export function createAdminObservabilityApi(client = defaultAdminApiClient) {
+  return {
+    getCoverage() {
+      return client.request<ObservabilityCoverageRecord>('/ops/observability/coverage', {
+        method: 'GET',
+        retry: true,
+      });
+    },
+    getMetrics() {
+      return client.request<Record<string, unknown>>('/ops/observability/metrics', {
+        method: 'GET',
+        retry: true,
+      });
+    },
+    listIncidents() {
+      return client.request<
+        | ReadonlyArray<ObservabilityIncidentSnapshotRecord>
+        | { readonly snapshots?: ReadonlyArray<ObservabilityIncidentSnapshotRecord>; readonly incidents?: ReadonlyArray<ObservabilityIncidentSnapshotRecord> }
+      >('/ops/observability/incidents', {
+        method: 'GET',
+        retry: true,
+      });
+    },
+    getIncident(kind: string) {
+      return client.request<
+        | ObservabilityIncidentSnapshotRecord
+        | ReadonlyArray<ObservabilityIncidentSnapshotRecord>
+      >(`/ops/observability/incidents/${encodeURIComponent(kind)}`, {
+        method: 'GET',
+        retry: true,
+      });
+    },
+  } as const;
+}
+
+export function createAdminAnalyticsApi(client = defaultAdminApiClient) {
+  return {
+    getPipeline(district?: string) {
+      return client.request<Record<string, unknown>>('/analytics/pipeline', {
+        method: 'GET',
+        query: district ? { district } : {},
+        retry: true,
+      });
+    },
+    getReport(query: { district?: string; creatorId?: string; since?: string; until?: string } = {}) {
+      return client.request<Record<string, unknown>>('/analytics/report', {
+        method: 'GET',
+        query,
+        retry: true,
+      });
+    },
+    getRetention(district?: string) {
+      return client.request<Record<string, unknown>>('/analytics/retention', {
+        method: 'GET',
+        query: district ? { district } : {},
+        retry: true,
+      });
     },
   } as const;
 }

@@ -24,7 +24,10 @@ import {
   AdminPage,
   AdminPanel,
   AdminState,
+  AdminTabs,
   AdminToolbar,
+  CopyableId,
+  StatusBadge,
   adminInputStyle,
   formatWhen,
   messageFromUnknown,
@@ -34,10 +37,12 @@ import {
 import type { EscrowTransactionStatus, PaymentStatus } from '../../types/admin-api';
 
 type SectionResult<T> = { ok: true; data: T } | { ok: false; message: string };
+type ReportsTab = 'member_reports' | 'payment_recon' | 'escrow_recon';
 
 export default function ReportsPage() {
   const { authorizedRequest, session } = useAdminAuth();
   const isAdmin = session?.user.role === 'admin';
+  const [tab, setTab] = useState<ReportsTab>('member_reports');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
   const [members, setMembers] = useState<SectionResult<MemberReportRecord[]>>();
@@ -219,9 +224,9 @@ export default function ReportsPage() {
 
   return (
     <AdminPage
-      eyebrow="Reports"
-      title="Member reports"
-      description="Member reports are moderation cases that include a report payload, plus room reports when a room id is supplied. Reconciliation detail is loaded from the report endpoints."
+      eyebrow="Trust & Reconciliation"
+      title="Reports & Reconciliation"
+      description="Inspect member and live-room abuse reports, or generate and audit payment and TrustCore escrow reconciliation reports."
       actions={
         <AdminButton disabled={loading} onClick={() => void load()}>
           {loading ? 'Refreshing...' : 'Refresh'}
@@ -232,195 +237,276 @@ export default function ReportsPage() {
       {actionError ? <AdminAlert tone="error" message={actionError} /> : null}
       {notice ? <AdminAlert tone="success" message={notice} /> : null}
 
-      <AdminPanel
-        title="Member reports"
-        meta={members?.ok ? returnedLabel(members.data.length, 'reports') : 'GET /moderation/cases'}
-      >
-        {loading && !members ? <AdminState title="Loading member reports" detail="Reading moderation cases." /> : null}
-        {members && members.ok === false ? <AdminAlert tone="error" message={members.message} /> : null}
-        {members?.ok && members.data.length === 0 ? (
-          <AdminState
-            title="No member reports returned"
-            detail="None of the loaded moderation cases included a member report."
-          />
-        ) : null}
-        {members?.ok
-          ? members.data.map((reportCase) => (
-              <div key={reportCase.id} style={nestedCardStyle}>
-                <AdminFacts
-                  items={[
-                    { label: 'Case', value: textOrMissing(reportCase.id) },
-                    { label: 'Severity', value: textOrMissing(reportCase.severity) },
-                    { label: 'Status', value: textOrMissing(reportCase.status) },
-                    { label: 'Reason', value: textOrMissing(reportCase.report?.reason) },
-                    { label: 'Reporter', value: textOrMissing(reportCase.report?.reporterId) },
-                    { label: 'Target type', value: textOrMissing(reportCase.report?.targetType) },
-                    { label: 'Target', value: textOrMissing(reportCase.report?.targetId) },
-                    { label: 'Received', value: formatWhen(reportCase.report?.receivedAt) },
-                  ]}
-                />
+      <AdminTabs<ReportsTab>
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          {
+            id: 'member_reports',
+            label: 'Member & Room Reports',
+            count: members?.ok ? members.data.length : undefined,
+          },
+          {
+            id: 'payment_recon',
+            label: 'Payment Reconciliation',
+            count: paymentReports?.ok ? paymentReports.data.length : undefined,
+          },
+          {
+            id: 'escrow_recon',
+            label: 'Escrow Reconciliation',
+            count: escrowReports?.ok ? escrowReports.data.length : undefined,
+          },
+        ]}
+      />
+
+      {tab === 'member_reports' ? (
+        <div style={{ display: 'grid', gap: 18 }}>
+          <AdminPanel
+            title="Member reports"
+            meta={members?.ok ? returnedLabel(members.data.length, 'reports') : 'GET /moderation/cases'}
+          >
+            {loading && !members ? <AdminState title="Loading member reports" detail="Reading moderation cases." /> : null}
+            {members && members.ok === false ? <AdminAlert tone="error" message={members.message} /> : null}
+            {members?.ok && members.data.length === 0 ? (
+              <AdminState
+                title="No member reports returned"
+                detail="None of the loaded moderation cases included a member report."
+              />
+            ) : null}
+            {members?.ok ? (
+              <div style={{ display: 'grid', gap: 10 }}>
+                {members.data.map((reportCase) => (
+                  <div key={reportCase.id} className="ln-nested-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <CopyableId value={reportCase.id} />
+                        <StatusBadge status={reportCase.severity} />
+                        <StatusBadge status={reportCase.status} />
+                      </div>
+                      <span style={{ fontSize: 12, color: 'var(--ln-muted)' }}>{formatWhen(reportCase.report?.receivedAt)}</span>
+                    </div>
+                    <AdminFacts
+                      items={[
+                        { label: 'Reason', value: textOrMissing(reportCase.report?.reason) },
+                        { label: 'Reporter', value: <CopyableId value={reportCase.report?.reporterId} /> },
+                        { label: 'Target type', value: textOrMissing(reportCase.report?.targetType) },
+                        { label: 'Target', value: <CopyableId value={reportCase.report?.targetId} /> },
+                      ]}
+                    />
+                  </div>
+                ))}
               </div>
-            ))
-          : null}
-      </AdminPanel>
+            ) : null}
+          </AdminPanel>
 
-      <AdminPanel title="Room member reports" meta="GET /rooms/:id/reports">
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 360px) auto', gap: 12, alignItems: 'end' }}>
-          <AdminField label="Room id">
-            <input value={roomId} onChange={(event) => setRoomId(event.target.value)} style={adminInputStyle} />
-          </AdminField>
-          <AdminButton disabled={roomLoading} onClick={() => void loadRoomReports()}>
-            {roomLoading ? 'Loading...' : 'Load room reports'}
-          </AdminButton>
-        </div>
-        {roomReports && roomReports.ok === false ? <AdminAlert tone="error" message={roomReports.message} /> : null}
-        {roomReports?.ok && roomReports.data.length === 0 ? (
-          <AdminState title="No room reports returned" detail="The room report endpoint returned an empty list." />
-        ) : null}
-        {roomReports?.ok ? (
-          <p style={{ margin: '12px 0', color: '#647067', fontSize: 13, fontWeight: 700 }}>
-            {returnedLabel(roomReports.data.length, 'room reports')}
-          </p>
-        ) : null}
-        {roomReports?.ok
-          ? roomReports.data.map((report) => (
-              <div key={report.id} style={nestedCardStyle}>
-                <AdminFacts
-                  items={[
-                    { label: 'Report', value: textOrMissing(report.id) },
-                    { label: 'Room', value: textOrMissing(report.roomId) },
-                    { label: 'Status', value: textOrMissing(report.status) },
-                    { label: 'Category', value: textOrMissing(report.category) },
-                    { label: 'Reason', value: textOrMissing(report.reason) },
-                    { label: 'Reporter', value: textOrMissing(report.reporterId) },
-                    { label: 'Subject', value: textOrMissing(report.subjectUserId) },
-                    { label: 'Created', value: formatWhen(report.createdAt) },
-                  ]}
+          <AdminPanel title="Room member reports lookup" meta="GET /rooms/:id/reports">
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 360px) auto', gap: 12, alignItems: 'end' }}>
+              <AdminField label="Room ID">
+                <input
+                  value={roomId}
+                  onChange={(event) => setRoomId(event.target.value)}
+                  placeholder="Enter a room UUID"
+                  style={adminInputStyle}
                 />
+              </AdminField>
+              <AdminButton variant="primary" disabled={roomLoading} onClick={() => void loadRoomReports()}>
+                {roomLoading ? 'Loading...' : 'Load room reports'}
+              </AdminButton>
+            </div>
+            {roomReports && roomReports.ok === false ? <AdminAlert tone="error" message={roomReports.message} /> : null}
+            {roomReports?.ok && roomReports.data.length === 0 ? (
+              <AdminState title="No room reports returned" detail="The room report endpoint returned an empty list." />
+            ) : null}
+            {roomReports?.ok && roomReports.data.length > 0 ? (
+              <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+                {roomReports.data.map((report) => (
+                  <div key={report.id} className="ln-nested-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <CopyableId value={report.id} />
+                        <StatusBadge status={report.status} />
+                      </div>
+                      <span style={{ fontSize: 12, color: 'var(--ln-muted)' }}>{formatWhen(report.createdAt)}</span>
+                    </div>
+                    <AdminFacts
+                      items={[
+                        { label: 'Room', value: <CopyableId value={report.roomId} /> },
+                        { label: 'Category', value: textOrMissing(report.category) },
+                        { label: 'Reason', value: textOrMissing(report.reason) },
+                        { label: 'Reporter', value: <CopyableId value={report.reporterId} /> },
+                        { label: 'Subject', value: <CopyableId value={report.subjectUserId} /> },
+                      ]}
+                    />
+                  </div>
+                ))}
               </div>
-            ))
-          : null}
-      </AdminPanel>
-
-      <AdminPanel title="Report window">
-        <div style={formGridStyle}>
-          <AdminField label="From">
-            <input value={from} onChange={(event) => setFrom(event.target.value)} style={adminInputStyle} />
-          </AdminField>
-          <AdminField label="To">
-            <input value={to} onChange={(event) => setTo(event.target.value)} style={adminInputStyle} />
-          </AdminField>
-          <AdminField label="Payment status">
-            <select
-              value={paymentStatus}
-              onChange={(event) => setPaymentStatus(event.target.value as '' | PaymentStatus)}
-              style={adminInputStyle}
-            >
-              <option value="">Leave unset</option>
-              {PAYMENT_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
-          </AdminField>
-          <AdminField label="Escrow status">
-            <select
-              value={escrowStatus}
-              onChange={(event) => setEscrowStatus(event.target.value as '' | EscrowTransactionStatus)}
-              style={adminInputStyle}
-            >
-              <option value="">Leave unset</option>
-              {ESCROW_TRANSACTION_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
-          </AdminField>
+            ) : null}
+          </AdminPanel>
         </div>
-      </AdminPanel>
+      ) : null}
 
-      <AdminPanel
-        title="Payment reconciliation detail"
-        meta={
-          paymentReports?.ok
-            ? returnedLabel(paymentReports.data.length, 'reports')
-            : 'GET /payments/reconciliation-reports/:reportId'
-        }
-      >
-        {isAdmin ? (
-          <AdminButton disabled={busy === 'create-payment'} onClick={() => void createPaymentReport()}>
-            {busy === 'create-payment' ? 'Creating...' : 'Create payment report'}
-          </AdminButton>
-        ) : null}
-        {loading && !paymentReports ? <AdminState title="Loading payment reports" detail="Reading payment reconciliation reports." /> : null}
-        {paymentReports && paymentReports.ok === false ? (
-          isAdmin ? (
-            <AdminAlert tone="error" message={paymentReports.message} />
-          ) : (
-            <AdminState title="Admin role required" detail={paymentReports.message} />
-          )
-        ) : null}
-        {paymentReports?.ok && paymentReports.data.length === 0 ? (
-          <AdminState title="No payment reports returned" detail="The payments reconciliation list was empty." />
-        ) : null}
-        {paymentReports?.ok ? (
-          <AdminToolbar>
-            {paymentReports.data.map((report) => (
-              <AdminButton
-                key={report.id}
-                tone={selectedPaymentId === report.id ? 'selected' : 'default'}
-                onClick={() => void openPaymentReport(report.id)}
-              >
-                {report.id}
-              </AdminButton>
-            ))}
-          </AdminToolbar>
-        ) : null}
-        {paymentDetailError ? <AdminAlert tone="error" message={paymentDetailError} /> : null}
-        {busy?.startsWith('payment:') ? (
-          <AdminState title="Loading payment report" detail="Reading the reconciliation report detail endpoint." />
-        ) : null}
-        {paymentDetail ? <ReconciliationDetail report={paymentDetail} /> : null}
-      </AdminPanel>
+      {tab === 'payment_recon' ? (
+        <div style={{ display: 'grid', gap: 18 }}>
+          <AdminPanel title="Payment reconciliation window">
+            <div style={formGridStyle}>
+              <AdminField label="From (ISO timestamp)">
+                <input
+                  value={from}
+                  onChange={(event) => setFrom(event.target.value)}
+                  placeholder="2026-01-01T00:00:00Z"
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="To (ISO timestamp)">
+                <input
+                  value={to}
+                  onChange={(event) => setTo(event.target.value)}
+                  placeholder="2026-12-31T23:59:59Z"
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="Payment status">
+                <select
+                  value={paymentStatus}
+                  onChange={(event) => setPaymentStatus(event.target.value as '' | PaymentStatus)}
+                  style={adminInputStyle}
+                >
+                  <option value="">All statuses</option>
+                  {PAYMENT_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </AdminField>
+            </div>
+            {isAdmin ? (
+              <div style={{ marginTop: 14 }}>
+                <AdminButton variant="primary" disabled={busy === 'create-payment'} onClick={() => void createPaymentReport()}>
+                  {busy === 'create-payment' ? 'Generating...' : 'Generate payment reconciliation report'}
+                </AdminButton>
+              </div>
+            ) : null}
+          </AdminPanel>
 
-      <AdminPanel
-        title="Escrow reconciliation detail"
-        meta={
-          escrowReports?.ok
-            ? returnedLabel(escrowReports.data.length, 'reports')
-            : 'GET /protected-transactions/reconciliation-reports/:reportId'
-        }
-      >
-        <AdminButton disabled={busy === 'create-escrow'} onClick={() => void createEscrowReport()}>
-          {busy === 'create-escrow' ? 'Creating...' : 'Create escrow report'}
-        </AdminButton>
-        {loading && !escrowReports ? <AdminState title="Loading escrow reports" detail="Reading protected transaction reconciliation reports." /> : null}
-        {escrowReports && escrowReports.ok === false ? <AdminAlert tone="error" message={escrowReports.message} /> : null}
-        {escrowReports?.ok && escrowReports.data.length === 0 ? (
-          <AdminState title="No escrow reports returned" detail="The escrow reconciliation list was empty." />
-        ) : null}
-        {escrowReports?.ok ? (
-          <AdminToolbar>
-            {escrowReports.data.map((report) => (
-              <AdminButton
-                key={report.id || report.generatedAt}
-                tone={selectedEscrowId === report.id ? 'selected' : 'default'}
-                disabled={!report.id}
-                onClick={() => void openEscrowReport(report.id || '')}
-              >
-                {report.id || 'Missing id'}
+          <AdminPanel
+            title="Payment reconciliation reports"
+            meta={
+              paymentReports?.ok
+                ? returnedLabel(paymentReports.data.length, 'reports')
+                : 'GET /payments/reconciliation-reports/:reportId'
+            }
+          >
+            {loading && !paymentReports ? <AdminState title="Loading payment reports" detail="Reading payment reconciliation reports." /> : null}
+            {paymentReports && paymentReports.ok === false ? (
+              isAdmin ? (
+                <AdminAlert tone="error" message={paymentReports.message} />
+              ) : (
+                <AdminState title="Admin role required" detail={paymentReports.message} />
+              )
+            ) : null}
+            {paymentReports?.ok && paymentReports.data.length === 0 ? (
+              <AdminState title="No payment reports returned" detail="The payments reconciliation list was empty." />
+            ) : null}
+            {paymentReports?.ok && paymentReports.data.length > 0 ? (
+              <AdminToolbar>
+                {paymentReports.data.map((report) => (
+                  <AdminButton
+                    key={report.id}
+                    tone={selectedPaymentId === report.id ? 'selected' : 'default'}
+                    onClick={() => void openPaymentReport(report.id)}
+                  >
+                    {report.id}
+                  </AdminButton>
+                ))}
+              </AdminToolbar>
+            ) : null}
+            {paymentDetailError ? <AdminAlert tone="error" message={paymentDetailError} /> : null}
+            {busy?.startsWith('payment:') ? (
+              <AdminState title="Loading payment report" detail="Reading the reconciliation report detail endpoint." />
+            ) : null}
+            {paymentDetail ? <ReconciliationDetail report={paymentDetail} /> : null}
+          </AdminPanel>
+        </div>
+      ) : null}
+
+      {tab === 'escrow_recon' ? (
+        <div style={{ display: 'grid', gap: 18 }}>
+          <AdminPanel title="Escrow reconciliation window">
+            <div style={formGridStyle}>
+              <AdminField label="From (ISO timestamp)">
+                <input
+                  value={from}
+                  onChange={(event) => setFrom(event.target.value)}
+                  placeholder="2026-01-01T00:00:00Z"
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="To (ISO timestamp)">
+                <input
+                  value={to}
+                  onChange={(event) => setTo(event.target.value)}
+                  placeholder="2026-12-31T23:59:59Z"
+                  style={adminInputStyle}
+                />
+              </AdminField>
+              <AdminField label="Escrow status">
+                <select
+                  value={escrowStatus}
+                  onChange={(event) => setEscrowStatus(event.target.value as '' | EscrowTransactionStatus)}
+                  style={adminInputStyle}
+                >
+                  <option value="">All statuses</option>
+                  {ESCROW_TRANSACTION_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </AdminField>
+            </div>
+            <div style={{ marginTop: 14 }}>
+              <AdminButton variant="primary" disabled={busy === 'create-escrow'} onClick={() => void createEscrowReport()}>
+                {busy === 'create-escrow' ? 'Generating...' : 'Generate escrow reconciliation report'}
               </AdminButton>
-            ))}
-          </AdminToolbar>
-        ) : null}
-        {escrowDetailError ? <AdminAlert tone="error" message={escrowDetailError} /> : null}
-        {busy?.startsWith('escrow:') ? (
-          <AdminState title="Loading escrow report" detail="Reading the escrow reconciliation detail endpoint." />
-        ) : null}
-        {escrowDetail ? <ReconciliationDetail report={escrowDetail} /> : null}
-      </AdminPanel>
+            </div>
+          </AdminPanel>
+
+          <AdminPanel
+            title="Escrow reconciliation reports"
+            meta={
+              escrowReports?.ok
+                ? returnedLabel(escrowReports.data.length, 'reports')
+                : 'GET /protected-transactions/reconciliation-reports/:reportId'
+            }
+          >
+            {loading && !escrowReports ? <AdminState title="Loading escrow reports" detail="Reading protected transaction reconciliation reports." /> : null}
+            {escrowReports && escrowReports.ok === false ? <AdminAlert tone="error" message={escrowReports.message} /> : null}
+            {escrowReports?.ok && escrowReports.data.length === 0 ? (
+              <AdminState title="No escrow reports returned" detail="The escrow reconciliation list was empty." />
+            ) : null}
+            {escrowReports?.ok && escrowReports.data.length > 0 ? (
+              <AdminToolbar>
+                {escrowReports.data.map((report) => (
+                  <AdminButton
+                    key={report.id || report.generatedAt}
+                    tone={selectedEscrowId === report.id ? 'selected' : 'default'}
+                    disabled={!report.id}
+                    onClick={() => void openEscrowReport(report.id || '')}
+                  >
+                    {report.id || 'Missing id'}
+                  </AdminButton>
+                ))}
+              </AdminToolbar>
+            ) : null}
+            {escrowDetailError ? <AdminAlert tone="error" message={escrowDetailError} /> : null}
+            {busy?.startsWith('escrow:') ? (
+              <AdminState title="Loading escrow report" detail="Reading the escrow reconciliation detail endpoint." />
+            ) : null}
+            {escrowDetail ? <ReconciliationDetail report={escrowDetail} /> : null}
+          </AdminPanel>
+        </div>
+      ) : null}
     </AdminPage>
   );
 }
@@ -450,12 +536,4 @@ const formGridStyle = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
   gap: 12,
-};
-
-const nestedCardStyle = {
-  marginTop: 12,
-  padding: 12,
-  border: '1px solid #E1E5DD',
-  borderRadius: 8,
-  background: '#FBFCFA',
 };
