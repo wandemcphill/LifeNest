@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 import 'package:lifenest_design_system/districts/district_registry.dart';
@@ -208,16 +210,16 @@ class _SignedOutLandingState extends State<SignedOutLanding> {
     return InputDecoration(
       labelText: label,
       labelStyle: const TextStyle(
-        color: Color(0xFF47554E),
+        color: Color(0xFF121C17),
         fontSize: 13.5,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w600,
       ),
       filled: true,
-      fillColor: const Color(0xFFFFFFFF),
+      fillColor: const Color(0x5CFFFFFF),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFD5DBD4)),
+        borderSide: const BorderSide(color: Color(0x8CFFFFFF)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -237,62 +239,85 @@ class _SignedOutLandingState extends State<SignedOutLanding> {
               padding: const EdgeInsets.fromLTRB(20, 40, 20, 32),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 460),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 22),
-                  decoration: BoxDecoration(
-                    color: const Color(0xF2FBFBF8),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFE3E6E0)),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x330B1F17),
-                        blurRadius: 28,
-                        offset: Offset(0, 12),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(
-                            Icons.health_and_safety_outlined,
-                            size: 16,
-                            color: Color(0xFF0F3D2E),
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'LIFENEST HEALTHCARE',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.1,
-                              color: Color(0xFF0F3D2E),
-                            ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(24, 28, 24, 22),
+                      decoration: BoxDecoration(
+                        color: const Color(0x4DFBFBF8),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0x73FFFFFF)),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x260B1F17),
+                            blurRadius: 24,
+                            offset: Offset(0, 10),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'What do you want care to feel like?',
-                        style: TextStyle(
-                          fontFamily: 'Georgia',
-                          fontSize: 30,
-                          height: 1.15,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF121C17),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Sign in or create an account. Districts are chosen inside.',
-                        style: TextStyle(
-                          color: Color(0xFF47554E),
-                          fontSize: 15,
-                          height: 1.4,
-                        ),
-                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.health_and_safety_outlined,
+                                size: 16,
+                                color: Color(0xFF0F3D2E),
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'LIFENEST HEALTHCARE',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.1,
+                                  color: Color(0xFF0F3D2E),
+                                  shadows: [
+                                    Shadow(
+                                      color: Color(0xCCFFFFFF),
+                                      blurRadius: 8,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          const Text(
+                            'What do you want care to feel like?',
+                            style: TextStyle(
+                              fontFamily: 'Georgia',
+                              fontSize: 30,
+                              height: 1.15,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF121C17),
+                              shadows: [
+                                Shadow(
+                                  color: Color(0xCCFFFFFF),
+                                  blurRadius: 10,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Sign in or create an account. Districts are chosen inside.',
+                            style: TextStyle(
+                              color: Color(0xFF121C17),
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              height: 1.4,
+                              shadows: [
+                                Shadow(
+                                  color: Color(0xCCFFFFFF),
+                                  blurRadius: 8,
+                                ),
+                              ],
+                            ),
+                          ),
                       const SizedBox(height: 22),
                       TextField(
                         controller: _email,
@@ -387,8 +412,9 @@ class _SignedOutLandingState extends State<SignedOutLanding> {
                           TextButton(
                             style: TextButton.styleFrom(
                               foregroundColor: const Color(0xFF0F3D2E),
+                              backgroundColor: const Color(0x5CFFFFFF),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
+                                horizontal: 12,
                                 vertical: 8,
                               ),
                             ),
@@ -406,9 +432,10 @@ class _SignedOutLandingState extends State<SignedOutLanding> {
                           ),
                           TextButton(
                             style: TextButton.styleFrom(
-                              foregroundColor: const Color(0xFF47554E),
+                              foregroundColor: const Color(0xFF121C17),
+                              backgroundColor: const Color(0x5CFFFFFF),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
+                                horizontal: 12,
                                 vertical: 8,
                               ),
                             ),
@@ -422,6 +449,8 @@ class _SignedOutLandingState extends State<SignedOutLanding> {
                         ],
                       ),
                     ],
+                  ),
+                ),
                   ),
                 ),
               ),
