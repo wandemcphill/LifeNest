@@ -48,30 +48,31 @@ Newly discovered actionable gaps (`LN-266`+):
 | LN-276 | Mobile Signed-Out Landing & Core Care Surfaces | P1 | merged (PR #110) | Redesigned `SignedOutLanding` (centered frosted alabaster card, Clinical Pine CTA, outlined inputs) and aligned District Homes, Care Paper, Health Vault, and Wallet to Clinical Pine + Warm Alabaster tokens. |
 | LN-277 | Admin Search Index Operations Parity | P1 | merged (PR #111) | Added `createAdminSearchApi` and `Search Index Ops` tab on `/observability` covering `GET /search/entities`, `GET /search/indexing-policy`, `GET /search`, and `POST /search/index` (14/14 Admin/Moderator API controller parity). |
 | LN-278 | Admin Financial & Escrow Confirm Guards | P1 | merged (PR #111) | Guarded all destructive/financial mutations on `/finance` and `/protected-transactions` with `AdminConfirmDialog`. |
-| LN-279 | Mobile Full-Ecosystem Surface Unification | P1 | in progress (PR #112) | Unified all 44 remaining Flutter routes across consultations, Care Circle, commerce, rooms, messaging, auth, NextGen, and moderation onto Clinical Pine (`#0F3D2E`) + Warm Alabaster (`#F6F6F2`). |
+| LN-279 | Mobile Full-Ecosystem Surface Unification | P1 | merged (PR #112) | Unified all 44 remaining Flutter routes across consultations, Care Circle, commerce, rooms, messaging, auth, NextGen, and moderation onto Clinical Pine (`#0F3D2E`) + Warm Alabaster (`#F6F6F2`). |
 
 ---
 
 ## 3. Complete Screen Inventory & Audit Status
 
-### Admin Operations Console (`apps/admin` — 17 routes total after LN-266/267/269)
-1. `/auth/login` — Operator Sign-In & Optional OTP Verification (Redesigning: clear primary Sign In vs secondary OTP panel)
-2. `/` — Operations Command Center (Redesigning: grouped into 4 clinical/trust domains with role badges)
-3. `/moderation` — Trust & Safety Moderation Queue + Tabbed Text/Upload Probes (Fixing nav trap + queue-first tabs)
-4. `/escalations` — Escalations & Visit Safety Console (Fixing off-screen session note composer + master-detail)
-5. `/reports` — Member & Reconciliation Reports (Adding tabbed separation + clearer date filters)
-6. `/verifications` — Identity & Credential Verification Queue (Overhauling raw HTML `<ul>` into tabular queue + tabs + parallel transition fetch)
-7. `/professionals` — **NEW (LN-266)** Healthcare Professionals Review Console
-8. `/hospitals` — Hospital Directory & Review (Unified Clinical Review sub-nav + confirm dialogs + collapsible detail)
-9. `/laboratories` — Laboratory Directory & Review (Unified Clinical Review sub-nav + humanized filters + confirm dialogs)
-10. `/pharmacies` — Pharmacy Verification & Licensing Review (Unified Clinical Review sub-nav + grouped license fields + confirm dialogs)
-11. `/storefronts` — **NEW (LN-269)** Storefront & Product Approval Console
-12. `/protected-transactions` — TrustCore Escrow, Disputes & Policies (Fixing nav trap + top header order + tabs + confirm dialogs)
-13. `/finance` — Treasury, Settlements, Payouts, Refunds & Ledger (Breaking 12 stacked panels into focused tabs + tabular lists + confirm dialogs)
-14. `/rooms` — Live Rooms & Replay Operations (Master-detail split so selected room ops are immediately visible)
-15. `/users` — User Profiles & Session Revocation (Search filter + tabular list + confirm dialog before revoking sessions)
-16. `/audit` — Audit Log (Upgrading to dense table + live `actorId`/`entityType`/`action` filters + actor lookup)
-17. `/security` — **NEW (LN-267)** Security Signals & Rate-Limit Monitoring Console
+### Admin Operations Console (`apps/admin` — 18 operational routes, 14/14 Admin/Moderator API controllers wired)
+1. `/auth/login` — Operator Sign-In & Optional OTP Verification (**Completed**, visually verified at 1440x900 & 390x844)
+2. `/` — Operations Command Center (**Completed**, grouped into 4 clinical/trust domains with role badges)
+3. `/moderation` — Trust & Safety Moderation Queue + Tabbed Text/Upload Probes (**Completed**, nav trap removed)
+4. `/escalations` — Escalations & Visit Safety Console (**Completed**, tabbed master-detail note composer + confirm dialog)
+5. `/reports` — Member & Reconciliation Reports (**Completed**, 3 tabs + ISO timestamp filters + `StatusBadge`/`CopyableId`)
+6. `/verifications` — Identity & Credential Verification Queue (**Completed**, tabular queue + tabs + confirm dialogs)
+7. `/professionals` — **NEW (LN-266)** Healthcare Professionals Review Console (**Completed**)
+8. `/hospitals` — Hospital Directory & Review (**Completed**, unified Clinical Review sub-nav + confirm dialogs)
+9. `/laboratories` — Laboratory Directory & Review (**Completed**, unified Clinical Review sub-nav + confirm dialogs)
+10. `/pharmacies` — Pharmacy Verification & Licensing Review (**Completed**, unified Clinical Review sub-nav + confirm dialogs)
+11. `/storefronts` — **NEW (LN-269)** Storefront & Product Approval Console (**Completed**)
+12. `/protected-transactions` — TrustCore Escrow, Disputes & Policies (**Completed**, tabs + `AdminConfirmDialog` on release/timeouts/fee-tiers/disputes)
+13. `/finance` — Treasury, Settlements, Payouts, Refunds & Ledger (**Completed**, tabs + `AdminConfirmDialog` on refunds/settlements/credits/payouts)
+14. `/rooms` — Live Rooms & Replay Operations (**Completed**, tabbed master-detail split + confirm dialog on replay archive)
+15. `/observability` — **NEW (LN-274, LN-277)** Observability, Analytics & Search Index Ops Console (**Completed**, 8 incident detectors, runtime metrics/coverage, pipeline/retention, Search Index Ops)
+16. `/users` — User Profiles & Session Revocation (**Completed**, search filter + tabular list + confirm dialog)
+17. `/audit` — Audit Log (**Completed**, dense table + live `actorId`/`entityType`/`action` filters + click-to-filter actor lookup)
+18. `/security` — **NEW (LN-267)** Security Signals & Rate-Limit Monitoring Console (**Completed**)
 
 ### Mobile Member & Care Platform (`apps/mobile` — 85 registered routes)
 - Foundation & Shell: `AppShell`, `LifeNestNavigationShell`, `SignedOutLanding`, `DistrictStartBoard`
@@ -92,4 +93,8 @@ Newly discovered actionable gaps (`LN-266`+):
 4. **PR #109 (MERGED — `b49e22b`)**: `feat/admin-observability-and-ops-master-detail` — Delivered `LN-274` (`/observability` console) and `LN-275` (`/escalations`, `/rooms`, `/reports` master-detail & confirmation upgrades) with all 5 CI checks green.
 5. **PR #110 (MERGED — `ff75f6d`)**: `feat/mobile-landing-and-district-care-redesign` — Delivered `LN-276` (Signed-Out Landing redesign + District Homes, Care Paper, Health Vault, and Wallet Clinical Pine unification) with 333/333 Flutter tests and all 5 CI checks green.
 6. **PR #111 (MERGED — `f416d32`)**: `feat/admin-search-parity-and-financial-confirm-guards` — Delivered `LN-277` (14/14 Admin/Moderator controller parity via Search Index Ops) and `LN-278` (`AdminConfirmDialog` guards across `/finance` and `/protected-transactions`) with all 5 CI checks green.
-7. **PR #112 (ACTIVE)**: `feat/mobile-ecosystem-clinical-pine-unification` — Delivering `LN-279` (100% ecosystem Warm Alabaster + Clinical Pine visual consistency across all 44 remaining Flutter routes).
+7. **PR #112 (MERGED — `1422b4e`)**: `feat/mobile-ecosystem-clinical-pine-unification` — Delivered `LN-279` (100% ecosystem Warm Alabaster + Clinical Pine visual consistency across all 44 remaining Flutter routes) with 333/333 Flutter tests and all 5 CI checks green, visually verified in Chrome at `1440x900` and `390x844`.
+8. **Completion Audit Verified on `main`**:
+   - **API**: `tsc --noEmit` green, 0 `TODO`/`FIXME`/`NotImplemented`, disposable Postgres integration & static canon checks green, 14/14 Admin/Moderator controllers wired to live Admin Console UI.
+   - **Admin Console**: 20/20 pages compiled cleanly (`next build`), 18 operational routes unified under Deep Clinical Pine + Warm Alabaster design system, persistent sidebar shell, tabbed master-detail workflows, and `AdminConfirmDialog` guards across every destructive/financial/escrow/clinical/user/replay mutation.
+   - **Mobile & Design System**: 333/333 Flutter tests green locally and in Linux CI, `flutter analyze --no-fatal-infos` clean, `flutter build web` release verified visually at desktop & mobile viewports, 0 empty `() {}` handlers, 0 legacy `#F6F4F0`/`#2563EB`/`#9D174D` inconsistencies.
