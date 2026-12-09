@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../auth/ui/security_pin_prompt.dart';
 import '../data/protected_transactions_repository.dart';
 
 enum ProtectedTransactionSurface {
@@ -753,11 +754,20 @@ class _ProtectedTransactionScreenState
         _notice = 'Release challenge missing';
         return;
       }
+      final pin = await askSecurityPin(
+        context,
+        purpose:
+            'Enter your 4-digit account security PIN to release escrow. This is separate from the release code.',
+      );
+      if (!mounted || pin == null) {
+        return;
+      }
       await widget.repository?.release(
         transactionId,
         challengeId: challenge.id,
         code: _pinController.text,
         method: challenge.method,
+        pin: pin,
       );
       setState(() => _notice = 'Release submitted');
     });

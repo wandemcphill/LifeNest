@@ -1,6 +1,7 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_json.dart';
 import '../../../core/network/lifenest_api_contracts.dart';
+import '../../../core/network/security_pin_header.dart';
 import '../../../core/storage/storage.dart';
 
 class ConsultationAttachmentUploadResult {
@@ -51,6 +52,7 @@ class ConsultationAttachmentRepository {
     required StorageUploadFile file,
     String attachmentKind = 'document',
     String? idempotencyKey,
+    String? pin,
     Map<String, Object?> metadata = const <String, Object?>{},
     StorageUploadCancelToken? cancelToken,
     void Function(StorageUploadProgress progress)? onProgress,
@@ -73,6 +75,7 @@ class ConsultationAttachmentRepository {
 
     final response = await _apiClient.post(
       '${LifeNestApiEndpoints.consultation(consultationId)}/attachments',
+      headers: securityPinHeaders(pin),
       body: {
         'attachmentKind': attachmentKind,
         'objectKey': upload.asset.objectKey,

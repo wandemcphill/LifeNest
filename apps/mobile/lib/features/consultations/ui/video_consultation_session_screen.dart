@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../auth/ui/security_pin_prompt.dart';
 import '../../live/data/live_room_repository.dart';
 import '../data/consultation_media_connector.dart';
 import '../data/consultation_media_loader.dart';
@@ -208,6 +209,13 @@ class _VideoConsultationSessionScreenState
     if (_ending) {
       return;
     }
+    final pin = await askSecurityPin(
+      context,
+      purpose: 'Enter your security PIN to complete this visit.',
+    );
+    if (!mounted || pin == null) {
+      return;
+    }
     setState(() => _ending = true);
     final messages = <String>[];
     final link = _link;
@@ -231,7 +239,7 @@ class _VideoConsultationSessionScreenState
       );
     } else {
       try {
-        await consultations.complete(consultationId);
+        await consultations.complete(consultationId, pin: pin);
         messages.add('Visit complete was sent.');
       } catch (error) {
         messages.add(

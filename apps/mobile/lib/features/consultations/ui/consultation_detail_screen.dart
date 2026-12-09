@@ -6,6 +6,7 @@ import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/storage.dart';
+import '../../auth/ui/security_pin_prompt.dart';
 import '../data/care_record_source.dart';
 import '../data/consultation_attachment_repository.dart';
 import '../data/consultation_repository.dart';
@@ -153,6 +154,10 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
     }
   }
 
+  Future<String?> _securityPin(String purpose) {
+    return askSecurityPin(context, purpose: purpose);
+  }
+
   Future<void> _reschedule(ConsultationRecord booking) async {
     final scheduledFor = await showDialog<String>(
       context: context,
@@ -180,10 +185,17 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
     if (!mounted || command == null) {
       return;
     }
+    final pin = await _securityPin(
+      'Enter your security PIN to issue this prescription.',
+    );
+    if (!mounted || pin == null) {
+      return;
+    }
     await _act(() async {
       final issued = await widget.repository!.issuePrescription(
         booking.id,
         command,
+        pin: pin,
       );
       final status = issued.status.isEmpty ? 'returned' : issued.status;
       return 'Prescription ${issued.id} is $status.';
@@ -205,10 +217,17 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
       });
       return;
     }
+    final pin = await _securityPin(
+      'Enter your security PIN to add this visit attachment.',
+    );
+    if (!mounted || pin == null) {
+      return;
+    }
     await _act(() async {
       final result = await repository.uploadAttachment(
         consultationId: booking.id,
         ownerId: ownerId,
+        pin: pin,
         file: StorageUploadFile(
           bytes: Uint8List.fromList(utf8.encode(note)),
           filename: 'visit-note.txt',
@@ -326,10 +345,21 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                           style: careTextButton,
                           onPressed: _acting
                               ? null
-                              : () => _act(() async {
-                                  await widget.repository!.start(booking.id);
-                                  return null;
-                                }),
+                              : () async {
+                                  final pin = await _securityPin(
+                                    'Enter your security PIN to start this visit.',
+                                  );
+                                  if (!mounted || pin == null) {
+                                    return;
+                                  }
+                                  await _act(() async {
+                                    await widget.repository!.start(
+                                      booking.id,
+                                      pin: pin,
+                                    );
+                                    return null;
+                                  });
+                                },
                           child: const Text('Start visit'),
                         ),
                       if (open)
@@ -338,10 +368,21 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                           style: careTextButton,
                           onPressed: _acting
                               ? null
-                              : () => _act(() async {
-                                  await widget.repository!.complete(booking.id);
-                                  return null;
-                                }),
+                              : () async {
+                                  final pin = await _securityPin(
+                                    'Enter your security PIN to complete this visit.',
+                                  );
+                                  if (!mounted || pin == null) {
+                                    return;
+                                  }
+                                  await _act(() async {
+                                    await widget.repository!.complete(
+                                      booking.id,
+                                      pin: pin,
+                                    );
+                                    return null;
+                                  });
+                                },
                           child: const Text('Complete visit'),
                         ),
                       if (open)
@@ -432,14 +473,25 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                             style: careTextButton,
                             onPressed: _acting
                                 ? null
-                                : () => _act(() async {
+                                : () async {
+                                    final pin = await _securityPin(
+                                      'Enter your security PIN to cancel this prescription.',
+                                    );
+                                    if (!mounted || pin == null) {
+                                      return;
+                                    }
+                                    await _act(() async {
                                     final updated = await widget.repository!
-                                        .cancelPrescription(prescription.id);
+                                        .cancelPrescription(
+                                          prescription.id,
+                                          pin: pin,
+                                        );
                                     final status = updated.status.isEmpty
                                         ? 'updated'
                                         : updated.status;
                                     return 'Prescription ${updated.id} is $status.';
-                                  }),
+                                  });
+                                  },
                             child: const Text('Cancel prescription'),
                           )
                   : null,
@@ -462,15 +514,22 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                 buttonKey: const ValueKey('consult-save-intake'),
                 buttonLabel: 'Save intake',
                 enabled: !_acting,
-                onSubmit: () {
+                onSubmit: () async {
                   final text = _intake.text.trim();
                   if (text.isEmpty) {
                     return;
                   }
-                  _act(() async {
+                  final pin = await _securityPin(
+                    'Enter your security PIN to save intake.',
+                  );
+                  if (!mounted || pin == null) {
+                    return;
+                  }
+                  await _act(() async {
                     await widget.repository!.recordIntake(
                       booking.id,
                       symptomSummary: text,
+                      pin: pin,
                     );
                     _intake.clear();
                     return 'Intake was saved.';
@@ -495,15 +554,22 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                 buttonKey: const ValueKey('consult-save-note'),
                 buttonLabel: 'Save note',
                 enabled: !_acting,
-                onSubmit: () {
+                onSubmit: () async {
                   final text = _note.text.trim();
                   if (text.isEmpty) {
                     return;
                   }
-                  _act(() async {
+                  final pin = await _securityPin(
+                    'Enter your security PIN to save this note.',
+                  );
+                  if (!mounted || pin == null) {
+                    return;
+                  }
+                  await _act(() async {
                     await widget.repository!.recordNote(
                       booking.id,
                       content: text,
+                      pin: pin,
                     );
                     _note.clear();
                     return 'Note was saved.';
@@ -538,7 +604,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                 buttonKey: const ValueKey('consult-order-tests'),
                 buttonLabel: 'Order tests',
                 enabled: !_acting,
-                onSubmit: () {
+                onSubmit: () async {
                   final names = _tests.text
                       .split(',')
                       .map((item) => item.trim())
@@ -547,10 +613,17 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                   if (names.isEmpty) {
                     return;
                   }
-                  _act(() async {
+                  final pin = await _securityPin(
+                    'Enter your security PIN to order these tests.',
+                  );
+                  if (!mounted || pin == null) {
+                    return;
+                  }
+                  await _act(() async {
                     final order = await widget.repository!.orderTests(
                       booking.id,
                       tests: names,
+                      pin: pin,
                     );
                     _tests.clear();
                     final status = order.status.isEmpty ? 'returned' : order.status;
