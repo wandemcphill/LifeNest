@@ -47,9 +47,11 @@ void main() {
     final auth = _RecoveryAuth();
     await tester.pumpWidget(
       MaterialApp(
-        home: AccountSettingsScreen(
-          accountId: 'user-1',
-          authRepository: auth,
+        home: Scaffold(
+          body: AccountSettingsScreen(
+            accountId: 'user-1',
+            authRepository: auth,
+          ),
         ),
       ),
     );

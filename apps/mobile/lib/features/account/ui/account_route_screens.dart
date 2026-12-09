@@ -627,47 +627,50 @@ class _AccountSecurityPanelState extends State<_AccountSecurityPanel> {
   }
 
   Widget _recoveryForm() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 16),
-        const Text(
-          'Saving replaces every stored recovery question. Answers are not shown after they are saved.',
-        ),
-        TextField(
-          key: const ValueKey('recovery-question-1'),
-          controller: _questionOne,
-          decoration: const InputDecoration(labelText: 'Recovery question 1'),
-        ),
-        TextField(
-          key: const ValueKey('recovery-answer-1'),
-          controller: _answerOne,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Recovery answer 1'),
-        ),
-        TextField(
-          key: const ValueKey('recovery-question-2'),
-          controller: _questionTwo,
-          decoration: const InputDecoration(labelText: 'Recovery question 2'),
-        ),
-        TextField(
-          key: const ValueKey('recovery-answer-2'),
-          controller: _answerTwo,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Recovery answer 2'),
-        ),
-        const SizedBox(height: 8),
-        LifeNestButton(
-          key: const ValueKey('recovery-save'),
-          label: _savingRecovery
-              ? 'Saving recovery...'
-              : 'Replace recovery questions',
-          tone: LifeNestButtonTone.quiet,
-          onPressed: _savingRecovery ? null : _saveRecovery,
-        ),
-        if (_recoveryMessage != null)
-          LifeNestStatusMessage(title: 'Recovery', body: _recoveryMessage!),
-      ],
+    return Material(
+      color: Colors.transparent,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 16),
+          const Text(
+            'Saving replaces every stored recovery question. Answers are not shown after they are saved.',
+          ),
+          TextField(
+            key: const ValueKey('recovery-question-1'),
+            controller: _questionOne,
+            decoration: const InputDecoration(labelText: 'Recovery question 1'),
+          ),
+          TextField(
+            key: const ValueKey('recovery-answer-1'),
+            controller: _answerOne,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Recovery answer 1'),
+          ),
+          TextField(
+            key: const ValueKey('recovery-question-2'),
+            controller: _questionTwo,
+            decoration: const InputDecoration(labelText: 'Recovery question 2'),
+          ),
+          TextField(
+            key: const ValueKey('recovery-answer-2'),
+            controller: _answerTwo,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Recovery answer 2'),
+          ),
+          const SizedBox(height: 8),
+          LifeNestButton(
+            key: const ValueKey('recovery-save'),
+            label: _savingRecovery
+                ? 'Saving recovery...'
+                : 'Replace recovery questions',
+            tone: LifeNestButtonTone.quiet,
+            onPressed: _savingRecovery ? null : _saveRecovery,
+          ),
+          if (_recoveryMessage != null)
+            LifeNestStatusMessage(title: 'Recovery', body: _recoveryMessage!),
+        ],
+      ),
     );
   }
 
