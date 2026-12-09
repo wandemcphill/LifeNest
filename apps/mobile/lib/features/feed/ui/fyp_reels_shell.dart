@@ -192,7 +192,7 @@ class _FypReelsShellState extends State<FypReelsShell> {
   Widget _followingFeed() {
     final unavailable = widget.repository == null;
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F4F0),
+      backgroundColor: const Color(0xFFF6F6F2),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
@@ -228,7 +228,7 @@ class _FypReelsShellState extends State<FypReelsShell> {
     if (widget.repository != null && response?.isFallback == true) {
       final empty = response!.fallbackReason == 'empty_feed';
       return Scaffold(
-        backgroundColor: const Color(0xFFF6F4F0),
+        backgroundColor: const Color(0xFFF6F6F2),
         body: LifeNestStatusMessage(
           title: empty ? 'No stories yet' : 'Feed unavailable',
           body: empty
@@ -242,7 +242,7 @@ class _FypReelsShellState extends State<FypReelsShell> {
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       }
       return Scaffold(
-        backgroundColor: const Color(0xFFF6F4F0),
+        backgroundColor: const Color(0xFFF6F6F2),
         body: LifeNestStatusMessage(
           title: widget.repository == null
               ? 'Feed unavailable'
@@ -257,7 +257,7 @@ class _FypReelsShellState extends State<FypReelsShell> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F4F0),
+      backgroundColor: const Color(0xFFF6F6F2),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
@@ -1441,7 +1441,7 @@ class _ModeTabs extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: tab == tabs.first
-                      ? const Color(0xFFF6F4F0)
+                      ? const Color(0xFFF6F6F2)
                       : const Color(0xFF18181B),
                   fontWeight: FontWeight.w800,
                 ),
@@ -1871,7 +1871,7 @@ class _DarkTextChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFF6F4F0),
+        color: const Color(0xFFF6F6F2),
         border: Border.all(color: const Color(0xFFE7E5E4)),
         borderRadius: BorderRadius.circular(8),
       ),

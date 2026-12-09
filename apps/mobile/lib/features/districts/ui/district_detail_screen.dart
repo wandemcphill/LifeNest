@@ -6,7 +6,7 @@ import '../../discovery/data/marketplace_discovery_repository.dart';
 import '../data/district_home_repository.dart';
 import 'district_experience_home.dart';
 
-const _paper = Color(0xFFF6F4F0);
+const _paper = Color(0xFFF6F6F2);
 const _ink = Color(0xFF18181B);
 
 /// District detail that fails closed when [districtId] is missing.

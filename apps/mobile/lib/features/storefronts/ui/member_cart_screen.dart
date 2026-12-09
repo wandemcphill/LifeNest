@@ -161,7 +161,7 @@ class _MemberCartScreenState extends State<MemberCartScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F4F0),
+      backgroundColor: const Color(0xFFF6F6F2),
       body: FutureBuilder<_CartBoard>(
         future: _board,
         builder: (context, snapshot) {

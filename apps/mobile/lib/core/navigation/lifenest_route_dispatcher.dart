@@ -1848,7 +1848,7 @@ class _LiveRoomTipRoute extends StatelessWidget {
     final trimmed = roomId.trim();
     if (trimmed.isEmpty) {
       return const Scaffold(
-        backgroundColor: Color(0xFFF6F4F0),
+        backgroundColor: Color(0xFFF6F6F2),
         body: LifeNestStatusMessage(
           title: 'Appreciation unavailable',
           body: 'This appreciation route needs a live room id.',
@@ -1857,10 +1857,10 @@ class _LiveRoomTipRoute extends StatelessWidget {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F4F0),
+      backgroundColor: const Color(0xFFF6F6F2),
       appBar: AppBar(
         title: const Text('Appreciate'),
-        backgroundColor: const Color(0xFFF6F4F0),
+        backgroundColor: const Color(0xFFF6F6F2),
         foregroundColor: const Color(0xFF18181B),
         elevation: 0,
       ),

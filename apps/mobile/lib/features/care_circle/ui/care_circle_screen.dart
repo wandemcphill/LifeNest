@@ -5,10 +5,10 @@ import '../../auth/data/auth_session_controller.dart';
 import '../../consultations/ui/care_paper.dart';
 import '../data/care_circle_repository.dart';
 
-const _careCircleInk = Color(0xFF20262D);
-const _careCircleMuted = Color(0xFF66717C);
-const _careCircleCanvas = Color(0xFFF5F7F8);
-const _careCircleAccent = Color(0xFF167D72);
+const _careCircleInk = Color(0xFF121C17);
+const _careCircleMuted = Color(0xFF5E6B64);
+const _careCircleCanvas = Color(0xFFF6F6F2);
+const _careCircleAccent = Color(0xFF0F3D2E);
 
 class CareCircleScreen extends StatefulWidget {
   const CareCircleScreen({

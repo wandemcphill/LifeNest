@@ -15,7 +15,7 @@ class Wave5HealthcareShell extends StatelessWidget {
     _CareCategory(
       label: 'Hospitals',
       icon: Icons.local_hospital_outlined,
-      tone: Color(0xFF2563EB),
+      tone: Color(0xFF0F3D2E),
     ),
     _CareCategory(
       label: 'Tests and labs',
@@ -50,7 +50,7 @@ class Wave5HealthcareShell extends StatelessWidget {
       availability: 'Next preview slot: Wed 14:00',
       rating: '4.8',
       verifiedLabel: 'NMCN verified',
-      color: Color(0xFF2563EB),
+      color: Color(0xFF0F3D2E),
       icon: Icons.health_and_safety_outlined,
       tags: ['Home visit', 'Telehealth', 'Verified'],
     ),
@@ -63,7 +63,7 @@ class Wave5HealthcareShell extends StatelessWidget {
       location: 'Victoria Island',
       meta: 'Directory card with policy-approved details pending.',
       status: 'Verification current',
-      color: Color(0xFF2563EB),
+      color: Color(0xFF0F3D2E),
       icon: Icons.local_hospital_outlined,
     ),
     _DirectoryPreview(
@@ -704,7 +704,7 @@ class _RoomMessageBubble extends StatelessWidget {
     final theme = Theme.of(context);
     final background = message.isPractitioner
         ? const Color(0xFFEAF7F2)
-        : const Color(0xFFF6F4F0);
+        : const Color(0xFFF6F6F2);
     final foreground = message.isPractitioner
         ? const Color(0xFF18181B)
         : const Color(0xFF18181B);
@@ -1574,7 +1574,7 @@ enum _SearchMetric {
     label: 'facilities',
     value: '3',
     icon: Icons.apartment_outlined,
-    color: Color(0xFF2563EB),
+    color: Color(0xFF0F3D2E),
   ),
   lockedFlows(
     label: 'locked flows',

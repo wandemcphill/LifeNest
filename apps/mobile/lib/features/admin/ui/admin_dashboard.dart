@@ -12,7 +12,7 @@ import '../../verification/data/verification_appeal_repository.dart';
 import '../../wallet/data/wallet_repository.dart';
 import '../admin_console_links.dart';
 
-const _paper = Color(0xFFF6F4F0);
+const _paper = Color(0xFFF6F6F2);
 const _ink = Color(0xFF18181B);
 
 enum _QueueIssue { unavailable, failed }
