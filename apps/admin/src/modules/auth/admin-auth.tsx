@@ -1,5 +1,7 @@
 import type { NextPage } from 'next';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { AdminShell } from '../ui/admin-shell';
 import {
   createContext,
   useCallback,
@@ -430,40 +432,43 @@ export function AdminRouteGuard({
 
   if (loading || !session) {
     return (
-      <main style={guardShellStyle}>
-        <div style={guardPanelStyle}>Checking admin session...</div>
+      <main className="ln-auth-main" style={{ minHeight: '100vh' }}>
+        <div className="ln-panel" style={{ width: 'min(100%, 400px)', marginBottom: 0 }}>
+          <div className="ln-panel-title">Checking session</div>
+          <p className="ln-panel-meta">Verifying operator credentials with the LifeNest API.</p>
+          <div className="ln-skeleton" style={{ marginTop: 14, width: '75%' }} />
+        </div>
       </main>
     );
   }
 
   if (!hasAccess) {
     return (
-      <main style={guardShellStyle}>
-        <section style={guardPanelStyle}>
-          <strong>Access denied</strong>
-          <p style={{ margin: '8px 0 0', color: '#5D665F', fontSize: 13 }}>
-            This account does not have the required admin role.
-          </p>
-          <button type="button" onClick={() => void logout()} style={deniedButtonStyle}>
-            Logout
-          </button>
-        </section>
-      </main>
+      <AdminShell email={session.user.email} role={session.user.role} onLogout={() => void logout()}>
+        <main className="ln-page">
+          <section className="ln-panel" style={{ maxWidth: 520 }}>
+            <h1 className="ln-panel-title">Admin role required</h1>
+            <p className="ln-panel-meta" style={{ marginTop: 8 }}>
+              Your account ({session.user.role}) does not have permission to open this console.
+            </p>
+            <div className="ln-toolbar" style={{ marginTop: 16, marginBottom: 0 }}>
+              <Link href="/" className="ln-btn" data-variant="primary">
+                Return to Dashboard
+              </Link>
+              <button type="button" onClick={() => void logout()} className="ln-btn">
+                Sign out
+              </button>
+            </div>
+          </section>
+        </main>
+      </AdminShell>
     );
   }
 
   return (
-    <>
-      <div style={sessionBarStyle}>
-        <span>
-          {session.user.email} - {session.user.role}
-        </span>
-        <button type="button" onClick={() => void logout()} style={sessionButtonStyle}>
-          Logout
-        </button>
-      </div>
+    <AdminShell email={session.user.email} role={session.user.role} onLogout={() => void logout()}>
       {children}
-    </>
+    </AdminShell>
   );
 }
 

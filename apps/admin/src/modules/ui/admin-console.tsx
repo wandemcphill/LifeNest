@@ -1,37 +1,34 @@
 import Link from 'next/link';
-import type { CSSProperties, ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 
 export const adminFont =
-  'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  "'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
 
 export function AdminPage({
-  eyebrow,
+  eyebrow: _eyebrow,
   title,
   description,
   actions,
+  subnav,
   children,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   description?: string;
   actions?: ReactNode;
+  subnav?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <main style={pageStyle}>
-      <header style={headerStyle}>
+    <main className="ln-page">
+      <header className="ln-page-header">
         <div>
-          <p style={eyebrowStyle}>{eyebrow}</p>
-          <h1 style={titleStyle}>{title}</h1>
-          {description ? <p style={descriptionStyle}>{description}</p> : null}
+          <h1 className="ln-page-title">{title}</h1>
+          {description ? <p className="ln-page-desc">{description}</p> : null}
         </div>
-        <div style={actionRowStyle}>
-          <Link href="/" style={linkButtonStyle}>
-            Dashboard
-          </Link>
-          {actions}
-        </div>
+        {actions ? <div className="ln-page-actions">{actions}</div> : null}
       </header>
+      {subnav}
       {children}
     </main>
   );
@@ -41,36 +38,21 @@ export function AdminAlert({
   tone,
   message,
 }: {
-  tone: 'error' | 'success';
+  tone: 'error' | 'success' | 'info';
   message: string;
 }) {
-  const isError = tone === 'error';
-
   return (
-    <div
-      role={isError ? 'alert' : 'status'}
-      style={{
-        marginBottom: 14,
-        padding: '12px 14px',
-        border: `1px solid ${isError ? '#EDB8B8' : '#BFDCC8'}`,
-        borderRadius: 8,
-        background: isError ? '#FCE8E8' : '#EAF6EE',
-        color: isError ? '#991B1B' : '#166534',
-        fontSize: 14,
-        fontWeight: 700,
-        lineHeight: 1.45,
-      }}
-    >
-      {message}
+    <div role={tone === 'error' ? 'alert' : 'status'} className="ln-alert" data-tone={tone}>
+      <span>{message}</span>
     </div>
   );
 }
 
 export function AdminState({ title, detail }: { title: string; detail: string }) {
   return (
-    <div style={panelStyle}>
-      <div style={{ fontSize: 15, fontWeight: 800 }}>{title}</div>
-      <p style={{ margin: '6px 0 0', color: '#647067', fontSize: 14, lineHeight: 1.45 }}>{detail}</p>
+    <div className="ln-state-box">
+      <div className="ln-state-title">{title}</div>
+      <p className="ln-state-detail">{detail}</p>
     </div>
   );
 }
@@ -78,18 +60,23 @@ export function AdminState({ title, detail }: { title: string; detail: string })
 export function AdminPanel({
   title,
   meta,
+  actions,
   children,
 }: {
   title?: string;
   meta?: string;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section style={panelStyle}>
-      {title ? (
-        <div style={{ marginBottom: 12 }}>
-          <h2 style={{ margin: 0, color: '#17211B', fontSize: 18, lineHeight: 1.3 }}>{title}</h2>
-          {meta ? <p style={{ margin: '6px 0 0', color: '#647067', fontSize: 13 }}>{meta}</p> : null}
+    <section className="ln-panel">
+      {title || actions ? (
+        <div className="ln-panel-header">
+          <div>
+            {title ? <h2 className="ln-panel-title">{title}</h2> : null}
+            {meta ? <p className="ln-panel-meta">{meta}</p> : null}
+          </div>
+          {actions ? <div className="ln-page-actions">{actions}</div> : null}
         </div>
       ) : null}
       {children}
@@ -97,37 +84,44 @@ export function AdminPanel({
   );
 }
 
+export type AdminButtonVariant =
+  | 'default'
+  | 'selected'
+  | 'primary'
+  | 'danger'
+  | 'danger-solid'
+  | 'ghost';
+
 export function AdminButton({
   children,
   disabled,
   onClick,
   type = 'button',
   tone = 'default',
+  variant,
+  size = 'md',
+  style,
 }: {
   children: ReactNode;
   disabled?: boolean;
   onClick?: () => void;
   type?: 'button' | 'submit';
   tone?: 'default' | 'selected';
+  variant?: AdminButtonVariant;
+  size?: 'sm' | 'md';
+  style?: CSSProperties;
 }) {
-  const selected = tone === 'selected';
+  const resolvedVariant = variant ?? tone;
 
   return (
     <button
       type={type}
       disabled={disabled}
       onClick={onClick}
-      style={{
-        minHeight: 34,
-        padding: '7px 10px',
-        border: selected ? '1px solid #5E7E5D' : '1px solid #B9C8B8',
-        borderRadius: 6,
-        background: disabled ? '#EEF1EC' : selected ? '#E8F1E6' : '#FFFFFF',
-        color: disabled ? '#778176' : selected ? '#1F4D24' : '#223027',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        fontSize: 13,
-        fontWeight: 800,
-      }}
+      style={style}
+      className="ln-btn"
+      data-variant={resolvedVariant === 'default' ? undefined : resolvedVariant}
+      data-size={size === 'sm' ? 'sm' : undefined}
     >
       {children}
     </button>
@@ -136,15 +130,18 @@ export function AdminButton({
 
 export function AdminField({
   label,
+  hint,
   children,
 }: {
   label: string;
+  hint?: string;
   children: ReactNode;
 }) {
   return (
-    <label style={{ display: 'grid', gap: 6, color: '#344139', fontSize: 13, fontWeight: 800 }}>
-      {label}
+    <label className="ln-field">
+      <span>{label}</span>
       {children}
+      {hint ? <span style={{ color: 'var(--ln-muted)', fontSize: 11, fontWeight: 500 }}>{hint}</span> : null}
     </label>
   );
 }
@@ -153,46 +150,303 @@ export const adminInputStyle: CSSProperties = {
   width: '100%',
   minHeight: 38,
   boxSizing: 'border-box',
-  padding: '8px 10px',
-  border: '1px solid #C9D3C7',
+  padding: '8px 11px',
+  border: '1px solid var(--ln-border-strong)',
   borderRadius: 6,
-  background: '#FFFFFF',
-  color: '#1F2923',
-  fontSize: 14,
-  fontWeight: 600,
+  background: 'var(--ln-surface)',
+  color: 'var(--ln-ink)',
+  fontSize: 13,
+  fontWeight: 500,
 };
 
 export function AdminToolbar({ children }: { children: ReactNode }) {
-  return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
-      {children}
-    </div>
-  );
+  return <div className="ln-toolbar">{children}</div>;
 }
 
 export function AdminFacts({
   items,
 }: {
-  items: ReadonlyArray<{ label: string; value: string }>;
+  items: ReadonlyArray<{ label: string; value: string; mono?: boolean }>;
 }) {
   return (
-    <dl
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-        gap: 10,
-        margin: 0,
-      }}
-    >
+    <dl className="ln-facts">
       {items.map((item) => (
         <div key={item.label} style={{ minWidth: 0 }}>
-          <dt style={{ color: '#637065', fontSize: 12, fontWeight: 800 }}>{item.label}</dt>
-          <dd style={{ margin: '4px 0 0', color: '#17211B', fontSize: 14, fontWeight: 700, lineHeight: 1.4 }}>
-            {item.value}
-          </dd>
+          <dt>{item.label}</dt>
+          <dd className={item.mono ? 'ln-mono' : undefined}>{item.value}</dd>
         </div>
       ))}
     </dl>
+  );
+}
+
+export type StatusTone = 'ok' | 'warn' | 'hold' | 'danger' | 'neutral';
+
+export function statusToneFor(status?: string | null): StatusTone {
+  const normalized = (status || '').trim().toLowerCase();
+  if (
+    [
+      'approved',
+      'active',
+      'verified',
+      'paid',
+      'released',
+      'resolved',
+      'settled',
+      'completed',
+      'ready',
+      'ok',
+      'healthy',
+      'passed',
+      'clear',
+      'low',
+      'valid',
+    ].includes(normalized)
+  ) {
+    return 'ok';
+  }
+  if (
+    [
+      'in_review',
+      'pending',
+      'pending_review',
+      'submitted',
+      'processing',
+      'requested',
+      'queued',
+      'open',
+      'under_review',
+      'medium',
+      'watch',
+      'resubmitted',
+      'funded',
+    ].includes(normalized)
+  ) {
+    return 'warn';
+  }
+  if (['hold', 'held', 'elevated', 'escalated', 'expiring', 'locked', 'no_checkout'].includes(normalized)) {
+    return 'hold';
+  }
+  if (
+    [
+      'rejected',
+      'suspended',
+      'revoked',
+      'disputed',
+      'failed',
+      'critical',
+      'high',
+      'blocked',
+      'invalid',
+      'suspicious',
+      'mismatch',
+    ].includes(normalized)
+  ) {
+    return 'danger';
+  }
+  return 'neutral';
+}
+
+export function humanizeStatus(value?: string | null) {
+  if (!value || !value.trim()) {
+    return 'Not provided';
+  }
+  return value
+    .trim()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export function StatusBadge({
+  status,
+  label,
+  tone,
+}: {
+  status?: string | null;
+  label?: string;
+  tone?: StatusTone;
+}) {
+  const resolvedTone = tone ?? statusToneFor(status);
+  const text = label ?? humanizeStatus(status);
+  return (
+    <span className="ln-badge" data-tone={resolvedTone}>
+      <span className="ln-badge-dot" aria-hidden="true" />
+      <span>{text}</span>
+    </span>
+  );
+}
+
+export interface AdminTabItem<T extends string = string> {
+  readonly id: T;
+  readonly label: string;
+  readonly count?: number;
+}
+
+export function AdminTabs<T extends string>({
+  tabs,
+  active,
+  onChange,
+}: {
+  tabs: ReadonlyArray<AdminTabItem<NoInfer<T>>>;
+  active: T;
+  onChange: (next: NoInfer<T>) => void;
+}) {
+  return (
+    <div className="ln-tabs" role="tablist">
+      {tabs.map((tab) => {
+        const isActive = tab.id === active;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            data-active={isActive ? 'true' : 'false'}
+            className="ln-tab"
+            onClick={() => onChange(tab.id)}
+          >
+            <span>{tab.label}</span>
+            {typeof tab.count === 'number' ? <span className="ln-tab-count">{tab.count}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ClinicalReviewNav({
+  active,
+}: {
+  active: 'professionals' | 'hospitals' | 'laboratories' | 'pharmacies' | 'storefronts';
+}) {
+  const items = [
+    { id: 'professionals', label: 'Professionals', href: '/professionals' },
+    { id: 'hospitals', label: 'Hospitals', href: '/hospitals' },
+    { id: 'laboratories', label: 'Laboratories', href: '/laboratories' },
+    { id: 'pharmacies', label: 'Pharmacies', href: '/pharmacies' },
+    { id: 'storefronts', label: 'Storefronts', href: '/storefronts' },
+  ] as const;
+
+  return (
+    <nav className="ln-tabs" aria-label="Clinical and commerce review consoles">
+      {items.map((item) => (
+        <Link
+          key={item.id}
+          href={item.href}
+          className="ln-tab"
+          data-active={item.id === active ? 'true' : 'false'}
+          aria-current={item.id === active ? 'page' : undefined}
+        >
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export function AdminConfirmDialog({
+  open,
+  title,
+  detail,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  destructive = false,
+  busy = false,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  detail: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  busy?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) {
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, onCancel, open]);
+
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <div
+      className="ln-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ln-confirm-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) {
+          onCancel();
+        }
+      }}
+    >
+      <div className="ln-modal">
+        <h2 id="ln-confirm-title" className="ln-modal-title">
+          {title}
+        </h2>
+        <p className="ln-modal-body">{detail}</p>
+        <div className="ln-modal-actions">
+          <AdminButton disabled={busy} onClick={onCancel}>
+            {cancelLabel}
+          </AdminButton>
+          <AdminButton
+            variant={destructive ? 'danger-solid' : 'primary'}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {busy ? 'Working...' : confirmLabel}
+          </AdminButton>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CopyableId({ value }: { value?: string | null }) {
+  const [copied, setCopied] = useState(false);
+  if (!value) {
+    return <span style={{ color: 'var(--ln-muted)' }}>Not provided</span>;
+  }
+
+  async function onCopy() {
+    try {
+      await navigator.clipboard.writeText(value || '');
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
+      <span className="ln-mono" style={{ overflowWrap: 'anywhere' }}>
+        {value}
+      </span>
+      <button
+        type="button"
+        className="ln-btn"
+        data-variant="ghost"
+        data-size="sm"
+        onClick={() => void onCopy()}
+        title="Copy identifier"
+        style={{ padding: '2px 6px', minHeight: 24, fontSize: 11 }}
+      >
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+    </span>
   );
 }
 
@@ -246,74 +500,3 @@ export function formatAmount(amount: unknown, currency?: string) {
 export function returnedLabel(count: number, noun: string) {
   return `${count} ${noun} returned`;
 }
-
-const pageStyle: CSSProperties = {
-  minHeight: '100vh',
-  padding: 32,
-  background: '#F6F7F4',
-  color: '#1F2923',
-  fontFamily: adminFont,
-};
-
-const headerStyle: CSSProperties = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'flex-end',
-  gap: 20,
-  flexWrap: 'wrap',
-  marginBottom: 24,
-};
-
-const eyebrowStyle: CSSProperties = {
-  margin: '0 0 8px',
-  color: '#647067',
-  fontSize: 13,
-  fontWeight: 700,
-  letterSpacing: 0,
-  textTransform: 'uppercase',
-};
-
-const titleStyle: CSSProperties = {
-  margin: 0,
-  color: '#17211B',
-  fontSize: 32,
-  lineHeight: 1.15,
-};
-
-const descriptionStyle: CSSProperties = {
-  maxWidth: 680,
-  margin: '8px 0 0',
-  color: '#5D665F',
-  fontSize: 14,
-  lineHeight: 1.45,
-};
-
-const actionRowStyle: CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: 8,
-  alignItems: 'center',
-};
-
-const linkButtonStyle: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  minHeight: 34,
-  padding: '7px 10px',
-  border: '1px solid #B9C8B8',
-  borderRadius: 6,
-  background: '#FFFFFF',
-  color: '#223027',
-  fontSize: 13,
-  fontWeight: 800,
-  textDecoration: 'none',
-};
-
-const panelStyle: CSSProperties = {
-  marginBottom: 14,
-  padding: 18,
-  border: '1px solid #DDE3DA',
-  borderRadius: 8,
-  background: '#FFFFFF',
-  boxShadow: '0 1px 2px rgba(22, 33, 27, 0.05)',
-};

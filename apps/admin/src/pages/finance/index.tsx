@@ -32,6 +32,7 @@ import {
   AdminPage,
   AdminPanel,
   AdminState,
+  AdminTabs,
   AdminToolbar,
   adminInputStyle,
   formatAmount,
@@ -108,6 +109,7 @@ const FinancePage: GuardedAdminPage = () => {
   const [selectedReportId, setSelectedReportId] = useState<string>();
   const [reportDetail, setReportDetail] = useState<PaymentReconciliationReportDto>();
   const [reportDetailError, setReportDetailError] = useState<string>();
+  const [financeTab, setFinanceTab] = useState<'overview' | 'payments' | 'payouts' | 'refunds' | 'treasury'>('overview');
   const [settlement, setSettlement] = useState<AdminWalletSettlementResultDto>();
   const [settlementKind, setSettlementKind] = useState<AdminWalletSettlementKind>('payment');
   const [amount, setAmount] = useState('');
@@ -567,6 +569,20 @@ const FinancePage: GuardedAdminPage = () => {
       {actionError ? <AdminAlert tone="error" message={actionError} /> : null}
       {notice ? <AdminAlert tone="success" message={notice} /> : null}
 
+      <AdminTabs
+        active={financeTab}
+        onChange={setFinanceTab}
+        tabs={[
+          { id: 'overview', label: 'Ledger & Integrity' },
+          { id: 'payments', label: 'Payments & Webhooks', count: transactions?.ok ? transactions.data.length : undefined },
+          { id: 'payouts', label: 'Payouts', count: payouts?.ok ? payouts.data.length : undefined },
+          { id: 'refunds', label: 'Refunds', count: refunds?.ok ? refunds.data.length : undefined },
+          { id: 'treasury', label: 'Settlements & Reports', count: reports?.ok ? reports.data.length : undefined },
+        ]}
+      />
+
+      {financeTab === 'overview' ? (
+        <>
       <AdminPanel title="Account scope">
         <AdminField label="Account id">
           <input
@@ -635,7 +651,11 @@ const FinancePage: GuardedAdminPage = () => {
           </ul>
         ) : null}
       </AdminPanel>
+        </>
+      ) : null}
 
+      {financeTab === 'payments' ? (
+        <>
       <AdminPanel title="Payment transactions" meta="GET /payments/transactions">
         {loading && !transactions ? (
           <AdminState title="Loading payment transactions" detail="Waiting for the payments API." />
@@ -670,7 +690,10 @@ const FinancePage: GuardedAdminPage = () => {
             ))
           : null}
       </AdminPanel>
+        </>
+      ) : null}
 
+      {financeTab === 'overview' ? (
       <AdminPanel title="Wallet account and ledger" meta="GET /wallets/:accountId">
         <form onSubmit={(event) => void onLookupWallet(event)} style={formGridStyle}>
           <AdminField label="Account id">
@@ -737,7 +760,9 @@ const FinancePage: GuardedAdminPage = () => {
           )
         ) : null}
       </AdminPanel>
+      ) : null}
 
+      {financeTab === 'payments' ? (
       <AdminPanel title="Webhook receipts" meta="GET /payments/webhook-receipts">
         {loading && !webhookSummary ? (
           <AdminState title="Loading webhook receipts" detail="Waiting for the payments API." />
@@ -840,7 +865,10 @@ const FinancePage: GuardedAdminPage = () => {
           />
         ) : null}
       </AdminPanel>
+      ) : null}
 
+      {financeTab === 'treasury' ? (
+        <>
       <AdminPanel title="Manual wallet credit" meta="POST /wallets/:accountId/credits">
         <p style={{ marginTop: 0, color: '#52525B', fontSize: 13 }}>
           Records an admin ledger credit only. This does not charge a card or call Paystack or Korapay.
@@ -975,7 +1003,10 @@ const FinancePage: GuardedAdminPage = () => {
           </div>
         ) : null}
       </AdminPanel>
+        </>
+      ) : null}
 
+      {financeTab === 'payouts' ? (
       <AdminPanel
         title="Payouts"
         meta={payouts?.ok ? returnedLabel(payouts.data.length, 'payouts') : 'GET /wallets/payouts'}
@@ -1108,7 +1139,10 @@ const FinancePage: GuardedAdminPage = () => {
             })
           : null}
       </AdminPanel>
+      ) : null}
 
+      {financeTab === 'refunds' ? (
+        <>
       <AdminPanel
         title="Refunds"
         meta={refunds?.ok ? returnedLabel(refunds.data.length, 'refunds') : 'GET /payments/refunds'}
@@ -1277,6 +1311,14 @@ const FinancePage: GuardedAdminPage = () => {
             {unresolved.data.refunds.length === 0 && unresolved.data.reconciliationCases.length === 0 ? (
               <AdminState title="No unresolved refunds" detail="Open refunds and reconciliation cases will appear here." />
             ) : null}
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13, fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                checked={allowNotFoundRetry}
+                onChange={(event) => setAllowNotFoundRetry(event.target.checked)}
+              />
+              Allow authoritative not-found retry on reconciliation lookup
+            </label>
             {unresolved.data.refunds.map((refund) => (
               <div key={refund.refundReference} style={{ marginTop: 12 }}>
                 <AdminFacts
@@ -1307,18 +1349,13 @@ const FinancePage: GuardedAdminPage = () => {
                 ]}
               />
             ))}
-            <label style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <input
-                type="checkbox"
-                checked={allowNotFoundRetry}
-                onChange={(event) => setAllowNotFoundRetry(event.target.checked)}
-              />
-              Allow authoritative not-found retry
-            </label>
           </>
         ) : null}
       </AdminPanel>
+        </>
+      ) : null}
 
+      {financeTab === 'treasury' ? (
       <AdminPanel
         title="Payment reconciliation reports"
         meta={reports?.ok ? returnedLabel(reports.data.length, 'reports') : 'GET /payments/reconciliation-reports'}
@@ -1370,6 +1407,7 @@ const FinancePage: GuardedAdminPage = () => {
         {busy?.startsWith('report:') ? <AdminState title="Loading report detail" detail="Reading the reconciliation report endpoint." /> : null}
         {reportDetail ? <ReconciliationDetail report={reportDetail} /> : null}
       </AdminPanel>
+      ) : null}
     </AdminPage>
   );
 };

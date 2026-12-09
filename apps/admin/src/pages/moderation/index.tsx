@@ -14,6 +14,15 @@ import {
   type ModerationTextProbeKind,
 } from '../../modules/moderation/moderation.api';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
+import {
+  AdminAlert,
+  AdminButton,
+  AdminFacts,
+  AdminField,
+  AdminPage,
+  AdminPanel,
+  AdminTabs,
+} from '../../modules/ui/admin-console';
 
 type ModerationVisibilityState = 'ok' | 'watch' | 'hold' | 'blocked';
 
@@ -253,6 +262,7 @@ function ActionButton({
 
 export default function ModerationDashboard() {
   const { authorizedRequest } = useAdminAuth();
+  const [activeTab, setActiveTab] = useState<'queue' | 'probes' | 'creator'>('queue');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [cases, setCases] = useState<ModerationCaseRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -437,311 +447,223 @@ export default function ModerationDashboard() {
   }
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        padding: 32,
-        background: '#F6F7F4',
-        color: '#1F2923',
-        fontFamily:
-          'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-      }}
+    <AdminPage
+      title="Moderation Queue"
+      description="Triage health-claim reviews, misinformation escalations, and amplification locks. Developer content probes and creator upload checks live in secondary tabs."
     >
-      <header
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-          gap: 20,
-          marginBottom: 24,
-        }}
-      >
-        <div>
-          <p
-            style={{
-              margin: '0 0 8px',
-              color: '#647067',
-              fontSize: 13,
-              fontWeight: 700,
-              letterSpacing: 0,
-              textTransform: 'uppercase',
-            }}
-          >
-            Trust and safety
-          </p>
-          <h1
-            style={{
-              margin: 0,
-              color: '#17211B',
-              fontSize: 32,
-              lineHeight: 1.15,
-            }}
-          >
-            Moderation Queue
-          </h1>
+      <div className="ln-kpi-grid">
+        <div className="ln-kpi">
+          <span className="ln-kpi-label">Claim review</span>
+          <span className="ln-kpi-value">{claimReviewCount}</span>
         </div>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-            gap: 10,
-            width: 'min(100%, 520px)',
-          }}
+        <div className="ln-kpi">
+          <span className="ln-kpi-label">Misinformation watch</span>
+          <span className="ln-kpi-value">{misinformationWatchCount}</span>
+        </div>
+        <div className="ln-kpi">
+          <span className="ln-kpi-label">Amplification locked</span>
+          <span className="ln-kpi-value">{amplificationLockedCount}</span>
+        </div>
+      </div>
+
+      <AdminTabs
+        active={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          { id: 'queue', label: 'Live Queue', count: cases.length },
+          { id: 'probes', label: 'Text Probes' },
+          { id: 'creator', label: 'Creator Upload Check' },
+        ]}
+      />
+
+      {activeTab === 'probes' ? (
+        <AdminPanel
+          title="Text probes"
+          meta="Runs analyze, medical-misinformation, or healthcare-marketplace checks against pasted content. A case ID appears only when the API creates one."
         >
-          <div style={{ padding: 14, border: '1px solid #DDE3DA', borderRadius: 8, background: 'white' }}>
-            <div style={{ color: '#637065', fontSize: 12, fontWeight: 700 }}>Claim review</div>
-            <div style={{ marginTop: 4, fontSize: 24, fontWeight: 800 }}>{claimReviewCount}</div>
-          </div>
-          <div style={{ padding: 14, border: '1px solid #DDE3DA', borderRadius: 8, background: 'white' }}>
-            <div style={{ color: '#637065', fontSize: 12, fontWeight: 700 }}>Misinformation watch</div>
-            <div style={{ marginTop: 4, fontSize: 24, fontWeight: 800 }}>{misinformationWatchCount}</div>
-          </div>
-          <div style={{ padding: 14, border: '1px solid #DDE3DA', borderRadius: 8, background: 'white' }}>
-            <div style={{ color: '#637065', fontSize: 12, fontWeight: 700 }}>Amplification locked</div>
-            <div style={{ marginTop: 4, fontSize: 24, fontWeight: 800 }}>{amplificationLockedCount}</div>
-          </div>
-        </div>
-      </header>
-
-      <section
-        style={{
-          marginBottom: 24,
-          padding: 16,
-          border: '1px solid #DDE3DA',
-          borderRadius: 8,
-          background: 'white',
-        }}
-      >
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>Text probes</h2>
-        <p style={{ marginTop: 0, color: '#637065', fontSize: 13 }}>
-          Runs analyze, medical-misinformation, or healthcare-marketplace against the content below.
-          A case id appears only when the API creates one.
-        </p>
-        <textarea
-          value={probeContent}
-          onChange={(event) => setProbeContent(event.target.value)}
-          rows={4}
-          placeholder="Paste content to probe"
-          style={{
-            width: '100%',
-            boxSizing: 'border-box',
-            padding: 12,
-            border: '1px solid #DDE3DA',
-            borderRadius: 6,
-            resize: 'vertical',
-          }}
-        />
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-          {(
-            [
-              ['analyze', 'Analyze'],
-              ['medical_misinformation', 'Medical misinformation'],
-              ['healthcare_marketplace', 'Healthcare marketplace'],
-            ] as const
-          ).map(([kind, label]) => (
-            <button
-              key={kind}
-              type="button"
-              disabled={Boolean(probeBusy)}
-              onClick={() => void handleProbe(kind)}
-              style={{
-                padding: '8px 12px',
-                border: '1px solid #C9D2C6',
-                borderRadius: 6,
-                background: probeBusy === kind ? '#E8EEE6' : 'white',
-                cursor: probeBusy ? 'wait' : 'pointer',
-              }}
-            >
-              {probeBusy === kind ? `${label}…` : label}
-            </button>
-          ))}
-        </div>
-        {probeError ? <p style={{ color: '#991B1B' }}>{probeError}</p> : null}
-        {probeResult ? (
-          <div style={{ marginTop: 12, fontSize: 13, color: '#3F3F46' }}>
-            <div>
-              Probe {probeResult.kind} · severity {String(probeResult.assessment.severity)} · outcome{' '}
-              {String(probeResult.assessment.reviewOutcome)}
-            </div>
-            <div>
-              Allowed {String(probeResult.assessment.allowed)} · human review{' '}
-              {String(probeResult.assessment.humanReviewRequired)} · escalation{' '}
-              {String(probeResult.assessment.escalationStatus)}
-            </div>
-            <div>
-              Signals{' '}
-              {probeResult.assessment.signals?.length
-                ? probeResult.assessment.signals
-                    .map((signal) => signal.code || signal.message || 'signal')
-                    .join(', ')
-                : 'none returned'}
-            </div>
-            <div>
-              Case{' '}
-              {probeResult.assessment.case?.id
-                ? probeResult.assessment.case.id
-                : probeResult.assessment.caseCreated
-                  ? 'created without id'
-                  : 'none returned'}
-            </div>
-            {probeResult.assessment.publicGuidance ? (
-              <div>Guidance {probeResult.assessment.publicGuidance}</div>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
-
-      <section
-        style={{
-          marginBottom: 24,
-          padding: 16,
-          border: '1px solid #DDE3DA',
-          borderRadius: 8,
-          background: 'white',
-        }}
-      >
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>Creator upload metadata</h2>
-        <p style={{ marginTop: 0, color: '#637065', fontSize: 13 }}>
-          Submits metadata-only creator upload review. Media stays deferred until review; publish and
-          amplification remain blocked by the API response.
-        </p>
-        <div style={{ display: 'grid', gap: 10 }}>
-          <input
-            value={creatorTitle}
-            onChange={(event) => setCreatorTitle(event.target.value)}
-            placeholder="Title"
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: 12,
-              border: '1px solid #DDE3DA',
-              borderRadius: 6,
-            }}
-          />
-          <textarea
-            value={creatorCaption}
-            onChange={(event) => setCreatorCaption(event.target.value)}
-            rows={3}
-            placeholder="Caption"
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: 12,
-              border: '1px solid #DDE3DA',
-              borderRadius: 6,
-              resize: 'vertical',
-            }}
-          />
-          <input
-            value={creatorCategory}
-            onChange={(event) => setCreatorCategory(event.target.value)}
-            placeholder="Category"
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: 12,
-              border: '1px solid #DDE3DA',
-              borderRadius: 6,
-            }}
-          />
-          <input
-            value={creatorTags}
-            onChange={(event) => setCreatorTags(event.target.value)}
-            placeholder="Tags (comma-separated)"
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: 12,
-              border: '1px solid #DDE3DA',
-              borderRadius: 6,
-            }}
-          />
-          <input
-            value={creatorHealthClaims}
-            onChange={(event) => setCreatorHealthClaims(event.target.value)}
-            placeholder="Health claims (comma-separated)"
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: 12,
-              border: '1px solid #DDE3DA',
-              borderRadius: 6,
-            }}
-          />
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-            <input
-              type="checkbox"
-              checked={creatorDeclaresHealthClaim}
-              onChange={(event) => setCreatorDeclaresHealthClaim(event.target.checked)}
+          <AdminField label="Content to analyze">
+            <textarea
+              className="ln-input"
+              value={probeContent}
+              onChange={(event) => setProbeContent(event.target.value)}
+              rows={4}
+              placeholder="Paste text content to run through moderation guardrails..."
             />
-            Declares health claim
-          </label>
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <button
-            type="button"
-            disabled={creatorBusy}
-            onClick={() => void handleCreatorUploadProbe()}
+          </AdminField>
+          <div className="ln-toolbar" style={{ marginTop: 12 }}>
+            {(
+              [
+                ['analyze', 'Analyze'],
+                ['medical_misinformation', 'Medical misinformation'],
+                ['healthcare_marketplace', 'Healthcare marketplace'],
+              ] as const
+            ).map(([kind, label]) => (
+              <AdminButton
+                key={kind}
+                variant={kind === 'analyze' ? 'primary' : 'default'}
+                disabled={Boolean(probeBusy)}
+                onClick={() => void handleProbe(kind)}
+              >
+                {probeBusy === kind ? `${label}...` : label}
+              </AdminButton>
+            ))}
+          </div>
+          {probeError ? <AdminAlert tone="error" message={probeError} /> : null}
+          {probeResult ? (
+            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--ln-border)' }}>
+              <AdminFacts
+                items={[
+                  { label: 'Probe', value: probeResult.kind },
+                  { label: 'Severity', value: String(probeResult.assessment.severity) },
+                  { label: 'Outcome', value: String(probeResult.assessment.reviewOutcome) },
+                  { label: 'Allowed', value: probeResult.assessment.allowed ? 'Yes' : 'No' },
+                  {
+                    label: 'Human review required',
+                    value: probeResult.assessment.humanReviewRequired ? 'Yes' : 'No',
+                  },
+                  { label: 'Escalation', value: String(probeResult.assessment.escalationStatus) },
+                  {
+                    label: 'Signals',
+                    value: probeResult.assessment.signals?.length
+                      ? probeResult.assessment.signals
+                          .map((signal) => signal.code || signal.message || 'signal')
+                          .join(', ')
+                      : 'None returned',
+                  },
+                  {
+                    label: 'Case',
+                    value: probeResult.assessment.case?.id
+                      ? probeResult.assessment.case.id
+                      : probeResult.assessment.caseCreated
+                        ? 'Created without ID'
+                        : 'None returned',
+                    mono: true,
+                  },
+                  ...(probeResult.assessment.publicGuidance
+                    ? [{ label: 'Guidance', value: probeResult.assessment.publicGuidance }]
+                    : []),
+                ]}
+              />
+            </div>
+          ) : null}
+        </AdminPanel>
+      ) : null}
+
+      {activeTab === 'creator' ? (
+        <AdminPanel
+          title="Creator upload metadata check"
+          meta="Submits metadata-only creator upload review. Media stays deferred until review; publish and amplification remain blocked by the API response."
+        >
+          <div style={{ display: 'grid', gap: 12 }}>
+            <AdminField label="Title">
+              <input
+                className="ln-input"
+                value={creatorTitle}
+                onChange={(event) => setCreatorTitle(event.target.value)}
+                placeholder="Post or video title"
+              />
+            </AdminField>
+            <AdminField label="Caption">
+              <textarea
+                className="ln-input"
+                value={creatorCaption}
+                onChange={(event) => setCreatorCaption(event.target.value)}
+                rows={3}
+                placeholder="Caption body"
+              />
+            </AdminField>
+            <div className="ln-form-grid">
+              <AdminField label="Category">
+                <input
+                  className="ln-input"
+                  value={creatorCategory}
+                  onChange={(event) => setCreatorCategory(event.target.value)}
+                  placeholder="e.g. nutrition, wellness"
+                />
+              </AdminField>
+              <AdminField label="Tags (comma-separated)">
+                <input
+                  className="ln-input"
+                  value={creatorTags}
+                  onChange={(event) => setCreatorTags(event.target.value)}
+                  placeholder="tag1, tag2"
+                />
+              </AdminField>
+              <AdminField label="Health claims (comma-separated)">
+                <input
+                  className="ln-input"
+                  value={creatorHealthClaims}
+                  onChange={(event) => setCreatorHealthClaims(event.target.value)}
+                  placeholder="claim1, claim2"
+                />
+              </AdminField>
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                checked={creatorDeclaresHealthClaim}
+                onChange={(event) => setCreatorDeclaresHealthClaim(event.target.checked)}
+              />
+              Declares health claim
+            </label>
+          </div>
+          <div style={{ marginTop: 14 }}>
+            <AdminButton
+              variant="primary"
+              disabled={creatorBusy}
+              onClick={() => void handleCreatorUploadProbe()}
+            >
+              {creatorBusy ? 'Submitting...' : 'Submit metadata'}
+            </AdminButton>
+          </div>
+          {creatorError ? <AdminAlert tone="error" message={creatorError} /> : null}
+          {creatorResult ? (
+            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--ln-border)' }}>
+              <AdminFacts
+                items={[
+                  { label: 'Submission ID', value: creatorResult.submissionId, mono: true },
+                  { label: 'Status', value: String(creatorResult.status) },
+                  { label: 'Review gate', value: String(creatorResult.reviewGate) },
+                  { label: 'Publish allowed', value: creatorResult.publishAllowed ? 'Yes' : 'No' },
+                  {
+                    label: 'Amplification allowed',
+                    value: creatorResult.amplificationAllowed ? 'Yes' : 'No',
+                  },
+                  { label: 'Media upload state', value: String(creatorResult.mediaUploadState) },
+                  { label: 'Severity', value: String(creatorResult.severity) },
+                  {
+                    label: 'Signals',
+                    value: creatorResult.signalCodes?.length
+                      ? creatorResult.signalCodes.join(', ')
+                      : 'None returned',
+                  },
+                  {
+                    label: 'Moderation case',
+                    value: creatorResult.moderationCaseId ?? 'None returned',
+                    mono: true,
+                  },
+                  ...(creatorResult.publicGuidance
+                    ? [{ label: 'Guidance', value: creatorResult.publicGuidance }]
+                    : []),
+                ]}
+              />
+            </div>
+          ) : null}
+        </AdminPanel>
+      ) : null}
+
+      {activeTab === 'queue' ? (
+        <>
+          <div
             style={{
-              padding: '8px 12px',
-              border: '1px solid #C9D2C6',
-              borderRadius: 6,
-              background: creatorBusy ? '#E8EEE6' : 'white',
-              cursor: creatorBusy ? 'wait' : 'pointer',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              marginBottom: 16,
             }}
           >
-            {creatorBusy ? 'Submitting…' : 'Submit metadata'}
-          </button>
-        </div>
-        {creatorError ? <p style={{ color: '#991B1B' }}>{creatorError}</p> : null}
-        {creatorResult ? (
-          <div style={{ marginTop: 12, fontSize: 13, color: '#3F3F46' }}>
-            <div>
-              Submission {creatorResult.submissionId} · status {String(creatorResult.status)} · gate{' '}
-              {String(creatorResult.reviewGate)}
-            </div>
-            <div>
-              Publish {String(creatorResult.publishAllowed)} · amplification{' '}
-              {String(creatorResult.amplificationAllowed)} · media{' '}
-              {String(creatorResult.mediaUploadState)} · accepted{' '}
-              {String(creatorResult.mediaAccepted)}
-            </div>
-            <div>
-              Review required {String(creatorResult.reviewRequired)} · human{' '}
-              {String(creatorResult.humanReviewRequired)} · health claim{' '}
-              {String(creatorResult.healthClaimReviewRequired)} · severity{' '}
-              {String(creatorResult.severity)}
-            </div>
-            <div>
-              Signals{' '}
-              {creatorResult.signalCodes?.length
-                ? creatorResult.signalCodes.join(', ')
-                : 'none returned'}
-            </div>
-            <div>
-              Case{' '}
-              {creatorResult.moderationCaseId
-                ? creatorResult.moderationCaseId
-                : 'none returned'}
-            </div>
-            {creatorResult.publicGuidance ? (
-              <div>Guidance {creatorResult.publicGuidance}</div>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
-
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          marginBottom: 16,
-        }}
-      >
         <div
           aria-label="Moderation status filters"
           style={{
@@ -991,7 +913,9 @@ export default function ModerationDashboard() {
           );
         })}
       </section>
-    </div>
+        </>
+      ) : null}
+    </AdminPage>
   );
 }
 

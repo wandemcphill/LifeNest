@@ -1,176 +1,163 @@
 import Link from 'next/link';
 import { useAdminAuth } from '../modules/auth/admin-auth';
+import { AdminPage } from '../modules/ui/admin-console';
 
-type LiveCard = {
-  title: string;
-  href: string;
-  label: string;
-  detail: string;
-  adminOnly?: boolean;
-};
+interface OperationsModule {
+  readonly title: string;
+  readonly href: string;
+  readonly detail: string;
+  readonly adminOnly?: boolean;
+}
 
-const liveCards: readonly LiveCard[] = [
+interface OperationsDomain {
+  readonly heading: string;
+  readonly modules: readonly OperationsModule[];
+}
+
+const OPERATIONS_DOMAINS: readonly OperationsDomain[] = [
   {
-    title: 'Moderation Queue',
-    href: '/moderation',
-    label: 'Trust and safety',
-    detail: 'Review live moderation cases, amplification holds, and misinformation signals.',
+    heading: 'Trust & Safety',
+    modules: [
+      {
+        title: 'Moderation Queue',
+        href: '/moderation',
+        detail: 'Triage live cases, misinformation signals, amplification locks, and text/upload checks.',
+      },
+      {
+        title: 'Escalations & Visit Safety',
+        href: '/escalations',
+        detail: 'Review high-severity safety escalations, home-visit check-in sessions, and no-checkout runs.',
+      },
+      {
+        title: 'Member & Reconciliation Reports',
+        href: '/reports',
+        detail: 'Inspect member reports, room incident reports, and payment or escrow reconciliation reports.',
+      },
+    ],
   },
   {
-    title: 'Escalations',
-    href: '/escalations',
-    label: 'Severity and visit safety',
-    detail: 'Moderation severity, escalation signals, and visit-safety admin notes.',
+    heading: 'Clinical Credentialing & Commerce',
+    modules: [
+      {
+        title: 'Identity & License Verifications',
+        href: '/verifications',
+        detail: 'Review credential submissions, expiring certificates, document scans, and license intake.',
+      },
+      {
+        title: 'Healthcare Professionals',
+        href: '/professionals',
+        detail: 'Approve, review, suspend, or resubmit doctors, nurses, specialists, and care providers.',
+        adminOnly: true,
+      },
+      {
+        title: 'Hospitals',
+        href: '/hospitals',
+        detail: 'Inspect hospital directory listings, services, and approval lifecycle actions.',
+        adminOnly: true,
+      },
+      {
+        title: 'Laboratories',
+        href: '/laboratories',
+        detail: 'Review diagnostic laboratory profiles, capabilities, and approval status.',
+        adminOnly: true,
+      },
+      {
+        title: 'Pharmacies',
+        href: '/pharmacies',
+        detail: 'Audit premises and superintendent licenses, NAFDAC compliance, and verification states.',
+        adminOnly: true,
+      },
+      {
+        title: 'Storefronts & Product Approval',
+        href: '/storefronts',
+        detail: 'Review registered storefronts and approve or reject catalog products for sale.',
+        adminOnly: true,
+      },
+    ],
   },
   {
-    title: 'Verifications',
-    href: '/verifications',
-    label: 'Identity',
-    detail: 'Verification requests loaded from the review API.',
+    heading: 'TrustCore Escrow & Treasury',
+    modules: [
+      {
+        title: 'Protected Transactions',
+        href: '/protected-transactions',
+        detail: 'Monitor escrow holds, resolve disputes, run timeout sweeps, and manage fee tiers and policies.',
+      },
+      {
+        title: 'Finance & Refunds',
+        href: '/finance',
+        detail: 'Verify ledger integrity, process settlements and payouts, reconcile refunds, and inspect webhooks.',
+        adminOnly: true,
+      },
+    ],
   },
   {
-    title: 'Hospitals',
-    href: '/hospitals',
-    label: 'Medical review',
-    detail: 'Hospital directory with approve, reject, and suspend actions. Admin role required.',
-    adminOnly: true,
-  },
-  {
-    title: 'Laboratories',
-    href: '/laboratories',
-    label: 'Medical review',
-    detail: 'Laboratory directory with the same review actions as hospitals. Admin role required.',
-    adminOnly: true,
-  },
-  {
-    title: 'Pharmacies',
-    href: '/pharmacies',
-    label: 'Medical review',
-    detail: 'Pharmacy verification review, including suspend, revoke, and expire. Admin role required.',
-    adminOnly: true,
-  },
-  {
-    title: 'Protected Transactions',
-    href: '/protected-transactions',
-    label: 'TrustCore',
-    detail: 'Escrow monitoring, disputes, and protected payout visibility.',
-  },
-  {
-    title: 'Finance',
-    href: '/finance',
-    label: 'Settlements and payouts',
-    detail: 'Settlement commands, payout transitions, and reconciliation reports. Admin role required.',
-    adminOnly: true,
-  },
-  {
-    title: 'Rooms',
-    href: '/rooms',
-    label: 'Live rooms',
-    detail: 'Active rooms and replay operations from the analytics and rooms APIs.',
-  },
-  {
-    title: 'Users',
-    href: '/users',
-    label: 'Administration',
-    detail: 'Member profiles and refresh-session revoke. Admin role required.',
-    adminOnly: true,
-  },
-  {
-    title: 'Audit log',
-    href: '/audit',
-    label: 'Administration',
-    detail: 'Recent audit events from the audit API. Admin role required.',
-    adminOnly: true,
-  },
-  {
-    title: 'Reports',
-    href: '/reports',
-    label: 'Member reports',
-    detail: 'Member reports plus payment and escrow reconciliation report detail.',
+    heading: 'Platform & Security Operations',
+    modules: [
+      {
+        title: 'Live Rooms & Replays',
+        href: '/rooms',
+        detail: 'Monitor active rooms by district, inspect room analytics, and process or archive replays.',
+      },
+      {
+        title: 'Users & Sessions',
+        href: '/users',
+        detail: 'Inspect member profiles and revoke active refresh sessions or individual devices.',
+        adminOnly: true,
+      },
+      {
+        title: 'Audit Log',
+        href: '/audit',
+        detail: 'Filter immutable administrative and clinical audit events by actor, entity, or action.',
+        adminOnly: true,
+      },
+      {
+        title: 'Security Signals & Rate Limits',
+        href: '/security',
+        detail: 'Inspect suspicious activity signals by subject and active API rate-limit buckets.',
+        adminOnly: true,
+      },
+    ],
   },
 ];
 
 export default function Dashboard() {
   const { session } = useAdminAuth();
   const isAdmin = session?.user.role === 'admin';
-  const cards = liveCards.filter((card) => isAdmin || !card.adminOnly);
+
+  const domains = OPERATIONS_DOMAINS.map((domain) => ({
+    ...domain,
+    modules: domain.modules.filter((mod) => isAdmin || !mod.adminOnly),
+  })).filter((domain) => domain.modules.length > 0);
 
   return (
-    <main
-      style={{
-        minHeight: '100vh',
-        padding: 32,
-        background: '#F6F7F4',
-        color: '#1F2923',
-        fontFamily:
-          'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-      }}
+    <AdminPage
+      title="Operations Command Center"
+      description="Select a live clinical, trust, or treasury console. All modules load authoritative state directly from the LifeNest API."
     >
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-end',
-          gap: 20,
-          flexWrap: 'wrap',
-          marginBottom: 24,
-        }}
-      >
-        <div>
-          <p
-            style={{
-              margin: '0 0 8px',
-              color: '#647067',
-              fontSize: 13,
-              fontWeight: 700,
-              letterSpacing: 0,
-              textTransform: 'uppercase',
-            }}
-          >
-            LifeNest Admin
-          </p>
-          <h1 style={{ margin: 0, color: '#17211B', fontSize: 34, lineHeight: 1.1 }}>
-            Operations Dashboard
-          </h1>
-          <p style={{ maxWidth: 640, margin: '8px 0 0', color: '#5D665F', fontSize: 14, lineHeight: 1.45 }}>
-            Each card opens a live console. Counts stay on those pages and come only from the API response.
-          </p>
-        </div>
-      </header>
-
-      <section
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))',
-          gap: 16,
-        }}
-      >
-        {cards.map((card) => (
-          <Link
-            key={card.href}
-            href={card.href}
-            style={{
-              display: 'block',
-              minHeight: 148,
-              padding: 18,
-              border: '1px solid #DDE3DA',
-              borderRadius: 8,
-              background: 'white',
-              color: '#1F2923',
-              textDecoration: 'none',
-              boxShadow: '0 1px 2px rgba(22, 33, 27, 0.05)',
-            }}
-          >
-            <div style={{ color: '#637065', fontSize: 12, fontWeight: 800 }}>{card.label}</div>
-            <h2 style={{ margin: '10px 0 0', color: '#17211B', fontSize: 19, lineHeight: 1.25 }}>
-              {card.title}
-            </h2>
-            <p style={{ margin: '10px 0 0', color: '#5D665F', fontSize: 13, lineHeight: 1.45 }}>
-              {card.detail}
-            </p>
-          </Link>
-        ))}
-      </section>
-    </main>
+      {domains.map((domain) => (
+        <section key={domain.heading} className="ln-domain-section">
+          <h2 className="ln-domain-heading">{domain.heading}</h2>
+          <div className="ln-module-grid">
+            {domain.modules.map((mod) => (
+              <Link key={mod.href} href={mod.href} className="ln-module-card">
+                <div>
+                  <div className="ln-module-card-top">
+                    <h3 className="ln-module-card-title">{mod.title}</h3>
+                    {mod.adminOnly ? <span className="ln-role-chip">Admin</span> : null}
+                  </div>
+                  <p className="ln-module-card-desc" style={{ marginTop: 8 }}>
+                    {mod.detail}
+                  </p>
+                </div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ln-teal)' }}>
+                  Open console →
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ))}
+    </AdminPage>
   );
 }

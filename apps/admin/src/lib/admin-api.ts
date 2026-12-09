@@ -415,14 +415,17 @@ export function createAdminApi(client = defaultAdminApiClient) {
     moderation: createAdminModerationApi(client),
     verification: createAdminVerificationApi(client),
     protectedTransactions: createAdminProtectedTransactionsApi(client),
+    professionals: createAdminProfessionalsApi(client),
     hospitals: createAdminHospitalsApi(client),
     laboratories: createAdminLaboratoriesApi(client),
     pharmacies: createAdminPharmaciesApi(client),
+    storefronts: createAdminStorefrontsApi(client),
     finance: createAdminFinanceApi(client),
     rooms: createAdminRoomsApi(client),
     escalations: createAdminEscalationsApi(client),
     reports: createAdminReportsApi(client),
     audit: createAdminAuditApi(client),
+    security: createAdminSecurityApi(client),
   } as const;
 }
 
@@ -1251,6 +1254,232 @@ export function createAdminAuditApi(client = defaultAdminApiClient) {
         query,
         retry: true,
       });
+    },
+    listByActor(actorId: string, limit?: number) {
+      return client.request<ReadonlyArray<AuditEventRecord>>(
+        pathWithParams(API_ENDPOINTS.audit.actor, { actorId }),
+        {
+          method: 'GET',
+          query: limit ? { limit } : {},
+          retry: true,
+        },
+      );
+    },
+  } as const;
+}
+
+export interface ProfessionalApprovalRecord {
+  readonly id: string;
+  readonly userId?: string;
+  readonly displayName?: string;
+  readonly role?: string;
+  readonly specialties?: ReadonlyArray<string>;
+  readonly languages?: ReadonlyArray<string>;
+  readonly district?: string;
+  readonly verificationStatus?: string;
+  readonly licenseNumber?: string;
+  readonly rating?: number;
+  readonly consultationFee?: number;
+  readonly currency?: string;
+  readonly reviewNote?: string;
+  readonly updatedAt?: string;
+  readonly createdAt?: string;
+}
+
+export function createAdminProfessionalsApi(client = defaultAdminApiClient) {
+  return {
+    list(query: { status?: string } = {}) {
+      return client.request<ReadonlyArray<ProfessionalApprovalRecord>>(
+        API_ENDPOINTS.medical.professionals,
+        {
+          method: 'GET',
+          query,
+          retry: true,
+        },
+      );
+    },
+    get(id: string) {
+      return client.request<ProfessionalApprovalRecord | undefined>(
+        pathWithParams(API_ENDPOINTS.medical.professional, { id }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+    beginReview(id: string, note?: string) {
+      return client.request<ProfessionalApprovalRecord>(
+        pathWithParams(API_ENDPOINTS.medical.professionalReview, { id }),
+        {
+          method: 'POST',
+          body: note ? { note } : {},
+        },
+      );
+    },
+    approve(id: string, note?: string) {
+      return client.request<ProfessionalApprovalRecord>(
+        pathWithParams(API_ENDPOINTS.medical.professionalApprove, { id }),
+        {
+          method: 'POST',
+          body: note ? { note } : {},
+        },
+      );
+    },
+    reject(id: string, note?: string) {
+      return client.request<ProfessionalApprovalRecord>(
+        pathWithParams(API_ENDPOINTS.medical.professionalReject, { id }),
+        {
+          method: 'POST',
+          body: note ? { note } : {},
+        },
+      );
+    },
+    suspend(id: string, note?: string) {
+      return client.request<ProfessionalApprovalRecord>(
+        pathWithParams(API_ENDPOINTS.medical.professionalSuspend, { id }),
+        {
+          method: 'POST',
+          body: note ? { note } : {},
+        },
+      );
+    },
+    resubmit(id: string, note?: string) {
+      return client.request<ProfessionalApprovalRecord>(
+        pathWithParams(API_ENDPOINTS.medical.professionalResubmit, { id }),
+        {
+          method: 'POST',
+          body: note ? { note } : {},
+        },
+      );
+    },
+  } as const;
+}
+
+export interface SecuritySignalSnapshotRecord {
+  readonly subjectId: string;
+  readonly signals: ReadonlyArray<string>;
+  readonly signalCount: number;
+}
+
+export interface SecuritySubjectAssessmentRecord {
+  readonly suspicious: boolean;
+  readonly subjectId: string;
+  readonly signals: ReadonlyArray<string>;
+  readonly severity: 'low' | 'medium' | 'high' | string;
+}
+
+export interface SecurityRateLimitBucketRecord {
+  readonly key: string;
+  readonly count: number;
+  readonly resetAt: string;
+  readonly expired: boolean;
+  readonly retryAfterMs: number;
+}
+
+export function createAdminSecurityApi(client = defaultAdminApiClient) {
+  return {
+    listSignals(subjectId?: string) {
+      return client.request<ReadonlyArray<SecuritySignalSnapshotRecord>>(
+        API_ENDPOINTS.security.signals,
+        {
+          method: 'GET',
+          query: subjectId ? { subjectId } : {},
+          retry: true,
+        },
+      );
+    },
+    getSubjectSignals(subjectId: string) {
+      return client.request<SecuritySubjectAssessmentRecord>(
+        pathWithParams(API_ENDPOINTS.security.signal, { subjectId }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+    listRateLimits(key?: string) {
+      return client.request<ReadonlyArray<SecurityRateLimitBucketRecord>>(
+        API_ENDPOINTS.security.rateLimits,
+        {
+          method: 'GET',
+          query: key ? { key } : {},
+          retry: true,
+        },
+      );
+    },
+  } as const;
+}
+
+export interface AdminStorefrontRecord {
+  readonly id: string;
+  readonly name?: string;
+  readonly type?: string;
+  readonly district?: string;
+  readonly ownerId?: string;
+  readonly verified?: boolean;
+  readonly createdAt?: string;
+  readonly updatedAt?: string;
+}
+
+export interface AdminStorefrontProductRecord {
+  readonly id: string;
+  readonly storefrontId: string;
+  readonly name?: string;
+  readonly category?: string;
+  readonly price?: number;
+  readonly currency?: string;
+  readonly stock?: number;
+  readonly approvalStatus?: string;
+  readonly approvedForSale?: boolean;
+  readonly active?: boolean;
+  readonly requiresPrescription?: boolean;
+  readonly rejectionReason?: string;
+  readonly updatedAt?: string;
+}
+
+export function createAdminStorefrontsApi(client = defaultAdminApiClient) {
+  return {
+    list(district?: string) {
+      return client.request<ReadonlyArray<AdminStorefrontRecord>>(API_ENDPOINTS.storefronts.list, {
+        method: 'GET',
+        query: district ? { district } : {},
+        retry: true,
+      });
+    },
+    get(id: string) {
+      return client.request<AdminStorefrontRecord>(
+        pathWithParams(API_ENDPOINTS.storefronts.detail, { id }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
+    },
+    listCatalog(id: string, query: { includeUnapproved?: boolean; includeInactive?: boolean } = {}) {
+      return client.request<ReadonlyArray<AdminStorefrontProductRecord>>(
+        pathWithParams(API_ENDPOINTS.storefronts.products, { id }),
+        {
+          method: 'GET',
+          query: {
+            ...(query.includeUnapproved ? { includeUnapproved: 'true' } : {}),
+            ...(query.includeInactive ? { includeInactive: 'true' } : {}),
+          },
+          retry: true,
+        },
+      );
+    },
+    updateProductApproval(
+      id: string,
+      productId: string,
+      input: { status: 'approved' | 'rejected' | 'pending_review'; reviewerId?: string; rejectionReason?: string },
+    ) {
+      return client.request<AdminStorefrontProductRecord>(
+        pathWithParams(API_ENDPOINTS.storefronts.productApproval, { id, productId }),
+        {
+          method: 'PATCH',
+          body: input,
+        },
+      );
     },
   } as const;
 }

@@ -14,6 +14,23 @@ import {
   type VerificationRequestRecord,
 } from '../../modules/verifications/verification-review';
 import { useAdminAuth } from '../../modules/auth/admin-auth';
+import {
+  AdminAlert,
+  AdminButton,
+  AdminConfirmDialog,
+  AdminFacts,
+  AdminField,
+  AdminPage,
+  AdminPanel,
+  AdminState,
+  AdminTabs,
+  AdminToolbar,
+  CopyableId,
+  StatusBadge,
+  formatWhen,
+  humanizeStatus,
+  textOrMissing,
+} from '../../modules/ui/admin-console';
 import type {
   AdminCredentialUploadIntentDto,
   AdminVerificationSubjectType,
@@ -29,8 +46,13 @@ const subjectTypeOptions = [
   'creator',
 ] as const satisfies ReadonlyArray<AdminVerificationSubjectType>;
 
+type VerificationTab = 'queue' | 'expiring' | 'intake' | 'credentials';
+
+const DESTRUCTIVE_ACTIONS = new Set<VerificationAction>(['reject', 'suspend', 'revoke', 'expire']);
+
 export default function VerificationsPage() {
   const { authorizedRequest } = useAdminAuth();
+  const [tab, setTab] = useState<VerificationTab>('queue');
   const [records, setRecords] = useState<VerificationRequestRecord[]>([]);
   const [queueMode, setQueueMode] = useState<'all' | 'mine'>('all');
   const [expiring, setExpiring] = useState<VerificationRequestRecord[]>([]);
@@ -41,6 +63,7 @@ export default function VerificationsPage() {
   >({});
   const [transitionsError, setTransitionsError] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const [rowNotices, setRowNotices] = useState<Record<string, string>>({});
   const [trustByRecordId, setTrustByRecordId] = useState<Record<string, SubjectTrustRecord>>({});
   const [trustErrors, setTrustErrors] = useState<Record<string, string>>({});
   const [detailByRecordId, setDetailByRecordId] = useState<
@@ -53,6 +76,12 @@ export default function VerificationsPage() {
   const [documentNotices, setDocumentNotices] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    id: string;
+    label: string;
+    action: VerificationAction;
+  }>();
+
   const [submitSubjectType, setSubmitSubjectType] =
     useState<AdminVerificationSubjectType>('professional');
   const [submitSubjectId, setSubmitSubjectId] = useState('');
@@ -63,6 +92,7 @@ export default function VerificationsPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitNotice, setSubmitNotice] = useState<string | null>(null);
   const [submittedDetail, setSubmittedDetail] = useState<VerificationDetailRecord>();
+
   const [intentSubjectType, setIntentSubjectType] =
     useState<AdminVerificationSubjectType>('professional');
   const [intentSubjectId, setIntentSubjectId] = useState('');
@@ -73,6 +103,7 @@ export default function VerificationsPage() {
   const [intentBusy, setIntentBusy] = useState(false);
   const [intentError, setIntentError] = useState<string | null>(null);
   const [intentResult, setIntentResult] = useState<AdminCredentialUploadIntentDto>();
+
   const [licenseProfessionalId, setLicenseProfessionalId] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
   const [hospitalId, setHospitalId] = useState('');
@@ -111,17 +142,20 @@ export default function VerificationsPage() {
       );
       const nextTransitions: Record<string, readonly VerificationAction[]> = {};
       let nextTransitionsError: string | null = null;
-      for (const status of statuses) {
-        try {
-          const allowed = await fetchAllowedTransitions(token, status);
-          nextTransitions[status] = actionsFromAllowedTransitions(status, allowed);
-        } catch (reason: unknown) {
-          nextTransitionsError =
-            reason instanceof Error
-              ? reason.message
-              : 'Allowed verification transitions could not be loaded.';
-        }
-      }
+
+      await Promise.all(
+        statuses.map(async (status) => {
+          try {
+            const allowed = await fetchAllowedTransitions(token, status);
+            nextTransitions[status] = actionsFromAllowedTransitions(status, allowed);
+          } catch (reason: unknown) {
+            nextTransitionsError =
+              reason instanceof Error
+                ? reason.message
+                : 'Allowed verification transitions could not be loaded.';
+          }
+        }),
+      );
 
       return {
         next,
@@ -160,7 +194,7 @@ export default function VerificationsPage() {
   async function submitIntake() {
     const subjectId = submitSubjectId.trim();
     if (!subjectId) {
-      setSubmitError('Subject id is required. Do not submit without a real subject id.');
+      setSubmitError('Subject ID is required.');
       return;
     }
 
@@ -190,9 +224,7 @@ export default function VerificationsPage() {
         // Submit response is still shown when get fails.
       }
       setSubmittedDetail(detail);
-      setSubmitNotice(
-        `Submitted ${detail.id} · status ${detail.status}. Evidence and notes may be stripped on submit.`,
-      );
+      setSubmitNotice(`Submitted verification ${detail.id} (${humanizeStatus(detail.status)}).`);
       await load();
     } catch (reason: unknown) {
       setSubmitError(
@@ -208,7 +240,7 @@ export default function VerificationsPage() {
     const sha256 = intentSha256.trim();
     const mimeType = intentMimeType.trim();
     if (!subjectId || !sha256 || !mimeType) {
-      setIntentError('Subject id, SHA-256, and MIME type are required.');
+      setIntentError('Subject ID, SHA-256 hash, and MIME type are required.');
       setIntentResult(undefined);
       return;
     }
@@ -243,12 +275,12 @@ export default function VerificationsPage() {
     const facilityId = hospitalId.trim();
     const registration = registrationNumber.trim();
     if (kind === 'professional' && (!professionalId || !license)) {
-      setReviewError('Professional id and license number are required.');
+      setReviewError('Professional ID and license number are required.');
       setReviewResult(undefined);
       return;
     }
     if (kind === 'hospital' && (!facilityId || !registration)) {
-      setReviewError('Hospital id and registration number are required.');
+      setReviewError('Hospital ID and registration number are required.');
       setReviewResult(undefined);
       return;
     }
@@ -283,6 +315,11 @@ export default function VerificationsPage() {
       delete next[id];
       return next;
     });
+    setRowNotices((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
     try {
       await authorizedRequest((token) => {
         const verification = adminApiForToken(token).verification;
@@ -303,6 +340,10 @@ export default function VerificationsPage() {
             return verification.resubmit(id);
         }
       });
+      setRowNotices((current) => ({
+        ...current,
+        [id]: `${actionLabel[action]} completed.`,
+      }));
       await load();
     } catch (reason: unknown) {
       setRowErrors((current) => ({
@@ -311,6 +352,7 @@ export default function VerificationsPage() {
       }));
     } finally {
       setBusyId(null);
+      setConfirmState(undefined);
     }
   }
 
@@ -401,7 +443,7 @@ export default function VerificationsPage() {
           : 'not provided';
       setDocumentNotices((current) => ({
         ...current,
-        [documentId]: `${returnedId} scan ${returnedScan} · moderation ${returnedModeration}`,
+        [documentId]: `${returnedId}: scan ${returnedScan} · moderation ${returnedModeration}`,
       }));
     } catch (reason: unknown) {
       setDetailErrors((current) => ({
@@ -417,473 +459,544 @@ export default function VerificationsPage() {
   }
 
   return (
-    <main style={{ minHeight: '100vh', padding: 32, background: '#F6F4F0', color: '#18181B' }}>
-      <h1 style={{ marginTop: 0 }}>Verifications</h1>
+    <AdminPage
+      title="Identity & Credential Verifications"
+      description="Triage pending identity and clinical credential requests, audit expiring certifications, and register license intake records."
+      actions={
+        <AdminButton disabled={loading} onClick={() => void load()}>
+          {loading ? 'Refreshing...' : 'Refresh'}
+        </AdminButton>
+      }
+    >
+      {error ? <AdminAlert tone="error" message={error} /> : null}
+      {transitionsError ? <AdminAlert tone="error" message={transitionsError} /> : null}
 
-      <section
-        style={{
-          marginBottom: 24,
-          padding: 16,
-          border: '1px solid #D6D3D1',
-          borderRadius: 8,
-          background: 'white',
-        }}
-      >
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>Submit verification</h2>
-        <p style={{ marginTop: 0, color: '#57534E', fontSize: 13 }}>
-          Creates a submitted record for review. Subject id is required. This does not approve.
-        </p>
-        <div style={{ display: 'grid', gap: 10, maxWidth: 520 }}>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Subject type
-            <select
-              value={submitSubjectType}
-              onChange={(event) =>
-                setSubmitSubjectType(event.target.value as AdminVerificationSubjectType)
-              }
-              style={{ padding: 8 }}
+      <AdminTabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'queue', label: 'Review Queue', count: records.length },
+          { id: 'expiring', label: 'Expiring', count: expiring.length },
+          { id: 'intake', label: 'Submit Verification' },
+          { id: 'credentials', label: 'Upload Intents & License Intake' },
+        ]}
+      />
+
+      {tab === 'queue' ? (
+        <>
+          <AdminToolbar>
+            <AdminButton
+              size="sm"
+              tone={queueMode === 'all' ? 'selected' : 'default'}
+              onClick={() => setQueueMode('all')}
             >
-              {subjectTypeOptions.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Subject id
-            <input
-              value={submitSubjectId}
-              onChange={(event) => setSubmitSubjectId(event.target.value)}
-              style={{ padding: 8 }}
-            />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Credential type (optional)
-            <input
-              value={submitCredentialType}
-              onChange={(event) => setSubmitCredentialType(event.target.value)}
-              style={{ padding: 8 }}
-            />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Document ids (comma-separated, optional)
-            <input
-              value={submitDocumentIds}
-              onChange={(event) => setSubmitDocumentIds(event.target.value)}
-              style={{ padding: 8 }}
-            />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Expires at (optional)
-            <input
-              value={submitExpiresAt}
-              onChange={(event) => setSubmitExpiresAt(event.target.value)}
-              style={{ padding: 8 }}
-              placeholder="ISO timestamp"
-            />
-          </label>
-          <button
-            type="button"
-            disabled={submitBusy}
-            onClick={() => void submitIntake()}
-            style={{ justifySelf: 'start', padding: '8px 12px' }}
-          >
-            {submitBusy ? 'Submitting…' : 'Submit for review'}
-          </button>
-        </div>
-        {submitError ? <p style={{ color: '#991B1B' }}>{submitError}</p> : null}
-        {submitNotice ? <p style={{ color: '#166534' }}>{submitNotice}</p> : null}
-        {submittedDetail ? (
-          <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
-            <div>
-              {submittedDetail.id} · {submittedDetail.subjectType} {submittedDetail.subjectId} ·{' '}
-              {submittedDetail.status}
-            </div>
-            <div>
-              Credential {submittedDetail.credentialType ?? 'not provided'} · submitted by{' '}
-              {submittedDetail.submittedBy ?? 'not provided'}
-            </div>
-            <div>Expires {submittedDetail.expiresAt ?? 'not provided'}</div>
-          </div>
-        ) : null}
-      </section>
-
-      <section
-        style={{
-          marginBottom: 24,
-          padding: 16,
-          border: '1px solid #D6D3D1',
-          borderRadius: 8,
-          background: 'white',
-        }}
-      >
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>Credential upload intent</h2>
-        <p style={{ marginTop: 0, color: '#57534E', fontSize: 13 }}>
-          Creates a private upload intent only. The file is not uploaded from this page.
-        </p>
-        <div style={{ display: 'grid', gap: 10, maxWidth: 520 }}>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Subject type
-            <select
-              value={intentSubjectType}
-              onChange={(event) =>
-                setIntentSubjectType(event.target.value as AdminVerificationSubjectType)
-              }
-              style={{ padding: 8 }}
+              All requests
+            </AdminButton>
+            <AdminButton
+              size="sm"
+              tone={queueMode === 'mine' ? 'selected' : 'default'}
+              onClick={() => setQueueMode('mine')}
             >
-              {subjectTypeOptions.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Subject id
-            <input
-              value={intentSubjectId}
-              onChange={(event) => setIntentSubjectId(event.target.value)}
-              style={{ padding: 8 }}
-            />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            SHA-256
-            <input
-              value={intentSha256}
-              onChange={(event) => setIntentSha256(event.target.value)}
-              style={{ padding: 8 }}
-            />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            MIME type
-            <input
-              value={intentMimeType}
-              onChange={(event) => setIntentMimeType(event.target.value)}
-              style={{ padding: 8 }}
-            />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Credential type (optional)
-            <input
-              value={intentCredentialType}
-              onChange={(event) => setIntentCredentialType(event.target.value)}
-              style={{ padding: 8 }}
-            />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Filename (optional)
-            <input
-              value={intentFilename}
-              onChange={(event) => setIntentFilename(event.target.value)}
-              style={{ padding: 8 }}
-            />
-          </label>
-          <button
-            type="button"
-            disabled={intentBusy}
-            onClick={() => void createUploadIntent()}
-            style={{ justifySelf: 'start', padding: '8px 12px' }}
-          >
-            {intentBusy ? 'Creating intent…' : 'Create upload intent'}
-          </button>
-        </div>
-        {intentError ? <p style={{ color: '#991B1B' }}>{intentError}</p> : null}
-        {intentResult ? (
-          <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
-            <div>Intent only. The file was not uploaded.</div>
-            <div>Document {intentResult.document?.id ?? 'not returned'}</div>
-            <div>
-              Object key{' '}
-              {intentResult.document?.objectKey ?? intentResult.upload?.objectKey ?? 'not returned'}
-            </div>
-            <div>
-              Allowed{' '}
-              {intentResult.upload?.allowed === true
-                ? 'yes'
-                : intentResult.upload?.allowed === false
-                  ? 'no'
-                  : 'not returned'}
-            </div>
-            <div>
-              Scan{' '}
-              {intentResult.upload?.scanStatus ??
-                intentResult.document?.scanStatus ??
-                'not returned'}
-            </div>
-            <div>
-              Moderation{' '}
-              {intentResult.upload?.moderationStatus ??
-                intentResult.document?.moderationStatus ??
-                'not returned'}
-            </div>
-            <div>
-              Private{' '}
-              {intentResult.document?.private === true
-                ? 'yes'
-                : intentResult.document?.private === false
-                  ? 'no'
-                  : 'not returned'}
-            </div>
-            <div>Signed URL {intentResult.upload?.signedUrl ? 'returned' : 'not returned'}</div>
-          </div>
-        ) : null}
-      </section>
+              Filed by me
+            </AdminButton>
+          </AdminToolbar>
 
-      <section
-        style={{
-          marginBottom: 24,
-          padding: 16,
-          border: '1px solid #D6D3D1',
-          borderRadius: 8,
-          background: 'white',
-        }}
-      >
-        <h2 style={{ marginTop: 0, fontSize: 18 }}>License review intake</h2>
-        <p style={{ marginTop: 0, color: '#57534E', fontSize: 13 }}>
-          Submits a license or registration for review. It does not approve or mark the record verified.
-        </p>
-        <div style={{ display: 'grid', gap: 10, maxWidth: 520 }}>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Professional id
-            <input value={licenseProfessionalId} onChange={(event) => setLicenseProfessionalId(event.target.value)} style={{ padding: 8 }} />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            License number
-            <input value={licenseNumber} onChange={(event) => setLicenseNumber(event.target.value)} style={{ padding: 8 }} />
-          </label>
-          <button type="button" disabled={reviewBusy} onClick={() => void submitLicenseReview('professional')} style={{ justifySelf: 'start', padding: '8px 12px' }}>
-            Submit professional license
-          </button>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Hospital id
-            <input value={hospitalId} onChange={(event) => setHospitalId(event.target.value)} style={{ padding: 8 }} />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-            Registration number
-            <input value={registrationNumber} onChange={(event) => setRegistrationNumber(event.target.value)} style={{ padding: 8 }} />
-          </label>
-          <button type="button" disabled={reviewBusy} onClick={() => void submitLicenseReview('hospital')} style={{ justifySelf: 'start', padding: '8px 12px' }}>
-            Submit hospital registration
-          </button>
-        </div>
-        {reviewError ? <p style={{ color: '#991B1B' }}>{reviewError}</p> : null}
-        {reviewResult ? (
-          <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
-            <div>Verified {reviewResult.verified === true ? 'yes' : 'no'}</div>
-            <div>Status {reviewResult.status ?? 'not returned'}</div>
-            <div>Id {reviewResult.id ?? 'not returned'}</div>
-            <div>Subject {reviewResult.subjectId ?? 'not returned'}</div>
-          </div>
-        ) : null}
-      </section>
+          {loading && records.length === 0 ? (
+            <AdminState
+              title="Loading verifications"
+              detail={
+                queueMode === 'mine'
+                  ? 'Retrieving verification requests filed under your operator account.'
+                  : 'Retrieving active verification requests and allowed transitions.'
+              }
+            />
+          ) : null}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-        <button
-          type="button"
-          disabled={loading || queueMode === 'all'}
-          onClick={() => setQueueMode('all')}
-          style={{ padding: '8px 12px' }}
-        >
-          Review queue
-        </button>
-        <button
-          type="button"
-          disabled={loading || queueMode === 'mine'}
-          onClick={() => setQueueMode('mine')}
-          style={{ padding: '8px 12px' }}
-        >
-          Filed by me
-        </button>
-      </div>
+          {!loading && !error && records.length === 0 ? (
+            <AdminState
+              title="No verification requests"
+              detail={
+                queueMode === 'mine'
+                  ? 'No verification requests were filed by your account.'
+                  : 'The verification review queue is currently empty.'
+              }
+            />
+          ) : null}
 
-      {loading ? (
-        <p>
-          {queueMode === 'mine'
-            ? 'Loading verifications filed by you.'
-            : 'Loading verification requests.'}
-        </p>
-      ) : null}
-      {error ? <p>{error}</p> : null}
-      {transitionsError ? <p>{transitionsError}</p> : null}
-      {!loading && !error && records.length === 0 ? (
-        <p>
-          {queueMode === 'mine'
-            ? 'No verifications filed by you were returned. Evidence and notes are stripped on this endpoint.'
-            : 'No verification requests.'}
-        </p>
-      ) : null}
-      {queueMode === 'mine' && records.length > 0 ? (
-        <p style={{ color: '#57534E', fontSize: 13 }}>
-          Filed by me. Evidence and notes are stripped by the API.
-        </p>
-      ) : null}
-      <ul>
-        {records.map((record) => {
-          const trust = trustByRecordId[record.id];
-          const detail = detailByRecordId[record.id];
-          const actions = transitionsByStatus[record.status] ?? [];
-          const documentIds = detail?.documentIds ?? [];
-          return (
-            <li key={record.id} style={{ marginBottom: 12 }}>
-              <div>
-                {record.id} · {record.subjectType} {record.subjectId} · {record.status}
-              </div>
-              {actions.map((action) => (
-                <button
-                  key={action}
-                  type="button"
-                  disabled={busyId === record.id}
-                  onClick={() => void decide(record.id, action)}
-                  style={{ marginRight: 8 }}
-                >
-                  {actionLabel[action]}
-                </button>
-              ))}
-              <button
-                type="button"
-                disabled={busyId === record.id}
-                onClick={() => void loadDetail(record)}
-                style={{ marginRight: 8 }}
+          {records.map((record) => {
+            const trust = trustByRecordId[record.id];
+            const detail = detailByRecordId[record.id];
+            const actions = transitionsByStatus[record.status] ?? [];
+            const documentIds = detail?.documentIds ?? [];
+            const isBusy = busyId === record.id;
+
+            return (
+              <AdminPanel
+                key={record.id}
+                title={`${humanizeStatus(record.subjectType)} · ${record.subjectId}`}
+                meta={`Request ID: ${record.id}`}
+                actions={<StatusBadge status={record.status} />}
               >
-                Load detail
-              </button>
-              <button
-                type="button"
-                disabled={busyId === record.id || !record.subjectId}
-                onClick={() => void loadTrust(record)}
-                style={{ marginRight: 8 }}
-              >
-                Load trust
-              </button>
-              {rowErrors[record.id] ? <p>{rowErrors[record.id]}</p> : null}
-              {detailErrors[record.id] ? <p>{detailErrors[record.id]}</p> : null}
-              {trustErrors[record.id] ? <p>{trustErrors[record.id]}</p> : null}
-              {detail ? (
-                <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
-                  <div>
-                    Credential {detail.credentialType ?? 'not provided'} · submitted by{' '}
-                    {detail.submittedBy ?? 'not provided'}
-                  </div>
-                  <div>
-                    Expires {detail.expiresAt ?? 'not provided'} · updated{' '}
-                    {detail.updatedAt ?? 'not provided'}
-                  </div>
-                  <div>
-                    Notes{' '}
-                    {!detail.notes || detail.notes.length === 0
-                      ? 'none returned'
-                      : detail.notes.join(' · ')}
-                  </div>
-                  <div>
-                    Evidence{' '}
-                    {detail.evidence && Object.keys(detail.evidence).length > 0
-                      ? JSON.stringify(detail.evidence)
-                      : 'none returned'}
-                  </div>
-                  <div>
-                    Documents{' '}
-                    {documentIds.length === 0 ? 'none returned' : documentIds.join(', ')}
-                  </div>
-                  {documentIds.map((documentId) => {
-                    const form = documentForms[documentId] ?? {
-                      scanStatus: '',
-                      moderationStatus: '',
-                    };
+                <div className="ln-toolbar">
+                  {actions.map((action) => {
+                    const isDestructive = DESTRUCTIVE_ACTIONS.has(action);
                     return (
-                      <div key={documentId} style={{ marginTop: 8 }}>
-                        <div>Document {documentId}</div>
-                        <input
-                          value={form.scanStatus}
-                          placeholder="scan status"
-                          onChange={(event) =>
-                            setDocumentForms((current) => ({
-                              ...current,
-                              [documentId]: {
-                                ...form,
-                                scanStatus: event.target.value,
-                              },
-                            }))
+                      <AdminButton
+                        key={action}
+                        size="sm"
+                        variant={action === 'approve' ? 'primary' : isDestructive ? 'danger' : 'default'}
+                        disabled={isBusy}
+                        onClick={() => {
+                          if (isDestructive) {
+                            setConfirmState({
+                              id: record.id,
+                              label: `${record.subjectType} ${record.subjectId}`,
+                              action,
+                            });
+                          } else {
+                            void decide(record.id, action);
                           }
-                          style={{ marginRight: 8 }}
-                        />
-                        <input
-                          value={form.moderationStatus}
-                          placeholder="moderation status"
-                          onChange={(event) =>
-                            setDocumentForms((current) => ({
-                              ...current,
-                              [documentId]: {
-                                ...form,
-                                moderationStatus: event.target.value,
-                              },
-                            }))
-                          }
-                          style={{ marginRight: 8 }}
-                        />
-                        <button
-                          type="button"
-                          disabled={busyId === record.id}
-                          onClick={() => void saveDocumentStatus(record.id, documentId)}
-                        >
-                          Update document status
-                        </button>
-                        {documentNotices[documentId] ? (
-                          <p>{documentNotices[documentId]}</p>
-                        ) : null}
-                      </div>
+                        }}
+                      >
+                        {actionLabel[action]}
+                      </AdminButton>
                     );
                   })}
+                  <AdminButton size="sm" disabled={isBusy} onClick={() => void loadDetail(record)}>
+                    Load detail
+                  </AdminButton>
+                  <AdminButton
+                    size="sm"
+                    disabled={isBusy || !record.subjectId}
+                    onClick={() => void loadTrust(record)}
+                  >
+                    Load trust
+                  </AdminButton>
                 </div>
-              ) : null}
-              {trust ? (
-                <div style={{ marginTop: 8, fontSize: 13, color: '#3F3F46' }}>
-                  <div>
-                    Trust state {trust.verificationState} · directory{' '}
-                    {String(trust.directoryEligible)} · consultation{' '}
-                    {String(trust.consultationEligible)}
-                  </div>
-                  <div>
-                    Last verified {trust.lastVerifiedAt ?? 'not provided'} · until{' '}
-                    {trust.verifiedUntil ?? 'not provided'}
-                  </div>
-                  <div>
-                    Badges{' '}
-                    {trust.trustBadges.length === 0
-                      ? 'none returned'
-                      : trust.trustBadges
-                          .map((badge) => {
-                            if (badge && typeof badge === 'object' && 'code' in badge) {
-                              return String((badge as { code?: unknown }).code ?? 'badge');
-                            }
-                            return 'badge';
-                          })
-                          .join(', ')}
-                  </div>
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
 
-      {queueMode === 'all' ? (
-        <section style={{ marginTop: 32 }}>
-          <h2>Expiring</h2>
-          {expiringError ? <p>{expiringError}</p> : null}
-          {!loading && !expiringError && expiring.length === 0 ? (
-            <p>No expiring verifications.</p>
-          ) : null}
-          <ul>
-            {expiring.map((record) => (
-              <li key={`expiring-${record.id}`} style={{ marginBottom: 8 }}>
-                {record.id} · {record.subjectType} {record.subjectId} · {record.status}
-              </li>
-            ))}
-          </ul>
-        </section>
+                {rowNotices[record.id] ? <AdminAlert tone="success" message={rowNotices[record.id]} /> : null}
+                {rowErrors[record.id] ? <AdminAlert tone="error" message={rowErrors[record.id]} /> : null}
+                {detailErrors[record.id] ? <AdminAlert tone="error" message={detailErrors[record.id]} /> : null}
+                {trustErrors[record.id] ? <AdminAlert tone="error" message={trustErrors[record.id]} /> : null}
+
+                {detail ? (
+                  <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--ln-border)' }}>
+                    <AdminFacts
+                      items={[
+                        { label: 'Credential type', value: textOrMissing(detail.credentialType) },
+                        { label: 'Submitted by', value: textOrMissing(detail.submittedBy), mono: true },
+                        { label: 'Expires', value: formatWhen(detail.expiresAt) },
+                        { label: 'Updated', value: formatWhen(detail.updatedAt) },
+                        {
+                          label: 'Notes',
+                          value: detail.notes?.length ? detail.notes.join(' · ') : 'None returned',
+                        },
+                        {
+                          label: 'Evidence',
+                          value:
+                            detail.evidence && Object.keys(detail.evidence).length > 0
+                              ? JSON.stringify(detail.evidence)
+                              : 'None returned',
+                          mono: true,
+                        },
+                      ]}
+                    />
+
+                    {documentIds.length > 0 ? (
+                      <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
+                        {documentIds.map((documentId) => {
+                          const form = documentForms[documentId] ?? {
+                            scanStatus: '',
+                            moderationStatus: '',
+                          };
+                          return (
+                            <div
+                              key={documentId}
+                              style={{
+                                padding: 12,
+                                border: '1px solid var(--ln-border)',
+                                borderRadius: 8,
+                                background: '#FAFBF9',
+                              }}
+                            >
+                              <div style={{ marginBottom: 8, fontWeight: 700, fontSize: 12 }}>
+                                Document <CopyableId value={documentId} />
+                              </div>
+                              <div className="ln-form-grid">
+                                <AdminField label="Scan status">
+                                  <input
+                                    className="ln-input"
+                                    value={form.scanStatus}
+                                    placeholder="e.g. clean, infected, pending"
+                                    onChange={(event) =>
+                                      setDocumentForms((current) => ({
+                                        ...current,
+                                        [documentId]: { ...form, scanStatus: event.target.value },
+                                      }))
+                                    }
+                                  />
+                                </AdminField>
+                                <AdminField label="Moderation status">
+                                  <input
+                                    className="ln-input"
+                                    value={form.moderationStatus}
+                                    placeholder="e.g. approved, flagged"
+                                    onChange={(event) =>
+                                      setDocumentForms((current) => ({
+                                        ...current,
+                                        [documentId]: { ...form, moderationStatus: event.target.value },
+                                      }))
+                                    }
+                                  />
+                                </AdminField>
+                                <div>
+                                  <AdminButton
+                                    size="sm"
+                                    disabled={isBusy}
+                                    onClick={() => void saveDocumentStatus(record.id, documentId)}
+                                  >
+                                    Update document status
+                                  </AdminButton>
+                                </div>
+                              </div>
+                              {documentNotices[documentId] ? (
+                                <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--ln-ok-ink)', fontWeight: 600 }}>
+                                  {documentNotices[documentId]}
+                                </p>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {trust ? (
+                  <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--ln-border)' }}>
+                    <AdminFacts
+                      items={[
+                        { label: 'Trust state', value: humanizeStatus(trust.verificationState) },
+                        { label: 'Directory eligible', value: trust.directoryEligible ? 'Yes' : 'No' },
+                        { label: 'Consultation eligible', value: trust.consultationEligible ? 'Yes' : 'No' },
+                        { label: 'Last verified', value: formatWhen(trust.lastVerifiedAt) },
+                        { label: 'Verified until', value: formatWhen(trust.verifiedUntil) },
+                        {
+                          label: 'Trust badges',
+                          value:
+                            trust.trustBadges.length === 0
+                              ? 'None'
+                              : trust.trustBadges
+                                  .map((badge) =>
+                                    badge && typeof badge === 'object' && 'code' in badge
+                                      ? String((badge as { code?: unknown }).code ?? 'badge')
+                                      : 'badge',
+                                  )
+                                  .join(', '),
+                        },
+                      ]}
+                    />
+                  </div>
+                ) : null}
+              </AdminPanel>
+            );
+          })}
+        </>
       ) : null}
-    </main>
+
+      {tab === 'expiring' ? (
+        <>
+          {expiringError ? <AdminAlert tone="error" message={expiringError} /> : null}
+          {!loading && !expiringError && expiring.length === 0 ? (
+            <AdminState
+              title="No expiring verifications"
+              detail="No approved credentials are currently approaching expiration."
+            />
+          ) : null}
+          {expiring.length > 0 ? (
+            <div className="ln-table-wrap">
+              <table className="ln-table">
+                <thead>
+                  <tr>
+                    <th>Request ID</th>
+                    <th>Subject Type</th>
+                    <th>Subject ID</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {expiring.map((record) => (
+                    <tr key={`expiring-${record.id}`}>
+                      <td>
+                        <CopyableId value={record.id} />
+                      </td>
+                      <td>{humanizeStatus(record.subjectType)}</td>
+                      <td className="ln-mono">{record.subjectId}</td>
+                      <td>
+                        <StatusBadge status={record.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      {tab === 'intake' ? (
+        <AdminPanel
+          title="Submit verification for review"
+          meta="Creates a submitted verification record for manual review. This does not auto-approve."
+        >
+          {submitError ? <AdminAlert tone="error" message={submitError} /> : null}
+          {submitNotice ? <AdminAlert tone="success" message={submitNotice} /> : null}
+
+          <div className="ln-form-grid">
+            <AdminField label="Subject type">
+              <select
+                className="ln-input"
+                value={submitSubjectType}
+                onChange={(event) =>
+                  setSubmitSubjectType(event.target.value as AdminVerificationSubjectType)
+                }
+              >
+                {subjectTypeOptions.map((type) => (
+                  <option key={type} value={type}>
+                    {humanizeStatus(type)}
+                  </option>
+                ))}
+              </select>
+            </AdminField>
+            <AdminField label="Subject ID">
+              <input
+                className="ln-input ln-mono"
+                value={submitSubjectId}
+                onChange={(event) => setSubmitSubjectId(event.target.value)}
+                placeholder="Required real subject ID"
+              />
+            </AdminField>
+            <AdminField label="Credential type (optional)">
+              <input
+                className="ln-input"
+                value={submitCredentialType}
+                onChange={(event) => setSubmitCredentialType(event.target.value)}
+                placeholder="e.g. medical_license"
+              />
+            </AdminField>
+            <AdminField label="Document IDs (comma-separated)">
+              <input
+                className="ln-input ln-mono"
+                value={submitDocumentIds}
+                onChange={(event) => setSubmitDocumentIds(event.target.value)}
+                placeholder="doc-1, doc-2"
+              />
+            </AdminField>
+            <AdminField label="Expires at (ISO timestamp)">
+              <input
+                className="ln-input ln-mono"
+                value={submitExpiresAt}
+                onChange={(event) => setSubmitExpiresAt(event.target.value)}
+                placeholder="2027-12-31T00:00:00Z"
+              />
+            </AdminField>
+            <div>
+              <AdminButton variant="primary" disabled={submitBusy} onClick={() => void submitIntake()}>
+                {submitBusy ? 'Submitting...' : 'Submit for review'}
+              </AdminButton>
+            </div>
+          </div>
+
+          {submittedDetail ? (
+            <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--ln-border)' }}>
+              <AdminFacts
+                items={[
+                  { label: 'Verification ID', value: submittedDetail.id, mono: true },
+                  { label: 'Subject', value: `${submittedDetail.subjectType} · ${submittedDetail.subjectId}`, mono: true },
+                  { label: 'Status', value: humanizeStatus(submittedDetail.status) },
+                  { label: 'Credential', value: textOrMissing(submittedDetail.credentialType) },
+                  { label: 'Submitted by', value: textOrMissing(submittedDetail.submittedBy), mono: true },
+                  { label: 'Expires', value: formatWhen(submittedDetail.expiresAt) },
+                ]}
+              />
+            </div>
+          ) : null}
+        </AdminPanel>
+      ) : null}
+
+      {tab === 'credentials' ? (
+        <>
+          <AdminPanel
+            title="Create credential upload intent"
+            meta="Issues a private upload intent record. Files are uploaded separately by the client."
+          >
+            {intentError ? <AdminAlert tone="error" message={intentError} /> : null}
+            <div className="ln-form-grid">
+              <AdminField label="Subject type">
+                <select
+                  className="ln-input"
+                  value={intentSubjectType}
+                  onChange={(event) =>
+                    setIntentSubjectType(event.target.value as AdminVerificationSubjectType)
+                  }
+                >
+                  {subjectTypeOptions.map((type) => (
+                    <option key={type} value={type}>
+                      {humanizeStatus(type)}
+                    </option>
+                  ))}
+                </select>
+              </AdminField>
+              <AdminField label="Subject ID">
+                <input
+                  className="ln-input ln-mono"
+                  value={intentSubjectId}
+                  onChange={(event) => setIntentSubjectId(event.target.value)}
+                />
+              </AdminField>
+              <AdminField label="SHA-256 hash">
+                <input
+                  className="ln-input ln-mono"
+                  value={intentSha256}
+                  onChange={(event) => setIntentSha256(event.target.value)}
+                />
+              </AdminField>
+              <AdminField label="MIME type">
+                <input
+                  className="ln-input ln-mono"
+                  value={intentMimeType}
+                  onChange={(event) => setIntentMimeType(event.target.value)}
+                  placeholder="application/pdf"
+                />
+              </AdminField>
+              <AdminField label="Credential type (optional)">
+                <input
+                  className="ln-input"
+                  value={intentCredentialType}
+                  onChange={(event) => setIntentCredentialType(event.target.value)}
+                />
+              </AdminField>
+              <AdminField label="Filename (optional)">
+                <input
+                  className="ln-input"
+                  value={intentFilename}
+                  onChange={(event) => setIntentFilename(event.target.value)}
+                />
+              </AdminField>
+              <div>
+                <AdminButton variant="primary" disabled={intentBusy} onClick={() => void createUploadIntent()}>
+                  {intentBusy ? 'Creating...' : 'Create upload intent'}
+                </AdminButton>
+              </div>
+            </div>
+            {intentResult ? (
+              <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--ln-border)' }}>
+                <AdminAlert
+                  tone="info"
+                  message="Upload intent created. The credential file itself has not been uploaded from this console."
+                />
+                <AdminFacts
+                  items={[
+                    { label: 'Document ID', value: textOrMissing(intentResult.document?.id), mono: true },
+                    { label: 'Object key', value: textOrMissing(intentResult.upload?.objectKey), mono: true },
+                    { label: 'Scan status', value: textOrMissing(intentResult.upload?.scanStatus) },
+                    { label: 'Moderation status', value: textOrMissing(intentResult.upload?.moderationStatus) },
+                  ]}
+                />
+              </div>
+            ) : null}
+          </AdminPanel>
+
+          <AdminPanel
+            title="License & hospital registration review intake"
+            meta="Files a pending manual review record for a professional license or hospital registration number."
+          >
+            {reviewError ? <AdminAlert tone="error" message={reviewError} /> : null}
+            <div className="ln-form-grid">
+              <AdminField label="Professional ID">
+                <input
+                  className="ln-input ln-mono"
+                  value={licenseProfessionalId}
+                  onChange={(event) => setLicenseProfessionalId(event.target.value)}
+                />
+              </AdminField>
+              <AdminField label="License number">
+                <input
+                  className="ln-input ln-mono"
+                  value={licenseNumber}
+                  onChange={(event) => setLicenseNumber(event.target.value)}
+                />
+              </AdminField>
+              <div>
+                <AdminButton
+                  disabled={reviewBusy}
+                  onClick={() => void submitLicenseReview('professional')}
+                >
+                  Submit professional license
+                </AdminButton>
+              </div>
+            </div>
+
+            <div className="ln-form-grid" style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--ln-border)' }}>
+              <AdminField label="Hospital ID">
+                <input
+                  className="ln-input ln-mono"
+                  value={hospitalId}
+                  onChange={(event) => setHospitalId(event.target.value)}
+                />
+              </AdminField>
+              <AdminField label="Registration number">
+                <input
+                  className="ln-input ln-mono"
+                  value={registrationNumber}
+                  onChange={(event) => setRegistrationNumber(event.target.value)}
+                />
+              </AdminField>
+              <div>
+                <AdminButton
+                  disabled={reviewBusy}
+                  onClick={() => void submitLicenseReview('hospital')}
+                >
+                  Submit hospital registration
+                </AdminButton>
+              </div>
+            </div>
+
+            {reviewResult ? (
+              <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--ln-border)' }}>
+                <AdminFacts
+                  items={[
+                    { label: 'Record ID', value: textOrMissing(reviewResult.id), mono: true },
+                    { label: 'Subject ID', value: textOrMissing(reviewResult.subjectId), mono: true },
+                    { label: 'Status', value: humanizeStatus(reviewResult.status) },
+                    { label: 'Verified', value: reviewResult.verified ? 'Yes' : 'No (pending manual review)' },
+                  ]}
+                />
+              </div>
+            ) : null}
+          </AdminPanel>
+        </>
+      ) : null}
+
+      <AdminConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState ? `${actionLabel[confirmState.action]} verification?` : ''}
+        detail={
+          confirmState
+            ? `This will mark ${confirmState.label} as ${confirmState.action} and update subject trust eligibility.`
+            : ''
+        }
+        confirmLabel={confirmState ? actionLabel[confirmState.action] : 'Confirm'}
+        destructive
+        busy={Boolean(busyId)}
+        onCancel={() => setConfirmState(undefined)}
+        onConfirm={() => {
+          if (confirmState) {
+            void decide(confirmState.id, confirmState.action);
+          }
+        }}
+      />
+    </AdminPage>
   );
 }
 
