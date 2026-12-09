@@ -79,3 +79,6 @@ Do not mark an item tested until the named test has been run. Do not drop partia
 | LN-247 | Health Vault creates | P2 | merged | saveReel / saveAiExplanation / addReportMetadata / addMilestone were unused. | Merged in PR 87. Metadata-only create forms refresh from the API. |
 | LN-248 | Notification delivered | P2 | merged | `markDelivered` was unused on notification open. | Merged in PR 87. Open marks delivered then read. |
 | LN-249 | Report interpretation get | P2 | merged | `fetchReportInterpretation` was unused; screen only created. | Merged in PR 87. `interpretationId` query loads GET by id. |
+| LN-250 | Escrow quote preview | P2 | merged | Admin `protectedTransactions.quote` was unused. | Merged in PR 89. Protected transactions shows a dry-run quote preview only. |
+| LN-251 | Verification submit intake | P1 | merged | Admin `verification.submit` was unused. | Merged in PR 89. Verifications intake requires subject id and reloads via get. |
+| LN-252 | Verification mine | P2 | merged | Admin `verification.mine` was unused. | Merged in PR 89. Filed by me lists returned rows with stripped evidence/notes. |
