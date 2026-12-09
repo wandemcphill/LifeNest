@@ -57,11 +57,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('recovery-save')),
-      400,
-    );
-    await tester.tap(find.byKey(const ValueKey('recovery-save')));
+    final save = find.byKey(const ValueKey('recovery-save'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
     await tester.pumpAndSettle();
     expect(find.text('Enter both recovery questions and answers.'), findsOneWidget);
     expect(auth.calls, 0);
@@ -82,7 +81,9 @@ void main() {
       find.byKey(const ValueKey('recovery-answer-2')),
       'maple',
     );
-    await tester.tap(find.byKey(const ValueKey('recovery-save')));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const ValueKey('security-pin-field')), '2468');
