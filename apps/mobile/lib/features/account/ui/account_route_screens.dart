@@ -6,6 +6,7 @@ import '../../../core/providers/lifenest_providers.dart';
 import '../../../core/widgets/lifenest_primitives.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/data/auth_session_controller.dart';
+import '../../auth/ui/security_pin_prompt.dart';
 import '../../wallet/data/wallet_repository.dart';
 
 class PayoutOverviewScreen extends StatefulWidget {
@@ -330,6 +331,7 @@ class AccountSettingsScreen extends StatelessWidget {
     this.accountId,
     this.notificationUserId,
     this.providers,
+    this.authRepository,
     this.sessionController,
     this.startSignedIn = false,
   });
@@ -337,6 +339,7 @@ class AccountSettingsScreen extends StatelessWidget {
   final String? accountId;
   final String? notificationUserId;
   final LifeNestProviders? providers;
+  final LifeNestAuthRepository? authRepository;
   final LifeNestAuthSessionController? sessionController;
   final bool startSignedIn;
 
@@ -463,12 +466,14 @@ class AccountSettingsScreen extends StatelessWidget {
             ],
           ),
         ),
-        if (providers != null && (accountId?.trim().isNotEmpty ?? false)) ...[
+        if ((authRepository != null || providers != null) &&
+            (accountId?.trim().isNotEmpty ?? false)) ...[
           const SizedBox(height: 16),
           LifeNestSection(
             title: 'Devices and sessions',
             child: _AccountSecurityPanel(
-              repository: providers!.read(providers!.authRepository),
+              repository:
+                  authRepository ?? providers!.read(providers!.authRepository),
               userId: accountId!.trim(),
             ),
           ),
@@ -501,6 +506,77 @@ class _AccountSecurityPanel extends StatefulWidget {
 
 class _AccountSecurityPanelState extends State<_AccountSecurityPanel> {
   late Future<_SecurityBoard> _board = _load();
+  final _questionOne = TextEditingController();
+  final _answerOne = TextEditingController();
+  final _questionTwo = TextEditingController();
+  final _answerTwo = TextEditingController();
+  bool _savingRecovery = false;
+  String? _recoveryMessage;
+
+  @override
+  void dispose() {
+    _questionOne.dispose();
+    _answerOne.dispose();
+    _questionTwo.dispose();
+    _answerTwo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveRecovery() async {
+    final firstQuestion = _questionOne.text.trim();
+    final firstAnswer = _answerOne.text.trim();
+    final secondQuestion = _questionTwo.text.trim();
+    final secondAnswer = _answerTwo.text.trim();
+    if (firstQuestion.isEmpty ||
+        firstAnswer.isEmpty ||
+        secondQuestion.isEmpty ||
+        secondAnswer.isEmpty) {
+      setState(
+        () => _recoveryMessage = 'Enter both recovery questions and answers.',
+      );
+      return;
+    }
+    final pin = await askSecurityPin(
+      context,
+      purpose: 'Enter your 4-digit security PIN to replace recovery questions.',
+    );
+    if (!mounted || pin == null) {
+      return;
+    }
+    setState(() {
+      _savingRecovery = true;
+      _recoveryMessage = null;
+    });
+    try {
+      final count = await widget.repository.updateRecoveryCredentials(
+        pin: pin,
+        recoveryQuestions: [
+          LifeNestRecoveryQuestionSetup(
+            question: firstQuestion,
+            answer: firstAnswer,
+          ),
+          LifeNestRecoveryQuestionSetup(
+            question: secondQuestion,
+            answer: secondAnswer,
+          ),
+        ],
+      );
+      if (!mounted) return;
+      _answerOne.clear();
+      _answerTwo.clear();
+      setState(() {
+        _recoveryMessage =
+            'Saved $count recovery questions. Answers are not shown.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _recoveryMessage = 'Recovery questions were not saved. $error',
+      );
+    } finally {
+      if (mounted) setState(() => _savingRecovery = false);
+    }
+  }
 
   Future<_SecurityBoard> _load() async {
     try {
@@ -550,58 +626,116 @@ class _AccountSecurityPanelState extends State<_AccountSecurityPanel> {
     }
   }
 
+  Widget _recoveryForm() {
+    return Material(
+      color: Colors.transparent,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 16),
+          const Text(
+            'Saving replaces every stored recovery question. Answers are not shown after they are saved.',
+          ),
+          TextField(
+            key: const ValueKey('recovery-question-1'),
+            controller: _questionOne,
+            decoration: const InputDecoration(labelText: 'Recovery question 1'),
+          ),
+          TextField(
+            key: const ValueKey('recovery-answer-1'),
+            controller: _answerOne,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Recovery answer 1'),
+          ),
+          TextField(
+            key: const ValueKey('recovery-question-2'),
+            controller: _questionTwo,
+            decoration: const InputDecoration(labelText: 'Recovery question 2'),
+          ),
+          TextField(
+            key: const ValueKey('recovery-answer-2'),
+            controller: _answerTwo,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Recovery answer 2'),
+          ),
+          const SizedBox(height: 8),
+          LifeNestButton(
+            key: const ValueKey('recovery-save'),
+            label: _savingRecovery
+                ? 'Saving recovery...'
+                : 'Replace recovery questions',
+            tone: LifeNestButtonTone.quiet,
+            onPressed: _savingRecovery ? null : _saveRecovery,
+          ),
+          if (_recoveryMessage != null)
+            LifeNestStatusMessage(title: 'Recovery', body: _recoveryMessage!),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<_SecurityBoard>(
-      future: _board,
-      builder: (context, snapshot) {
-        final board = snapshot.data;
-        if (board == null) {
-          return const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: LinearProgressIndicator(),
-          );
-        }
-        if (board.error != null) {
-          return LifeNestStatusMessage(title: 'Security', body: board.error!);
-        }
-        return Column(
-          children: [
-            for (final device in board.devices)
-              LifeNestRecordCard(
-                title: device.os?.trim().isNotEmpty == true ? device.os! : 'Trusted device',
-                detail: device.revokedAt == null ? device.trustState : 'Revoked',
-                onTap: device.revokedAt == null && device.id.isNotEmpty
-                    ? () => _revokeDevice(device.id)
-                    : null,
-              ),
-            if (board.devices.isEmpty)
-              const LifeNestRecordCard(
-                title: 'Trusted devices',
-                detail: 'No trusted devices were returned.',
-              ),
-            for (final session in board.sessions)
-              LifeNestRecordCard(
-                title: session.deviceId?.trim().isNotEmpty == true
-                    ? session.deviceId!
-                    : session.id,
-                detail: session.active ? 'Active session' : 'Inactive session',
-              ),
-            if (board.sessions.isEmpty)
-              const LifeNestRecordCard(
-                title: 'Sessions',
-                detail: 'No sessions were returned.',
-              ),
-            const SizedBox(height: 8),
-            LifeNestButton(
-              key: const ValueKey('revoke-sessions'),
-              label: 'Revoke sessions',
-              tone: LifeNestButtonTone.quiet,
-              onPressed: _revokeSessions,
-            ),
-          ],
-        );
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FutureBuilder<_SecurityBoard>(
+          future: _board,
+          builder: (context, snapshot) {
+            final board = snapshot.data;
+            if (board == null) {
+              return const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: LinearProgressIndicator(),
+              );
+            }
+            if (board.error != null) {
+              return LifeNestStatusMessage(title: 'Security', body: board.error!);
+            }
+            return Column(
+              children: [
+                for (final device in board.devices)
+                  LifeNestRecordCard(
+                    title: device.os?.trim().isNotEmpty == true
+                        ? device.os!
+                        : 'Trusted device',
+                    detail: device.revokedAt == null
+                        ? device.trustState
+                        : 'Revoked',
+                    onTap: device.revokedAt == null && device.id.isNotEmpty
+                        ? () => _revokeDevice(device.id)
+                        : null,
+                  ),
+                if (board.devices.isEmpty)
+                  const LifeNestRecordCard(
+                    title: 'Trusted devices',
+                    detail: 'No trusted devices were returned.',
+                  ),
+                for (final session in board.sessions)
+                  LifeNestRecordCard(
+                    title: session.deviceId?.trim().isNotEmpty == true
+                        ? session.deviceId!
+                        : session.id,
+                    detail: session.active ? 'Active session' : 'Inactive session',
+                  ),
+                if (board.sessions.isEmpty)
+                  const LifeNestRecordCard(
+                    title: 'Sessions',
+                    detail: 'No sessions were returned.',
+                  ),
+                const SizedBox(height: 8),
+                LifeNestButton(
+                  key: const ValueKey('revoke-sessions'),
+                  label: 'Revoke sessions',
+                  tone: LifeNestButtonTone.quiet,
+                  onPressed: _revokeSessions,
+                ),
+              ],
+            );
+          },
+        ),
+        _recoveryForm(),
+      ],
     );
   }
 }

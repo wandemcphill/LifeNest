@@ -786,7 +786,7 @@ export function createAdminVerificationApi(client = defaultAdminApiClient) {
 
     verifyProfessionalLicense(input: ProfessionalLicenseVerificationDto) {
       return client.request<
-        AdminVerificationRecordDto & { readonly verified: true },
+        { readonly verified: boolean; readonly id?: string; readonly status?: string; readonly subjectId?: string },
         ProfessionalLicenseVerificationDto
       >(API_ENDPOINTS.verification.professionalLicense, {
         method: 'POST',
@@ -796,7 +796,7 @@ export function createAdminVerificationApi(client = defaultAdminApiClient) {
 
     verifyHospitalRegistration(input: HospitalRegistrationVerificationDto) {
       return client.request<
-        AdminVerificationRecordDto & { readonly verified: true },
+        { readonly verified: boolean; readonly id?: string; readonly status?: string; readonly subjectId?: string },
         HospitalRegistrationVerificationDto
       >(API_ENDPOINTS.verification.hospitalRegistration, {
         method: 'POST',

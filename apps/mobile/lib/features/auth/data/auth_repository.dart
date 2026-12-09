@@ -1,6 +1,7 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_json.dart';
 import '../../../core/network/lifenest_api_contracts.dart';
+import '../../../core/network/security_pin_header.dart';
 
 class LifeNestAuthRepository {
   LifeNestAuthRepository(this.client);
@@ -133,19 +134,20 @@ class LifeNestAuthRepository {
     await client.post(LifeNestApiEndpoints.authRevokeUserSessions(userId));
   }
 
-  Future<void> updateRecoveryCredentials({
+  Future<int> updateRecoveryCredentials({
     required List<LifeNestRecoveryQuestionSetup> recoveryQuestions,
     required String pin,
   }) async {
-    await client.post(
+    final response = await client.post(
       LifeNestApiEndpoints.authRecoveryCredentials,
+      headers: securityPinHeaders(pin),
       body: {
-        'securityPin': pin,
         'recoveryQuestions': recoveryQuestions
             .map((question) => question.toJson())
             .toList(),
       },
     );
+    return ApiJson.intValue(ApiJson.map(response.body)['questionCount']);
   }
 }
 

@@ -170,14 +170,20 @@ export class VerificationController {
 
   @Roles('admin', 'moderator')
   @Post('professionals/license')
-  verifyProfessionalLicense(@Body() body: any) {
-    return this.verification.verifyProfessionalLicense(body);
+  verifyProfessionalLicense(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    return this.verification.verifyProfessionalLicense({
+      ...body,
+      submittedBy: currentUser?.id,
+    });
   }
 
   @Roles('admin', 'moderator')
   @Post('hospitals/registration')
-  verifyHospital(@Body() body: any) {
-    return this.verification.verifyHospital(body);
+  verifyHospital(@Body() body: any, @CurrentUser() currentUser?: RequestUser) {
+    return this.verification.verifyHospital({
+      ...body,
+      submittedBy: currentUser?.id,
+    });
   }
 
   private toSubmitterVerification(record: VerificationRecord) {
