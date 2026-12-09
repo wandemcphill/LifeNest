@@ -1087,6 +1087,7 @@ export interface LabApprovalRecord {
   tests?: readonly string[];
   verificationStatus?: string;
   status?: string;
+  createdAt?: string;
   updatedAt?: string;
 }
 
@@ -1095,14 +1096,36 @@ export type LabReviewAction = 'review' | 'approve' | 'reject' | 'suspend';
 export interface PharmacyVerificationRecord {
   id: string;
   pharmacyId?: string;
+  submittedBy?: string;
   status?: string;
   verificationStatus?: string;
+  premisesLicense?: string;
+  superintendentPharmacistLicense?: string;
+  nafdacRegistrationNumbers?: readonly string[];
   jurisdiction?: string;
+  fulfillmentStatus?: string;
+  appealState?: string;
+  approvedAt?: string;
+  expiresAt?: string;
+  suspendedAt?: string;
+  suspensionReason?: string;
+  revokedAt?: string;
+  revocationReason?: string;
+  invalidatedAt?: string;
+  reviewHistory?: readonly { status?: string }[];
   discoveryEligible?: boolean;
+  createdAt?: string;
   updatedAt?: string;
 }
 
-export type PharmacyReviewAction = 'review' | 'approve' | 'reject' | 'suspend' | 'revoke' | 'expire';
+export type PharmacyReviewAction =
+  | 'review'
+  | 'approve'
+  | 'reject'
+  | 'suspend'
+  | 'revoke'
+  | 'expire'
+  | 'resubmit';
 
 export function createAdminLaboratoriesApi(client = defaultAdminApiClient) {
   return {
@@ -1132,6 +1155,15 @@ export function createAdminLaboratoriesApi(client = defaultAdminApiClient) {
       return client.request<LabApprovalRecord>(pathWithParams(API_ENDPOINTS.medical.laboratorySuspend, { id }), {
         method: 'POST',
       });
+    },
+    get(id: string) {
+      return client.request<LabApprovalRecord | undefined>(
+        pathWithParams(API_ENDPOINTS.medical.laboratory, { id }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
     },
   } as const;
 }
@@ -1180,6 +1212,24 @@ export function createAdminPharmaciesApi(client = defaultAdminApiClient) {
         method: 'POST',
         body: {},
       });
+    },
+    resubmit(id: string) {
+      return client.request<PharmacyVerificationRecord>(
+        pathWithParams(API_ENDPOINTS.medical.pharmacyResubmit, { id }),
+        {
+          method: 'POST',
+          body: {},
+        },
+      );
+    },
+    get(id: string) {
+      return client.request<PharmacyVerificationRecord | undefined>(
+        pathWithParams(API_ENDPOINTS.medical.pharmacyVerification, { id }),
+        {
+          method: 'GET',
+          retry: true,
+        },
+      );
     },
   } as const;
 }
