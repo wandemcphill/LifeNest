@@ -1,7 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, Param, Post, Query } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../../common/auth/current-user.decorator';
 import { canManageSecurity } from '../../common/auth/roles';
-import { Roles } from '../../common/decorators/roles.decorator';
 import { NotificationService, NotificationState, NotificationStatus } from './notification.service';
 
 @Controller('notifications')
@@ -57,8 +56,9 @@ export class NotificationsController {
   }
 
   @Post(':id/delivered')
-  @Roles('admin', 'moderator')
-  async markDelivered(@Param('id') id: string) {
+  async markDelivered(@Param('id') id: string, @CurrentUser() currentUser?: RequestUser) {
+    const notification = await this.notifications.getNotification(id);
+    this.assertUserScope(notification.userId, currentUser);
     return this.notifications.markDelivered(id);
   }
 
@@ -82,9 +82,15 @@ export class NotificationsController {
   }
 
   @Post(':id/failed')
-  @Roles('admin', 'moderator')
-  async markFailed(@Param('id') id: string, @Body('failureReason') failureReason?: string) {
-    return this.notifications.markFailed(id, failureReason);
+  async markFailed(
+    @Param('id') id: string,
+    @Body('failureReason') failureReason?: string,
+    @CurrentUser() currentUser?: RequestUser,
+  ) {
+    const notification = await this.notifications.getNotification(id);
+    this.assertUserScope(notification.userId, currentUser);
+    const reason = typeof failureReason === 'string' ? failureReason.trim().slice(0, 180) : '';
+    return this.notifications.markFailed(id, reason || undefined);
   }
 
   private writeUserId(requestedUserId: unknown, currentUser?: RequestUser) {
