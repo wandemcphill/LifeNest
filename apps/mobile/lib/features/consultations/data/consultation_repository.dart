@@ -1,6 +1,7 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_json.dart';
 import '../../../core/network/lifenest_api_contracts.dart';
+import '../../../core/network/security_pin_header.dart';
 import 'care_record_source.dart';
 
 /// Member consultation reads and booking.
@@ -196,9 +197,11 @@ class ConsultationRepository {
   Future<PrescriptionRecord> cancelPrescription(
     String prescriptionId, {
     String reason = 'clinician_request',
+    String? pin,
   }) async {
     final response = await client.post(
       LifeNestApiEndpoints.consultationPrescriptionCancel(prescriptionId),
+      headers: securityPinHeaders(pin),
       body: {'reason': reason},
     );
     return PrescriptionRecord.fromJson(ApiJson.map(response.body)).asLive();
@@ -254,16 +257,24 @@ class ConsultationRepository {
     return ConsultationRecord.fromJson(ApiJson.map(response.body)).asLive();
   }
 
-  Future<ConsultationRecord> start(String consultationId) async {
+  Future<ConsultationRecord> start(
+    String consultationId, {
+    String? pin,
+  }) async {
     final response = await client.post(
       LifeNestApiEndpoints.consultationAction(consultationId, 'start'),
+      headers: securityPinHeaders(pin),
     );
     return ConsultationRecord.fromJson(ApiJson.map(response.body)).asLive();
   }
 
-  Future<ConsultationRecord> complete(String consultationId) async {
+  Future<ConsultationRecord> complete(
+    String consultationId, {
+    String? pin,
+  }) async {
     final response = await client.post(
       LifeNestApiEndpoints.consultationAction(consultationId, 'complete'),
+      headers: securityPinHeaders(pin),
     );
     return ConsultationRecord.fromJson(ApiJson.map(response.body)).asLive();
   }
@@ -285,10 +296,12 @@ class ConsultationRepository {
   /// add a signature or mark the record signed locally.
   Future<PrescriptionRecord> issuePrescription(
     String consultationId,
-    IssuePrescriptionCommand command,
-  ) async {
+    IssuePrescriptionCommand command, {
+    String? pin,
+  }) async {
     final response = await client.post(
       LifeNestApiEndpoints.consultationPrescriptions(consultationId),
+      headers: securityPinHeaders(pin),
       body: command.toJson(),
     );
     final record = PrescriptionRecord.fromJson(ApiJson.map(response.body));
@@ -311,9 +324,11 @@ class ConsultationRepository {
   Future<ClinicalIntakeRecord> recordIntake(
     String consultationId, {
     required String symptomSummary,
+    String? pin,
   }) async {
     final response = await client.post(
       LifeNestApiEndpoints.consultationIntake(consultationId),
+      headers: securityPinHeaders(pin),
       body: {'symptomSummary': symptomSummary},
     );
     return ClinicalIntakeRecord.fromJson(ApiJson.map(response.body));
@@ -332,9 +347,11 @@ class ConsultationRepository {
   Future<ClinicalNoteRecord> recordNote(
     String consultationId, {
     required String content,
+    String? pin,
   }) async {
     final response = await client.post(
       LifeNestApiEndpoints.consultationNotes(consultationId),
+      headers: securityPinHeaders(pin),
       body: {'content': content},
     );
     return ClinicalNoteRecord.fromJson(ApiJson.map(response.body));
@@ -365,9 +382,11 @@ class ConsultationRepository {
     required List<String> tests,
     String? diagnosis,
     String? notes,
+    String? pin,
   }) async {
     final response = await client.post(
       LifeNestApiEndpoints.consultationTests(consultationId),
+      headers: securityPinHeaders(pin),
       body: {
         'tests': tests,
         if (diagnosis != null && diagnosis.trim().isNotEmpty)

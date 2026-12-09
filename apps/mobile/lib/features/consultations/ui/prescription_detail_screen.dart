@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lifenest_design_system/components/lifenest_experience.dart';
 
+import '../../auth/ui/security_pin_prompt.dart';
 import '../data/care_record_source.dart';
 import '../data/consultation_repository.dart';
 import 'care_paper.dart';
@@ -51,12 +52,19 @@ class _PrescriptionDetailScreenState extends State<PrescriptionDetailScreen> {
   Future<void> _cancelPrescription(PrescriptionRecord current) async {
     final repository = widget.repository;
     if (repository == null || _cancelling || !_canCancel(current)) return;
+    final pin = await askSecurityPin(
+      context,
+      purpose: 'Enter your security PIN to cancel this prescription.',
+    );
+    if (!mounted || pin == null) {
+      return;
+    }
     setState(() {
       _cancelling = true;
       _actionMessage = null;
     });
     try {
-      final updated = await repository.cancelPrescription(current.id);
+      final updated = await repository.cancelPrescription(current.id, pin: pin);
       if (!mounted) return;
       setState(() {
         _future = Future.value(updated);

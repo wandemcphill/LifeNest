@@ -1,5 +1,6 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/network/lifenest_api_contracts.dart';
+import '../../../core/network/security_pin_header.dart';
 
 typedef JsonMap = Map<String, Object?>;
 
@@ -272,9 +273,11 @@ class ProtectedTransactionsRepository {
     required String code,
     String method = 'pin',
     String? idempotencyKey,
+    String? pin,
   }) async {
     final response = await _apiClient.post(
       LifeNestApiEndpoints.protectedTransactionRelease(id),
+      headers: securityPinHeaders(pin),
       body: <String, Object?>{
         'challengeId': challengeId,
         'code': code,
